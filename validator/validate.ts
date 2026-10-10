@@ -1,0 +1,436 @@
+// Prototype validator for the format: parses a finished answer (Markdown plus
+// JSX-style component tags), checks it against spec/catalog.json, and returns a
+// verdict shaped like generative-ui-bench's, so both formats are scored on the
+// same rules:
+//
+//   complete = parses, every tag is known and closed and in a valid place,
+//              required and enum attributes check out, content fits the
+//              component, not truncated, and at least as many elements as the
+//              brief has requirements (the coverage floor).
+//
+// Lenient by design, like the real core will be: enum values match without
+// case and a few common synonyms are accepted. Those are reported as `coerced`
+// notes, not errors; `strict: true` counts them as errors instead.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+type AttrSpec = { type: string | string[]; required?: boolean; default?: unknown };
+type Component = { about: string; attrs: Record<string, unknown>; content: string; parent?: string };
+const catalog: { components: Record<string, Component> } = JSON.parse(
+  readFileSync(join(here, "../spec/catalog.json"), "utf8"),
+);
+
+function attrSpec(raw: unknown): AttrSpec {
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw)
+    ? (raw as AttrSpec)
+    : { type: raw as string | string[] };
+}
+
+export type BenchError = { cls: string; detail: string };
+export type Verdict = {
+  renderable: boolean;
+  complete: boolean;
+  n: number;
+  errs: BenchError[];
+  notes: string[];
+};
+
+// Values models reach for that mean an allowed one.
+const SYNONYMS: Record<string, string> = {
+  error: "danger",
+  warn: "warning",
+  critical: "danger",
+  alert: "warning",
+  neutral: "neutral",
+  default: "neutral",
+  column: "bar",
+  columns: "bar",
+  doughnut: "donut",
+  "horizontal-bar": "horizontal",
+  horizontalbar: "horizontal",
+  "stacked-bar": "stacked",
+  complete: "done",
+  completed: "done",
+  pending: "todo",
+  upcoming: "todo",
+  "in-progress": "current",
+  active: "current",
+  outline: "secondary",
+  ghost: "tertiary",
+  link: "tertiary",
+  destructive: "danger",
+};
+
+type Node = {
+  kind: "element";
+  name: string;
+  attrs: Record<string, string | true>;
+  children: Child[];
+  line: number;
+  closed: boolean;
+};
+type Child = Node | { kind: "text"; text: string };
+
+function stripThink(t: string) {
+  return t.includes("</think>") ? t.replace(/^[\s\S]*?<\/think>\s*/, "") : t;
+}
+
+/** Unwraps an answer the model put inside one code fence, which the format forbids but costs nothing. */
+function unwrapFence(t: string, notes: string[]): string {
+  const m = t.trim().match(/^```[\w-]*\n([\s\S]*?)\n```$/);
+  if (m) {
+    notes.push("unwrapped-fence");
+    return m[1];
+  }
+  return t;
+}
+
+/** Tokenizes into text runs and tags. Code fences and inline code are text; a tag starts with `<` + uppercase. */
+function parse(src: string, errs: BenchError[]): Node {
+  const root: Node = { kind: "element", name: "#root", attrs: {}, children: [], line: 1, closed: true };
+  const stack: Node[] = [root];
+  let text = "";
+  let line = 1;
+  const flush = () => {
+    if (text) stack[stack.length - 1].children.push({ kind: "text", text });
+    text = "";
+  };
+  let i = 0;
+  let atLineStart = true;
+  while (i < src.length) {
+    const c = src[i];
+    // Fenced code block: copied as text up to the closing fence.
+    if (atLineStart && src.startsWith("```", i)) {
+      const end = src.indexOf("\n```", i + 3);
+      const stop = end < 0 ? src.length : src.indexOf("\n", end + 4) < 0 ? src.length : src.indexOf("\n", end + 4);
+      const block = src.slice(i, stop);
+      text += block;
+      line += block.split("\n").length - 1;
+      i = stop;
+      atLineStart = false;
+      continue;
+    }
+    if (c === "`") {
+      const end = src.indexOf("`", i + 1);
+      const nl = src.indexOf("\n", i + 1);
+      if (end > 0 && (nl < 0 || end < nl)) {
+        text += src.slice(i, end + 1);
+        i = end + 1;
+        atLineStart = false;
+        continue;
+      }
+    }
+    if (c === "<" && src[i + 1] === "/" && /[A-Z]/.test(src[i + 2] ?? "")) {
+      const end = src.indexOf(">", i);
+      if (end > 0) {
+        flush();
+        const name = src.slice(i + 2, end).trim();
+        closeTag(name, line, stack, errs);
+        i = end + 1;
+        atLineStart = false;
+        continue;
+      }
+    }
+    if (c === "<" && /[A-Z]/.test(src[i + 1] ?? "")) {
+      const tag = readOpenTag(src, i);
+      if (tag) {
+        flush();
+        // Components that take no content are void, like HTML's <br>: they
+        // never need closing, so a missing "/" can't swallow the rest.
+        const isVoid = tag.selfClosing || catalog.components[tag.name]?.content === "none";
+        const node: Node = {
+          kind: "element",
+          name: tag.name,
+          attrs: tag.attrs,
+          children: [],
+          line,
+          closed: isVoid,
+        };
+        stack[stack.length - 1].children.push(node);
+        if (!isVoid) stack.push(node);
+        line += src.slice(i, tag.end).split("\n").length - 1;
+        i = tag.end;
+        atLineStart = false;
+        continue;
+      }
+    }
+    text += c;
+    if (c === "\n") line++;
+    atLineStart = c === "\n";
+    i++;
+  }
+  flush();
+  return root;
+}
+
+function readOpenTag(
+  src: string,
+  start: number,
+): { name: string; attrs: Record<string, string | true>; selfClosing: boolean; end: number } | null {
+  let i = start + 1;
+  const nameMatch = src.slice(i).match(/^[A-Z][A-Za-z0-9]*/);
+  if (!nameMatch) return null;
+  const name = nameMatch[0];
+  i += name.length;
+  const attrs: Record<string, string | true> = {};
+  for (;;) {
+    while (i < src.length && /\s/.test(src[i])) i++;
+    if (i >= src.length) return null; // unterminated tag: leave it as text
+    if (src.startsWith("/>", i)) return { name, attrs, selfClosing: true, end: i + 2 };
+    if (src[i] === ">") return { name, attrs, selfClosing: false, end: i + 1 };
+    const key = src.slice(i).match(/^[A-Za-z_][\w-]*/);
+    if (!key) return null;
+    i += key[0].length;
+    while (i < src.length && src[i] === " ") i++;
+    if (src[i] !== "=") {
+      attrs[key[0]] = true;
+      continue;
+    }
+    i++;
+    while (i < src.length && src[i] === " ") i++;
+    const q = src[i];
+    if (q === '"' || q === "'") {
+      const end = src.indexOf(q, i + 1);
+      if (end < 0) return null;
+      attrs[key[0]] = src.slice(i + 1, end);
+      i = end + 1;
+    } else if (q === "{") {
+      // JSX-style {value}: accepted and unwrapped.
+      const end = src.indexOf("}", i + 1);
+      if (end < 0) return null;
+      attrs[key[0]] = src.slice(i + 1, end).trim().replace(/^["']|["']$/g, "");
+      i = end + 1;
+    } else {
+      const bare = src.slice(i).match(/^[^\s/>]+/);
+      if (!bare) return null;
+      attrs[key[0]] = bare[0];
+      i += bare[0].length;
+    }
+  }
+}
+
+function closeTag(name: string, line: number, stack: Node[], errs: BenchError[]) {
+  // A closing tag for a void component (<Input ...></Input>) has nothing to close.
+  if (catalog.components[name]?.content === "none" && !stack.some((n) => n.name === name)) return;
+  for (let d = stack.length - 1; d > 0; d--) {
+    if (stack[d].name === name) {
+      for (let k = stack.length - 1; k > d; k--) {
+        errs.push({ cls: "malformed-syntax", detail: `<${stack[k].name}> closed by </${name}> (line ${line})` });
+      }
+      stack[d].closed = true;
+      stack.length = d;
+      return;
+    }
+  }
+  errs.push({ cls: "malformed-syntax", detail: `stray </${name}> (line ${line})` });
+}
+
+// ---- Markdown blocks (for content checks and the element count) ----
+
+type Blocks = { headings: number; paragraphs: number; listItems: number; tables: number; tableCols: number; images: number; code: number; quotes: number };
+
+function markdownBlocks(text: string): Blocks {
+  const b: Blocks = { headings: 0, paragraphs: 0, listItems: 0, tables: 0, tableCols: 0, images: 0, code: 0, quotes: 0 };
+  const lines = text.split("\n");
+  let inPara = false;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (!l) {
+      inPara = false;
+      continue;
+    }
+    if (l.startsWith("```")) {
+      b.code++;
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) i++;
+      inPara = false;
+      continue;
+    }
+    if (/^#{1,6}\s/.test(l)) {
+      b.headings++;
+      inPara = false;
+      continue;
+    }
+    if (/^([-*+]|\d+[.)])\s/.test(l)) {
+      b.listItems++;
+      inPara = false;
+      continue;
+    }
+    if (l.startsWith("|") && /^\|?\s*:?-{2,}/.test((lines[i + 1] ?? "").trim())) {
+      b.tables++;
+      b.tableCols += l.replace(/^\||\|$/g, "").split("|").length;
+      i++;
+      while (i + 1 < lines.length && lines[i + 1].trim().startsWith("|")) i++;
+      inPara = false;
+      continue;
+    }
+    if (/^>\s?/.test(l)) {
+      b.quotes++;
+      inPara = false;
+      continue;
+    }
+    if (/^(---|\*\*\*|___)$/.test(l)) {
+      inPara = false;
+      continue;
+    }
+    const imgs = l.match(/!\[[^\]]*\]\([^)]+\)/g);
+    if (imgs) b.images += imgs.length;
+    if (imgs && l.replace(/!\[[^\]]*\]\([^)]+\)/g, "").trim() === "") {
+      inPara = false;
+      continue;
+    }
+    if (!inPara) b.paragraphs++;
+    inPara = true;
+  }
+  return b;
+}
+
+function textOf(n: Node): string {
+  return n.children.map((c) => (c.kind === "text" ? c.text : "")).join("");
+}
+
+function parseTable(text: string): { header: string[]; rows: string[][] } | null {
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|"));
+  if (lines.length < 2 || !/^\|?\s*:?-{2,}/.test(lines[1])) return null;
+  const cells = (l: string) => l.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  return { header: cells(lines[0]), rows: lines.slice(2).map(cells) };
+}
+
+function looksNumeric(v: string): boolean {
+  return /^[-+]?[$€£₹¥]?\s*[-+]?\d[\d,]*(\.\d+)?\s*(%|[kKmMbB]n?|x)?$/.test(v.trim());
+}
+
+// ---- Validation ----
+
+function validate(node: Node, parent: Node | null, errs: BenchError[], notes: string[], strict: boolean): number {
+  let count = 0;
+  for (const child of node.children) {
+    if (child.kind === "text") {
+      const b = markdownBlocks(child.text);
+      count += b.headings + b.paragraphs + b.listItems + b.tables + b.tableCols + b.images + b.code + b.quotes;
+      continue;
+    }
+    count += validateElement(child, node, errs, notes, strict);
+  }
+  return count;
+}
+
+function validateElement(n: Node, parent: Node, errs: BenchError[], notes: string[], strict: boolean): number {
+  const spec = catalog.components[n.name];
+  if (!spec) {
+    errs.push({ cls: "hallucinated-component", detail: n.name });
+    return validate(n, parent, errs, notes, strict);
+  }
+  if (!n.closed && spec.content !== "none") {
+    errs.push({ cls: "malformed-syntax", detail: `<${n.name}> never closed (line ${n.line})` });
+  }
+  if (spec.parent && parent.name !== spec.parent) {
+    errs.push({ cls: "placement", detail: `${n.name} outside ${spec.parent}` });
+  }
+  let count = 1;
+  for (const [key, value] of Object.entries(n.attrs)) {
+    const raw = spec.attrs[key];
+    if (raw === undefined) {
+      errs.push({ cls: "signature-mismatch", detail: `${n.name}.${key}` });
+      continue;
+    }
+    const s = attrSpec(raw);
+    if (Array.isArray(s.type)) {
+      const v = String(value);
+      if (s.type.includes(v)) continue;
+      const lower = v.toLowerCase();
+      const coerced = s.type.includes(lower) ? lower : SYNONYMS[lower];
+      if (coerced && s.type.includes(coerced)) {
+        notes.push(`coerced ${n.name}.${key}=${v}`);
+        if (strict) errs.push({ cls: "enum-mismatch", detail: `${n.name}.${key}=${v}` });
+      } else {
+        errs.push({ cls: "enum-mismatch", detail: `${n.name}.${key}=${v}` });
+      }
+    } else if (s.type === "number") {
+      if (!looksNumeric(String(value))) errs.push({ cls: "signature-mismatch", detail: `${n.name}.${key} not a number` });
+    } else if (s.type === "boolean") {
+      if (value !== true && !/^(true|false)$/i.test(String(value)))
+        errs.push({ cls: "signature-mismatch", detail: `${n.name}.${key} not true/false` });
+    } else if (s.type === "list") {
+      const items = String(value).split(/\s*\|\s*/).filter(Boolean);
+      if (!items.length) errs.push({ cls: "required-field", detail: `${n.name}.${key} empty` });
+      count += items.length;
+    }
+  }
+  for (const [key, raw] of Object.entries(spec.attrs)) {
+    const s = attrSpec(raw);
+    if (s.required && (n.attrs[key] === undefined || n.attrs[key] === "")) {
+      errs.push({ cls: "required-field", detail: `${n.name}.${key}` });
+    }
+  }
+  const text = textOf(n).trim();
+  const tags = n.children.filter((c): c is Node => c.kind === "element");
+  switch (spec.content) {
+    case "none":
+      if (n.children.length && (text || tags.length))
+        errs.push({ cls: "signature-mismatch", detail: `${n.name} takes no content` });
+      return count;
+    case "text":
+      if (!text && !tags.length) errs.push({ cls: "required-field", detail: `${n.name} label` });
+      if (tags.length) errs.push({ cls: "placement", detail: `components inside ${n.name}` });
+      return count;
+    case "table": {
+      const t = parseTable(text);
+      if (!t || !t.rows.length) {
+        errs.push({ cls: "required-field", detail: `${n.name} needs a Markdown table` });
+        return count;
+      }
+      const series = t.header.slice(1);
+      const numeric = t.rows.every((r) => r.slice(1).every((v) => v === "" || looksNumeric(v)));
+      if (!series.length || !numeric) errs.push({ cls: "signature-mismatch", detail: `${n.name} data not numeric` });
+      return count + series.length;
+    }
+    case "images": {
+      const b = markdownBlocks(text);
+      if (!b.images) errs.push({ cls: "required-field", detail: `${n.name} needs images` });
+      return count + b.images;
+    }
+    case "list": {
+      const b = markdownBlocks(text);
+      if (!b.listItems) errs.push({ cls: "required-field", detail: `${n.name} needs a list` });
+      return count + b.listItems;
+    }
+    default:
+      if (spec.content.startsWith("only:")) {
+        const allowed = spec.content.slice(5);
+        if (text) errs.push({ cls: "placement", detail: `text directly inside ${n.name}` });
+        for (const t of tags) if (t.name !== allowed) errs.push({ cls: "placement", detail: `${t.name} inside ${n.name}` });
+        if (!tags.length) errs.push({ cls: "required-field", detail: `${n.name} is empty` });
+      }
+      return count + validate(n, n, errs, notes, strict);
+  }
+}
+
+export function evaluate(
+  text: string,
+  opts: { truncated?: boolean; reqs?: number; strict?: boolean } = {},
+): Verdict {
+  const errs: BenchError[] = [];
+  const notes: string[] = [];
+  const src = unwrapFence(stripThink(text), notes);
+  const root = parse(src, errs);
+  const n = validate(root, null, errs, notes, opts.strict === true);
+  const renderable = src.trim().length > 0;
+  if (!renderable) errs.push({ cls: "root-missing", detail: "empty answer" });
+  if (opts.truncated) errs.push({ cls: "truncation", detail: "hit ceiling" });
+  const out: Verdict = { renderable, complete: errs.length === 0, n, errs, notes };
+  if (out.complete && n < (opts.reqs ?? 0)) {
+    out.errs.push({ cls: "coverage-floor", detail: `elements ${n} < requirements ${opts.reqs}` });
+    out.complete = false;
+  }
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const file = process.argv[2];
+  const v = evaluate(readFileSync(file, "utf8"), { reqs: Number(process.argv[3] ?? 0) });
+  console.log(JSON.stringify(v, null, 1));
+}

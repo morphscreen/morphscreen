@@ -1,0 +1,128 @@
+// Generates answers for generative-ui-bench's 46 briefs in our format and/or
+// OpenUI Lang, under that benchmark's condition: OpenRouter, temperature 0.7,
+// 16,384-token ceiling, no reasoning setting, 4 runs per brief. Unlike its
+// runner, this records each call's token usage and the model that answered.
+//
+//   OPENROUTER_API_KEY=... BENCH_MODEL=~deepseek/deepseek-v4-flash-latest \
+//   BENCH_LABEL=deepseekflash node bench/run.ts ours openui
+//
+// Raws land in bench/raw/<label>/<format>__<brief>__r<n>.txt with one line per
+// call in bench/raw/<label>/meta.jsonl. Existing raws are skipped, so an
+// interrupted run resumes by running the same command again.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promptHash, systemPrompt as oursPrompt } from "../prompt/prompt.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const vendor = join(here, ".vendor");
+if (!existsSync(join(vendor, "briefs/briefs.ts"))) {
+  console.error("run bench/setup.sh first");
+  process.exit(1);
+}
+const { SCENARIOS } = await import(join(vendor, "briefs/briefs.ts"));
+const { systemPrompt: openuiPrompt } = await import(join(vendor, "protocols/openui/prompt.ts"));
+
+const MODEL = process.env.BENCH_MODEL;
+const LABEL = process.env.BENCH_LABEL;
+const KEY = process.env.OPENROUTER_API_KEY;
+if (!MODEL || !LABEL || !KEY) {
+  console.error("BENCH_MODEL, BENCH_LABEL and OPENROUTER_API_KEY are required");
+  process.exit(1);
+}
+const MAX_TOKENS = 16384;
+const TEMPERATURE = 0.7;
+const REPEATS = Number(process.env.BENCH_REPEATS) || 4;
+const CONCURRENCY = Number(process.env.BENCH_CONCURRENCY) || 6;
+const ONLY = process.env.BENCH_ONLY?.split(",").map((s) => s.trim());
+type Brief = { name: string; reqs: number; prompt: string };
+const BRIEFS: Brief[] = ONLY ? SCENARIOS.filter((s: Brief) => ONLY.includes(s.name)) : SCENARIOS;
+
+const FORMATS: Record<string, { system: string; hash: string }> = {
+  ours: { system: oursPrompt(), hash: promptHash() },
+  openui: { system: openuiPrompt(), hash: "openui-bench-fcca05af" },
+};
+const fmts = process.argv.slice(2).filter((f) => FORMATS[f]);
+if (!fmts.length) {
+  console.error(`pass formats: ${Object.keys(FORMATS).join(" ")}`);
+  process.exit(1);
+}
+
+const dir = join(here, "raw", LABEL);
+mkdirSync(dir, { recursive: true });
+
+type Usage = { prompt_tokens?: number; completion_tokens?: number; cost?: number };
+async function generate(system: string, user: string) {
+  const body = {
+    model: MODEL,
+    temperature: TEMPERATURE,
+    max_tokens: MAX_TOKENS,
+    usage: { include: true },
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  };
+  for (let attempt = 0; ; attempt++) {
+    const started = Date.now();
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(240_000),
+      });
+      const json = await res.json();
+      if (!res.ok || json?.error) throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      const choice = json.choices?.[0];
+      return {
+        text: (choice?.message?.content ?? "") as string,
+        finish: choice?.finish_reason as string,
+        model: json.model as string,
+        usage: (json.usage ?? {}) as Usage,
+        ms: Date.now() - started,
+      };
+    } catch (e) {
+      if (attempt === 3) throw e;
+      await new Promise((r) => setTimeout(r, 6000 * (attempt + 1)));
+    }
+  }
+}
+
+const tasks = fmts.flatMap((fmt) =>
+  BRIEFS.flatMap((brief) => Array.from({ length: REPEATS }, (_, i) => ({ fmt, brief, r: i + 1 }))),
+);
+let done = 0;
+async function worker() {
+  for (;;) {
+    const t = tasks.shift();
+    if (!t) return;
+    const id = `${t.fmt}__${t.brief.name}__r${t.r}`;
+    const file = join(dir, `${id}.txt`);
+    const n = ++done;
+    if (existsSync(file) && readFileSync(file, "utf8").trim()) continue;
+    try {
+      const g = await generate(FORMATS[t.fmt].system, t.brief.prompt);
+      writeFileSync(file, g.text);
+      appendFileSync(
+        join(dir, "meta.jsonl"),
+        JSON.stringify({
+          id,
+          model: g.model,
+          finish: g.finish,
+          truncated: g.finish === "length",
+          promptTokens: g.usage.prompt_tokens ?? null,
+          outputTokens: g.usage.completion_tokens ?? null,
+          cost: g.usage.cost ?? null,
+          ms: g.ms,
+          prompt: FORMATS[t.fmt].hash,
+        }) + "\n",
+      );
+      console.log(`[${n}/${tasks.length + n}] ${id} ${g.text.length} chars, ${g.usage.completion_tokens} tokens, ${g.model}`);
+    } catch (e) {
+      console.log(`[${n}] ${id} ERROR ${(e as Error).message}`);
+    }
+  }
+}
+await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+console.log(`done. score with: node bench/score.ts ${LABEL}`);
