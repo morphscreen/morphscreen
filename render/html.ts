@@ -204,9 +204,12 @@ function markdown(text: string, depth: number): string {
       const hasSep = rows.length > 1 && /^\|?\s*:?-{2,}/.test(rows[1]);
       const head = cells(rows[0]);
       const body = rows.slice(hasSep ? 2 : 1).map(cells);
+      // A column whose cells are all numbers aligns right, header included.
+      const numeric = head.map((_, k) => body.length > 0 && body.every((r) => /^[-+]?[$€£₹¥]?\s?[-+]?\d[\d,.]*\s?(%|[kKmMbB]|ms|s|h|x)?$/.test((r[k] ?? "").trim())));
+      const c = (k: number) => (numeric[k] ? ' class="num"' : "");
       out.push(
-        `<div class="table"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${body
-          .map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`)
+        `<div class="table"><table><thead><tr>${head.map((h, k) => `<th${c(k)}>${inline(h)}</th>`).join("")}</tr></thead><tbody>${body
+          .map((r) => `<tr>${r.map((v, k) => `<td${c(k)}>${inline(v)}</td>`).join("")}</tr>`)
           .join("")}</tbody></table></div>`,
       );
       continue;
@@ -241,9 +244,8 @@ function markdown(text: string, depth: number): string {
   return out.join("\n");
 }
 
-// ---------- charts (SVG, grayscale) ----------
+// ---------- charts (SVG; colors come from the theme through classes) ----------
 
-const SHADES = ["#1f1f1f", "#6b6b6b", "#a3a3a3", "#c9c9c9", "#4a4a4a", "#8a8a8a"];
 const num = (v: string) => {
   const t = v.replace(/[$€£₹¥,%\s]/g, "");
   const m = t.match(/^([-+]?\d*\.?\d+)([kKmMbB])?/);
@@ -253,113 +255,142 @@ const num = (v: string) => {
 };
 const fmt = (n: number) =>
   Math.abs(n) >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : `${+n.toFixed(2)}`;
+const cls = (k: number) => `s${(k % 6) + 1}`;
+const f1 = (n: number) => n.toFixed(1);
+
+/** Round axis ticks: 0 and 4 nice steps up to at least the max. */
+function niceTicks(min: number, max: number): number[] {
+  const span = max - min || 1;
+  const raw = span / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const lo = Math.floor(min / step) * step;
+  const ticks: number[] = [];
+  for (let t = lo; t < max + step * 0.999; t += step) ticks.push(+t.toFixed(10));
+  return ticks;
+}
 
 function chart(attrs: Record<string, string | true>, text: string): string {
   const rows = text.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|"));
-  const hasSep = rows.length > 1 && /^\|?\s*:?-{2,}/.test(rows[1]);
   if (!rows.length) return "";
+  const hasSep = rows.length > 1 && /^\|?\s*:?-{2,}/.test(rows[1]);
   const head = cells(rows[0]);
   const data = rows.slice(hasSep ? 2 : 1).map(cells);
   const labels = data.map((r) => r[0]);
   const series = head.slice(1).map((name, k) => ({ name, values: data.map((r) => num(r[k + 1] ?? "")) }));
   const type = String(attrs.type ?? "bar").toLowerCase();
-  const title = attrs.title ? `<figcaption>${esc(String(attrs.title))}</figcaption>` : "";
-  const legend =
-    series.length > 1 || ["pie", "donut"].includes(type)
-      ? `<ul class="legend">${(["pie", "donut"].includes(type) ? labels : series.map((s) => s.name))
-          .map((n, k) => `<li><svg width="10" height="10"><rect width="10" height="10" fill="${SHADES[k % SHADES.length]}"/></svg>${esc(n)}</li>`)
-          .join("")}</ul>`
+  const round = type === "pie" || type === "donut";
+  const caption =
+    attrs.title || attrs.y
+      ? `<figcaption><span>${esc(String(attrs.title ?? ""))}</span>${attrs.y ? `<span class="axis">${esc(String(attrs.y))}</span>` : ""}</figcaption>`
       : "";
-  const W = 640, H = 260, L = 48, R = 12, T = 12, B = 34;
-  const all = series.flatMap((s) => s.values).filter(Number.isFinite);
+  const legendNames = round ? labels : series.length > 1 ? series.map((s) => s.name) : [];
+  const legend = legendNames.length
+    ? `<ul class="legend">${legendNames.map((n, k) => `<li><i class="${cls(k)}"></i>${esc(n)}</li>`).join("")}</ul>`
+    : "";
+  // Drawn at about the width it will be shown at, so labels stay legible.
+  const W = chartWidth;
+  const H = round || type === "radar" ? Math.round(W * 0.45) + 40 : Math.round(W * 0.36) + 24;
   let svg = "";
-  if (type === "pie" || type === "donut") {
+  if (round) {
     const vals = series[0]?.values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0)) ?? [];
     const total = vals.reduce((a, b) => a + b, 0) || 1;
+    const r = Math.min(W, H) / 2 - 8;
+    const cx = W / 2, cy = H / 2, ri = type === "donut" ? r * 0.6 : 0;
     let a0 = -Math.PI / 2;
-    const cx = W / 2, cy = H / 2, r = 110, ri = type === "donut" ? 62 : 0;
-    const paths = vals.map((v, k) => {
-      const a1 = a0 + (2 * Math.PI * v) / total;
-      const large = a1 - a0 > Math.PI ? 1 : 0;
-      const p = (rad: number, ang: number) => `${(cx + rad * Math.cos(ang)).toFixed(1)},${(cy + rad * Math.sin(ang)).toFixed(1)}`;
-      const d = ri
-        ? `M${p(r, a0)}A${r},${r} 0 ${large} 1 ${p(r, a1)}L${p(ri, a1)}A${ri},${ri} 0 ${large} 0 ${p(ri, a0)}Z`
-        : `M${cx},${cy}L${p(r, a0)}A${r},${r} 0 ${large} 1 ${p(r, a1)}Z`;
-      a0 = a1;
-      return `<path d="${d}" fill="${SHADES[k % SHADES.length]}" stroke="#fff" stroke-width="1.5"/>`;
-    });
-    svg = paths.join("");
+    const p = (rad: number, ang: number) => `${f1(cx + rad * Math.cos(ang))},${f1(cy + rad * Math.sin(ang))}`;
+    svg = vals
+      .map((v, k) => {
+        const a1 = a0 + (2 * Math.PI * v) / total;
+        const large = a1 - a0 > Math.PI ? 1 : 0;
+        const d = ri
+          ? `M${p(r, a0)}A${r},${r} 0 ${large} 1 ${p(r, a1)}L${p(ri, a1)}A${ri},${ri} 0 ${large} 0 ${p(ri, a0)}Z`
+          : `M${cx},${cy}L${p(r, a0)}A${r},${r} 0 ${large} 1 ${p(r, a1)}Z`;
+        a0 = a1;
+        return `<path class="slice ${cls(k)}" d="${d}"/>`;
+      })
+      .join("");
   } else if (type === "radar") {
-    const cx = W / 2, cy = H / 2, r = 105, n = labels.length || 1, max = Math.max(...all, 1);
+    const cx = W / 2, cy = H / 2, r = Math.min(W, H) / 2 - 28, n = labels.length || 1;
+    const max = Math.max(...series.flatMap((s) => s.values).filter(Number.isFinite), 1);
     const pt = (k: number, v: number) => {
       const ang = -Math.PI / 2 + (2 * Math.PI * k) / n;
-      return `${(cx + (r * v * Math.cos(ang)) / max).toFixed(1)},${(cy + (r * v * Math.sin(ang)) / max).toFixed(1)}`;
+      return `${f1(cx + (r * v * Math.cos(ang)) / max)},${f1(cy + (r * v * Math.sin(ang)) / max)}`;
     };
-    const grid = [0.33, 0.66, 1].map((f) => `<polygon points="${labels.map((_, k) => pt(k, max * f)).join(" ")}" fill="none" stroke="#e2e2e2"/>`).join("");
-    const axes = labels.map((lab, k) => {
-      const [x, y] = pt(k, max * 1.16).split(",");
-      return `<text x="${x}" y="${y}" text-anchor="middle">${esc(lab)}</text>`;
-    }).join("");
-    svg = grid + axes + series.map((s, j) => `<polygon points="${s.values.map((v, k) => pt(k, Number.isFinite(v) ? v : 0)).join(" ")}" fill="${SHADES[j % SHADES.length]}" fill-opacity="0.25" stroke="${SHADES[j % SHADES.length]}" stroke-width="1.5"/>`).join("");
+    svg =
+      [1 / 3, 2 / 3, 1].map((f) => `<polygon class="ring" points="${labels.map((_, k) => pt(k, max * f)).join(" ")}"/>`).join("") +
+      labels.map((lab, k) => {
+        const [x, y] = pt(k, max * 1.18).split(",");
+        return `<text x="${x}" y="${(+y + 4).toFixed(1)}" text-anchor="middle">${esc(lab)}</text>`;
+      }).join("") +
+      series.map((s, j) => `<polygon class="radar ${cls(j)}" points="${s.values.map((v, k) => pt(k, Number.isFinite(v) ? v : 0)).join(" ")}"/>`).join("");
   } else {
     const horizontal = type === "horizontal";
     const stacked = type === "stacked";
+    const finite = series.flatMap((s) => s.values).filter(Number.isFinite);
     const sums = labels.map((_, i) => series.reduce((a, s) => a + (Number.isFinite(s.values[i]) ? Math.max(0, s.values[i]) : 0), 0));
-    const max = Math.max(...(stacked ? sums : all), 0) || 1;
-    const min = Math.min(0, ...all.filter(Number.isFinite));
-    const span = max - min || 1;
+    const lineLike = type === "line" || type === "area" || type === "scatter";
+    let lo = Math.min(...finite, 0);
+    let hi = Math.max(...(stacked ? sums : finite), 0);
+    // Lines that never come near zero get an axis fitted to their range.
+    if (lineLike && finite.length && Math.min(...finite) > 0 && Math.min(...finite) > (hi - Math.min(...finite)) * 1.5) lo = Math.min(...finite);
+    const ticks = niceTicks(lo, hi || 1);
+    lo = ticks[0];
+    hi = ticks[ticks.length - 1];
+    const L = horizontal ? Math.min(120, W * 0.3) : 40, R = 8, T = 8, B = horizontal ? 24 : 28;
     const pw = W - L - R, ph = H - T - B;
-    const y = (v: number) => T + ph - ((v - min) / span) * ph;
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => min + f * span);
-    let body = "";
     if (horizontal) {
+      const x = (v: number) => L + ((v - lo) / (hi - lo || 1)) * pw;
       const bh = ph / Math.max(labels.length, 1);
-      body += labels.map((lab, i) => {
-        let x0 = 0;
-        return series.map((s, j) => {
-          const v = Number.isFinite(s.values[i]) ? Math.max(0, s.values[i]) : 0;
-          const w = (v / max) * (pw - 60);
-          const h = (bh * 0.7) / series.length;
-          const yy = T + i * bh + bh * 0.15 + j * h;
-          const rect = `<rect x="${L + 60 + x0}" y="${yy.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${SHADES[j % SHADES.length]}"/>`;
-          return rect;
-        }).join("") + `<text x="${L + 54}" y="${(T + i * bh + bh / 2 + 4).toFixed(1)}" text-anchor="end">${esc(lab)}</text>`;
-      }).join("");
+      svg =
+        ticks.map((t) => `<line class="grid" x1="${f1(x(t))}" x2="${f1(x(t))}" y1="${T}" y2="${T + ph}"/><text x="${f1(x(t))}" y="${H - 6}" text-anchor="middle">${fmt(t)}</text>`).join("") +
+        labels.map((lab, i) => {
+          const h = Math.min(22, (bh * 0.66) / series.length);
+          const top = T + i * bh + (bh - h * series.length) / 2;
+          return (
+            series.map((s, j) => {
+              const v = Number.isFinite(s.values[i]) ? s.values[i] : 0;
+              return `<rect class="${cls(j)}" x="${f1(x(Math.min(0, v)))}" y="${f1(top + j * h)}" width="${f1(Math.abs(x(v) - x(0)))}" height="${f1(h - 2)}" rx="2"/>`;
+            }).join("") + `<text x="${L - 8}" y="${f1(T + i * bh + bh / 2 + 4)}" text-anchor="end">${esc(lab.length > 16 ? lab.slice(0, 15) + "…" : lab)}</text>`
+          );
+        }).join("");
     } else {
-      body += ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" stroke="#ececec"/><text x="${L - 6}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${fmt(t)}</text>`).join("");
+      const y = (v: number) => T + ph - ((v - lo) / (hi - lo || 1)) * ph;
       const bw = pw / Math.max(labels.length, 1);
-      const every = Math.ceil(labels.length / 12);
-      body += labels.map((lab, i) => (i % every ? "" : `<text x="${(L + bw * i + bw / 2).toFixed(1)}" y="${H - B + 16}" text-anchor="middle">${esc(lab.length > 10 ? lab.slice(0, 9) + "…" : lab)}</text>`)).join("");
-      if (type === "line" || type === "area" || type === "scatter") {
-        body += series.map((s, j) => {
-          const pts = s.values.map((v, i) => (Number.isFinite(v) ? `${(L + bw * i + bw / 2).toFixed(1)},${y(v).toFixed(1)}` : "")).filter(Boolean);
-          const color = SHADES[j % SHADES.length];
-          if (type === "scatter") return pts.map((p) => `<circle cx="${p.split(",")[0]}" cy="${p.split(",")[1]}" r="3.5" fill="${color}"/>`).join("");
-          const area = type === "area" && pts.length ? `<polygon points="${pts[0].split(",")[0]},${y(Math.max(min, 0))} ${pts.join(" ")} ${pts[pts.length - 1].split(",")[0]},${y(Math.max(min, 0))}" fill="${color}" fill-opacity="0.18"/>` : "";
-          return `${area}<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="2"/>`;
+      const every = Math.ceil(labels.length / Math.max(3, Math.floor(W / 75)));
+      svg =
+        ticks.map((t) => `<line class="${t === 0 ? "base" : "grid"}" x1="${L}" x2="${W - R}" y1="${f1(y(t))}" y2="${f1(y(t))}"/><text x="${L - 8}" y="${f1(y(t) + 4)}" text-anchor="end">${fmt(t)}</text>`).join("") +
+        labels.map((lab, i) => (i % every ? "" : `<text x="${f1(L + bw * i + bw / 2)}" y="${H - 8}" text-anchor="middle">${esc(lab.length > 10 ? lab.slice(0, 9) + "…" : lab)}</text>`)).join("");
+      if (lineLike) {
+        svg += series.map((s, j) => {
+          const pts = s.values.map((v, i) => (Number.isFinite(v) ? [L + bw * i + bw / 2, y(v)] : null)).filter((p): p is number[] => p !== null);
+          if (type === "scatter") return pts.map(([px, py]) => `<circle class="${cls(j)}" cx="${f1(px)}" cy="${f1(py)}" r="4"/>`).join("");
+          const line = pts.map(([px, py]) => `${f1(px)},${f1(py)}`).join(" ");
+          const area = type === "area" && pts.length
+            ? `<polygon class="fill ${cls(j)}" points="${f1(pts[0][0])},${f1(y(lo))} ${line} ${f1(pts[pts.length - 1][0])},${f1(y(lo))}"/>`
+            : "";
+          return `${area}<polyline class="${cls(j)}" points="${line}"/>`;
         }).join("");
       } else {
-        body += labels.map((_, i) => {
+        svg += labels.map((_, i) => {
           let acc = 0;
+          const group = stacked ? 1 : series.length;
+          const w = Math.min(36, (bw * 0.64) / group);
+          const start = L + bw * i + (bw - w * group) / 2;
           return series.map((s, j) => {
             const v = Number.isFinite(s.values[i]) ? s.values[i] : 0;
-            const w = stacked ? bw * 0.62 : (bw * 0.7) / series.length;
-            const x = stacked ? L + bw * i + bw * 0.19 : L + bw * i + bw * 0.15 + j * w;
-            // Stacked bars sit on the previous segment; plain bars span 0 to v.
             const from = stacked ? acc : 0;
             const to = stacked ? acc + Math.max(0, v) : v;
             if (stacked) acc += Math.max(0, v);
-            const top = y(Math.max(from, to));
-            const height = Math.abs(y(from) - y(to));
-            return `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(w - 2, 1).toFixed(1)}" height="${height.toFixed(1)}" fill="${SHADES[j % SHADES.length]}"/>`;
+            const xx = stacked ? start : start + j * w;
+            return `<rect class="${cls(j)}" x="${f1(xx)}" y="${f1(y(Math.max(from, to)))}" width="${f1(Math.max(w - 2, 1))}" height="${f1(Math.abs(y(from) - y(to)))}" rx="2"/>`;
           }).join("");
         }).join("");
       }
     }
-    svg = body;
   }
-  const axisX = attrs.x ? `<span class="axis">${esc(String(attrs.x))}</span>` : "";
-  return `<figure class="chart">${title}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(String(attrs.title ?? type + " chart"))}">${svg}</svg>${legend}${axisX}</figure>`;
+  const label = esc(String(attrs.title ?? `${type} chart`));
+  return `<figure class="chart">${caption}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${svg}</svg>${legend}</figure>`;
 }
 
 // ---------- components ----------
@@ -373,13 +404,43 @@ const tone = (v: unknown, allowed: string[], fallback: string) => {
 const list = (v: unknown) => String(v ?? "").split(/\s*\|\s*/).filter(Boolean);
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 let tabsCounter = 0;
+let chartWidth = 600;
+
+/** Widest Markdown table inside a node, in columns. */
+function maxTableCols(c: Child): number {
+  if (typeof c === "string") {
+    let max = 0;
+    for (const l of c.split("\n")) if (l.trim().startsWith("|")) max = Math.max(max, cells(l).length);
+    return max;
+  }
+  return Math.max(0, ...c.children.map(maxTableCols));
+}
 
 function textOf(n: Node): string {
   return n.children.map((c) => (typeof c === "string" ? c : "")).join("");
 }
 
 function children(n: Node, depth: number): string {
-  return n.children.map((c) => (typeof c === "string" ? markdown(c, depth) : renderNode(c, depth))).join("\n");
+  const out: string[] = [];
+  let buttons: string[] = [];
+  const flush = () => {
+    if (buttons.length) out.push(`<div class="actions">${buttons.join("")}</div>`);
+    buttons = [];
+  };
+  for (const c of n.children) {
+    if (typeof c === "string") {
+      if (!c.trim()) continue;
+      flush();
+      out.push(markdown(c, depth));
+    } else if (c.name === "Button") {
+      buttons.push(renderNode(c, depth));
+    } else {
+      flush();
+      out.push(renderNode(c, depth));
+    }
+  }
+  flush();
+  return out.join("\n");
 }
 
 function field(label: string, control: string, hint: unknown) {
@@ -392,14 +453,30 @@ function renderNode(n: Node, depth: number): string {
   const name = String(a.name ?? slug(String(a.label ?? "field")));
   switch (n.name) {
     case "Card": {
-      const h = Math.min(2 + depth, 4);
+      const h = depth ? 3 : 2;
       const header = a.title || a.subtitle ? `<header>${a.title ? `<h${h}>${s("title")}</h${h}>` : ""}${a.subtitle ? `<p>${s("subtitle")}</p>` : ""}</header>` : "";
-      return `<section class="card${depth ? " nested" : ""}">${header}${children(n, depth + 1)}</section>`;
+      return `<section class="${depth ? "group" : "card"}">${header}${children(n, depth + 1)}</section>`;
     }
-    case "Columns":
-      return `<div class="cols">${n.children
-        .map((c) => (typeof c === "string" ? (c.trim() ? `<div>${markdown(c, depth)}</div>` : "") : `<div>${renderNode(c, depth)}</div>`))
+    case "Columns": {
+      const items = n.children.filter((c) => typeof c !== "string" || c.trim());
+      // Symmetric grids: 5 stats sit in one row, 6 items as 3x2, 7-8 as 4x2.
+      const k = items.length;
+      const allStats = items.every((c) => typeof c !== "string" && c.name === "Stat");
+      const cols = k <= 4 ? k : k === 5 && allStats ? 5 : k === 6 || k === 9 ? 3 : 4;
+      const rich = items.some((c) => typeof c === "string" || !["Stat", "Badge", "Progress", "Avatar", "Button"].includes(c.name));
+      // A table with four or more columns doesn't fit half a page: stack instead.
+      const wide = items.some((c) => maxTableCols(c) >= 4);
+      const ncols = wide && cols > 1 ? 1 : cols;
+      const saved = chartWidth;
+      chartWidth = ncols >= 3 ? 280 : ncols === 2 ? 360 : saved;
+      // A button next to a form field lines up with the field's control, not its hint.
+      const field = items.some((c) => typeof c !== "string" && ["Input", "Select", "Date", "TextArea"].includes(c.name));
+      const html = `<div class="cols n${ncols}${rich ? " rich" : ""}${field ? " with-field" : ""}">${items
+        .map((c) => `<div class="cell">${typeof c === "string" ? markdown(c, depth) : renderNode(c, depth)}</div>`)
         .join("")}</div>`;
+      chartWidth = saved;
+      return html;
+    }
     case "Column":
       return children(n, depth);
     case "Tabs": {
@@ -472,6 +549,7 @@ function renderNode(n: Node, depth: number): string {
 
 export function render(answer: string): string {
   tabsCounter = 0;
+  chartWidth = 600;
   return children(parse(protectInline(unwrap(answer))), 0);
 }
 

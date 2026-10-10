@@ -9,6 +9,8 @@ import { evaluate } from "../validator/validate.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const label = process.argv[2] ?? "deepseekflash";
+// THEME=light|dark|mono pins the scheme (for screenshots); default follows the system.
+const THEME = process.env.THEME ? ` data-theme="${process.env.THEME}"` : "";
 const raw = join(here, "../bench/raw", label);
 const out = join(here, "../bench/gallery", label);
 mkdirSync(out, { recursive: true });
@@ -25,9 +27,11 @@ if (existsSync(join(raw, "meta.jsonl")))
   }
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const PAGE_CSS = `.top{max-width:760px;margin:0 auto;padding:16px 16px 0;color:var(--muted);font-size:.88em}
-.top a{color:inherit}.brief{white-space:pre-wrap;border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;margin:8px 0}
-.verdict{font-weight:600;color:var(--ink)}.raw{max-width:760px;margin:0 auto 40px;padding:0 16px}.raw pre{font-size:12px;white-space:pre-wrap}`;
+const PAGE_CSS = `.meta{max-width:800px;margin:0 auto;padding:20px 24px 0;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;font-size:13px;color:var(--ink-3)}
+.meta a{color:var(--ink-2);text-decoration:none}.meta .ok{color:var(--good)}.meta .no{color:var(--bad)}
+.brief{max-width:800px;margin:12px auto 0;padding:0 24px;font-size:13px;color:var(--ink-2)}
+.brief summary{font-weight:500;color:var(--ink-2)}.brief pre{margin-top:8px;white-space:pre-wrap;font:13px/1.6 var(--font);background:none;padding:0}
+.brief details{border:0;padding:0}.raw{max-width:800px;margin:0 auto 48px;padding:0 24px;font-size:13px}.raw pre{white-space:pre-wrap;font-size:12px}`;
 
 const rows: string[] = [];
 const files = readdirSync(raw).filter((f) => /^ours__.+__r\d+\.txt$/.test(f)).sort();
@@ -44,9 +48,9 @@ for (const f of files) {
     : `not complete: ${[...new Set(v.errs.map((e) => `${e.cls} (${e.detail})`))].slice(0, 4).join("; ")}`;
   writeFileSync(
     join(out, `${id}.html`),
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(scenario)} run ${r}</title><link rel="stylesheet" href="theme.css"><style>${PAGE_CSS}</style></head><body>
-<div class="top"><a href="index.html">All runs</a> · ${esc(scenario)} · run ${r} · rendered answer ${bytes.toLocaleString()} bytes, no JavaScript
-<div class="brief">${esc(brief?.prompt ?? "")}</div><div class="verdict">${esc(verdict)}</div></div>
+    `<!doctype html><html lang="en"${THEME}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(scenario)} run ${r}</title><link rel="stylesheet" href="theme.css"><style>${PAGE_CSS}</style></head><body>
+<div class="meta"><a href="index.html">All runs</a><span>${esc(scenario)}, run ${r}</span><span>${(bytes / 1000).toFixed(1)} KB of HTML, no JavaScript</span><span class="${v.complete ? "ok" : "no"}">${esc(verdict)}</span></div>
+<div class="brief"><details><summary>Brief, ${brief?.reqs ?? 0} requirements</summary><pre>${esc(brief?.prompt ?? "")}</pre></details></div>
 <main class="answer">${body}</main>
 <div class="raw"><details><summary>What the model wrote</summary><pre>${esc(text)}</pre></details></div>
 </body></html>`,
@@ -57,7 +61,7 @@ for (const f of files) {
 }
 writeFileSync(
   join(out, "index.html"),
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>houndUI: ${esc(label)} runs</title><link rel="stylesheet" href="theme.css"></head><body><main class="answer">
+  `<!doctype html><html lang="en"${THEME}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>houndUI: ${esc(label)} runs</title><link rel="stylesheet" href="theme.css"></head><body><main class="answer">
 <h1>${esc(label)}: ${files.length} answers in the houndUI format</h1>
 <p>Each run is the model's real output for one of generative-ui-bench's briefs, rendered by the prototype HTML renderer. Plain HTML and CSS, no JavaScript. Sizes are the rendered answer without the shared stylesheet.</p>
 <div class="table"><table><thead><tr><th>Brief</th><th>Requirements</th><th>Run</th><th>Validator</th><th>Bytes</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
