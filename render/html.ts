@@ -26,13 +26,15 @@ function unwrap(src: string): string {
   return m ? m[1] : s;
 }
 
-/** Inline components inside a table row or a sentence stay in the text, so the Markdown around them survives. */
+/** Components inside a table row, and Badge or Button inside a sentence,
+ * stay in the text, so the Markdown around them survives; inline() renders them. */
 function protectInline(src: string): string {
   return src
     .split("\n")
     .map((line) => {
       const t = line.trim();
-      const inlineOnly = /^<(Badge|Button)\b/.test(t) && !t.startsWith("|");
+      if (t.startsWith("|")) return line.replace(/<(\/?)([A-Z][A-Za-z0-9]*)\b/g, `${SENTINEL}$1$2`);
+      const inlineOnly = /^<(Badge|Button)\b/.test(t);
       if (inlineOnly && !/[^>]\s*<(Badge|Button)\b/.test(t.slice(1))) return line;
       return line.replace(/<(\/?)(Badge|Button)\b/g, `${SENTINEL}$1$2`);
     })
@@ -141,11 +143,23 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 function inline(s: string): string {
   // Inline components first, protected from escaping.
   const parts: string[] = [];
-  const marked = s.replace(new RegExp(`${SENTINEL}(Badge|Button)\\b([^>]*)>([\\s\\S]*?)${SENTINEL}\\/\\1>`, "g"), (_m, name, attrText, body) => {
-    const tag = readOpenTag(`<${name}${attrText}>`, 0);
-    parts.push(renderNode({ name, attrs: tag?.attrs ?? {}, children: [body] }, 0));
+  const keep = (html: string) => {
+    parts.push(html);
     return `\u0002${parts.length - 1}\u0002`;
-  });
+  };
+  const marked = s
+    // <Name ...>body</Name>
+    .replace(new RegExp(`${SENTINEL}([A-Z][A-Za-z0-9]*)\\b([^>]*?)(?<!/)>([\\s\\S]*?)${SENTINEL}\\/\\1>`, "g"), (_m, name, attrText, body) => {
+      const tag = readOpenTag(`<${name}${attrText}>`, 0);
+      return keep(renderNode({ name, attrs: tag?.attrs ?? {}, children: [body] }, 0));
+    })
+    // <Name ... /> and void components written without the slash
+    .replace(new RegExp(`${SENTINEL}([A-Z][A-Za-z0-9]*)\\b([^>]*?)/?>`, "g"), (_m, name, attrText) => {
+      const tag = readOpenTag(`<${name}${attrText}/>`, 0);
+      return keep(renderNode({ name, attrs: tag?.attrs ?? {}, children: [] }, 0));
+    })
+    // A stray closing tag left over
+    .replace(new RegExp(`${SENTINEL}\\/[A-Z][A-Za-z0-9]*>`, "g"), "");
   let out = esc(marked.replace(new RegExp(SENTINEL, "g"), "<"));
   out = out
     .replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (_m, alt, src) => `<img src="${src}" alt="${alt}" loading="lazy">`)
@@ -547,10 +561,17 @@ function renderNode(n: Node, depth: number): string {
   }
 }
 
+/** Emojis never reach the screen, whatever the model wrote. ©, ® and ™ stay. */
+export function stripEmoji(s: string): string {
+  return s
+    .replace(/(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}(\uFE0F|\u20E3|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}\uFE0F?)* ?/gu, "")
+    .replace(/[\uFE0F\u20E3]/g, "");
+}
+
 export function render(answer: string): string {
   tabsCounter = 0;
   chartWidth = 600;
-  return children(parse(protectInline(unwrap(answer))), 0);
+  return children(parse(protectInline(stripEmoji(unwrap(answer)))), 0);
 }
 
 export const css = readFileSync(join(here, "theme.css"), "utf8");

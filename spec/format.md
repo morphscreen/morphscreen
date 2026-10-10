@@ -56,8 +56,14 @@ A component with a `parent` (like `Tab`) is only valid inside that parent.
 
 ### Inline components
 
-`Badge` and `Button` may also appear inside a paragraph or a table cell.
-(Seen in the first model runs: status badges in table cells.)
+Any component may sit inside a Markdown table cell (models put badges,
+avatars and buttons in cells), and `Badge` and `Button` may also appear inside
+a sentence. They render in place without breaking the table.
+
+### Emojis
+
+Renderers strip emojis from everything a model writes (©, ® and ™ stay), and
+the prompt asks for none.
 
 ## Streaming
 

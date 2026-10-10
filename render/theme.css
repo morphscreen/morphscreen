@@ -84,7 +84,7 @@ a:hover { text-decoration-color: var(--ink); }
 code { font: .86em var(--mono); background: var(--tile); padding: .12em .35em; border-radius: var(--r-sm); }
 pre { background: var(--tile); padding: var(--s3) var(--s4); border-radius: var(--r); overflow-x: auto; font-size: 13px; line-height: 1.55; }
 pre code { background: none; padding: 0; font-size: inherit; }
-blockquote { padding-left: var(--s3); border-left: 2px solid var(--line-2); color: var(--ink-2); }
+blockquote { padding-left: var(--s5); color: var(--ink-2); font-style: italic; }
 hr { border: 0; border-top: 1px solid var(--line); }
 ul, ol { padding-left: 1.25em; }
 li + li { margin-top: var(--s1); }
@@ -155,13 +155,16 @@ tbody tr:last-child td { border-bottom: 0; }
 .badge.danger { background: var(--bad-bg); color: var(--bad); }
 .badge.info { background: var(--info-bg); color: var(--info); }
 
-/* ---------- Callout ---------- */
-.callout { display: grid; gap: 2px; padding: var(--s3) var(--s4); border-radius: var(--r); background: var(--info-bg); box-shadow: inset 3px 0 0 var(--info); }
+/* ---------- Callout ----------
+   Tone is a light tint plus a small dot, never a colored side stripe. */
+.callout { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r); background: var(--info-bg); --tone: var(--info); }
+.callout::before { content: ""; grid-column: 1; grid-row: 1; width: 8px; height: 8px; margin-top: .55em; border-radius: 50%; background: var(--tone); }
+.callout > * { grid-column: 2; }
 .callout > * + * { margin-top: var(--s1); }
 .callout > p { color: var(--ink-2); }
-.callout.success { background: var(--good-bg); box-shadow: inset 3px 0 0 var(--good); }
-.callout.warning { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--warn); }
-.callout.danger { background: var(--bad-bg); box-shadow: inset 3px 0 0 var(--bad); }
+.callout.success { background: var(--good-bg); --tone: var(--good); }
+.callout.warning { background: var(--warn-bg); --tone: var(--warn); }
+.callout.danger { background: var(--bad-bg); --tone: var(--bad); }
 
 /* ---------- Steps ---------- */
 .steps { list-style: none; padding: 0; counter-reset: s; }
@@ -303,3 +306,6 @@ td .btn { height: 28px; padding: 0 10px; font-size: .85em; }
 .cell th:last-child, .cell td:last-child { padding-right: 0; }
 .cell > .btn { flex: none !important; align-self: flex-start; margin-top: auto; }
 .cols.with-field > .cell > .btn:only-child { margin-top: calc(.86em * 1.55 + 6px); }
+td .avatar { gap: var(--s2); }
+td .avatar > span, td .avatar > img { width: 28px; height: 28px; font-size: .72em; }
+td .avatar small { font-size: .85em; }
