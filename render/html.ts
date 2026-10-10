@@ -420,6 +420,12 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 let tabsCounter = 0;
 let chartWidth = 600;
 
+/** Whether any stat label would wrap at this column count (about 7px a character at label size). */
+function labelsWrap(items: Child[], cols: number): boolean {
+  const tile = (720 - (cols - 1) * 12) / cols - 32;
+  return items.some((c) => typeof c !== "string" && String(c.attrs.label ?? "").length * 6.6 > tile);
+}
+
 /** Widest Markdown table inside a node, in columns. */
 function maxTableCols(c: Child): number {
   if (typeof c === "string") {
@@ -485,7 +491,7 @@ function renderNode(n: Node, depth: number): string {
       chartWidth = ncols >= 3 ? 280 : ncols === 2 ? 360 : saved;
       // A button next to a form field lines up with the field's control, not its hint.
       const field = items.some((c) => typeof c !== "string" && ["Input", "Select", "Date", "TextArea"].includes(c.name));
-      const html = `<div class="cols n${ncols}${rich ? " rich" : ""}${field ? " with-field" : ""}">${items
+      const html = `<div class="cols n${ncols}${rich ? " rich" : ""}${field ? " with-field" : ""}${allStats && labelsWrap(items, ncols) ? " label2" : ""}">${items
         .map((c) => `<div class="cell">${typeof c === "string" ? markdown(c, depth) : renderNode(c, depth)}</div>`)
         .join("")}</div>`;
       chartWidth = saved;
@@ -512,7 +518,8 @@ function renderNode(n: Node, depth: number): string {
     case "Stat": {
       const ch = String(a.change ?? "");
       const dir = /^[-−–]/.test(ch) ? "down" : ch ? "up" : "";
-      return `<div class="stat"><span class="label">${s("label")}</span><span class="value">${s("value")}</span>${ch ? `<span class="change ${dir}">${esc(ch)}</span>` : ""}${a.note ? `<span class="note">${s("note")}</span>` : ""}</div>`;
+      // Always four parts, so a row of stats can align them on a shared grid.
+      return `<div class="stat"><span class="label">${s("label")}</span><span class="value">${s("value")}</span><span class="change ${dir}">${esc(ch)}</span><span class="note">${s("note")}</span></div>`;
     }
     case "Badge":
       return `<span class="badge ${tone(a.tone, ["neutral", "info", "success", "warning", "danger"], "neutral")}">${inline(textOf(n).trim())}</span>`;

@@ -309,3 +309,12 @@ td .btn { height: 28px; padding: 0 10px; font-size: .85em; }
 td .avatar { gap: var(--s2); }
 td .avatar > span, td .avatar > img { width: 28px; height: 28px; font-size: .72em; }
 td .avatar small { font-size: .85em; }
+
+/* ---------- A row of stats ----------
+   Numbers shrink to fit their tile instead of overflowing it. When any label
+   in a row wraps, every label in that row reserves two lines, so the values
+   all start at the same height (the renderer sets .label2). */
+.stat { container-type: inline-size; }
+.stat .value { font-size: clamp(1.05rem, 15cqi, 1.75rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat .change:empty, .stat .note:empty { display: none; }
+.cols.label2 .stat .label { min-height: calc(2 * 1.45em); line-height: 1.45; }
