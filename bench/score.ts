@@ -4,6 +4,7 @@
 //
 //   node bench/score.ts deepseekflash
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluate as evalOurs } from "../validator/validate.ts";
@@ -12,6 +13,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, ".vendor");
 const { SCENARIOS } = await import(join(vendor, "briefs/briefs.ts"));
 const { evaluate: evalOpenui } = await import(join(vendor, "protocols/openui/validator.ts"));
+// generative-ui-bench counts output tokens on the answer text with o200k, which
+// keeps a model's reasoning out of the format comparison; API usage includes it.
+const { get_encoding } = createRequire(join(vendor, "package.json"))("tiktoken");
+const enc = get_encoding("o200k_base");
 const label = process.argv[2];
 if (!label) {
   console.error("usage: node bench/score.ts <label>");
@@ -27,7 +32,7 @@ if (existsSync(join(dir, "meta.jsonl"))) {
   }
 }
 
-type Row = { fmt: string; scenario: string; repeat: number; complete: boolean; strict?: boolean; renderable: boolean; blank: boolean; classes: string[]; n: number; tokens: number | null; cost: number | null };
+type Row = { fmt: string; scenario: string; repeat: number; complete: boolean; strict?: boolean; renderable: boolean; blank: boolean; classes: string[]; n: number; textTokens: number; tokens: number | null; cost: number | null };
 const rows: Row[] = [];
 for (const f of readdirSync(dir).sort()) {
   const m = f.match(/^(ours|openui)__(.+)__r(\d+)\.txt$/);
@@ -49,6 +54,7 @@ for (const f of readdirSync(dir).sort()) {
     blank: !v.renderable || text.trim() === "",
     classes: [...new Set(v.errs.map((e: { cls: string }) => e.cls))],
     n: v.n,
+    textTokens: enc.encode(text).length,
     tokens: info?.outputTokens ?? null,
     cost: info?.cost ?? null,
   });
@@ -70,7 +76,9 @@ for (const fmt of ["ours", "openui"]) {
   if (fmt === "ours") console.log(`  strict (coercions count as errors): ${pct(r.filter((x) => x.strict).length, r.length)}`);
   console.log(`  every time (all repeats of a brief complete): ${pct([...everyTime.values()].filter(Boolean).length, everyTime.size)}`);
   console.log(`  blank screens: ${r.filter((x) => x.blank).length}`);
-  if (tokens.length) console.log(`  output tokens: mean ${Math.round(tokens.reduce((a, b) => a + b, 0) / tokens.length)} over ${tokens.length}`);
+  const text = r.map((x) => x.textTokens);
+  console.log(`  answer tokens (o200k, the benchmark's method): mean ${Math.round(text.reduce((a, b) => a + b, 0) / text.length)}`);
+  if (tokens.length) console.log(`  API output tokens incl. reasoning: mean ${Math.round(tokens.reduce((a, b) => a + b, 0) / tokens.length)} over ${tokens.length}`);
   if (cost) console.log(`  cost: $${cost.toFixed(4)}`);
   console.log(`  failing runs by class: ${[...classes].sort((a, b) => b[1] - a[1]).map(([c, k]) => `${c} ${k}`).join(", ") || "none"}`);
 }

@@ -1,0 +1,117 @@
+# houndUI format, v0 (draft)
+
+A response is Markdown with a small set of components written like JSX. Models
+already write both, so the format needs little teaching, and a half-written
+response is always a valid prefix of a finished one.
+
+`spec/catalog.json` is the only definition of the components. The system
+prompt and the validator are generated from it.
+
+## Document
+
+- The document is the root. There is no `root` statement to forget and no
+  names to wire up: a component's place in the tree is where it's written.
+- Text between components is Markdown.
+- Anything the model writes before or after the UI (a sentence of intro, for
+  example) is just Markdown and renders as text.
+
+### Markdown subset
+
+CommonMark plus GFM tables, limited to: ATX headings (`#` to `######`),
+paragraphs, emphasis and strong, inline code, links, images, unordered and
+ordered lists, block quotes, fenced code, thematic breaks and tables. Raw
+HTML is never rendered: anything that isn't a known component is text.
+
+## Components
+
+```
+<Name attr="value" other=42 flag>content</Name>
+<Name attr="value" />
+```
+
+- A component name starts with an uppercase letter. `<div>` or `<br>` is text.
+- Attribute values are quoted strings. Numbers and `true`/`false` may be
+  unquoted; JSX-style `{value}` is accepted and unwrapped. A bare attribute
+  (`required`) means `true`.
+- List attributes separate values with ` | `: `options="S | M | L"`.
+- Components whose content is `none` are void, like HTML's `<br>`: they never
+  need closing, and a stray `</Input>` is ignored.
+- Only the attributes listed in the catalog exist. `!` in the prompt marks a
+  required attribute; an enum lists every allowed value, the first being the
+  default.
+
+### Content kinds
+
+| Kind | Between the tags |
+|---|---|
+| `any` | Markdown and components |
+| `text` | inline text (a label) |
+| `table` | a Markdown table: first column labels, other columns series |
+| `images` | Markdown images |
+| `list` | a Markdown list |
+| `only:<Tag>` | only those components (`Tabs` holds `Tab`s) |
+| `none` | nothing (void) |
+
+A component with a `parent` (like `Tab`) is only valid inside that parent.
+
+### Inline components
+
+`Badge` and `Button` may also appear inside a paragraph or a table cell.
+(Seen in the first model runs: status badges in table cells.)
+
+## Streaming
+
+The format is designed so the core only ever reads the new text and never
+re-reads what it has already processed.
+
+**A value is committed only once it is complete.** This one rule replaces the
+per-component patches OpenUI needed (`step` arriving last, cut-short URLs,
+truncated `$state` defaults, `max` arriving as "800" before "8000"):
+
+- A component appears when its opening tag is complete (`>` received), with
+  every attribute final.
+- Text streams word by word.
+- A table row counts at its newline. A chart draws when its closing tag
+  arrives and shows a placeholder of the same size until then.
+- Numbers, enum values and URLs are only ever read in full.
+
+**Finished nodes never change.** A closed component is final, so renderers
+never redraw it. Nodes are identified by their position in the document, never
+by an array index that can shift.
+
+**One parser.** Parsing a whole response is streaming it in one chunk; the
+test suite checks that every split of every recording gives the same tree.
+
+## Validation and repair
+
+Lenient where the intent is clear, strict where it isn't:
+
+- Enum values match without case, and a few common synonyms are accepted
+  (`error` means `danger`, `column` means `bar`). These are reported as notes.
+- An invalid value is resolved at its edge (OpenUI's #729 rule): use the
+  default if there is one; otherwise drop an optional attribute, or invalidate
+  the component if the attribute is required. A bad table row drops only that
+  row.
+- An unknown component is dropped and its content kept as text.
+- Every problem is reported as a diagnostic tied to its line, so a repair pass
+  can rewrite just that line. Truncation is reported, never silent.
+
+## Output (draft)
+
+The core turns a stream of chunks into a stream of operations:
+
+| Op | Meaning |
+|---|---|
+| `open id type attrs` | a component or Markdown block starts |
+| `text id chars` | text appended to an open node |
+| `close id` | the node is final |
+| `diag line class detail` | a diagnostic |
+
+Renderers apply operations to their platform's views. The HTML renderer in the
+core turns them into HTML as they arrive, so a server can stream a page with no
+JavaScript on the client.
+
+## Versioning
+
+`catalog.json` carries a version. The prompt's hash is recorded with every
+benchmark run, so results are tied to the exact prompt the model saw.
