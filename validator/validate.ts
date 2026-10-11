@@ -1,5 +1,6 @@
 // Prototype validator for the format: parses a finished answer (Markdown plus
-// JSX-style component tags), checks it against spec/catalog.json, and returns a
+// JSX-style component tags), checks it against a catalog (spec/catalog.ts; core
+// only unless opts.catalog says otherwise), and returns a
 // verdict shaped like generative-ui-bench's, so both formats are scored on the
 // same rules:
 //
@@ -12,24 +13,13 @@
 // case and a few common synonyms are accepted. Those are reported as `coerced`
 // notes, not errors; `strict: true` counts them as errors instead.
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { attrSpec, defaultCatalog, type Catalog, type Component } from "../spec/catalog.ts";
 
-const here = dirname(fileURLToPath(import.meta.url));
-
-type AttrSpec = { type: string | string[]; required?: boolean; default?: unknown };
-type Component = { about: string; attrs: Record<string, unknown>; content: string; parent?: string };
-const catalog: { components: Record<string, Component>; aliases?: Record<string, { as: string }> } = JSON.parse(
-  readFileSync(join(here, "../spec/catalog.json"), "utf8"),
-);
 // An alias read as "group" is a plain container: any content, no attributes.
 const GROUP: Component = { about: "", attrs: {}, content: "any" };
-
-function attrSpec(raw: unknown): AttrSpec {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw)
-    ? (raw as AttrSpec)
-    : { type: raw as string | string[] };
-}
+// The catalog of the evaluate() call in progress (evaluate is synchronous).
+let catalog: Catalog = defaultCatalog;
 
 export type BenchError = { cls: string; detail: string };
 export type Verdict = {
@@ -323,7 +313,7 @@ function validate(node: Node, parent: Node | null, errs: BenchError[], notes: st
 }
 
 function validateElement(n: Node, parent: Node, errs: BenchError[], notes: string[], strict: boolean): number {
-  const alias = catalog.components[n.name] ? undefined : catalog.aliases?.[n.name]?.as;
+  const alias = catalog.components[n.name] ? undefined : catalog.aliases[n.name]?.as;
   const spec = catalog.components[n.name] ?? (alias === "group" ? GROUP : alias ? catalog.components[alias] : undefined);
   if (alias && spec) {
     notes.push(`alias <${n.name}> read as ${alias}`);
@@ -420,8 +410,9 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
 
 export function evaluate(
   text: string,
-  opts: { truncated?: boolean; reqs?: number; strict?: boolean } = {},
+  opts: { truncated?: boolean; reqs?: number; strict?: boolean; catalog?: Catalog } = {},
 ): Verdict {
+  catalog = opts.catalog ?? defaultCatalog;
   const errs: BenchError[] = [];
   const notes: string[] = [];
   const src = unwrapFence(stripThink(text), notes);

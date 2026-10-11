@@ -249,6 +249,11 @@ progress::-moz-progress-bar { background: var(--ink); border-radius: 3px; }
 .chart.side .legend .v { margin-left: auto; color: var(--ink); }
 @media (max-width: 520px) { .chart.side { grid-template-columns: 1fr; } .chart.side svg { max-width: 220px; margin: 0 auto var(--s3); } }
 
+/* ---------- A component with no renderer: its attributes as a list ---------- */
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s4); font-size: .92em; }
+.facts dt { color: var(--ink-3); }
+.facts dd { margin: 0; }
+
 /* ---------- Follow-ups ---------- */
 .followups { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .followups a { text-decoration: none; border: 1px solid var(--line-2); border-radius: 999px; padding: 5px 12px; font-size: .88em; color: var(--ink-2); background: var(--surface); }

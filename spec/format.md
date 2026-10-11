@@ -4,8 +4,28 @@ A response is Markdown with a small set of components written like JSX. Models
 already write both, so the format needs little teaching, and a half-written
 response is always a valid prefix of a finished one.
 
-`spec/catalog.json` is the only definition of the components. The system
-prompt and the validator are generated from it.
+The catalog is the only definition of the components. The system prompt, the
+validator and the renderers all read it, so they always agree.
+
+## Catalog: packs and custom components
+
+A catalog is built from packs (`spec/packs/<name>.json`) and an app's own
+components, in that order:
+
+- `core` is always included: layout, text blocks, numbers, charts, forms and
+  buttons. Other packs are opt-in per app, so a component costs prompt tokens
+  only where it's used (about 22 tokens a component).
+- An app's own components use the same JSON as a pack, or come from a JSON
+  Schema of their props (Zod 4: `z.toJSONSchema`). Strings, numbers,
+  booleans, string enums, URLs and arrays of strings map to attributes; other
+  shapes are rejected, since a model can't write them in an attribute.
+- A name defined twice is an error, never an override, so an app can't
+  replace a built-in component by accident. Definitions are checked when the
+  catalog is built: names, content kinds, attribute types, enum defaults,
+  parents, alias targets, and that `tone` uses the shared values.
+- Each renderer draws the components it knows. An app registers renderers
+  for its own; a component with none shows its attributes as a list and then
+  its content, so nothing the model wrote is lost.
 
 ## Document
 
@@ -140,5 +160,6 @@ JavaScript on the client.
 
 ## Versioning
 
-`catalog.json` carries a version. The prompt's hash is recorded with every
-benchmark run, so results are tied to the exact prompt the model saw.
+Every pack carries a version, and a built catalog has a hash of everything in
+it. The prompt's hash is recorded with every benchmark run, so results are
+tied to the exact prompt the model saw.

@@ -1,23 +1,18 @@
-// Builds the system prompt from spec/catalog.json and the worked examples.
-// Changing anything here changes what models see, so benchmark raws record the
-// prompt's hash.
+// Builds the system prompt from a catalog (spec/catalog.ts) and the worked
+// examples. Changing anything here changes what models see, so benchmark raws
+// record the prompt's hash.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { attrSpec, defaultCatalog, type Catalog, type Component } from "../spec/catalog.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-
-type Attr = string | string[] | { type: string | string[]; required?: boolean; default?: unknown };
-type Component = { about: string; attrs: Record<string, Attr>; content: string; parent?: string };
-export type Catalog = { version: string; components: Record<string, Component> };
-
-export const catalog: Catalog = JSON.parse(readFileSync(join(here, "../spec/catalog.json"), "utf8"));
 
 /** `<Slider label! min=number! max=number! step=number />`: one line per component. */
 export function signature(name: string, c: Component): string {
   const parts = Object.entries(c.attrs).map(([attr, spec]) => {
-    const s = typeof spec === "object" && !Array.isArray(spec) ? spec : { type: spec };
+    const s = attrSpec(spec);
     const req = s.required ? "!" : "";
     if (Array.isArray(s.type)) {
       // The default goes first so "first is the default" holds.
@@ -54,7 +49,7 @@ Write components like JSX: <Card title="Plan">…</Card>, or <Stat label="Users"
 - Close every component you open, and start each one on its own line.
 - Don't wrap the answer in a code fence.`;
 
-export function systemPrompt(): string {
+export function systemPrompt(catalog: Catalog = defaultCatalog): string {
   const components = Object.entries(catalog.components)
     .map(([name, c]) => signature(name, c))
     .join("\n");
@@ -64,8 +59,8 @@ export function systemPrompt(): string {
   return `${RULES}\n\nComponents:\n${components}\n\n${examples}\n`;
 }
 
-export function promptHash(): string {
-  return createHash("sha256").update(systemPrompt()).digest("hex").slice(0, 12);
+export function promptHash(catalog: Catalog = defaultCatalog): string {
+  return createHash("sha256").update(systemPrompt(catalog)).digest("hex").slice(0, 12);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

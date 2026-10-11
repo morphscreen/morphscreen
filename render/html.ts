@@ -5,12 +5,20 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { defaultCatalog, type Catalog } from "../spec/catalog.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-type Component = { attrs: Record<string, unknown>; content: string; parent?: string };
-const catalog: { components: Record<string, Component>; aliases?: Record<string, { as: string }> } = JSON.parse(
-  readFileSync(join(here, "../spec/catalog.json"), "utf8"),
-);
+
+/**
+ * How a customer's own component renders: its attributes (a bare attribute is
+ * true) and its content, both as rendered HTML and as the text the model wrote.
+ * It returns HTML and escapes what it prints (escapeHtml is exported for that).
+ */
+export type CustomRenderer = (attrs: Record<string, string | true>, content: { html: string; text: string }) => string;
+
+// The render() call in progress: its catalog and the customer's renderers.
+let catalog: Catalog = defaultCatalog;
+let custom: Record<string, CustomRenderer> = {};
 
 type Node = { name: string; attrs: Record<string, string | true>; children: Child[] };
 type Child = Node | string;
@@ -152,7 +160,8 @@ function parse(src: string): Node {
 
 // ---------- Markdown (the format's subset) ----------
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = escapeHtml;
 /** A dash between words never starts a line. */
 const dashes = (s: string) => s.replace(/ ([-–—]) /g, " $1 ");
 const title = (v: unknown) => dashes(esc(String(v ?? "")));
@@ -600,7 +609,7 @@ function field(label: string, control: string, hint: unknown) {
 
 function renderNode(n: Node, depth: number): string {
   // Names models write on their own render as the component they mean.
-  const alias = catalog.components[n.name] ? undefined : catalog.aliases?.[n.name]?.as;
+  const alias = catalog.components[n.name] ? undefined : catalog.aliases[n.name]?.as;
   if (alias) return alias === "group" ? children(n, depth) : renderNode({ ...n, name: alias }, depth);
   const a = n.attrs;
   const s = (k: string) => (a[k] === undefined || a[k] === true ? "" : esc(String(a[k])));
@@ -723,9 +732,16 @@ function renderNode(n: Node, depth: number): string {
       if (a.ask) return `<a class="btn ${variant}" href="?ask=${encodeURIComponent(String(a.ask))}">${label}</a>`;
       return `<button class="btn ${variant}">${label}</button>`;
     }
-    default:
-      // Unknown component: its content still shows.
-      return children(n, depth);
+    default: {
+      if (custom[n.name]) return custom[n.name](a, { html: children(n, depth), text: textOf(n) });
+      // A component with no renderer here (or no definition at all) still shows
+      // what the model wrote: its attributes as a list, then its content.
+      const listed = Object.entries(a).filter(([, v]) => v !== true && String(v).trim());
+      const facts = catalog.components[n.name] && listed.length
+        ? `<dl class="facts">${listed.map(([k, v]) => `<dt>${esc(k.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase())}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>`
+        : "";
+      return facts ? `<section class="group">${facts}${children(n, depth + 1)}</section>` : children(n, depth);
+    }
   }
 }
 
@@ -736,7 +752,9 @@ export function stripEmoji(s: string): string {
     .replace(/[\uFE0F\u20E3]/g, "");
 }
 
-export function render(answer: string): string {
+export function render(answer: string, opts: { catalog?: Catalog; components?: Record<string, CustomRenderer> } = {}): string {
+  catalog = opts.catalog ?? defaultCatalog;
+  custom = opts.components ?? {};
   tabsCounter = 0;
   chartWidth = CONTENT_WIDTH;
   return children(parse(protectInline(stripEmoji(unwrap(answer)))), 0);
