@@ -38,9 +38,20 @@ const ONLY = process.env.BENCH_ONLY?.split(",").map((s) => s.trim());
 type Brief = { name: string; reqs: number; prompt: string };
 const BRIEFS: Brief[] = ONLY ? SCENARIOS.filter((s: Brief) => ONLY.includes(s.name)) : SCENARIOS;
 
+// OpenUI as its own apps use it: react-ui's chat library and its prompt
+// options, from a built checkout of thesysdev/openui (OPENUI_REPO).
+const OPENUI_REPO = process.env.OPENUI_REPO ?? join(process.env.HOME ?? "", "openui");
+async function openuiChatPrompt(): Promise<string> {
+  const ui = await import(join(OPENUI_REPO, "packages/react-ui/dist/genui-lib/index.mjs"));
+  return ui.openuiChatLibrary.prompt(ui.openuiChatPromptOptions);
+}
+
 const FORMATS: Record<string, { system: string; hash: string }> = {
   ours: { system: oursPrompt(), hash: promptHash() },
   openui: { system: openuiPrompt(), hash: "openui-bench-fcca05af" },
+  ...(process.argv.includes("openuichat")
+    ? { openuichat: { system: await openuiChatPrompt(), hash: "openui-react-ui-chat" } }
+    : {}),
 };
 const fmts = process.argv.slice(2).filter((f) => FORMATS[f]);
 if (!fmts.length) {
