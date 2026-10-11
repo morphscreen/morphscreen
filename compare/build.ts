@@ -8,6 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "../render/html.ts";
+import { buildCatalog } from "../spec/catalog.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const label = process.argv[2] ?? "nemotron-visual";
@@ -19,6 +20,12 @@ copyFileSync(join(here, "build/openui.js"), join(out, "openui.js"));
 copyFileSync(join(openuiRepo, "packages/react-ui/dist/styles/index.css"), join(out, "react-ui.css"));
 copyFileSync(join(here, "../render/theme.css"), join(out, "theme.css"));
 
+// Our answers record the packs their prompt had (bench/run.ts BENCH_PACKS).
+const packs = new Set<string>();
+if (existsSync(join(raw, "meta.jsonl")))
+  for (const l of readFileSync(join(raw, "meta.jsonl"), "utf8").split("\n").filter(Boolean))
+    for (const p of JSON.parse(l).packs ?? []) packs.add(p);
+const catalog = buildCatalog({ packs: [...packs] });
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const briefs = new Set(
   readdirSync(raw)
@@ -33,7 +40,7 @@ for (const brief of [...briefs].sort()) {
   for (const theme of ["light", "dark"]) {
     writeFileSync(
       join(out, `${brief}-ours-${theme}.html`),
-      `<!doctype html><html lang="en" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"></head><body><main class="answer">${render(readFileSync(ours, "utf8"))}</main></body></html>`,
+      `<!doctype html><html lang="en" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"></head><body><main class="answer">${render(readFileSync(ours, "utf8"), { catalog })}</main></body></html>`,
     );
     writeFileSync(
       join(out, `${brief}-openui-${theme}.html`),

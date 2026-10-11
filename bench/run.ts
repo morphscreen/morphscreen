@@ -13,6 +13,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promptHash, systemPrompt as oursPrompt } from "../prompt/prompt.ts";
+import { buildCatalog } from "../spec/catalog.ts";
+import { DEVICE_BRIEFS } from "./briefs/device.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, ".vendor");
@@ -35,8 +37,14 @@ const TEMPERATURE = 0.7;
 const REPEATS = Number(process.env.BENCH_REPEATS) || 4;
 const CONCURRENCY = Number(process.env.BENCH_CONCURRENCY) || 6;
 const ONLY = process.env.BENCH_ONLY?.split(",").map((s) => s.trim());
+// BENCH_PACKS=device adds packs to our catalog; BENCH_BRIEFS=device runs our
+// own device briefs instead of generative-ui-bench's (or both: bench,device).
+const PACKS = process.env.BENCH_PACKS?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
+const SOURCES = (process.env.BENCH_BRIEFS ?? "bench").split(",").map((s) => s.trim());
 type Brief = { name: string; reqs: number; prompt: string };
-const BRIEFS: Brief[] = ONLY ? SCENARIOS.filter((s: Brief) => ONLY.includes(s.name)) : SCENARIOS;
+const ALL: Brief[] = [...(SOURCES.includes("bench") ? SCENARIOS : []), ...(SOURCES.includes("device") ? DEVICE_BRIEFS : [])];
+const BRIEFS: Brief[] = ONLY ? ALL.filter((s) => ONLY.includes(s.name)) : ALL;
+const catalog = buildCatalog({ packs: PACKS });
 
 // OpenUI as its own apps use it: react-ui's chat library and its prompt
 // options, from a built checkout of thesysdev/openui (OPENUI_REPO).
@@ -47,7 +55,7 @@ async function openuiChatPrompt(): Promise<string> {
 }
 
 const FORMATS: Record<string, { system: string; hash: string }> = {
-  ours: { system: oursPrompt(), hash: promptHash() },
+  ours: { system: oursPrompt(catalog), hash: promptHash(catalog) },
   openui: { system: openuiPrompt(), hash: "openui-bench-fcca05af" },
   ...(process.argv.includes("openuichat")
     ? { openuichat: { system: await openuiChatPrompt(), hash: "openui-react-ui-chat" } }
@@ -127,6 +135,7 @@ async function worker() {
           cost: g.usage.cost ?? null,
           ms: g.ms,
           prompt: FORMATS[t.fmt].hash,
+          ...(t.fmt === "ours" && PACKS.length ? { packs: PACKS } : {}),
         }) + "\n",
       );
       console.log(`[${n}/${tasks.length + n}] ${id} ${g.text.length} chars, ${g.usage.completion_tokens} tokens, ${g.model}`);
