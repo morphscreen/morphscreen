@@ -1,4 +1,4 @@
-# houndUI format, v0 (draft)
+# houndUI format, v0.2 (draft)
 
 A response is Markdown with a small set of components written like JSX. Models
 already write both, so the format needs little teaching, and a half-written
@@ -19,8 +19,18 @@ prompt and the validator are generated from it.
 
 CommonMark plus GFM tables, limited to: ATX headings (`#` to `######`),
 paragraphs, emphasis and strong, inline code, links, images, unordered and
-ordered lists, block quotes, fenced code, thematic breaks and tables. Raw
-HTML is never rendered: anything that isn't a known component is text.
+ordered lists, block quotes, fenced code, thematic breaks and tables.
+
+Raw HTML is never rendered as HTML, but models write some anyway (`<strong>`
+and `<br>` in about one answer in ten), so it is read as formatting:
+
+- `<br>` is a line break, `<p>` and `<div>` are paragraph breaks (line breaks
+  inside a table cell), `<h1>` to `<h6>` are headings.
+- `<strong>`/`<b>`, `<em>`/`<i>`, `<u>`, `<s>`/`<del>`, `<code>`, `<small>`,
+  `<sub>`, `<sup>`, `<mark>` and `<kbd>` keep their meaning. Their attributes
+  are dropped and unclosed ones are closed where the text ends.
+- `<span>`, `<font>`, `<a>` and other layout tags are dropped; their text stays.
+- Anything else, and anything inside code, is text.
 
 ## Components
 
@@ -39,6 +49,17 @@ HTML is never rendered: anything that isn't a known component is text.
 - Only the attributes listed in the catalog exist. `!` in the prompt marks a
   required attribute; an enum lists every allowed value, the first being the
   default.
+- An attribute name means the same thing on every component, with the same
+  values: `tone` is always `neutral`, `info`, `success`, `warning` or `danger`.
+  (In v0.1 Stat's tones lacked `info` and Callout's lacked `neutral`; models
+  wrote the missing one in 8 of 10 answers.)
+
+### Aliases
+
+Some names models write on their own for something that exists: `<Table>` (a
+section holding a table), `<Column>` (one cell of Columns) and `<Buttons>` (a
+row of buttons). The catalog lists them under `aliases`; they are read as the
+component they mean and reported as a note, never taught in the prompt.
 
 ### Content kinds
 
@@ -46,7 +67,7 @@ HTML is never rendered: anything that isn't a known component is text.
 |---|---|
 | `any` | Markdown and components |
 | `text` | inline text (a label) |
-| `table` | a Markdown table: first column labels, other columns series |
+| `table` | a Markdown table: first column labels, other columns series; the separator row may be left out |
 | `images` | Markdown images |
 | `list` | a Markdown list |
 | `only:<Tag>` | only those components (`Tabs` holds `Tab`s) |

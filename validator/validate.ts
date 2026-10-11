@@ -19,9 +19,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 type AttrSpec = { type: string | string[]; required?: boolean; default?: unknown };
 type Component = { about: string; attrs: Record<string, unknown>; content: string; parent?: string };
-const catalog: { components: Record<string, Component> } = JSON.parse(
+const catalog: { components: Record<string, Component>; aliases?: Record<string, { as: string }> } = JSON.parse(
   readFileSync(join(here, "../spec/catalog.json"), "utf8"),
 );
+// An alias read as "group" is a plain container: any content, no attributes.
+const GROUP: Component = { about: "", attrs: {}, content: "any" };
 
 function attrSpec(raw: unknown): AttrSpec {
   return typeof raw === "object" && raw !== null && !Array.isArray(raw)
@@ -292,11 +294,13 @@ function textOf(n: Node): string {
   return n.children.map((c) => (c.kind === "text" ? c.text : "")).join("");
 }
 
+/** A Chart's table: the separator row under the header is optional there. */
 function parseTable(text: string): { header: string[]; rows: string[][] } | null {
   const lines = text.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|"));
-  if (lines.length < 2 || !/^\|?\s*:?-{2,}/.test(lines[1])) return null;
+  if (lines.length < 2) return null;
+  const sep = /^\|?\s*:?-{2,}/.test(lines[1]);
   const cells = (l: string) => l.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-  return { header: cells(lines[0]), rows: lines.slice(2).map(cells) };
+  return { header: cells(lines[0]), rows: lines.slice(sep ? 2 : 1).map(cells) };
 }
 
 function looksNumeric(v: string): boolean {
@@ -319,7 +323,12 @@ function validate(node: Node, parent: Node | null, errs: BenchError[], notes: st
 }
 
 function validateElement(n: Node, parent: Node, errs: BenchError[], notes: string[], strict: boolean): number {
-  const spec = catalog.components[n.name];
+  const alias = catalog.components[n.name] ? undefined : catalog.aliases?.[n.name]?.as;
+  const spec = catalog.components[n.name] ?? (alias === "group" ? GROUP : alias ? catalog.components[alias] : undefined);
+  if (alias && spec) {
+    notes.push(`alias <${n.name}> read as ${alias}`);
+    if (strict) errs.push({ cls: "hallucinated-component", detail: n.name });
+  }
   if (!spec) {
     errs.push({ cls: "hallucinated-component", detail: n.name });
     return validate(n, parent, errs, notes, strict);

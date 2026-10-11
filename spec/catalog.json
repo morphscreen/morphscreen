@@ -1,6 +1,6 @@
 {
-  "version": "0.1.0",
-  "notes": "One definition for the prompt and the validator. Attribute types: string, number, boolean, url, list (values separated by ' | '), or an enum given as an array. 'content' says what goes between the tags: any (Markdown and tags), text (plain inline text), table (a Markdown table), images (Markdown images), list (a Markdown list), only:<Tag> (just those tags), or none (self-closing).",
+  "version": "0.2.0",
+  "notes": "One definition for the prompt and the validator. Attribute types: string, number, boolean, url, list (values separated by ' | '), or an enum given as an array. 'content' says what goes between the tags: any (Markdown and tags), text (plain inline text), table (a Markdown table), images (Markdown images), list (a Markdown list), only:<Tag> (just those tags), or none (self-closing). 'aliases' are names models write on their own: each is read as an existing component, or as 'group' (a plain container that adds nothing), reported as a note and never taught in the prompt. Every attribute name means the same thing everywhere: tone is always neutral, info, success, warning or danger.",
   "components": {
     "Card": {
       "about": "a section, optionally with a header",
@@ -32,12 +32,13 @@
       "parent": "Tabs"
     },
     "Details": {
-      "about": "a collapsible section, closed until opened",
+      "about": "a collapsible section, closed until opened (open starts it open)",
       "attrs": {
         "title": {
           "type": "string",
           "required": true
-        }
+        },
+        "open": "boolean"
       },
       "content": "any"
     },
@@ -67,6 +68,7 @@
       "attrs": {
         "tone": {
           "type": [
+            "neutral",
             "info",
             "success",
             "warning",
@@ -90,7 +92,14 @@
           "required": true
         },
         "change": "string",
-        "note": "string"
+        "note": "string",
+        "tone": [
+          "neutral",
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ]
       },
       "content": "none"
     },
@@ -193,7 +202,8 @@
             "password",
             "url",
             "tel",
-            "search"
+            "search",
+            "date"
           ],
           "default": "text"
         },
@@ -286,7 +296,8 @@
           "required": true
         },
         "name": "string",
-        "hint": "string"
+        "hint": "string",
+        "required": "boolean"
       },
       "content": "none"
     },
@@ -303,7 +314,8 @@
         },
         "name": "string",
         "value": "string",
-        "hint": "string"
+        "hint": "string",
+        "required": "boolean"
       },
       "content": "none"
     },
@@ -333,9 +345,24 @@
           "default": "primary"
         },
         "href": "url",
-        "ask": "string"
+        "ask": "string",
+        "disabled": "boolean"
       },
       "content": "text"
+    }
+  },
+  "aliases": {
+    "Table": {
+      "as": "Card",
+      "about": "a section holding a Markdown table"
+    },
+    "Column": {
+      "as": "group",
+      "about": "one cell of Columns"
+    },
+    "Buttons": {
+      "as": "group",
+      "about": "a row of buttons"
     }
   }
 }
