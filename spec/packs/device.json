@@ -1,0 +1,92 @@
+{
+  "name": "device",
+  "version": "0.1.0",
+  "about": "The device's own hardware and apps: maps, camera, scanning, location and files. Native on every platform, with a web fallback that needs no JavaScript.",
+  "components": {
+    "Map": {
+      "about": "places on a map, from the Markdown table inside: the place first, then Address or Lat and Lng, then anything else; route draws a path through them in order",
+      "attrs": {
+        "title": "string",
+        "route": "boolean"
+      },
+      "content": "table"
+    },
+    "Camera": {
+      "about": "a form field that takes a photo with the camera",
+      "attrs": {
+        "label": {
+          "type": "string",
+          "required": true
+        },
+        "name": "string",
+        "facing": {
+          "type": [
+            "back",
+            "front"
+          ],
+          "default": "back"
+        },
+        "multiple": "boolean",
+        "hint": "string",
+        "required": "boolean"
+      },
+      "content": "none"
+    },
+    "Scan": {
+      "about": "a form field filled by scanning a barcode or QR code",
+      "attrs": {
+        "label": {
+          "type": "string",
+          "required": true
+        },
+        "name": "string",
+        "kind": {
+          "type": [
+            "any",
+            "qr",
+            "barcode"
+          ],
+          "default": "any"
+        },
+        "hint": "string",
+        "required": "boolean"
+      },
+      "content": "none"
+    },
+    "Location": {
+      "about": "a form field holding the user's location once they choose to share it",
+      "attrs": {
+        "label": {
+          "type": "string",
+          "required": true
+        },
+        "name": "string",
+        "precision": {
+          "type": [
+            "approximate",
+            "precise"
+          ],
+          "default": "approximate"
+        },
+        "hint": "string",
+        "required": "boolean"
+      },
+      "content": "none"
+    },
+    "File": {
+      "about": "a form field for attaching files",
+      "attrs": {
+        "label": {
+          "type": "string",
+          "required": true
+        },
+        "name": "string",
+        "accept": "list",
+        "multiple": "boolean",
+        "hint": "string",
+        "required": "boolean"
+      },
+      "content": "none"
+    }
+  }
+}

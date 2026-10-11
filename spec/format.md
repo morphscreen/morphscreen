@@ -106,6 +106,32 @@ a sentence. They render in place without breaking the table.
 Renderers strip emojis from everything a model writes (©, ® and ™ stay), and
 the prompt asks for none.
 
+## Device pack
+
+`spec/packs/device.json` reaches the device's own hardware and apps. Each
+component is native on every platform, and a web page without JavaScript gets
+a fallback that still works:
+
+| Component | iOS (SwiftUI) | Android (Compose) | Web with the DOM renderer | Web without JavaScript |
+|---|---|---|---|---|
+| `Map` | MapKit, markers, route; addresses geocoded on device | Maps Compose or osmdroid | MapLibre with OpenStreetMap tiles | numbered pins on a plain schematic, no tiles; every place links to OpenStreetMap |
+| `Camera` | camera capture, or the photo library | CameraX / `TakePicture` | `capture` file input | `<input type="file" accept="image/*" capture>` |
+| `Scan` | VisionKit `DataScannerViewController` | ML Kit barcode scanning | `BarcodeDetector`, else typing | type the code or photograph it |
+| `Location` | `LocationButton` (one-time permission) | fused location provider | Geolocation API | a city or address field |
+| `File` | `fileImporter` | `OpenDocument` | file input | file input, `accept` from the list |
+
+Rules that hold on every platform:
+
+- The model only asks. Nothing is captured, read or sent until the user acts:
+  a tap opens the camera or shares the location, and values leave the device
+  only when the user submits the form they belong to.
+- The operating system's own permission prompts apply; a renderer never works
+  around a refused permission, it falls back to the typed field.
+- `Location` defaults to approximate. Precise location needs `precision="precise"`
+  and the platform's precise-location permission.
+- Device components are form fields: their values are submitted with the
+  form, photos and files as multipart uploads, a location as coordinates.
+
 ## Streaming
 
 The format is designed so the core only ever reads the new text and never

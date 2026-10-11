@@ -542,7 +542,7 @@ function chart(attrs: Record<string, string | true>, text: string): string {
 
 const tone = (v: unknown, allowed: string[], fallback: string) => {
   const s = String(v ?? "").toLowerCase();
-  const syn: Record<string, string> = { error: "danger", critical: "danger", warn: "warning", default: "neutral" };
+  const syn: Record<string, string> = { error: "danger", critical: "danger", warn: "warning", default: "neutral", sm: "small", md: "medium", lg: "large" };
   const t = syn[s] ?? s;
   return allowed.includes(t) ? t : fallback;
 };
@@ -601,6 +601,64 @@ function children(n: Node, depth: number): string {
   }
   flush();
   return out.join("\n");
+}
+
+// ---------- device pack: web fallbacks with no JavaScript ----------
+
+/** File types models name in accept="PDF | Images" as the browser's accept list. */
+function acceptList(v: unknown): string {
+  const known: Record<string, string> = { pdf: ".pdf,application/pdf", image: "image/*", images: "image/*", photo: "image/*", photos: "image/*", video: "video/*", videos: "video/*", audio: "audio/*" };
+  return list(v).map((t) => known[t.toLowerCase()] ?? (/^[.\w-]+(\/[\w.*+-]+)?$/.test(t) ? t : "")).filter(Boolean).join(",");
+}
+
+/**
+ * Places from the table inside a Map. Native renderers show a real map; the
+ * page draws the places it has coordinates for as numbered pins on a plain
+ * schematic (no map tiles, so no third-party requests and nothing for a CSP
+ * to block) and lists every place with a link that opens it in a map.
+ */
+function map(attrs: Record<string, string | true>, text: string): string {
+  const rows = text.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|"));
+  if (!rows.length) return "";
+  const head = cells(rows[0]).map((h) => h.toLowerCase());
+  const body = rows.slice(rows.length > 1 && /^\|?\s*:?-{2,}/.test(rows[1]) ? 2 : 1).map(cells);
+  const col = (re: RegExp) => head.findIndex((h, k) => k > 0 && re.test(h));
+  const [latK, lngK, addrK] = [col(/^lat/), col(/^(lng|lon|long)/), col(/address|location|where/)];
+  const places = body.map((r) => {
+    const lat = latK > 0 ? Number(r[latK]) : NaN, lng = lngK > 0 ? Number(r[lngK]) : NaN;
+    const known = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    const rest = r.map((v, k) => (k > 0 && k !== latK && k !== lngK && k !== addrK && v ? v : "")).filter(Boolean);
+    return { name: r[0] ?? "", address: addrK > 0 ? r[addrK] ?? "" : "", lat, lng, known, rest };
+  });
+  const link = (p: (typeof places)[number]) => esc(
+    p.known
+      ? `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}`
+      : `https://www.openstreetmap.org/search?query=${encodeURIComponent([p.name, p.address].filter(Boolean).join(", "))}`);
+  const pinned = places.map((p, i) => ({ ...p, i })).filter((p) => p.known);
+  let svg = "";
+  if (pinned.length) {
+    // Equirectangular, longitudes scaled by the latitude so distances look right.
+    const W = chartWidth, H = Math.round(W * 0.5), pad = 28;
+    const k = Math.cos((pinned.reduce((a, p) => a + p.lat, 0) / pinned.length) * (Math.PI / 180));
+    const xs = pinned.map((p) => p.lng * k), ys = pinned.map((p) => -p.lat);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const scale = Math.min((W - 2 * pad) / (x1 - x0 || 1), (H - 2 * pad) / (y1 - y0 || 1));
+    const px = (p: (typeof pinned)[number]) => [W / 2 + (p.lng * k - (x0 + x1) / 2) * scale, H / 2 + (-p.lat - (y0 + y1) / 2) * scale];
+    const route = attrs.route === true || String(attrs.route) === "true";
+    svg =
+      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(String(attrs.title ?? "Map"))}">` +
+      (route && pinned.length > 1 ? `<path class="route" d="${pinned.map((p, j) => `${j ? "L" : "M"}${px(p).map(f1).join(",")}`).join("")}"/>` : "") +
+      pinned.map((p) => {
+        const [x, y] = px(p);
+        return `<a href="${link(p)}"><circle class="pin" cx="${f1(x)}" cy="${f1(y)}" r="11"/><text x="${f1(x)}" y="${f1(y + 4)}" text-anchor="middle">${p.i + 1}</text></a>`;
+      }).join("") +
+      `</svg>`;
+  }
+  const items = places.map((p) =>
+    `<li><a href="${link(p)}">${inline(p.name)}</a>${p.address ? `<small>${inline(p.address)}</small>` : ""}${p.rest.length ? `<small>${p.rest.map(inline).join(" · ")}</small>` : ""}</li>`,
+  );
+  const caption = attrs.title ? `<figcaption>${title(attrs.title)}</figcaption>` : "";
+  return `<figure class="map">${caption}${svg}<ol class="places">${items.join("")}</ol></figure>`;
 }
 
 function field(label: string, control: string, hint: unknown) {
@@ -708,7 +766,24 @@ function renderNode(n: Node, depth: number): string {
     case "FollowUps":
       return `<nav class="followups">${textOf(n).split("\n").map((l) => l.trim().match(/^([-*+]|\d+[.)])\s+(.*)$/)?.[2]).filter(Boolean).map((q) => `<a href="?ask=${encodeURIComponent(q!)}">${inline(q!)}</a>`).join("")}</nav>`;
     case "Form":
-      return `<form method="post" class="form">${children(n, depth)}</form>`;
+      return `<form method="post" enctype="multipart/form-data" class="form">${children(n, depth)}</form>`;
+    case "Map":
+      return map(a, textOf(n));
+    case "Camera": {
+      // capture opens the camera on phones; elsewhere it's a file picker for images.
+      const facing = tone(a.facing, ["back", "front"], "back") === "front" ? "user" : "environment";
+      return field(String(a.label ?? ""), `<input type="file" name="${esc(name)}" accept="image/*" capture="${facing}"${a.multiple === true || String(a.multiple) === "true" ? " multiple" : ""}${a.required ? " required" : ""}>`, a.hint);
+    }
+    case "Scan":
+      // Scanning needs a script or the app; the page takes the code typed, or a photo of it.
+      return field(String(a.label ?? ""), `<input name="${esc(name)}" placeholder="Type the code"${a.required ? " required" : ""}><input type="file" name="${esc(name)}-photo" accept="image/*" capture="environment" aria-label="Or a photo of the code">`, a.hint);
+    case "Location":
+      // Reading the location needs a script or the app; the page asks for a place instead.
+      return field(String(a.label ?? ""), `<input name="${esc(name)}" placeholder="City or address" autocomplete="street-address"${a.required ? " required" : ""}>`, a.hint);
+    case "File": {
+      const accept = acceptList(a.accept);
+      return field(String(a.label ?? ""), `<input type="file" name="${esc(name)}"${accept ? ` accept="${esc(accept)}"` : ""}${a.multiple === true || String(a.multiple) === "true" ? " multiple" : ""}${a.required ? " required" : ""}>`, a.hint);
+    }
     case "Input":
       return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone(a.type, ["text", "email", "number", "password", "url", "tel", "search", "date"], "text")}"${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
     case "TextArea":
@@ -721,11 +796,12 @@ function renderNode(n: Node, depth: number): string {
       return field(`${a.label ?? ""}`, `<input type="range" name="${esc(name)}" min="${s("min")}" max="${s("max")}"${a.step ? ` step="${s("step")}"` : ""}${a.value !== undefined ? ` value="${s("value")}"` : ""}><span class="range"><small>${s("min")}</small><small>${s("max")}</small></span>`, undefined);
     case "Checkboxes":
     case "Radio":
-      return `<fieldset class="field"><legend>${s("label")}</legend>${list(a.options).map((o) => `<label class="choice"><input type="${n.name === "Radio" ? "radio" : "checkbox"}" name="${esc(name)}" value="${esc(o)}"${String(a.value) === o ? " checked" : ""}${n.name === "Radio" && (a.required === true || String(a.required) === "true") ? " required" : ""}>${esc(o)}</label>`).join("")}${a.hint ? `<small>${s("hint")}</small>` : ""}</fieldset>`;
+      return `<fieldset class="field"><legend>${s("label")}</legend>${list(a.options).map((o) => `<label class="choice"><input type="${n.name === "Radio" ? "radio" : "checkbox"}" name="${esc(name)}" value="${esc(o)}"${(n.name === "Radio" ? String(a.value) === o : list(a.value).includes(o)) ? " checked" : ""}${n.name === "Radio" && (a.required === true || String(a.required) === "true") ? " required" : ""}>${esc(o)}</label>`).join("")}${a.hint ? `<small>${s("hint")}</small>` : ""}</fieldset>`;
     case "Switch":
       return `<label class="switch"><input type="checkbox" role="switch" name="${esc(name)}"${a.value === true || String(a.value) === "true" ? " checked" : ""}><span>${s("label")}</span></label>`;
     case "Button": {
-      const variant = tone(a.variant, ["primary", "secondary", "tertiary", "danger"], "primary");
+      const size = tone(a.size, ["small", "large"], "");
+      const variant = `${tone(a.variant, ["primary", "secondary", "tertiary", "danger"], "primary")}${size ? ` ${size}` : ""}`;
       const label = inline(textOf(n).trim());
       if (a.disabled === true || String(a.disabled) === "true") return `<button class="btn ${variant}" disabled>${label}</button>`;
       if (a.href) return `<a class="btn ${variant}" href="${s("href")}">${label}</a>`;

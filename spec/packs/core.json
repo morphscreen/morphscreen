@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "about": "Always included: layout, text blocks, numbers, charts, forms and buttons.",
   "components": {
     "Card": {
@@ -173,7 +173,8 @@
         "x": "string",
         "y": "string"
       },
-      "content": "table"
+      "content": "table",
+      "columns": "numeric"
     },
     "FollowUps": {
       "about": "suggested next questions the user can tap",
@@ -297,6 +298,7 @@
           "required": true
         },
         "name": "string",
+        "value": "list",
         "hint": "string",
         "required": "boolean"
       },
@@ -347,7 +349,15 @@
         },
         "href": "url",
         "ask": "string",
-        "disabled": "boolean"
+        "disabled": "boolean",
+        "size": {
+          "type": [
+            "medium",
+            "small",
+            "large"
+          ],
+          "default": "medium"
+        }
       },
       "content": "text"
     }

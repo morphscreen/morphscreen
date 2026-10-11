@@ -249,6 +249,21 @@ progress::-moz-progress-bar { background: var(--ink); border-radius: 3px; }
 .chart.side .legend .v { margin-left: auto; color: var(--ink); }
 @media (max-width: 520px) { .chart.side { grid-template-columns: 1fr; } .chart.side svg { max-width: 220px; margin: 0 auto var(--s3); } }
 
+/* ---------- Device pack ---------- */
+input[type="file"] { height: auto; padding: 7px 10px; font-size: .88em; color: var(--ink-2); }
+input[type="file"]::file-selector-button { font: inherit; font-weight: 550; margin-right: 10px; padding: 4px 10px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); cursor: pointer; }
+.field > input + input[type="file"] { margin-top: 2px; }
+.map svg { display: block; width: 100%; height: auto; background: var(--tile); border-radius: var(--r); }
+.map figcaption { font-weight: 600; font-size: .92em; margin-bottom: var(--s3); }
+.map .route { fill: none; stroke: var(--c1); stroke-width: 2; stroke-dasharray: 5 4; }
+.map .pin { fill: var(--c1); stroke: var(--surface); stroke-width: 2; }
+.map svg text { fill: var(--surface); font: 600 11px var(--font); }
+.places { margin-top: var(--s3); padding-left: 1.6em; }
+.places li { padding: 2px 0; }
+.places li::marker { font-weight: 600; color: var(--ink-3); }
+.places a { font-weight: 550; }
+.places small { display: block; color: var(--ink-3); font-size: .86em; }
+
 /* ---------- A component with no renderer: its attributes as a list ---------- */
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s4); font-size: .92em; }
 .facts dt { color: var(--ink-3); }
@@ -314,7 +329,8 @@ fieldset.field { gap: var(--s2); }
 .btn.secondary:hover { border-color: var(--ink-3); opacity: 1; }
 .btn.tertiary { background: transparent; border-color: transparent; color: var(--ink-2); }
 .btn.danger { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
-td .btn { height: 28px; padding: 0 10px; font-size: .85em; }
+td .btn, .btn.small { height: 28px; padding: 0 10px; font-size: .85em; }
+.btn.large { height: 44px; padding: 0 20px; font-size: 1em; }
 .cell > .actions, .cell > .btn { margin-top: auto; }
 .cols.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 640px) { .cols.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

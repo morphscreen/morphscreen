@@ -19,8 +19,10 @@ const acme: Pack = {
   aliases: { Product: { as: "ProductCard" } },
 };
 
-test("core alone gives the v0.2 prompt the benchmark runs used", () => {
-  assert.equal(promptHash(), "89aaec82c8b7");
+// Pinned so a prompt change is always deliberate: update it together with a
+// benchmark run of the new prompt (v0.2 was 89aaec82c8b7).
+test("core alone gives the v0.3 prompt", () => {
+  assert.equal(promptHash(), "fd3a56d4fef9");
 });
 
 test("a customer's components are taught after core's", () => {

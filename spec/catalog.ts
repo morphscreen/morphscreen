@@ -14,6 +14,8 @@
 // rest. content says what goes between the tags: any (Markdown and tags), text
 // (inline text, a label), table (a Markdown table), images (Markdown images),
 // list (a Markdown list), only:<Tag> (just those tags), or none (self-closing).
+// "columns": "numeric" on a table component means the columns after the first
+// hold numbers, as a chart's do.
 // Aliases are names models write on their own: each is read as a component, or
 // as "group" (a plain container), reported as a note and never taught.
 //
@@ -27,7 +29,14 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 
 export type AttrSpec = string | string[] | { type: string | string[]; required?: boolean; default?: unknown };
-export type Component = { about: string; attrs: Record<string, AttrSpec>; content: string; parent?: string };
+export type Component = {
+  about: string;
+  attrs: Record<string, AttrSpec>;
+  content: string;
+  parent?: string;
+  /** With content "table": "numeric" means every column after the first holds numbers (a chart's series). */
+  columns?: "numeric";
+};
 export type Alias = { as: string; about?: string };
 export type Pack = { name: string; version: string; about?: string; components: Record<string, Component>; aliases?: Record<string, Alias> };
 export type Catalog = {
@@ -63,6 +72,7 @@ function problems(name: string, c: Component, where: string): string[] {
   if (!c.about?.trim()) out.push(`${at}: needs "about", the one line the model reads`);
   const only = c.content?.startsWith("only:") ? c.content.slice(5) : null;
   if (!CONTENT.has(c.content) && !(only && NAME.test(only))) out.push(`${at}: unknown content "${c.content}"`);
+  if (c.columns !== undefined && (c.columns !== "numeric" || c.content !== "table")) out.push(`${at}: columns is "numeric", and only on a table`);
   for (const [attr, raw] of Object.entries(c.attrs ?? {})) {
     if (!/^[a-z][A-Za-z0-9]*$/.test(attr)) out.push(`${at}.${attr}: attribute names are camelCase`);
     const s = attrSpec(raw);

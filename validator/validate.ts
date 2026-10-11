@@ -54,6 +54,9 @@ const SYNONYMS: Record<string, string> = {
   ghost: "tertiary",
   link: "tertiary",
   destructive: "danger",
+  sm: "small",
+  md: "medium",
+  lg: "large",
 };
 
 type Node = {
@@ -382,6 +385,7 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
         errs.push({ cls: "required-field", detail: `${n.name} needs a Markdown table` });
         return count;
       }
+      if (spec.columns !== "numeric") return count + t.rows.length;
       const series = t.header.slice(1);
       const numeric = t.rows.every((r) => r.slice(1).every((v) => v === "" || looksNumeric(v)));
       if (!series.length || !numeric) errs.push({ cls: "signature-mismatch", detail: `${n.name} data not numeric` });
