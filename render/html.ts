@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 type Component = { attrs: Record<string, unknown>; content: string; parent?: string };
-const catalog: { components: Record<string, Component> } = JSON.parse(
+const catalog: { components: Record<string, Component>; aliases?: Record<string, { as: string }> } = JSON.parse(
   readFileSync(join(here, "../spec/catalog.json"), "utf8"),
 );
 
@@ -29,14 +29,17 @@ function unwrap(src: string): string {
 /** Components inside a table row, and Badge or Button inside a sentence,
  * stay in the text, so the Markdown around them survives; inline() renders them. */
 function protectInline(src: string): string {
+  // Code spans are left alone: `<Card>` there is text.
+  const outsideCode = (line: string, f: (part: string) => string) =>
+    line.split(/(`[^`\n]*`)/).map((part, k) => (k % 2 ? part : f(part))).join("");
   return src
     .split("\n")
     .map((line) => {
       const t = line.trim();
-      if (t.startsWith("|")) return line.replace(/<(\/?)([A-Z][A-Za-z0-9]*)\b/g, `${SENTINEL}$1$2`);
+      if (t.startsWith("|")) return outsideCode(line, (p) => p.replace(/<(\/?)([A-Z][A-Za-z0-9]*)\b/g, `${SENTINEL}$1$2`));
       const inlineOnly = /^<(Badge|Button)\b/.test(t);
       if (inlineOnly && !/[^>]\s*<(Badge|Button)\b/.test(t.slice(1))) return line;
-      return line.replace(/<(\/?)(Badge|Button)\b/g, `${SENTINEL}$1$2`);
+      return outsideCode(line, (p) => p.replace(/<(\/?)(Badge|Button)\b/g, `${SENTINEL}$1$2`));
     })
     .join("\n");
 }
@@ -103,6 +106,17 @@ function parse(src: string): Node {
       continue;
     }
     const c = src[i];
+    // A code span is text, tags and all.
+    if (c === "`") {
+      const end = src.indexOf("`", i + 1);
+      const nl = src.indexOf("\n", i + 1);
+      if (end > 0 && (nl < 0 || end < nl)) {
+        text += src.slice(i, end + 1);
+        i = end + 1;
+        lineStart = false;
+        continue;
+      }
+    }
     if (c === "<" && src[i + 1] === "/" && /[A-Z]/.test(src[i + 2] ?? "")) {
       const end = src.indexOf(">", i);
       if (end > 0) {
@@ -139,6 +153,52 @@ function parse(src: string): Node {
 // ---------- Markdown (the format's subset) ----------
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** A dash between words never starts a line. */
+const dashes = (s: string) => s.replace(/ ([-–—]) /g, " $1 ");
+const title = (v: unknown) => dashes(esc(String(v ?? "")));
+
+// Models write some HTML for formatting even when told not to. Line breaks and
+// paragraphs become Markdown, inline formatting tags are kept without their
+// attributes, and other tags are dropped. Nothing else of HTML is rendered.
+const BR = "\u0003";
+const FORMAT: Record<string, string> = {
+  strong: "strong", b: "strong", em: "em", i: "em", u: "u", s: "s", del: "s", code: "code",
+  small: "small", sub: "sub", sup: "sup", mark: "mark", kbd: "kbd",
+};
+
+function fromHtml(text: string): string {
+  let fence = false;
+  return text
+    .split("\n")
+    .map((line) => {
+      if (line.trim().startsWith("```")) fence = !fence;
+      if (fence || line.trim().startsWith("```")) return line;
+      const row = line.trim().startsWith("|");
+      return line
+        .replace(/<br\s*\/?>/gi, BR)
+        .replace(/<h([1-6])\b[^>]*>(.*?)<\/h\1>/gi, (_m, n, t) => (row ? `**${t}**${BR}` : `\n\n${"#".repeat(Number(n))} ${t}\n\n`))
+        .replace(/<\/?(p|div|li|ul|ol)\b[^>]*>/gi, row ? BR : "\n\n")
+        .replace(/<\/?(span|font|center|section|article|header|footer|label|a)\b[^>]*>/gi, "");
+    })
+    .join("\n");
+}
+
+/** Turns escaped formatting tags back into tags, balanced so none leaks out. */
+function formatTags(html: string): string {
+  const open: string[] = [];
+  const out = html.replace(/&lt;(\/?)([a-zA-Z]+)(?:\s(?:(?!&gt;).)*?)?\/?&gt;/g, (m, close, t) => {
+    const tag = FORMAT[t.toLowerCase()];
+    if (!tag) return m;
+    if (!close) {
+      open.push(tag);
+      return `<${tag}>`;
+    }
+    const k = open.lastIndexOf(tag);
+    if (k < 0) return "";
+    return open.splice(k).reverse().map((x) => `</${x}>`).join("");
+  });
+  return out + open.reverse().map((x) => `</${x}>`).join("");
+}
 
 function inline(s: string): string {
   // Inline components first, protected from escaping.
@@ -160,8 +220,10 @@ function inline(s: string): string {
     })
     // A stray closing tag left over
     .replace(new RegExp(`${SENTINEL}\\/[A-Z][A-Za-z0-9]*>`, "g"), "");
-  let out = esc(marked.replace(new RegExp(SENTINEL, "g"), "<"));
-  out = out
+  let out = formatTags(esc(marked.replace(new RegExp(SENTINEL, "g"), "<")));
+  out = dashes(out)
+    .replace(new RegExp(`^[\\s${BR}]+|[\\s${BR}]+$`, "g"), "")
+    .replace(new RegExp(`\\s*${BR}[\\s${BR}]*`, "g"), "<br>")
     .replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (_m, alt, src) => `<img src="${src}" alt="${alt}" loading="lazy">`)
     .replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, (_m, t, href) => `<a href="${href}">${t}</a>`)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
@@ -176,7 +238,7 @@ function cells(line: string): string[] {
 }
 
 function markdown(text: string, depth: number): string {
-  const lines = text.split("\n");
+  const lines = fromHtml(text).split("\n");
   const out: string[] = [];
   let para: string[] = [];
   const endPara = () => {
@@ -267,10 +329,53 @@ const num = (v: string) => {
   const mult = { k: 1e3, m: 1e6, b: 1e9 }[(m[2] ?? "").toLowerCase() as "k" | "m" | "b"] ?? 1;
   return Number(m[1]) * mult;
 };
-const fmt = (n: number) =>
-  Math.abs(n) >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : `${+n.toFixed(2)}`;
-const cls = (k: number) => `s${(k % 6) + 1}`;
+const fmt = (n: number, d = 1) =>
+  Math.abs(n) >= 1e6 ? `${+(n / 1e6).toFixed(d)}M` : Math.abs(n) >= 1e3 ? `${+(n / 1e3).toFixed(d)}k` : `${+n.toFixed(Math.max(d, 2))}`;
+/** Axis labels with just enough decimals that no two ticks read the same. */
+const tickFmt = (ticks: number[]) => {
+  for (let d = 1; d < 4; d++) {
+    const out = ticks.map((t) => fmt(t, d));
+    if (new Set(out).size === out.length) return out;
+  }
+  return ticks.map((t) => fmt(t, 4));
+};
+const cls = (k: number) => `s${(k % 8) + 1}`;
 const f1 = (n: number) => n.toFixed(1);
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** ISO dates on an axis read as "Jan 15", or "Jan" for months. */
+function axisLabels(labels: string[]): string[] {
+  const month = (l: string) => MONTHS[Number(l.slice(5, 7)) - 1];
+  if (labels.length && labels.every((l) => /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(l)))
+    return labels.map((l) => `${month(l)} ${Number(l.slice(8, 10))}`);
+  if (labels.length && labels.every((l) => /^\d{4}-(0[1-9]|1[0-2])$/.test(l))) {
+    const years = new Set(labels.map((l) => l.slice(0, 4))).size;
+    return labels.map((l) => (years > 1 ? `${month(l)} ${l.slice(2, 4)}` : month(l)));
+  }
+  return labels;
+}
+
+/** A monotone curve through the points (no overshoot past the data), as d3's monotoneX draws it. */
+function curve(pts: number[][]): string {
+  const n = pts.length;
+  const xy = (x: number, y: number) => `${f1(x)},${f1(y)}`;
+  if (n < 3) return pts.map(([x, y], i) => `${i ? "L" : "M"}${xy(x, y)}`).join("");
+  const dx: number[] = [], sl: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = pts[i + 1][0] - pts[i][0];
+    sl[i] = (pts[i + 1][1] - pts[i][1]) / (dx[i] || 1);
+  }
+  const m = [sl[0]];
+  for (let i = 1; i < n - 1; i++)
+    m[i] = sl[i - 1] * sl[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / sl[i - 1] + (dx[i] + 2 * dx[i - 1]) / sl[i]);
+  m[n - 1] = sl[n - 2];
+  let d = `M${xy(pts[0][0], pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += `C${xy(pts[i][0] + h, pts[i][1] + m[i] * h)} ${xy(pts[i + 1][0] - h, pts[i + 1][1] - m[i + 1] * h)} ${xy(pts[i + 1][0], pts[i + 1][1])}`;
+  }
+  return d;
+}
 
 /** Round axis ticks: 0 and 4 nice steps up to at least the max. */
 function niceTicks(min: number, max: number): number[] {
@@ -294,21 +399,28 @@ function chart(attrs: Record<string, string | true>, text: string): string {
   const series = head.slice(1).map((name, k) => ({ name, values: data.map((r) => num(r[k + 1] ?? "")) }));
   const type = String(attrs.type ?? "bar").toLowerCase();
   const round = type === "pie" || type === "donut";
-  const caption =
-    attrs.title || attrs.y
-      ? `<figcaption><span>${esc(String(attrs.title ?? ""))}</span>${attrs.y ? `<span class="axis">${esc(String(attrs.y))}</span>` : ""}</figcaption>`
-      : "";
+  // A pie has no axis, so its y label means nothing.
+  const axis = attrs.y && !round ? `<span class="axis">${esc(String(attrs.y))}</span>` : "";
+  const caption = attrs.title || axis ? `<figcaption><span>${title(attrs.title)}</span>${axis}</figcaption>` : "";
+  const vals = round ? (series[0]?.values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0)) ?? []) : [];
+  const total = vals.reduce((a, b) => a + b, 0) || 1;
+  // A pie's legend carries each slice's share; with room, it sits beside the pie.
+  const side = round && chartWidth >= 480;
   const legendNames = round ? labels : series.length > 1 ? series.map((s) => s.name) : [];
+  const share = (k: number) => {
+    const p = (vals[k] / total) * 100;
+    return `<span class="v">${p > 0 && p < 1 ? "<1" : Math.round(p)}%</span>`;
+  };
   const legend = legendNames.length
-    ? `<ul class="legend">${legendNames.map((n, k) => `<li><i class="${cls(k)}"></i>${esc(n)}</li>`).join("")}</ul>`
+    ? `<ul class="legend">${legendNames.map((n, k) => `<li><i class="${cls(k)}"></i>${esc(n)}${round ? share(k) : ""}</li>`).join("")}</ul>`
     : "";
   // Drawn at about the width it will be shown at, so labels stay legible.
-  const W = chartWidth;
-  const H = round || type === "radar" ? Math.round(W * 0.45) + 40 : Math.round(W * 0.36) + 24;
+  const W = side ? 240 : chartWidth;
+  // Too narrow for axes (a chart in a four-across tile): a sparkline, just the data.
+  const spark = !round && type !== "radar" && type !== "horizontal" && W < 170;
+  const H = side ? 240 : round || type === "radar" ? Math.round(W * 0.45) + 40 : spark ? Math.round(W * 0.42) : Math.round(W * 0.36) + 24;
   let svg = "";
   if (round) {
-    const vals = series[0]?.values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0)) ?? [];
-    const total = vals.reduce((a, b) => a + b, 0) || 1;
     const r = Math.min(W, H) / 2 - 8;
     const cx = W / 2, cy = H / 2, ri = type === "donut" ? r * 0.6 : 0;
     let a0 = -Math.PI / 2;
@@ -351,13 +463,14 @@ function chart(attrs: Record<string, string | true>, text: string): string {
     const ticks = niceTicks(lo, hi || 1);
     lo = ticks[0];
     hi = ticks[ticks.length - 1];
-    const L = horizontal ? Math.min(120, W * 0.3) : 40, R = 8, T = 8, B = horizontal ? 24 : 28;
+    const tl = tickFmt(ticks);
+    const L = spark ? 2 : horizontal ? Math.min(120, W * 0.3) : 40, R = spark ? 2 : 8, T = spark ? 4 : 8, B = spark ? 4 : horizontal ? 24 : 28;
     const pw = W - L - R, ph = H - T - B;
     if (horizontal) {
       const x = (v: number) => L + ((v - lo) / (hi - lo || 1)) * pw;
       const bh = ph / Math.max(labels.length, 1);
       svg =
-        ticks.map((t) => `<line class="grid" x1="${f1(x(t))}" x2="${f1(x(t))}" y1="${T}" y2="${T + ph}"/><text x="${f1(x(t))}" y="${H - 6}" text-anchor="middle">${fmt(t)}</text>`).join("") +
+        ticks.map((t, k) => `<line class="grid" x1="${f1(x(t))}" x2="${f1(x(t))}" y1="${T}" y2="${T + ph}"/><text x="${f1(x(t))}" y="${H - 6}" text-anchor="middle">${tl[k]}</text>`).join("") +
         labels.map((lab, i) => {
           const h = Math.min(22, (bh * 0.66) / series.length);
           const top = T + i * bh + (bh - h * series.length) / 2;
@@ -371,19 +484,28 @@ function chart(attrs: Record<string, string | true>, text: string): string {
     } else {
       const y = (v: number) => T + ph - ((v - lo) / (hi - lo || 1)) * ph;
       const bw = pw / Math.max(labels.length, 1);
-      const every = Math.ceil(labels.length / Math.max(3, Math.floor(W / 75)));
-      svg =
-        ticks.map((t) => `<line class="${t === 0 ? "base" : "grid"}" x1="${L}" x2="${W - R}" y1="${f1(y(t))}" y2="${f1(y(t))}"/><text x="${L - 8}" y="${f1(y(t) + 4)}" text-anchor="end">${fmt(t)}</text>`).join("") +
-        labels.map((lab, i) => (i % every ? "" : `<text x="${f1(L + bw * i + bw / 2)}" y="${H - 8}" text-anchor="middle">${esc(lab.length > 10 ? lab.slice(0, 9) + "…" : lab)}</text>`)).join("");
+      const shown = axisLabels(labels);
+      // Every k-th label, as many characters as its share of the axis holds
+      // (12px text is up to about 7px a character), kept inside the chart's edges.
+      const every = Math.ceil(labels.length / Math.max(3, Math.floor(pw / 70)));
+      const room = Math.max(4, Math.floor((bw * every - 10) / 7));
+      svg = spark ? "" :
+        ticks.map((t, k) => `<line class="${t === 0 ? "base" : "grid"}" x1="${L}" x2="${W - R}" y1="${f1(y(t))}" y2="${f1(y(t))}"/><text x="${L - 8}" y="${f1(y(t) + 4)}" text-anchor="end">${tl[k]}</text>`).join("") +
+        shown.map((lab, i) => {
+          if (i % every) return "";
+          const t = lab.length > room ? lab.slice(0, room - 1) + "…" : lab;
+          const half = t.length * 3.5;
+          const x = Math.min(Math.max(L + bw * i + bw / 2, half), W - half);
+          return `<text x="${f1(x)}" y="${H - 8}" text-anchor="middle">${esc(t)}</text>`;
+        }).join("");
       if (lineLike) {
         svg += series.map((s, j) => {
           const pts = s.values.map((v, i) => (Number.isFinite(v) ? [L + bw * i + bw / 2, y(v)] : null)).filter((p): p is number[] => p !== null);
           if (type === "scatter") return pts.map(([px, py]) => `<circle class="${cls(j)}" cx="${f1(px)}" cy="${f1(py)}" r="4"/>`).join("");
-          const line = pts.map(([px, py]) => `${f1(px)},${f1(py)}`).join(" ");
-          const area = type === "area" && pts.length
-            ? `<polygon class="fill ${cls(j)}" points="${f1(pts[0][0])},${f1(y(lo))} ${line} ${f1(pts[pts.length - 1][0])},${f1(y(lo))}"/>`
-            : "";
-          return `${area}<polyline class="${cls(j)}" points="${line}"/>`;
+          if (!pts.length) return "";
+          const d = curve(pts);
+          const area = type === "area" ? `<path class="fill ${cls(j)}" d="${d}L${f1(pts[pts.length - 1][0])},${f1(y(lo))}L${f1(pts[0][0])},${f1(y(lo))}Z"/>` : "";
+          return `${area}<path class="line ${cls(j)}" d="${d}"/>`;
         }).join("");
       } else {
         svg += labels.map((_, i) => {
@@ -404,7 +526,7 @@ function chart(attrs: Record<string, string | true>, text: string): string {
     }
   }
   const label = esc(String(attrs.title ?? `${type} chart`));
-  return `<figure class="chart">${caption}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${svg}</svg>${legend}</figure>`;
+  return `<figure class="chart${side ? " side" : ""}">${caption}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${svg}</svg>${legend}</figure>`;
 }
 
 // ---------- components ----------
@@ -418,7 +540,10 @@ const tone = (v: unknown, allowed: string[], fallback: string) => {
 const list = (v: unknown) => String(v ?? "").split(/\s*\|\s*/).filter(Boolean);
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 let tabsCounter = 0;
-let chartWidth = 600;
+// The width a chart will be shown at, so its 12px text stays 12px: the answer's
+// content width at the top, a tile's inner width inside Columns.
+const CONTENT_WIDTH = 700;
+let chartWidth = CONTENT_WIDTH;
 
 /** Whether any stat label would wrap at this column count (about 7px a character at label size). */
 function labelsWrap(items: Child[], cols: number): boolean {
@@ -434,6 +559,12 @@ function maxTableCols(c: Child): number {
     return max;
   }
   return Math.max(0, ...c.children.map(maxTableCols));
+}
+
+/** Longest Stat value inside a node, in characters. */
+function longestValue(c: Child): number {
+  if (typeof c === "string") return 0;
+  return Math.max(c.name === "Stat" ? String(c.attrs.value ?? "").length : 0, ...c.children.map(longestValue));
 }
 
 function textOf(n: Node): string {
@@ -468,31 +599,53 @@ function field(label: string, control: string, hint: unknown) {
 }
 
 function renderNode(n: Node, depth: number): string {
+  // Names models write on their own render as the component they mean.
+  const alias = catalog.components[n.name] ? undefined : catalog.aliases?.[n.name]?.as;
+  if (alias) return alias === "group" ? children(n, depth) : renderNode({ ...n, name: alias }, depth);
   const a = n.attrs;
   const s = (k: string) => (a[k] === undefined || a[k] === true ? "" : esc(String(a[k])));
   const name = String(a.name ?? slug(String(a.label ?? "field")));
   switch (n.name) {
     case "Card": {
       const h = depth ? 3 : 2;
-      const header = a.title || a.subtitle ? `<header>${a.title ? `<h${h}>${s("title")}</h${h}>` : ""}${a.subtitle ? `<p>${s("subtitle")}</p>` : ""}</header>` : "";
+      const header = a.title || a.subtitle ? `<header>${a.title ? `<h${h}>${title(a.title)}</h${h}>` : ""}${a.subtitle ? `<p>${s("subtitle")}</p>` : ""}</header>` : "";
       return `<section class="${depth ? "group" : "card"}">${header}${children(n, depth + 1)}</section>`;
     }
     case "Columns": {
       const items = n.children.filter((c) => typeof c !== "string" || c.trim());
+      // Buttons side by side are a row of actions, not a grid.
+      if (items.length && items.every((c) => typeof c !== "string" && c.name === "Button"))
+        return `<div class="actions">${items.map((c) => renderNode(c as Node, depth)).join("")}</div>`;
       // Symmetric grids: 5 stats sit in one row, 6 items as 3x2, 7-8 as 4x2.
       const k = items.length;
       const allStats = items.every((c) => typeof c !== "string" && c.name === "Stat");
-      const cols = k <= 4 ? k : k === 5 && allStats ? 5 : k === 6 || k === 9 ? 3 : 4;
+      // Rows of at most four, as even as possible. Five stats fit one row; other
+      // counts that don't divide evenly fill every row anyway: 5 is 3+2, 7 is 4+3.
       const rich = items.some((c) => typeof c === "string" || !["Stat", "Badge", "Progress", "Avatar", "Button"].includes(c.name));
       // A table with four or more columns doesn't fit half a page: stack instead.
       const wide = items.some((c) => maxTableCols(c) >= 4);
-      const ncols = wide && cols > 1 ? 1 : cols;
+      const perRow = wide ? 1 : k <= 4 ? k : k === 5 && allStats ? 5 : Math.ceil(k / Math.ceil(k / 4));
+      const rows = Math.ceil(k / perRow);
+      const even = k % perRow === 0;
+      // Uneven rows use a 12-column grid: each cell spans 12 / (cells in its row).
+      const sizes = Array.from({ length: rows }, (_, r) => Math.floor(k / rows) + (r < k % rows ? 1 : 0));
+      const span = sizes.flatMap((n) => Array(n).fill(12 / n));
       const saved = chartWidth;
-      chartWidth = ncols >= 3 ? 280 : ncols === 2 ? 360 : saved;
+      if (perRow > 1) chartWidth = Math.round((saved - 12 * (perRow - 1)) / perRow - (rich ? 32 : 0));
       // A button next to a form field lines up with the field's control, not its hint.
       const field = items.some((c) => typeof c !== "string" && ["Input", "Select", "Date", "TextArea"].includes(c.name));
-      const html = `<div class="cols n${ncols}${rich ? " rich" : ""}${field ? " with-field" : ""}${allStats && labelsWrap(items, ncols) ? " label2" : ""}">${items
-        .map((c) => `<div class="cell">${typeof c === "string" ? markdown(c, depth) : renderNode(c, depth)}</div>`)
+      // A long value ("12,847 / 15,000") makes every number in the row smaller, never cut.
+      const longest = Math.max(0, ...items.map(longestValue));
+      const classes = [
+        "cols",
+        even ? `n${perRow}` : "n12",
+        rich && "rich",
+        field && "with-field",
+        allStats && labelsWrap(items, perRow) && "label2",
+        longest > 16 ? "v17" : longest > 13 ? "v14" : longest > 11 ? "v12" : "",
+      ].filter(Boolean).join(" ");
+      const html = `<div class="${classes}">${items
+        .map((c, i) => `<div class="cell${even ? "" : ` w${span[i]}`}">${typeof c === "string" ? markdown(c, depth) : renderNode(c, depth)}</div>`)
         .join("")}</div>`;
       chartWidth = saved;
       return html;
@@ -502,30 +655,37 @@ function renderNode(n: Node, depth: number): string {
     case "Tabs": {
       const id = `t${++tabsCounter}`;
       const tabs = n.children.filter((c): c is Node => typeof c !== "string" && c.name === "Tab");
-      const radios = tabs.map((t, k) => `<input type="radio" name="${id}" id="${id}-${k}"${k ? "" : " checked"}><label for="${id}-${k}">${esc(String(t.attrs.title ?? `Tab ${k + 1}`))}</label>`).join("");
+      const radios = tabs.map((t, k) => `<input type="radio" name="${id}" id="${id}-${k}"${k ? "" : " checked"}><label for="${id}-${k}">${title(t.attrs.title ?? `Tab ${k + 1}`)}</label>`).join("");
       return `<div class="tabs">${radios}<div class="panels">${tabs.map((t) => `<div>${children(t, depth)}</div>`).join("")}</div></div>`;
     }
     case "Tab":
       return children(n, depth);
     case "Details":
-      return `<details><summary>${s("title")}</summary>${children(n, depth)}</details>`;
+      return `<details${a.open === true || String(a.open) === "true" ? " open" : ""}><summary>${title(a.title)}</summary>${children(n, depth)}</details>`;
     case "Steps":
       return `<ol class="steps">${n.children.filter((c): c is Node => typeof c !== "string").map((c) => renderNode(c, depth)).join("")}</ol>`;
     case "Step":
       return `<li class="${tone(a.status, ["done", "current", "todo"], "todo")}"><strong>${s("title")}</strong>${children(n, depth)}</li>`;
     case "Callout":
-      return `<aside class="callout ${tone(a.tone, ["info", "success", "warning", "danger"], "info")}">${a.title ? `<strong>${s("title")}</strong>` : ""}${children(n, depth)}</aside>`;
+      return `<aside class="callout ${tone(a.tone, ["neutral", "info", "success", "warning", "danger"], "info")}">${a.title ? `<strong>${s("title")}</strong>` : ""}${children(n, depth)}</aside>`;
     case "Stat": {
       const ch = String(a.change ?? "");
-      const dir = /^[-−–]/.test(ch) ? "down" : ch ? "up" : "";
+      // tone overrides the sign: a falling churn rate is good news.
+      const t = tone(a.tone, ["info", "success", "warning", "danger"], "");
+      const dir = t ? t : /^[-−–]/.test(ch) ? "down" : ch ? "up" : "";
       // Always four parts, so a row of stats can align them on a shared grid.
-      return `<div class="stat"><span class="label">${s("label")}</span><span class="value">${s("value")}</span><span class="change ${dir}">${esc(ch)}</span><span class="note">${s("note")}</span></div>`;
+      return `<div class="stat${t && !ch ? ` ${t}` : ""}"><span class="label">${s("label")}</span><span class="value">${s("value")}</span><span class="change ${dir}">${esc(ch)}</span><span class="note">${s("note")}</span></div>`;
     }
-    case "Badge":
-      return `<span class="badge ${tone(a.tone, ["neutral", "info", "success", "warning", "danger"], "neutral")}">${inline(textOf(n).trim())}</span>`;
+    case "Badge": {
+      const t = tone(a.tone, ["neutral", "info", "success", "warning", "danger"], "neutral");
+      // The badge draws its own dot, so a bullet the model typed would double it.
+      const text = textOf(n).trim();
+      return `<span class="badge ${t}">${inline(t === "neutral" ? text : text.replace(/^[●○◉◎•■□▪▫◆◇▲△▼▽]\s*/u, ""))}</span>`;
+    }
     case "Progress": {
       const max = Number(a.max ?? 100) || 100;
-      return `<div class="progress">${a.label ? `<span>${s("label")}</span>` : ""}<progress value="${Number(a.value) || 0}" max="${max}"></progress><small>${s("value")}${max === 100 ? "%" : ` / ${max}`}</small></div>`;
+      const value = Number(a.value) || 0;
+      return `<div class="progress">${a.label ? `<span>${s("label")}</span>` : ""}<progress value="${value}" max="${max}"></progress><small>${+((value / max) * 100).toFixed(value / max < 0.1 ? 1 : 0)}%</small></div>`;
     }
     case "Avatar": {
       const nm = String(a.name ?? "");
@@ -541,7 +701,7 @@ function renderNode(n: Node, depth: number): string {
     case "Form":
       return `<form method="post" class="form">${children(n, depth)}</form>`;
     case "Input":
-      return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone(a.type, ["text", "email", "number", "password", "url", "tel", "search"], "text")}"${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
+      return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone(a.type, ["text", "email", "number", "password", "url", "tel", "search", "date"], "text")}"${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
     case "TextArea":
       return field(String(a.label ?? ""), `<textarea name="${esc(name)}" rows="${Number(a.rows) || 3}"${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.required ? " required" : ""}>${s("value")}</textarea>`, a.hint);
     case "Select":
@@ -552,12 +712,13 @@ function renderNode(n: Node, depth: number): string {
       return field(`${a.label ?? ""}`, `<input type="range" name="${esc(name)}" min="${s("min")}" max="${s("max")}"${a.step ? ` step="${s("step")}"` : ""}${a.value !== undefined ? ` value="${s("value")}"` : ""}><span class="range"><small>${s("min")}</small><small>${s("max")}</small></span>`, undefined);
     case "Checkboxes":
     case "Radio":
-      return `<fieldset class="field"><legend>${s("label")}</legend>${list(a.options).map((o) => `<label class="choice"><input type="${n.name === "Radio" ? "radio" : "checkbox"}" name="${esc(name)}" value="${esc(o)}"${String(a.value) === o ? " checked" : ""}>${esc(o)}</label>`).join("")}${a.hint ? `<small>${s("hint")}</small>` : ""}</fieldset>`;
+      return `<fieldset class="field"><legend>${s("label")}</legend>${list(a.options).map((o) => `<label class="choice"><input type="${n.name === "Radio" ? "radio" : "checkbox"}" name="${esc(name)}" value="${esc(o)}"${String(a.value) === o ? " checked" : ""}${n.name === "Radio" && (a.required === true || String(a.required) === "true") ? " required" : ""}>${esc(o)}</label>`).join("")}${a.hint ? `<small>${s("hint")}</small>` : ""}</fieldset>`;
     case "Switch":
       return `<label class="switch"><input type="checkbox" role="switch" name="${esc(name)}"${a.value === true || String(a.value) === "true" ? " checked" : ""}><span>${s("label")}</span></label>`;
     case "Button": {
       const variant = tone(a.variant, ["primary", "secondary", "tertiary", "danger"], "primary");
       const label = inline(textOf(n).trim());
+      if (a.disabled === true || String(a.disabled) === "true") return `<button class="btn ${variant}" disabled>${label}</button>`;
       if (a.href) return `<a class="btn ${variant}" href="${s("href")}">${label}</a>`;
       if (a.ask) return `<a class="btn ${variant}" href="?ask=${encodeURIComponent(String(a.ask))}">${label}</a>`;
       return `<button class="btn ${variant}">${label}</button>`;
@@ -577,7 +738,7 @@ export function stripEmoji(s: string): string {
 
 export function render(answer: string): string {
   tabsCounter = 0;
-  chartWidth = 600;
+  chartWidth = CONTENT_WIDTH;
   return children(parse(protectInline(stripEmoji(unwrap(answer)))), 0);
 }
 

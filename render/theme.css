@@ -26,7 +26,7 @@
   --warn: #8a5a00; --warn-bg: #fbf0d9;
   --bad: #b3261e;  --bad-bg: #fbe8e6;
   --info: #2f5bd3; --info-bg: #eaf0fc;
-  --c1: #2f5bd3; --c2: #1e9e8f; --c3: #d08a1e; --c4: #b54a7a; --c5: #6b6fd4; --c6: #7b8794;
+  --c1: #2f5bd3; --c2: #1e9e8f; --c3: #d08a1e; --c4: #b54a7a; --c5: #6b6fd4; --c6: #7b8794; --c7: #5f8f2e; --c8: #c25a35;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="mono"]) {
@@ -35,7 +35,7 @@
     --line: #25272b; --line-2: #33353a; --focus: #7d9cff;
     --good: #5cc38a; --good-bg: #15251c; --warn: #e2b04a; --warn-bg: #292113;
     --bad: #f07a70; --bad-bg: #2c1716; --info: #8aa6ff; --info-bg: #172035;
-    --c1: #7d9cff; --c2: #4fc7b8; --c3: #e6ac4f; --c4: #e07fac; --c5: #a3a6f5; --c6: #9aa4ae;
+    --c1: #7d9cff; --c2: #4fc7b8; --c3: #e6ac4f; --c4: #e07fac; --c5: #a3a6f5; --c6: #9aa4ae; --c7: #9bcb68; --c8: #ec8b66;
   }
 }
 :root[data-theme="dark"] {
@@ -44,12 +44,12 @@
   --line: #25272b; --line-2: #33353a; --focus: #7d9cff;
   --good: #5cc38a; --good-bg: #15251c; --warn: #e2b04a; --warn-bg: #292113;
   --bad: #f07a70; --bad-bg: #2c1716; --info: #8aa6ff; --info-bg: #172035;
-  --c1: #7d9cff; --c2: #4fc7b8; --c3: #e6ac4f; --c4: #e07fac; --c5: #a3a6f5; --c6: #9aa4ae;
+  --c1: #7d9cff; --c2: #4fc7b8; --c3: #e6ac4f; --c4: #e07fac; --c5: #a3a6f5; --c6: #9aa4ae; --c7: #9bcb68; --c8: #ec8b66;
 }
 :root[data-theme="mono"] {
   --good: #18191b; --good-bg: #ecebe8; --warn: #18191b; --warn-bg: #ecebe8;
   --bad: #ffffff; --bad-bg: #18191b; --info: #4a4e55; --info-bg: #f4f4f2; --focus: #18191b;
-  --c1: #18191b; --c2: #6b6e73; --c3: #a3a6aa; --c4: #c9cbce; --c5: #3f4246; --c6: #8a8d91;
+  --c1: #18191b; --c2: #6b6e73; --c3: #a3a6aa; --c4: #c9cbce; --c5: #3f4246; --c6: #8a8d91; --c7: #55585c; --c8: #b4b6b9;
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -120,8 +120,13 @@ img { max-width: 100%; height: auto; border-radius: var(--r); display: block; }
 .cell > .group, .cell > .stat, .cell > .callout { flex: 1; }
 .cell > .group { background: var(--tile); border-radius: var(--r); padding: var(--s4); border: 0; margin: 0; }
 .cell > .group > header + * { margin-top: var(--s3); }
+.cols.n12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.cols.n12 > .w3 { grid-column: span 3; }
+.cols.n12 > .w4 { grid-column: span 4; }
+.cols.n12 > .w6 { grid-column: span 6; }
 @media (max-width: 640px) {
-  .cols.n3, .cols.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols.n3, .cols.n4, .cols.n12 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols.n12 > .cell { grid-column: auto; }
   .cols.rich { grid-template-columns: 1fr; }
 }
 @media (max-width: 420px) { .cols { grid-template-columns: 1fr !important; } }
@@ -133,6 +138,14 @@ img { max-width: 100%; height: auto; border-radius: var(--r); display: block; }
 .stat .change { font-size: .8em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stat .change.up { color: var(--good); }
 .stat .change.down { color: var(--bad); }
+.stat .change.success { color: var(--good); }
+.stat .change.warning { color: var(--warn); }
+.stat .change.danger { color: var(--bad); }
+.stat .change.info { color: var(--info); }
+/* A tone with no change line shows as a dot by the label, like a badge's. */
+.stat:is(.success, .warning, .danger, .info) .label::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--tone); }
+.stat.success { --tone: var(--good); } .stat.warning { --tone: var(--warn); }
+.stat.danger { --tone: var(--bad); } .stat.info { --tone: var(--info); }
 .stat .note { color: var(--ink-3); font-size: .8em; margin-top: auto; padding-top: 2px; }
 .cell > .group .stat { background: transparent; padding: 0; }
 
@@ -165,6 +178,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .callout.success { background: var(--good-bg); --tone: var(--good); }
 .callout.warning { background: var(--warn-bg); --tone: var(--warn); }
 .callout.danger { background: var(--bad-bg); --tone: var(--bad); }
+.callout.neutral { background: var(--tile); --tone: var(--ink-3); }
 
 /* ---------- Steps ---------- */
 .steps { list-style: none; padding: 0; counter-reset: s; }
@@ -211,10 +225,11 @@ progress::-moz-progress-bar { background: var(--ink); border-radius: 3px; }
 .chart .s1 { fill: var(--c1); stroke: var(--c1); } .chart .s2 { fill: var(--c2); stroke: var(--c2); }
 .chart .s3 { fill: var(--c3); stroke: var(--c3); } .chart .s4 { fill: var(--c4); stroke: var(--c4); }
 .chart .s5 { fill: var(--c5); stroke: var(--c5); } .chart .s6 { fill: var(--c6); stroke: var(--c6); }
+.chart .s7 { fill: var(--c7); stroke: var(--c7); } .chart .s8 { fill: var(--c8); stroke: var(--c8); }
 .chart rect { stroke: none; }
 .chart path.slice { stroke: var(--surface); stroke-width: 2; }
-.chart polyline { fill: none !important; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.chart polygon.fill { stroke: none !important; opacity: .12; }
+.chart path.line { fill: none !important; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart path.fill { stroke: none !important; opacity: .12; }
 .chart polygon.ring { fill: none; stroke: var(--line); }
 .chart polygon.radar { fill-opacity: .16; stroke-width: 1.5; }
 .chart circle { stroke: var(--surface); stroke-width: 1.5; }
@@ -223,6 +238,16 @@ progress::-moz-progress-bar { background: var(--ink); border-radius: 3px; }
 .chart .legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 .chart .legend i.s1 { background: var(--c1); } .chart .legend i.s2 { background: var(--c2); } .chart .legend i.s3 { background: var(--c3); }
 .chart .legend i.s4 { background: var(--c4); } .chart .legend i.s5 { background: var(--c5); } .chart .legend i.s6 { background: var(--c6); }
+.chart .legend i.s7 { background: var(--c7); } .chart .legend i.s8 { background: var(--c8); }
+.chart .legend .v { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* A pie with room puts its legend beside it, one slice a row with its share. */
+.chart.side { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: var(--s6); align-items: center; }
+.chart.side figcaption { grid-column: 1 / -1; }
+.chart.side .legend { flex-direction: column; flex-wrap: nowrap; gap: 0; margin: 0; font-size: .88em; }
+.chart.side .legend li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.chart.side .legend li:last-child { border-bottom: 0; }
+.chart.side .legend .v { margin-left: auto; color: var(--ink); }
+@media (max-width: 520px) { .chart.side { grid-template-columns: 1fr; } .chart.side svg { max-width: 220px; margin: 0 auto var(--s3); } }
 
 /* ---------- Follow-ups ---------- */
 .followups { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -279,6 +304,7 @@ fieldset.field { gap: var(--s2); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; font: inherit; font-size: .9em; font-weight: 550; border-radius: var(--r); border: 1px solid var(--ink); background: var(--ink); color: var(--surface); text-decoration: none; cursor: pointer; white-space: nowrap; }
 .btn:hover { opacity: .88; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
 .btn.secondary { background: var(--surface); color: var(--ink); border-color: var(--line-2); }
 .btn.secondary:hover { border-color: var(--ink-3); opacity: 1; }
 .btn.tertiary { background: transparent; border-color: transparent; color: var(--ink-2); }
@@ -315,6 +341,10 @@ td .avatar small { font-size: .85em; }
    in a row wraps, every label in that row reserves two lines, so the values
    all start at the same height (the renderer sets .label2). */
 .stat { container-type: inline-size; }
-.stat .value { font-size: clamp(1.05rem, 15cqi, 1.75rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat .value { font-size: clamp(1.05rem, 15cqi, 1.75rem); overflow-wrap: anywhere; }
+/* Sized so the row's longest value fits: a digit is about .6em wide. */
+.cols.v12 .stat .value { font-size: clamp(.95rem, 12.5cqi, 1.75rem); }
+.cols.v14 .stat .value { font-size: clamp(.95rem, 10.5cqi, 1.75rem); }
+.cols.v17 .stat .value { font-size: clamp(.9rem, 8.5cqi, 1.75rem); }
 .stat .change:empty, .stat .note:empty { display: none; }
 .cols.label2 .stat .label { min-height: calc(2 * 1.45em); line-height: 1.45; }
