@@ -1,0 +1,20 @@
+[workspace]
+members = ["core", "cli", "ffi"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "LicenseRef-Proprietary"
+publish = false
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# The WASM build: smallest code, still fast enough.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+strip = true

@@ -1,0 +1,1242 @@
+//! The finished tree as HTML: no JavaScript, no inline styles (it passes a
+//! strict CSP), charts and maps as SVG drawn with attributes. A port of
+//! render/html.ts, which it matches output for output; render/theme.css
+//! styles it.
+
+use crate::catalog::Catalog;
+use crate::inline::Span;
+use crate::jsnum::{encode_uri_component, fixed_num, num_str, number, round, to_fixed};
+use crate::parse::Parser;
+use crate::text::{cells, dashes, is_separator, js_len, js_slice};
+use crate::tree::{Data, Node};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
+use libm::{cos, floor, log10, pow, sin};
+
+pub fn esc(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => o.push_str("&amp;"),
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            '"' => o.push_str("&quot;"),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+fn title(s: &str) -> String {
+    dashes(&esc(s))
+}
+
+/// The width a chart is shown at, so its 12px text stays 12px.
+const CONTENT_WIDTH: f64 = 700.0;
+
+pub fn render(p: &Parser) -> String {
+    let mut r = R { cat: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
+    r.children(0, 0)
+}
+
+/// One finished node, as the page would show it at `depth` (cards around it).
+pub fn render_node(p: &Parser, id: &str, depth: usize) -> Option<String> {
+    let i = p.nodes.iter().position(|n| n.id == id)?;
+    let mut r = R { cat: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
+    // Inside a Form, its Buttons submit it.
+    let mut a = i;
+    while a != 0 {
+        a = p.nodes[a].parent;
+        if p.nodes[a].ty == "Form" {
+            r.form += 1;
+        }
+    }
+    Some(r.node(i, depth))
+}
+
+struct R<'a> {
+    cat: &'a Catalog,
+    nodes: &'a [Node],
+    tabs: usize,
+    chart_width: f64,
+    /// Forms the node being rendered is inside.
+    form: usize,
+}
+
+fn tone<'a>(v: Option<&'a str>, allowed: &[&'a str], fallback: &'a str) -> String {
+    let s = v.unwrap_or("").to_ascii_lowercase();
+    let t = match s.as_str() {
+        "error" | "critical" => "danger".to_string(),
+        "warn" => "warning".to_string(),
+        "default" => "neutral".to_string(),
+        "sm" => "small".to_string(),
+        "md" => "medium".to_string(),
+        "lg" => "large".to_string(),
+        _ => s,
+    };
+    if allowed.contains(&t.as_str()) {
+        t
+    } else {
+        fallback.to_string()
+    }
+}
+
+fn list(v: Option<&str>) -> Vec<String> {
+    v.unwrap_or("").split('|').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
+}
+
+fn slug(s: &str) -> String {
+    let mut out = String::new();
+    let mut dash = false;
+    for c in s.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            if dash && !out.is_empty() {
+                out.push('-');
+            }
+            dash = false;
+            out.push(c);
+        } else {
+            dash = true;
+        }
+    }
+    out
+}
+
+fn f1(n: f64) -> String {
+    to_fixed(n, 1)
+}
+
+fn cls(k: usize) -> String {
+    format!("s{}", (k % 8) + 1)
+}
+
+impl R<'_> {
+    fn n(&self, i: usize) -> &Node {
+        &self.nodes[i]
+    }
+
+    // ---------- inline ----------
+
+    fn spans(&mut self, spans: &[Span]) -> String {
+        let mut o = String::new();
+        for s in spans {
+            match s {
+                Span::Text(t) => o.push_str(&esc(t)),
+                Span::Code(t) => {
+                    o.push_str("<code>");
+                    o.push_str(&esc(t));
+                    o.push_str("</code>");
+                }
+                Span::Fmt(f, c) => {
+                    o.push('<');
+                    o.push_str(f);
+                    o.push('>');
+                    let inner = self.spans(c);
+                    o.push_str(&inner);
+                    o.push_str("</");
+                    o.push_str(f);
+                    o.push('>');
+                }
+                Span::Link(h, c) => {
+                    let inner = self.spans(c);
+                    o.push_str(&format!("<a href=\"{}\">{}</a>", esc(h), inner));
+                }
+                Span::Img { src, alt } => o.push_str(&format!("<img src=\"{}\" alt=\"{}\" loading=\"lazy\">", esc(src), esc(alt))),
+                Span::Br => o.push_str("<br>"),
+                Span::El { ty, attrs, children } => {
+                    let node = Node {
+                        id: String::new(),
+                        ty: ty.clone(),
+                        written: ty.clone(),
+                        attrs: attrs.clone(),
+                        children: Vec::new(),
+                        spans: children.clone(),
+                        data: None,
+                        raw: String::new(),
+                        line: 0,
+                        parent: 0,
+                        closed: true,
+                        component: true,
+                        unknown: self.cat.component(ty).is_none(),
+                        run: false,
+                        sep: false,
+                        max_cols: 0,
+                        lines: 0,
+                    };
+                    let html = self.component(&node, &[], 0);
+                    o.push_str(&html);
+                }
+            }
+        }
+        o
+    }
+
+    // ---------- children and blocks ----------
+
+    fn children(&mut self, i: usize, depth: usize) -> String {
+        let kids = self.n(i).children.clone();
+        self.list_of(&kids, depth)
+    }
+
+    fn list_of(&mut self, kids: &[usize], depth: usize) -> String {
+        let mut out: Vec<String> = Vec::new();
+        let mut buttons: Vec<String> = Vec::new();
+        for &c in kids {
+            if self.n(c).component && self.n(c).ty == "Button" {
+                let b = self.node(c, depth);
+                buttons.push(b);
+                continue;
+            }
+            if !buttons.is_empty() {
+                out.push(format!("<div class=\"actions\">{}</div>", buttons.join("")));
+                buttons.clear();
+            }
+            let h = self.node(c, depth);
+            out.push(h);
+        }
+        if !buttons.is_empty() {
+            out.push(format!("<div class=\"actions\">{}</div>", buttons.join("")));
+        }
+        out.join("\n")
+    }
+
+    fn node(&mut self, i: usize, depth: usize) -> String {
+        let n = &self.nodes[i];
+        if !n.component {
+            return self.block(i, depth);
+        }
+        if n.ty == "group" {
+            return self.children(i, depth);
+        }
+        let kids = n.children.clone();
+        self.component(n, &kids, depth)
+    }
+
+    fn block(&mut self, i: usize, depth: usize) -> String {
+        let n = &self.nodes[i];
+        match n.ty.as_str() {
+            "p" => format!("<p>{}</p>", self.spans(&n.spans)),
+            "h" => {
+                let lv = n.attr("level").and_then(|l| l.parse::<usize>().ok()).unwrap_or(1);
+                let level = (lv + depth.min(2)).min(6);
+                format!("<h{level}>{}</h{level}>", self.spans(&n.spans))
+            }
+            "hr" => "<hr>".to_string(),
+            "code" => {
+                let mut t = String::new();
+                crate::inline::plain(&n.spans, &mut t);
+                format!("<pre><code>{}</code></pre>", esc(&t))
+            }
+            "quote" => format!("<blockquote>{}</blockquote>", self.spans(&n.spans)),
+            "ul" | "ol" => {
+                let mut items = String::new();
+                for &li in &n.children.clone() {
+                    let l = &self.nodes[li];
+                    let class = match l.attr("task") {
+                        Some("open") => " class=\"task\"",
+                        Some("done") => " class=\"task done\"",
+                        _ => "",
+                    };
+                    let inner = self.spans(&l.spans);
+                    items.push_str(&format!("<li{class}>{inner}</li>"));
+                }
+                format!("<{0}>{1}</{0}>", n.ty, items)
+            }
+            "table" => {
+                let align = match &n.data {
+                    Some(Data::Align(a)) => a.clone(),
+                    _ => Vec::new(),
+                };
+                let c = |k: usize| if align.get(k).copied().unwrap_or(false) { " class=\"num\"" } else { "" };
+                let rows = n.children.clone();
+                let mut head = String::new();
+                let mut body = String::new();
+                for (ri, &r) in rows.iter().enumerate() {
+                    let cells_ = self.nodes[r].children.clone();
+                    let mut tr = String::from("<tr>");
+                    for (k, &cell) in cells_.iter().enumerate() {
+                        let inner = self.spans(&self.nodes[cell].spans);
+                        let tag = if ri == 0 { "th" } else { "td" };
+                        tr.push_str(&format!("<{tag}{}>{inner}</{tag}>", c(k)));
+                    }
+                    tr.push_str("</tr>");
+                    if ri == 0 {
+                        head = tr;
+                    } else {
+                        body.push_str(&tr);
+                    }
+                }
+                format!("<div class=\"table\"><table><thead>{head}</thead><tbody>{body}</tbody></table></div>")
+            }
+            _ => String::new(),
+        }
+    }
+
+    // ---------- layout helpers ----------
+
+    /// Widest table (rows counted in cells) inside a node, including chart tables.
+    fn max_table_cols(&self, i: usize) -> usize {
+        let n = self.n(i);
+        let mut m = n.max_cols;
+        for l in n.raw.lines() {
+            if l.trim().starts_with('|') {
+                m = m.max(cells(l).len());
+            }
+        }
+        for &c in &n.children {
+            m = m.max(self.max_table_cols(c));
+        }
+        m
+    }
+
+    fn longest_value(&self, i: usize) -> usize {
+        let n = self.n(i);
+        let own = if n.component && n.ty == "Stat" { js_len(n.attr("value").unwrap_or("")) } else { 0 };
+        n.children.iter().map(|&c| self.longest_value(c)).fold(own, usize::max)
+    }
+
+    fn text_of(&self, n: &Node) -> String {
+        n.raw.clone()
+    }
+
+    // ---------- components ----------
+
+    fn component(&mut self, n: &Node, kids: &[usize], depth: usize) -> String {
+        let a = |k: &str| n.attr(k);
+        let s = |k: &str| match n.attrs.iter().find(|(key, _)| key == k) {
+            Some((_, Some(v))) => esc(v),
+            _ => String::new(),
+        };
+        let truthy = |k: &str| n.attrs.iter().any(|(key, v)| key == k && v.as_deref().map_or(true, |x| !x.is_empty()));
+        let name = match n.attr("name") {
+            Some(v) => v.to_string(),
+            None => slug(n.attr("label").unwrap_or("field")),
+        };
+        let field = |label: &str, control: String, hint: Option<&str>| {
+            format!(
+                "<label class=\"field\"><span>{}</span>{}{}</label>",
+                esc(label),
+                control,
+                match hint {
+                    Some(h) if !h.is_empty() => format!("<small>{}</small>", esc(h)),
+                    _ => String::new(),
+                }
+            )
+        };
+        let req = if truthy("required") { " required" } else { "" };
+        match n.ty.as_str() {
+            "Card" => {
+                let h = if depth > 0 { 3 } else { 2 };
+                let header = if truthy("title") || truthy("subtitle") {
+                    format!(
+                        "<header>{}{}</header>",
+                        if truthy("title") { format!("<h{h}>{}</h{h}>", title(a("title").unwrap())) } else { String::new() },
+                        if truthy("subtitle") { format!("<p>{}</p>", s("subtitle")) } else { String::new() }
+                    )
+                } else {
+                    String::new()
+                };
+                let inner = self.list_of(kids, depth + 1);
+                format!("<section class=\"{}\">{header}{inner}</section>", if depth > 0 { "group" } else { "card" })
+            }
+            "Columns" => self.columns(kids, depth),
+            "Tabs" => {
+                self.tabs += 1;
+                let id = format!("t{}", self.tabs);
+                let tabs: Vec<usize> = kids.iter().copied().filter(|&c| self.n(c).component && self.n(c).ty == "Tab").collect();
+                let mut radios = String::new();
+                for (k, &t) in tabs.iter().enumerate() {
+                    let label = match self.n(t).attr("title") {
+                        Some(x) => title(x),
+                        None => format!("Tab {}", k + 1),
+                    };
+                    radios.push_str(&format!("<input type=\"radio\" name=\"{id}\" id=\"{id}-{k}\"{}><label for=\"{id}-{k}\">{label}</label>", if k > 0 { "" } else { " checked" }));
+                }
+                let mut panels = String::new();
+                for &t in &tabs {
+                    let inner = self.children(t, depth);
+                    panels.push_str(&format!("<div>{inner}</div>"));
+                }
+                format!("<div class=\"tabs\">{radios}<div class=\"panels\">{panels}</div></div>")
+            }
+            "Tab" => self.list_of(kids, depth),
+            "Details" => {
+                let inner = self.list_of(kids, depth);
+                format!("<details{}><summary>{}</summary>{inner}</details>", if n.flag("open") { " open" } else { "" }, title(a("title").unwrap_or("")))
+            }
+            "Steps" => {
+                let mut o = String::new();
+                for &c in kids {
+                    if self.n(c).component {
+                        let h = self.node(c, depth);
+                        o.push_str(&h);
+                    }
+                }
+                format!("<ol class=\"steps\">{o}</ol>")
+            }
+            "Step" => {
+                let inner = self.list_of(kids, depth);
+                format!("<li class=\"{}\"><strong>{}</strong>{inner}</li>", tone(a("status"), &["done", "current", "todo"], "todo"), title(a("title").unwrap_or("")))
+            }
+            "Callout" => {
+                let inner = self.list_of(kids, depth);
+                format!(
+                    "<aside class=\"callout {}\">{}{inner}</aside>",
+                    tone(a("tone"), &["neutral", "info", "success", "warning", "danger"], "info"),
+                    if truthy("title") { format!("<strong>{}</strong>", title(a("title").unwrap())) } else { String::new() }
+                )
+            }
+            "Stat" => {
+                let ch = a("change").unwrap_or("").to_string();
+                let t = tone(a("tone"), &["info", "success", "warning", "danger"], "");
+                let dir = if !t.is_empty() {
+                    t.clone()
+                } else if ch.starts_with(['-', '\u{2212}', '\u{2013}']) {
+                    "down".into()
+                } else if !ch.is_empty() {
+                    "up".into()
+                } else {
+                    String::new()
+                };
+                format!(
+                    "<div class=\"stat{}\"><span class=\"label\">{}</span><span class=\"value\">{}</span><span class=\"change {dir}\">{}</span><span class=\"note\">{}</span></div>",
+                    if !t.is_empty() && ch.is_empty() { format!(" {t}") } else { String::new() },
+                    s("label"),
+                    s("value"),
+                    esc(&ch),
+                    s("note")
+                )
+            }
+            "Badge" => {
+                let t = tone(a("tone"), &["neutral", "info", "success", "warning", "danger"], "neutral");
+                format!("<span class=\"badge {t}\">{}</span>", self.spans(&n.spans))
+            }
+            "Progress" => {
+                let max = match a("max") {
+                    Some(m) => number(m),
+                    None => 100.0,
+                };
+                let max = if max == 0.0 || max.is_nan() { 100.0 } else { max };
+                let value = match a("value") {
+                    Some(v) => number(v),
+                    None => f64::NAN,
+                };
+                let value = if value.is_nan() || value == 0.0 { 0.0 } else { value };
+                let pct = fixed_num((value / max) * 100.0, if value / max < 0.1 { 1 } else { 0 });
+                format!(
+                    "<div class=\"progress\">{}<progress value=\"{}\" max=\"{}\"></progress><small>{pct}%</small></div>",
+                    if truthy("label") { format!("<span>{}</span>", s("label")) } else { String::new() },
+                    num_str(value),
+                    num_str(max)
+                )
+            }
+            "Avatar" => {
+                let nm = a("name").unwrap_or("").to_string();
+                let initials: String = nm.split_whitespace().filter_map(|w| w.chars().next()).collect::<String>();
+                let initials = js_slice(&initials, 2).to_uppercase();
+                format!(
+                    "<div class=\"avatar\">{}<div><strong>{}</strong>{}</div></div>",
+                    if truthy("src") { format!("<img src=\"{}\" alt=\"\">", s("src")) } else { format!("<span>{}</span>", esc(&initials)) },
+                    esc(&nm),
+                    if truthy("subtitle") { format!("<small>{}</small>", s("subtitle")) } else { String::new() }
+                )
+            }
+            "Gallery" => {
+                let raw = self.text_of(n);
+                let inner = self.markdown(&raw, depth);
+                format!("<div class=\"gallery\">{inner}</div>")
+            }
+            "Chart" => match &n.data {
+                Some(Data::Table { columns, rows }) => self.chart(n, columns, rows),
+                _ => String::new(),
+            },
+            "FollowUps" => {
+                let raw = self.text_of(n);
+                let mut o = String::new();
+                for q in crate::validate::list_items(&raw) {
+                    let inner = self.spans(&crate::inline::parse(q));
+                    o.push_str(&format!("<a href=\"?ask={}\">{inner}</a>", encode_uri_component(q)));
+                }
+                format!("<nav class=\"followups\">{o}</nav>")
+            }
+            "Form" => {
+                self.form += 1;
+                let inner = self.list_of(kids, depth);
+                self.form -= 1;
+                format!("<form method=\"post\" enctype=\"multipart/form-data\" class=\"form\">{inner}</form>")
+            }
+            "Map" => match &n.data {
+                Some(Data::Table { columns, rows }) => self.map(n, columns, rows),
+                _ => String::new(),
+            },
+            "Camera" => {
+                let facing = if tone(a("facing"), &["back", "front"], "back") == "front" { "user" } else { "environment" };
+                field(
+                    a("label").unwrap_or(""),
+                    format!("<input type=\"file\" name=\"{}\" accept=\"image/*\" capture=\"{facing}\"{}{req}>", esc(&name), if n.flag("multiple") { " multiple" } else { "" }),
+                    a("hint"),
+                )
+            }
+            "Scan" => field(
+                a("label").unwrap_or(""),
+                format!("<input name=\"{0}\" placeholder=\"Type the code\"{req}><input type=\"file\" name=\"{0}-photo\" accept=\"image/*\" capture=\"environment\" aria-label=\"Or a photo of the code\">", esc(&name)),
+                a("hint"),
+            ),
+            "Location" => field(a("label").unwrap_or(""), format!("<input name=\"{}\" placeholder=\"City or address\" autocomplete=\"street-address\"{req}>", esc(&name)), a("hint")),
+            "File" => {
+                let accept = accept_list(a("accept"));
+                field(
+                    a("label").unwrap_or(""),
+                    format!(
+                        "<input type=\"file\" name=\"{}\"{}{}{req}>",
+                        esc(&name),
+                        if accept.is_empty() { String::new() } else { format!(" accept=\"{}\"", esc(&accept)) },
+                        if n.flag("multiple") { " multiple" } else { "" }
+                    ),
+                    a("hint"),
+                )
+            }
+            "Input" => field(
+                a("label").unwrap_or(""),
+                format!(
+                    "<input name=\"{}\" type=\"{}\"{}{}{}{req}>",
+                    esc(&name),
+                    tone(a("type"), &["text", "email", "number", "password", "url", "tel", "search", "date", "time"], "text"),
+                    if n.has("step") { format!(" step=\"{}\"", s("step")) } else { String::new() },
+                    if truthy("placeholder") { format!(" placeholder=\"{}\"", s("placeholder")) } else { String::new() },
+                    if truthy("value") { format!(" value=\"{}\"", s("value")) } else { String::new() }
+                ),
+                a("hint"),
+            ),
+            "TextArea" => {
+                let rows = a("rows").map(number).filter(|r| !r.is_nan() && *r != 0.0).unwrap_or(3.0);
+                field(
+                    a("label").unwrap_or(""),
+                    format!(
+                        "<textarea name=\"{}\" rows=\"{}\"{}{req}>{}</textarea>",
+                        esc(&name),
+                        num_str(rows),
+                        if truthy("placeholder") { format!(" placeholder=\"{}\"", s("placeholder")) } else { String::new() },
+                        s("value")
+                    ),
+                    a("hint"),
+                )
+            }
+            "Select" => {
+                let value = a("value").map(|v| v.to_string());
+                let mut opts = String::new();
+                if truthy("placeholder") {
+                    opts.push_str(&format!("<option value=\"\">{}</option>", s("placeholder")));
+                }
+                for o in list(a("options")) {
+                    opts.push_str(&format!("<option{}>{}</option>", if value.as_deref() == Some(o.as_str()) { " selected" } else { "" }, esc(&o)));
+                }
+                field(a("label").unwrap_or(""), format!("<select name=\"{}\"{req}>{opts}</select>", esc(&name)), a("hint"))
+            }
+            "Date" => field(
+                a("label").unwrap_or(""),
+                format!("<input type=\"date\" name=\"{}\"{}{req}>", esc(&name), if truthy("value") { format!(" value=\"{}\"", s("value")) } else { String::new() }),
+                a("hint"),
+            ),
+            "Slider" => field(
+                a("label").unwrap_or(""),
+                format!(
+                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}><span class=\"range\"><small>{}</small><small>{}</small></span>",
+                    esc(&name),
+                    s("min"),
+                    s("max"),
+                    if truthy("step") { format!(" step=\"{}\"", s("step")) } else { String::new() },
+                    if n.has("value") { format!(" value=\"{}\"", s("value")) } else { String::new() },
+                    s("min"),
+                    s("max")
+                ),
+                None,
+            ),
+            "Checkboxes" | "Radio" => {
+                let radio = n.ty == "Radio";
+                let value = a("value").map(|v| v.to_string());
+                let chosen = list(a("value"));
+                let mut o = format!("<fieldset class=\"field\"><legend>{}</legend>", s("label"));
+                for opt in list(a("options")) {
+                    let checked = if radio { value.as_deref() == Some(opt.as_str()) } else { chosen.contains(&opt) };
+                    o.push_str(&format!(
+                        "<label class=\"choice\"><input type=\"{}\" name=\"{}\" value=\"{}\"{}{}>{}</label>",
+                        if radio { "radio" } else { "checkbox" },
+                        esc(&name),
+                        esc(&opt),
+                        if checked { " checked" } else { "" },
+                        if radio && n.flag("required") { " required" } else { "" },
+                        esc(&opt)
+                    ));
+                }
+                if truthy("hint") {
+                    o.push_str(&format!("<small>{}</small>", s("hint")));
+                }
+                o.push_str("</fieldset>");
+                o
+            }
+            "Switch" => format!(
+                "<label class=\"switch\"><input type=\"checkbox\" role=\"switch\" name=\"{}\"{}><span>{}</span></label>",
+                esc(&name),
+                if n.flag("value") { " checked" } else { "" },
+                s("label")
+            ),
+            "Button" => {
+                let size = tone(a("size"), &["small", "large"], "");
+                let variant = format!("{}{}", tone(a("variant"), &["primary", "secondary", "tertiary", "danger"], "primary"), if size.is_empty() { String::new() } else { format!(" {size}") });
+                let label = self.spans(&n.spans);
+                if n.flag("disabled") && n.has("disabled") {
+                    format!("<button class=\"btn {variant}\" disabled>{label}</button>")
+                } else if truthy("href") {
+                    format!("<a class=\"btn {variant}\" href=\"{}\">{label}</a>", s("href"))
+                } else if truthy("ask") || self.form == 0 {
+                    // Outside a form a Button asks: its ask text, or its label.
+                    let ask = match a("ask") {
+                        Some(q) if !q.is_empty() => q.to_string(),
+                        _ => {
+                            let mut t = String::new();
+                            crate::inline::plain(&n.spans, &mut t);
+                            t.replace('\u{a0}', " ")
+                        }
+                    };
+                    format!("<a class=\"btn {variant}\" href=\"?ask={}\">{label}</a>", encode_uri_component(&ask))
+                } else {
+                    format!("<button class=\"btn {variant}\">{label}</button>")
+                }
+            }
+            _ => {
+                // No renderer here: the attributes as a list, then the content.
+                let listed: Vec<(String, String)> = n.attrs.iter().filter_map(|(k, v)| v.as_ref().filter(|v| !v.trim().is_empty()).map(|v| (k.clone(), v.clone()))).collect();
+                if self.cat.component(&n.ty).is_some() && !n.unknown && !listed.is_empty() {
+                    let mut facts = String::from("<dl class=\"facts\">");
+                    for (k, v) in &listed {
+                        facts.push_str(&format!("<dt>{}</dt><dd>{}</dd>", esc(&split_camel(k)), esc(v)));
+                    }
+                    facts.push_str("</dl>");
+                    let inner = self.list_of(kids, depth + 1);
+                    format!("<section class=\"group\">{facts}{inner}</section>")
+                } else {
+                    self.list_of(kids, depth)
+                }
+            }
+        }
+    }
+
+    /// Markdown text (a Gallery's content) through the same block reader.
+    fn markdown(&mut self, text: &str, depth: usize) -> String {
+        let mut p = Parser::new(self.cat.clone());
+        p.push(text);
+        p.finish(false);
+        let mut r = R { cat: self.cat, nodes: &p.nodes, tabs: self.tabs, chart_width: self.chart_width, form: self.form };
+        let kids = p.nodes[0].children.clone();
+        let html = r.list_of(&kids, depth);
+        self.tabs = r.tabs;
+        html
+    }
+
+    fn columns(&mut self, kids: &[usize], depth: usize) -> String {
+        let items: Vec<usize> = kids.to_vec();
+        if !items.is_empty() && items.iter().all(|&c| self.n(c).component && self.n(c).ty == "Button" && !self.n(c).run) {
+            let mut o = String::new();
+            for &c in &items {
+                let h = self.node(c, depth);
+                o.push_str(&h);
+            }
+            return format!("<div class=\"actions\">{o}</div>");
+        }
+        let k = items.len();
+        let is_text = |n: &Node| n.run;
+        let all_stats = items.iter().all(|&c| !is_text(self.n(c)) && self.n(c).ty == "Stat");
+        let rich = items.iter().any(|&c| is_text(self.n(c)) || !["Stat", "Badge", "Progress", "Avatar", "Button"].contains(&self.n(c).written.as_str()));
+        let wide = items.iter().any(|&c| self.max_table_cols(c) >= 4);
+        let per_row = if wide {
+            1
+        } else if k <= 4 {
+            k
+        } else if k == 5 && all_stats {
+            5
+        } else {
+            k.div_ceil(k.div_ceil(4))
+        };
+        let per_row = per_row.max(1);
+        let rows = k.div_ceil(per_row);
+        let even = k % per_row == 0;
+        let mut span: Vec<usize> = Vec::new();
+        for r in 0..rows {
+            let size = k / rows + if r < k % rows { 1 } else { 0 };
+            for _ in 0..size {
+                span.push(12 / size.max(1));
+            }
+        }
+        let saved = self.chart_width;
+        if per_row > 1 {
+            self.chart_width = round((saved - 12.0 * (per_row as f64 - 1.0)) / per_row as f64 - if rich { 32.0 } else { 0.0 });
+        }
+        let field = items.iter().any(|&c| !is_text(self.n(c)) && ["Input", "Select", "Date", "TextArea"].contains(&self.n(c).written.as_str()));
+        let longest = items.iter().map(|&c| self.longest_value(c)).max().unwrap_or(0);
+        let label2 = all_stats && {
+            let tile = (720.0 - (per_row as f64 - 1.0) * 12.0) / per_row as f64 - 32.0;
+            items.iter().any(|&c| js_len(self.n(c).attr("label").unwrap_or("")) as f64 * 6.6 > tile)
+        };
+        let mut classes = vec!["cols".to_string(), if even { format!("n{per_row}") } else { "n12".into() }];
+        if rich {
+            classes.push("rich".into());
+        }
+        if field {
+            classes.push("with-field".into());
+        }
+        if label2 {
+            classes.push("label2".into());
+        }
+        let v = if longest > 16 {
+            "v17"
+        } else if longest > 13 {
+            "v14"
+        } else if longest > 11 {
+            "v12"
+        } else {
+            ""
+        };
+        if !v.is_empty() {
+            classes.push(v.into());
+        }
+        let mut cells_html = String::new();
+        for (idx, &c) in items.iter().enumerate() {
+            let inner = self.node(c, depth);
+            let w = if even { String::new() } else { format!(" w{}", span.get(idx).copied().unwrap_or(12)) };
+            cells_html.push_str(&format!("<div class=\"cell{w}\">{inner}</div>"));
+        }
+        self.chart_width = saved;
+        format!("<div class=\"{}\">{cells_html}</div>", classes.join(" "))
+    }
+
+    // ---------- charts ----------
+
+    fn chart(&mut self, n: &Node, head: &[String], data: &[Vec<String>]) -> String {
+        let labels: Vec<String> = data.iter().map(|r| r.first().cloned().unwrap_or_default()).collect();
+        let series: Vec<(String, Vec<f64>)> =
+            head.iter().skip(1).enumerate().map(|(k, name)| (name.clone(), data.iter().map(|r| chart_num(r.get(k + 1).map(|s| s.as_str()).unwrap_or(""))).collect())).collect();
+        let ty = n.attr("type").unwrap_or("bar").to_ascii_lowercase();
+        let round_ = ty == "pie" || ty == "donut";
+        let axis = match n.attr("y") {
+            Some(y) if !y.is_empty() && !round_ => format!("<span class=\"axis\">{}</span>", esc(y)),
+            _ => String::new(),
+        };
+        let has_title = n.attr("title").map_or(false, |t| !t.is_empty());
+        let caption = if has_title || !axis.is_empty() { format!("<figcaption><span>{}</span>{axis}</figcaption>", title(n.attr("title").unwrap_or(""))) } else { String::new() };
+        let vals: Vec<f64> = if round_ { series.first().map(|s| s.1.iter().map(|&v| if v.is_finite() && v > 0.0 { v } else { 0.0 }).collect()).unwrap_or_default() } else { Vec::new() };
+        let total = {
+            let t: f64 = vals.iter().sum();
+            if t == 0.0 {
+                1.0
+            } else {
+                t
+            }
+        };
+        let side = round_ && self.chart_width >= 480.0;
+        let legend_names: Vec<String> = if round_ {
+            labels.clone()
+        } else if series.len() > 1 {
+            series.iter().map(|s| s.0.clone()).collect()
+        } else {
+            Vec::new()
+        };
+        let legend = if legend_names.is_empty() {
+            String::new()
+        } else {
+            let mut o = String::from("<ul class=\"legend\">");
+            for (k, name) in legend_names.iter().enumerate() {
+                let share = if round_ {
+                    let p = vals.get(k).copied().unwrap_or(f64::NAN) / total * 100.0;
+                    format!("<span class=\"v\">{}%</span>", if p > 0.0 && p < 1.0 { "<1".to_string() } else { num_str(round(p)) })
+                } else {
+                    String::new()
+                };
+                o.push_str(&format!("<li><i class=\"{}\"></i>{}{share}</li>", cls(k), esc(name)));
+            }
+            o.push_str("</ul>");
+            o
+        };
+        let w = if side { 240.0 } else { self.chart_width };
+        let spark = !round_ && ty != "radar" && ty != "horizontal" && w < 170.0;
+        let h = if side {
+            240.0
+        } else if round_ || ty == "radar" {
+            round(w * 0.45) + 40.0
+        } else if spark {
+            round(w * 0.42)
+        } else {
+            round(w * 0.36) + 24.0
+        };
+        let pi = core::f64::consts::PI;
+        let mut svg = String::new();
+        if round_ {
+            let r = w.min(h) / 2.0 - 8.0;
+            let (cx, cy) = (w / 2.0, h / 2.0);
+            let ri = if ty == "donut" { r * 0.6 } else { 0.0 };
+            let mut a0 = -pi / 2.0;
+            let p = |rad: f64, ang: f64| format!("{},{}", f1(cx + rad * cos(ang)), f1(cy + rad * sin(ang)));
+            for (k, v) in vals.iter().enumerate() {
+                let a1 = a0 + (2.0 * pi * v) / total;
+                let large = if a1 - a0 > pi { 1 } else { 0 };
+                let d = if ri != 0.0 {
+                    format!("M{}A{},{} 0 {large} 1 {}L{}A{},{} 0 {large} 0 {}Z", p(r, a0), num_str(r), num_str(r), p(r, a1), p(ri, a1), num_str(ri), num_str(ri), p(ri, a0))
+                } else {
+                    format!("M{},{}L{}A{},{} 0 {large} 1 {}Z", num_str(cx), num_str(cy), p(r, a0), num_str(r), num_str(r), p(r, a1))
+                };
+                a0 = a1;
+                svg.push_str(&format!("<path class=\"slice {}\" d=\"{d}\"/>", cls(k)));
+            }
+        } else if ty == "radar" {
+            let (cx, cy) = (w / 2.0, h / 2.0);
+            let r = w.min(h) / 2.0 - 28.0;
+            let nlab = if labels.is_empty() { 1.0 } else { labels.len() as f64 };
+            let max = series.iter().flat_map(|s| s.1.iter()).copied().filter(|v| v.is_finite()).fold(1.0f64, f64::max);
+            let pt = |k: usize, v: f64| {
+                let ang = -pi / 2.0 + (2.0 * pi * k as f64) / nlab;
+                (cx + (r * v * cos(ang)) / max, cy + (r * v * sin(ang)) / max)
+            };
+            for f in [1.0 / 3.0, 2.0 / 3.0, 1.0] {
+                let pts: Vec<String> = (0..labels.len()).map(|k| {
+                    let (x, y) = pt(k, max * f);
+                    format!("{},{}", f1(x), f1(y))
+                }).collect();
+                svg.push_str(&format!("<polygon class=\"ring\" points=\"{}\"/>", pts.join(" ")));
+            }
+            for (k, lab) in labels.iter().enumerate() {
+                let (x, y) = pt(k, max * 1.18);
+                let ys = f1(y);
+                svg.push_str(&format!("<text x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text>", f1(x), to_fixed(number(&ys) + 4.0, 1), esc(lab)));
+            }
+            for (j, s) in series.iter().enumerate() {
+                let pts: Vec<String> = s.1.iter().enumerate().map(|(k, &v)| {
+                    let (x, y) = pt(k, if v.is_finite() { v } else { 0.0 });
+                    format!("{},{}", f1(x), f1(y))
+                }).collect();
+                svg.push_str(&format!("<polygon class=\"radar {}\" points=\"{}\"/>", cls(j), pts.join(" ")));
+            }
+        } else {
+            let horizontal = ty == "horizontal";
+            let stacked = ty == "stacked";
+            let finite: Vec<f64> = series.iter().flat_map(|s| s.1.iter()).copied().filter(|v| v.is_finite()).collect();
+            let sums: Vec<f64> = (0..labels.len()).map(|i| series.iter().map(|s| if s.1[i].is_finite() { s.1[i].max(0.0) } else { 0.0 }).sum()).collect();
+            let line_like = ty == "line" || ty == "area" || ty == "scatter";
+            let fmin = finite.iter().copied().fold(f64::INFINITY, f64::min);
+            let mut lo = fmin.min(0.0);
+            let mut hi = if stacked { sums.iter().copied().fold(0.0, f64::max) } else { finite.iter().copied().fold(0.0, f64::max) };
+            if line_like && !finite.is_empty() && fmin > 0.0 && fmin > (hi - fmin) * 1.5 {
+                lo = fmin;
+            }
+            let ticks = nice_ticks(lo, if hi == 0.0 { 1.0 } else { hi });
+            lo = ticks[0];
+            hi = ticks[ticks.len() - 1];
+            let tl = tick_fmt(&ticks);
+            let l = if spark { 2.0 } else if horizontal { (w * 0.3).min(120.0) } else { 40.0 };
+            let rr = if spark { 2.0 } else { 8.0 };
+            let t = if spark { 4.0 } else { 8.0 };
+            let b = if spark { 4.0 } else if horizontal { 24.0 } else { 28.0 };
+            let pw = w - l - rr;
+            let ph = h - t - b;
+            let span = if hi - lo == 0.0 { 1.0 } else { hi - lo };
+            if horizontal {
+                let x = |v: f64| l + ((v - lo) / span) * pw;
+                let bh = ph / (labels.len().max(1) as f64);
+                for (k, &tk) in ticks.iter().enumerate() {
+                    svg.push_str(&format!(
+                        "<line class=\"grid\" x1=\"{0}\" x2=\"{0}\" y1=\"{1}\" y2=\"{2}\"/><text x=\"{0}\" y=\"{3}\" text-anchor=\"middle\">{4}</text>",
+                        f1(x(tk)),
+                        num_str(t),
+                        num_str(t + ph),
+                        num_str(h - 6.0),
+                        tl[k]
+                    ));
+                }
+                for (i, lab) in labels.iter().enumerate() {
+                    let hh = 22f64.min((bh * 0.66) / series.len() as f64);
+                    let top = t + i as f64 * bh + (bh - hh * series.len() as f64) / 2.0;
+                    for (j, s) in series.iter().enumerate() {
+                        let v = if s.1[i].is_finite() { s.1[i] } else { 0.0 };
+                        svg.push_str(&format!(
+                            "<rect class=\"{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\"/>",
+                            cls(j),
+                            f1(x(v.min(0.0))),
+                            f1(top + j as f64 * hh),
+                            f1((x(v) - x(0.0)).abs()),
+                            f1(hh - 2.0)
+                        ));
+                    }
+                    let shown = if js_len(lab) > 16 { format!("{}…", js_slice(lab, 15)) } else { lab.clone() };
+                    svg.push_str(&format!("<text x=\"{}\" y=\"{}\" text-anchor=\"end\">{}</text>", num_str(l - 8.0), f1(t + i as f64 * bh + bh / 2.0 + 4.0), esc(&shown)));
+                }
+            } else {
+                let y = |v: f64| t + ph - ((v - lo) / span) * ph;
+                let bw = pw / (labels.len().max(1) as f64);
+                let shown = axis_labels(&labels);
+                let every = libm::ceil(labels.len() as f64 / 3f64.max(floor(pw / 70.0))).max(1.0) as usize;
+                let room = 4f64.max(floor((bw * every as f64 - 10.0) / 7.0)) as usize;
+                if !spark {
+                    for (k, &tk) in ticks.iter().enumerate() {
+                        svg.push_str(&format!(
+                            "<line class=\"{}\" x1=\"{}\" x2=\"{}\" y1=\"{3}\" y2=\"{3}\"/><text x=\"{4}\" y=\"{5}\" text-anchor=\"end\">{6}</text>",
+                            if tk == 0.0 { "base" } else { "grid" },
+                            num_str(l),
+                            num_str(w - rr),
+                            f1(y(tk)),
+                            num_str(l - 8.0),
+                            f1(y(tk) + 4.0),
+                            tl[k]
+                        ));
+                    }
+                    for (i, lab) in shown.iter().enumerate() {
+                        if i % every != 0 {
+                            continue;
+                        }
+                        let tt = if js_len(lab) > room { format!("{}…", js_slice(lab, room - 1)) } else { lab.clone() };
+                        let half = js_len(&tt) as f64 * 3.5;
+                        let xx = (l + bw * i as f64 + bw / 2.0).max(half).min(w - half);
+                        svg.push_str(&format!("<text x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text>", f1(xx), num_str(h - 8.0), esc(&tt)));
+                    }
+                }
+                if line_like {
+                    for (j, s) in series.iter().enumerate() {
+                        let pts: Vec<(f64, f64)> = s.1.iter().enumerate().filter(|(_, v)| v.is_finite()).map(|(i, &v)| (l + bw * i as f64 + bw / 2.0, y(v))).collect();
+                        if ty == "scatter" {
+                            for (px, py) in &pts {
+                                svg.push_str(&format!("<circle class=\"{}\" cx=\"{}\" cy=\"{}\" r=\"4\"/>", cls(j), f1(*px), f1(*py)));
+                            }
+                            continue;
+                        }
+                        if pts.is_empty() {
+                            continue;
+                        }
+                        let d = curve(&pts);
+                        if ty == "area" {
+                            svg.push_str(&format!(
+                                "<path class=\"fill {}\" d=\"{d}L{},{}L{},{}Z\"/>",
+                                cls(j),
+                                f1(pts[pts.len() - 1].0),
+                                f1(y(lo)),
+                                f1(pts[0].0),
+                                f1(y(lo))
+                            ));
+                        }
+                        svg.push_str(&format!("<path class=\"line {}\" d=\"{d}\"/>", cls(j)));
+                    }
+                } else {
+                    for i in 0..labels.len() {
+                        let mut acc = 0.0;
+                        let group = if stacked { 1.0 } else { series.len() as f64 };
+                        let wd = 36f64.min((bw * 0.64) / group);
+                        let start = l + bw * i as f64 + (bw - wd * group) / 2.0;
+                        for (j, s) in series.iter().enumerate() {
+                            let v = if s.1[i].is_finite() { s.1[i] } else { 0.0 };
+                            let from = if stacked { acc } else { 0.0 };
+                            let to = if stacked { acc + v.max(0.0) } else { v };
+                            if stacked {
+                                acc += v.max(0.0);
+                            }
+                            let xx = if stacked { start } else { start + j as f64 * wd };
+                            svg.push_str(&format!(
+                                "<rect class=\"{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\"/>",
+                                cls(j),
+                                f1(xx),
+                                f1(y(from.max(to))),
+                                f1((wd - 2.0).max(1.0)),
+                                f1((y(from) - y(to)).abs())
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        let label = esc(match n.attr("title") {
+            Some(t) => t.to_string(),
+            None => format!("{ty} chart"),
+        }
+        .as_str());
+        format!(
+            "<figure class=\"chart{}\">{caption}<svg viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{label}\">{svg}</svg>{legend}</figure>",
+            if side { " side" } else { "" },
+            num_str(w),
+            num_str(h)
+        )
+    }
+
+    // ---------- device: Map without JavaScript ----------
+
+    fn map(&mut self, n: &Node, head: &[String], body: &[Vec<String>]) -> String {
+        let head: Vec<String> = head.iter().map(|h| h.to_lowercase()).collect();
+        let col = |f: &dyn Fn(&str) -> bool| head.iter().enumerate().position(|(k, h)| k > 0 && f(h)).map(|p| p as isize).unwrap_or(-1);
+        let lat_k = col(&|h| h.starts_with("lat"));
+        let lng_k = col(&|h| h.starts_with("lng") || h.starts_with("lon") || h.starts_with("long"));
+        let addr_k = col(&|h| h.contains("address") || h.contains("location") || h.contains("where"));
+        struct Place {
+            name: String,
+            address: String,
+            lat: f64,
+            lng: f64,
+            known: bool,
+            rest: Vec<String>,
+        }
+        let get = |r: &Vec<String>, k: isize| if k > 0 { r.get(k as usize).cloned() } else { None };
+        let places: Vec<Place> = body
+            .iter()
+            .map(|r| {
+                let lat = get(r, lat_k).map(|v| number(&v)).unwrap_or(f64::NAN);
+                let lng = get(r, lng_k).map(|v| number(&v)).unwrap_or(f64::NAN);
+                let known = lat.is_finite() && lng.is_finite() && lat.abs() <= 90.0 && lng.abs() <= 180.0;
+                let rest = r
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, v)| *k > 0 && *k as isize != lat_k && *k as isize != lng_k && *k as isize != addr_k && !v.is_empty())
+                    .map(|(_, v)| v.clone())
+                    .collect();
+                Place { name: r.first().cloned().unwrap_or_default(), address: get(r, addr_k).unwrap_or_default(), lat, lng, known, rest }
+            })
+            .collect();
+        let link = |p: &Place| {
+            esc(&if p.known {
+                format!("https://www.openstreetmap.org/?mlat={0}&mlon={1}#map=16/{0}/{1}", num_str(p.lat), num_str(p.lng))
+            } else {
+                let q: Vec<&str> = [p.name.as_str(), p.address.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
+                format!("https://www.openstreetmap.org/search?query={}", encode_uri_component(&q.join(", ")))
+            })
+        };
+        let pinned: Vec<(usize, &Place)> = places.iter().enumerate().filter(|(_, p)| p.known).collect();
+        let mut svg = String::new();
+        if !pinned.is_empty() {
+            let w = self.chart_width;
+            let h = round(w * 0.5);
+            let pad = 28.0;
+            let k = cos((pinned.iter().map(|(_, p)| p.lat).sum::<f64>() / pinned.len() as f64) * (core::f64::consts::PI / 180.0));
+            let xs: Vec<f64> = pinned.iter().map(|(_, p)| p.lng * k).collect();
+            let ys: Vec<f64> = pinned.iter().map(|(_, p)| -p.lat).collect();
+            let (x0, x1) = (xs.iter().copied().fold(f64::INFINITY, f64::min), xs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+            let (y0, y1) = (ys.iter().copied().fold(f64::INFINITY, f64::min), ys.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+            let sx = if x1 - x0 == 0.0 { 1.0 } else { x1 - x0 };
+            let sy = if y1 - y0 == 0.0 { 1.0 } else { y1 - y0 };
+            let scale = ((w - 2.0 * pad) / sx).min((h - 2.0 * pad) / sy);
+            let px = |p: &Place| (w / 2.0 + (p.lng * k - (x0 + x1) / 2.0) * scale, h / 2.0 + (-p.lat - (y0 + y1) / 2.0) * scale);
+            svg.push_str(&format!("<svg viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\">", num_str(w), num_str(h), esc(n.attr("title").unwrap_or("Map"))));
+            if n.flag("route") && n.has("route") && pinned.len() > 1 {
+                let d: Vec<String> = pinned.iter().enumerate().map(|(j, (_, p))| {
+                    let (x, y) = px(p);
+                    format!("{}{},{}", if j > 0 { "L" } else { "M" }, f1(x), f1(y))
+                }).collect();
+                svg.push_str(&format!("<path class=\"route\" d=\"{}\"/>", d.join("")));
+            }
+            for (i, p) in &pinned {
+                let (x, y) = px(p);
+                svg.push_str(&format!(
+                    "<a href=\"{}\"><circle class=\"pin\" cx=\"{}\" cy=\"{}\" r=\"11\"/><text x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text></a>",
+                    link(p),
+                    f1(x),
+                    f1(y),
+                    f1(x),
+                    f1(y + 4.0),
+                    i + 1
+                ));
+            }
+            svg.push_str("</svg>");
+        }
+        let mut items = String::new();
+        for p in &places {
+            let name = self.spans(&crate::inline::parse(&p.name));
+            let addr = if p.address.is_empty() { String::new() } else { format!("<small>{}</small>", self.spans(&crate::inline::parse(&p.address))) };
+            let rest = if p.rest.is_empty() {
+                String::new()
+            } else {
+                let parts: Vec<String> = p.rest.iter().map(|r| self.spans(&crate::inline::parse(r))).collect();
+                format!("<small>{}</small>", parts.join(" · "))
+            };
+            items.push_str(&format!("<li><a href=\"{}\">{name}</a>{addr}{rest}</li>", link(p)));
+        }
+        let caption = match n.attr("title") {
+            Some(t) if !t.is_empty() => format!("<figcaption>{}</figcaption>", title(t)),
+            _ => String::new(),
+        };
+        format!("<figure class=\"map\">{caption}{svg}<ol class=\"places\">{items}</ol></figure>")
+    }
+}
+
+fn split_camel(k: &str) -> String {
+    let mut o = String::new();
+    let cs: Vec<char> = k.chars().collect();
+    for (i, &c) in cs.iter().enumerate() {
+        if i > 0 && c.is_ascii_uppercase() && cs[i - 1].is_ascii_lowercase() {
+            o.push(' ');
+        }
+        o.push(c);
+    }
+    o.to_lowercase()
+}
+
+/// File types models name in accept="PDF | Images" as the browser's accept list.
+fn accept_list(v: Option<&str>) -> String {
+    list(v)
+        .iter()
+        .map(|t| match t.to_lowercase().as_str() {
+            "pdf" => ".pdf,application/pdf".to_string(),
+            "image" | "images" | "photo" | "photos" => "image/*".to_string(),
+            "video" | "videos" => "video/*".to_string(),
+            "audio" => "audio/*".to_string(),
+            _ => {
+                let ok = {
+                    let (a, b) = t.split_once('/').unwrap_or((t.as_str(), ""));
+                    !a.is_empty()
+                        && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+                        && (!t.contains('/') || (!b.is_empty() && b.chars().all(|c| c.is_ascii_alphanumeric() || "_.*+-".contains(c))))
+                };
+                if ok {
+                    t.clone()
+                } else {
+                    String::new()
+                }
+            }
+        })
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// A chart cell as a number: "$3.5k" is 3500.
+fn chart_num(v: &str) -> f64 {
+    let t: String = v.chars().filter(|c| !"$€£₹¥,%".contains(*c) && !c.is_whitespace()).collect();
+    let b = t.as_bytes();
+    let mut i = 0;
+    if i < b.len() && (b[i] == b'-' || b[i] == b'+') {
+        i += 1;
+    }
+    let ds = i;
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i < b.len() && b[i] == b'.' {
+        let dot = i;
+        i += 1;
+        let fs = i;
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == fs {
+            i = dot;
+        }
+    }
+    // [-+]?\d*\.?\d+ : the last run must have digits
+    if i == ds || !b[ds..i].iter().any(|c| c.is_ascii_digit()) || b[i - 1] == b'.' {
+        return f64::NAN;
+    }
+    let base = number(&t[..i]);
+    let mult = match b.get(i).map(|c| c.to_ascii_lowercase()) {
+        Some(b'k') => 1e3,
+        Some(b'm') => 1e6,
+        Some(b'b') => 1e9,
+        _ => 1.0,
+    };
+    base * mult
+}
+
+fn fmt_tick(n: f64, d: usize) -> String {
+    if n.abs() >= 1e6 {
+        format!("{}M", fixed_num(n / 1e6, d))
+    } else if n.abs() >= 1e3 {
+        format!("{}k", fixed_num(n / 1e3, d))
+    } else {
+        fixed_num(n, d.max(2))
+    }
+}
+
+/// Axis labels with just enough decimals that no two ticks read the same.
+fn tick_fmt(ticks: &[f64]) -> Vec<String> {
+    for d in 1..4 {
+        let out: Vec<String> = ticks.iter().map(|&t| fmt_tick(t, d)).collect();
+        let mut seen: Vec<&String> = Vec::new();
+        if out.iter().all(|x| {
+            let dup = seen.contains(&x);
+            seen.push(x);
+            !dup
+        }) {
+            return out;
+        }
+    }
+    ticks.iter().map(|&t| fmt_tick(t, 4)).collect()
+}
+
+/// Round axis ticks: 0 and 4 nice steps up to at least the max.
+fn nice_ticks(min: f64, max: f64) -> Vec<f64> {
+    let span = if max - min == 0.0 { 1.0 } else { max - min };
+    let raw = span / 4.0;
+    let mag = pow(10.0, floor(log10(raw)));
+    let step = [1.0, 2.0, 2.5, 5.0, 10.0].iter().map(|m| m * mag).find(|s| *s >= raw).unwrap_or(raw);
+    let lo = floor(min / step) * step;
+    let mut ticks = Vec::new();
+    let mut t = lo;
+    while t < max + step * 0.999 {
+        ticks.push(number(&to_fixed(t, 10)));
+        t += step;
+        if ticks.len() > 1000 {
+            break;
+        }
+    }
+    if ticks.is_empty() {
+        ticks.push(lo);
+    }
+    ticks
+}
+
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+fn iso_month(l: &str) -> Option<usize> {
+    let m: usize = l.get(5..7)?.parse().ok()?;
+    (1..=12).contains(&m).then_some(m)
+}
+
+/// ISO dates on an axis read as "Jan 15", or "Jan" for months.
+fn axis_labels(labels: &[String]) -> Vec<String> {
+    let day = |l: &str| l.len() == 10 && l.as_bytes()[4] == b'-' && l.as_bytes()[7] == b'-' && l[..4].bytes().all(|c| c.is_ascii_digit()) && l[8..].bytes().all(|c| c.is_ascii_digit()) && iso_month(l).is_some() && l[5..7].bytes().all(|c| c.is_ascii_digit());
+    let month = |l: &str| l.len() == 7 && l.as_bytes()[4] == b'-' && l[..4].bytes().all(|c| c.is_ascii_digit()) && l[5..7].bytes().all(|c| c.is_ascii_digit()) && iso_month(l).is_some();
+    if !labels.is_empty() && labels.iter().all(|l| day(l)) {
+        return labels.iter().map(|l| format!("{} {}", MONTHS[iso_month(l).unwrap() - 1], l[8..10].parse::<u32>().unwrap())).collect();
+    }
+    if !labels.is_empty() && labels.iter().all(|l| month(l)) {
+        let mut years: Vec<&str> = labels.iter().map(|l| &l[..4]).collect();
+        years.sort();
+        years.dedup();
+        return labels.iter().map(|l| if years.len() > 1 { format!("{} {}", MONTHS[iso_month(l).unwrap() - 1], &l[2..4]) } else { MONTHS[iso_month(l).unwrap() - 1].to_string() }).collect();
+    }
+    labels.to_vec()
+}
+
+/// A monotone curve through the points, as d3's monotoneX draws it.
+fn curve(pts: &[(f64, f64)]) -> String {
+    let n = pts.len();
+    let xy = |x: f64, y: f64| format!("{},{}", f1(x), f1(y));
+    if n < 3 {
+        return pts.iter().enumerate().map(|(i, &(x, y))| format!("{}{}", if i > 0 { "L" } else { "M" }, xy(x, y))).collect();
+    }
+    let mut dx = vec![0.0; n - 1];
+    let mut sl = vec![0.0; n - 1];
+    for i in 0..n - 1 {
+        dx[i] = pts[i + 1].0 - pts[i].0;
+        sl[i] = (pts[i + 1].1 - pts[i].1) / if dx[i] == 0.0 { 1.0 } else { dx[i] };
+    }
+    let mut m = vec![0.0; n];
+    m[0] = sl[0];
+    for i in 1..n - 1 {
+        m[i] = if sl[i - 1] * sl[i] <= 0.0 { 0.0 } else { (3.0 * (dx[i - 1] + dx[i])) / ((2.0 * dx[i] + dx[i - 1]) / sl[i - 1] + (dx[i] + 2.0 * dx[i - 1]) / sl[i]) };
+    }
+    m[n - 1] = sl[n - 2];
+    let mut d = format!("M{}", xy(pts[0].0, pts[0].1));
+    for i in 0..n - 1 {
+        let h = dx[i] / 3.0;
+        d.push_str(&format!("C{} {} {}", xy(pts[i].0 + h, pts[i].1 + m[i] * h), xy(pts[i + 1].0 - h, pts[i + 1].1 - m[i + 1] * h), xy(pts[i + 1].0, pts[i + 1].1)));
+    }
+    d
+}
+
+#[allow(dead_code)]
+fn sep(l: &str) -> bool {
+    is_separator(l)
+}

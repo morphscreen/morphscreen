@@ -1,0 +1,1209 @@
+//! The streaming parser: chunks of model text in, ops out.
+//!
+//! Two levels. The structure level scans for component tags (`<Card ...>`,
+//! `</Card>`) and hands the text between them to the container's block
+//! level, which reads Markdown line by line. Complete lines are read once;
+//! only the line still arriving is looked at again, to stream its words.
+//! A node is final when it closes, and every node's id is its position.
+
+use crate::catalog::{Catalog, Component, Content};
+use crate::inline::{self, read_open_tag, Attrs, Span, TagRead};
+use crate::text::{self, from_html};
+use crate::tree::{num, write_attrs, write_data, write_spans, Data, Node};
+use crate::validate::{self, Diag};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Wrapper {
+    /// The first non-blank line hasn't arrived.
+    Undecided,
+    /// The whole answer came wrapped in a ``` fence: its lines are the answer.
+    On,
+    Done,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Think {
+    Undecided,
+    Inside,
+    Done,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum LineMode {
+    /// A table row: components in it stay in their cells.
+    Row,
+    /// `bb_inline`: Badges and Buttons on this line sit inside the text.
+    Normal { bb_inline: bool },
+}
+
+enum Cur {
+    None,
+    Para { node: usize, lines: Vec<String> },
+    /// A heading whose line is still arriving.
+    Heading { node: usize },
+    List { node: usize, item: Option<usize> },
+    Table { node: usize, rows: usize, head: usize, body: Vec<Vec<String>> },
+    Quote { node: usize, lines: Vec<String> },
+    Code { node: usize, lines: Vec<String> },
+}
+
+struct Blocks {
+    partial: String,
+    cur: Cur,
+    /// Inside Columns: the group holding the current text run.
+    run: Option<usize>,
+}
+
+fn group_spec() -> Component {
+    Component { name: "group".into(), about: String::new(), attrs: Vec::new(), content: Content::Any, parent: None, numeric: false, origin: String::new() }
+}
+
+pub struct Parser {
+    pub cat: Catalog,
+    pub nodes: Vec<Node>,
+    pub diags: Vec<Diag>,
+    ops: String,
+    stack: Vec<usize>,
+    blocks: Vec<Option<Blocks>>,
+    input: String,
+    hold: String,
+    line_no: usize,
+    at_line_start: bool,
+    mode: LineMode,
+    in_fence: bool,
+    wrapper: Wrapper,
+    think: Think,
+    pub had_text: bool,
+    ended: bool,
+    /// Bytes the structure level has looked at (to check it never re-reads).
+    pub scanned: usize,
+    /// Characters run through the inline parser while lines were arriving.
+    pub reinlined: usize,
+}
+
+impl Parser {
+    pub fn new(cat: Catalog) -> Parser {
+        let root = Node {
+            id: String::new(),
+            ty: "root".into(),
+            written: "#root".into(),
+            attrs: Vec::new(),
+            children: Vec::new(),
+            spans: Vec::new(),
+            data: None,
+            raw: String::new(),
+            line: 1,
+            parent: 0,
+            closed: false,
+            component: true,
+            unknown: false,
+            run: false,
+            sep: false,
+            max_cols: 0,
+            lines: 0,
+        };
+        Parser {
+            cat,
+            nodes: vec![root],
+            diags: Vec::new(),
+            ops: String::new(),
+            stack: vec![0],
+            blocks: Vec::new(),
+            input: String::new(),
+            hold: String::new(),
+            line_no: 1,
+            at_line_start: true,
+            mode: LineMode::Normal { bb_inline: true },
+            in_fence: false,
+            wrapper: Wrapper::Undecided,
+            think: Think::Undecided,
+            had_text: false,
+            ended: false,
+            scanned: 0,
+            reinlined: 0,
+        }
+    }
+
+    /// Feeds the next chunk of the model's text.
+    pub fn push(&mut self, chunk: &str) {
+        if !self.ended {
+            self.feed(chunk, false);
+        }
+    }
+
+    /// The stream is over: whatever is still open closes, with a diagnostic.
+    pub fn finish(&mut self, truncated: bool) {
+        if self.ended {
+            return;
+        }
+        self.feed("", true);
+        self.end_run(0);
+        while self.stack.len() > 1 {
+            let n = self.stack.pop().unwrap();
+            let (w, l) = (self.nodes[n].written.clone(), self.nodes[n].line);
+            self.diag(Diag::error(l, "malformed-syntax", format!("<{}> never closed (line {})", w, l)));
+            self.close_component(n);
+        }
+        self.ended = true;
+        let complete = !self.diags.iter().any(|d| d.severity == validate::Severity::Error) && !truncated && self.had_text;
+        self.ops.push_str(&format!("{{\"op\":\"end\",\"complete\":{},\"truncated\":{}}}\n", complete, truncated));
+    }
+
+    /// The ops produced since the last call, one JSON object per line.
+    pub fn take_ops(&mut self) -> String {
+        core::mem::take(&mut self.ops)
+    }
+
+    // ---------- before parsing: think blocks and emojis ----------
+
+    fn feed(&mut self, chunk: &str, eof: bool) {
+        self.hold.push_str(chunk);
+        if self.think == Think::Undecided {
+            let t = self.hold.trim_start();
+            if t.starts_with("<think>") {
+                self.think = Think::Inside;
+            } else if !eof && (t.is_empty() || "<think>".starts_with(t)) {
+                return;
+            } else {
+                self.think = Think::Done;
+            }
+        }
+        if self.think == Think::Inside {
+            match self.hold.find("</think>") {
+                Some(p) => {
+                    self.hold = self.hold[p + 8..].trim_start().to_string();
+                    self.think = Think::Done;
+                }
+                None if eof => {
+                    self.hold.clear();
+                    self.think = Think::Done;
+                }
+                None => return,
+            }
+        }
+        let keep = if eof { 0 } else { text::emoji_tail(&self.hold) };
+        let cut = self.hold.len() - keep;
+        let ready = text::strip_emoji(&self.hold[..cut]);
+        self.hold.drain(..cut);
+        if ready.chars().any(|c| !c.is_whitespace()) {
+            self.had_text = true;
+        }
+        self.input.push_str(&ready);
+        self.process(eof);
+    }
+
+    // ---------- structure level ----------
+
+    fn process(&mut self, eof: bool) {
+        loop {
+            if self.input.is_empty() {
+                break;
+            }
+            if self.at_line_start {
+                match self.line_start(eof) {
+                    Step::Wait => break,
+                    Step::Again => continue,
+                    Step::Line => {}
+                }
+            }
+            if !self.scan(eof) {
+                break;
+            }
+        }
+        if !eof {
+            self.provisional();
+        }
+    }
+
+    fn consume_line(&mut self, nl: Option<usize>, forward: bool) {
+        let end = nl.map_or(self.input.len(), |p| p + 1);
+        self.scanned += end;
+        if forward {
+            let line: String = self.input[..end].to_string();
+            self.text(&line);
+        }
+        self.input.drain(..end);
+        if nl.is_some() {
+            self.line_no += 1;
+        }
+    }
+
+    fn line_start(&mut self, eof: bool) -> Step {
+        let nl = self.input.find('\n');
+        let complete = nl.is_some() || eof;
+        let end = nl.unwrap_or(self.input.len());
+        let line = self.input[..end].to_string();
+        let t = line.trim_start();
+        if self.wrapper == Wrapper::Undecided {
+            if t.trim().is_empty() {
+                if !complete {
+                    return Step::Wait;
+                }
+                self.consume_line(nl, false);
+                return Step::Again;
+            }
+            if t.starts_with("```") {
+                if !complete {
+                    return Step::Wait;
+                }
+                let lang = t[3..].trim().to_ascii_lowercase();
+                if ["", "md", "markdown", "mdx", "html", "xml", "jsx", "tsx"].contains(&lang.as_str()) {
+                    self.wrapper = Wrapper::On;
+                    self.consume_line(nl, false);
+                    return Step::Again;
+                }
+            } else if !complete && t.chars().all(|c| c == '`') {
+                return Step::Wait;
+            }
+            if self.wrapper == Wrapper::Undecided {
+                self.wrapper = Wrapper::Done;
+            }
+        }
+        // Only indentation so far: what the line is can't be told yet.
+        if !complete && t.is_empty() {
+            return Step::Wait;
+        }
+        if self.in_fence {
+            if !complete {
+                return Step::Wait;
+            }
+            if t.starts_with("```") {
+                self.in_fence = false;
+            }
+            self.consume_line(nl, true);
+            return Step::Again;
+        }
+        if t.starts_with("```") || (!complete && !t.is_empty() && t.chars().all(|c| c == '`')) {
+            if !complete {
+                return Step::Wait;
+            }
+            if t.starts_with("```") {
+                if self.wrapper == Wrapper::On && t.trim() == "```" {
+                    self.wrapper = Wrapper::Done;
+                    self.consume_line(nl, false);
+                    return Step::Again;
+                }
+                self.in_fence = true;
+                self.consume_line(nl, true);
+                return Step::Again;
+            }
+        }
+        if t.starts_with('|') {
+            if !complete {
+                return Step::Wait;
+            }
+            self.mode = LineMode::Row;
+            self.at_line_start = false;
+            return Step::Line;
+        }
+        for name in ["<Badge", "<Button"] {
+            if t.starts_with(name) && !t[name.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+                if !complete {
+                    return Step::Wait;
+                }
+                self.mode = LineMode::Normal { bb_inline: !only_badges_and_buttons(t) };
+                self.at_line_start = false;
+                return Step::Line;
+            }
+            if !complete && !t.is_empty() && name.starts_with(t) {
+                return Step::Wait;
+            }
+        }
+        self.mode = LineMode::Normal { bb_inline: true };
+        self.at_line_start = false;
+        Step::Line
+    }
+
+    /// Scans the current line up to its end or a structural tag. False when
+    /// it has to wait for more text.
+    fn scan(&mut self, eof: bool) -> bool {
+        let row = self.mode == LineMode::Row;
+        let bb_inline = matches!(self.mode, LineMode::Normal { bb_inline: true });
+        let mut i = 0;
+        loop {
+            let b = self.input.as_bytes();
+            if i >= b.len() {
+                self.scanned += i;
+                if i > 0 {
+                    self.forward(i);
+                }
+                return false;
+            }
+            match b[i] {
+                b'\n' => {
+                    self.scanned += i + 1;
+                    self.forward(i + 1);
+                    self.line_no += 1;
+                    self.at_line_start = true;
+                    return true;
+                }
+                b'`' => match self.input[i + 1..].find(|c| c == '`' || c == '\n') {
+                    Some(p) if b[i + 1 + p] == b'`' => i = i + 1 + p + 1,
+                    Some(_) => i += 1,
+                    None if eof => i += 1,
+                    None => {
+                        self.scanned += i;
+                        if i > 0 {
+                            self.forward(i);
+                        }
+                        return false;
+                    }
+                },
+                b'<' => match b.get(i + 1) {
+                    None => {
+                        if eof {
+                            i += 1;
+                            continue;
+                        }
+                        self.scanned += i;
+                        if i > 0 {
+                            self.forward(i);
+                        }
+                        return false;
+                    }
+                    Some(b'/') => {
+                        let upper = match b.get(i + 2) {
+                            None if !eof => {
+                                self.scanned += i;
+                                if i > 0 {
+                                    self.forward(i);
+                                }
+                                return false;
+                            }
+                            Some(c) => c.is_ascii_uppercase(),
+                            None => false,
+                        };
+                        if !upper {
+                            i += 1;
+                            continue;
+                        }
+                        let Some(p) = self.input[i..].find('>') else {
+                            if eof {
+                                i += 1;
+                                continue;
+                            }
+                            self.scanned += i;
+                            if i > 0 {
+                                self.forward(i);
+                            }
+                            return false;
+                        };
+                        let gt = i + p;
+                        let name = self.input[i + 2..gt].to_string();
+                        if !name.bytes().all(|c| c.is_ascii_alphanumeric()) {
+                            i += 1;
+                            continue;
+                        }
+                        if row || (bb_inline && (name == "Badge" || name == "Button")) {
+                            i = gt + 1;
+                            continue;
+                        }
+                        let line = self.line_no;
+                        self.scanned += gt + 1;
+                        self.forward(i);
+                        self.end_run(self.target());
+                        self.input.drain(..gt + 1 - i);
+                        self.close_tag(&name, line);
+                        return true;
+                    }
+                    Some(c) if c.is_ascii_uppercase() => match read_open_tag(&self.input, i) {
+                        TagRead::Incomplete => {
+                            if eof {
+                                i += 1;
+                                continue;
+                            }
+                            self.scanned += i;
+                            if i > 0 {
+                                self.forward(i);
+                            }
+                            return false;
+                        }
+                        TagRead::Invalid => i += 1,
+                        TagRead::Ok { name, attrs, self_closing, end } => {
+                            if row || (bb_inline && (name == "Badge" || name == "Button")) {
+                                i = end;
+                                continue;
+                            }
+                            let line = self.line_no;
+                            let newlines = self.input[i..end].matches('\n').count();
+                            self.scanned += end;
+                            self.forward(i);
+                            self.end_run(self.target());
+                            self.input.drain(..end - i);
+                            self.line_no += newlines;
+                            self.open_tag(name, attrs, self_closing, line);
+                            return true;
+                        }
+                    },
+                    _ => i += 1,
+                },
+                _ => i += self.input[i..].chars().next().unwrap().len_utf8(),
+            }
+        }
+    }
+
+    /// Hands the first `n` bytes of input to the open container as text.
+    fn forward(&mut self, n: usize) {
+        if n == 0 {
+            return;
+        }
+        let t: String = self.input[..n].to_string();
+        self.input.drain(..n);
+        self.text(&t);
+    }
+
+    /// The node text goes to now: the open container (or its run group).
+    fn target(&self) -> usize {
+        *self.stack.last().unwrap()
+    }
+
+    fn is_block_container(&self, i: usize) -> bool {
+        let n = &self.nodes[i];
+        if n.ty == "root" || n.ty == "group" || n.unknown {
+            return true;
+        }
+        matches!(self.cat.component(&n.ty).map(|c| &c.content), Some(Content::Any))
+    }
+
+    fn text(&mut self, t: &str) {
+        let c = self.target();
+        if !self.is_block_container(c) {
+            self.nodes[c].raw.push_str(t);
+            return;
+        }
+        if self.nodes[c].ty == "Columns" {
+            let run = self.blocks.get(c).and_then(|b| b.as_ref()).and_then(|b| b.run);
+            let g = match run {
+                Some(g) => g,
+                None => {
+                    if t.trim().is_empty() {
+                        return;
+                    }
+                    let g = self.add_node(c, "group", "group", Vec::new(), true);
+                    self.nodes[g].run = true;
+                    self.blocks_of(c).run = Some(g);
+                    g
+                }
+            };
+            self.feed_blocks(g, t);
+            return;
+        }
+        self.feed_blocks(c, t);
+    }
+
+    /// The text run in container `c` is over (a tag follows, or the end).
+    fn end_run(&mut self, c: usize) {
+        if self.nodes[c].ty == "Columns" {
+            if let Some(g) = self.blocks.get_mut(c).and_then(|b| b.as_mut()).and_then(|b| b.run.take()) {
+                self.end_blocks(g);
+                self.nodes[g].closed = true;
+                self.close_op(g);
+            }
+            return;
+        }
+        if self.is_block_container(c) {
+            self.end_blocks(c);
+        }
+    }
+
+    fn open_tag(&mut self, name: String, attrs: Attrs, self_closing: bool, line: usize) {
+        let parent = self.target();
+        let (ty, spec, unknown) = if let Some(c) = self.cat.component(&name) {
+            (c.name.clone(), Some(c.clone()), false)
+        } else if let Some(to) = self.cat.alias(&name).map(|s| s.to_string()) {
+            self.diag(Diag::note(line, format!("alias <{}> read as {}", name, to), "hallucinated-component", name.clone()));
+            if to == "group" {
+                ("group".to_string(), Some(group_spec()), false)
+            } else {
+                let c = self.cat.component(&to).cloned();
+                (to, c, false)
+            }
+        } else {
+            self.diag(Diag::error(line, "hallucinated-component", name.clone()));
+            ("group".to_string(), None, true)
+        };
+        if let Some(p) = spec.as_ref().and_then(|s| s.parent.clone()) {
+            if self.nodes[parent].written != p {
+                self.diag(Diag::error(line, "placement", format!("{} outside {}", name, p)));
+            }
+        }
+        let attrs = match &spec {
+            Some(s) => {
+                let mut d = Vec::new();
+                let a = validate::clean_attrs(s, &name, attrs, line, &mut d);
+                for x in d {
+                    self.diag(x);
+                }
+                a
+            }
+            None => attrs,
+        };
+        let n = self.add_node(parent, &ty, &name, attrs, true);
+        self.nodes[n].line = line;
+        self.nodes[n].unknown = unknown;
+        let void = self_closing || matches!(spec.as_ref().map(|s| &s.content), Some(Content::None));
+        if void {
+            self.close_component(n);
+        } else {
+            self.stack.push(n);
+        }
+    }
+
+    fn close_tag(&mut self, name: &str, line: usize) {
+        let open = self.stack.iter().skip(1).any(|&n| self.nodes[n].written == name);
+        if self.cat.is_void(name) && !open {
+            return;
+        }
+        match self.stack.iter().rposition(|&n| self.nodes[n].written == name) {
+            Some(d) if d > 0 => {
+                while self.stack.len() > d + 1 {
+                    let k = self.stack.pop().unwrap();
+                    let (w, l) = (self.nodes[k].written.clone(), self.nodes[k].line);
+                    self.diag(Diag::error(line, "malformed-syntax", format!("<{}> closed by </{}> (line {})", w, name, line)));
+                    self.diag(Diag::error(l, "malformed-syntax", format!("<{}> never closed (line {})", w, l)));
+                    self.close_component(k);
+                }
+                let k = self.stack.pop().unwrap();
+                self.close_component(k);
+            }
+            _ => self.diag(Diag::error(line, "malformed-syntax", format!("stray </{}> (line {})", name, line))),
+        }
+    }
+
+    fn close_component(&mut self, n: usize) {
+        self.end_run(n);
+        let spec = if self.nodes[n].ty == "group" && !self.nodes[n].unknown { Some(group_spec()) } else { self.cat.component(&self.nodes[n].ty).cloned() };
+        if let Some(spec) = &spec {
+            let raw = self.nodes[n].raw.clone();
+            match spec.content {
+                Content::Text => {
+                    let mut label = raw.trim().to_string();
+                    if spec.name == "Badge" && self.nodes[n].attr("tone").map_or(false, |t| t != "neutral") {
+                        let t = label.trim_start_matches(['●', '○', '◉', '◎', '•', '■', '□', '▪', '▫', '◆', '◇', '▲', '△', '▼', '▽']);
+                        if t.len() != label.len() {
+                            label = t.trim_start().to_string();
+                        }
+                    }
+                    let spans = inline::parse(&label);
+                    let mut d = Vec::new();
+                    validate::check_inline(&self.cat, &spans, self.nodes[n].line, &mut d);
+                    for x in d {
+                        self.diag(x);
+                    }
+                    self.set_spans(n, spans);
+                }
+                Content::Table => self.nodes[n].data = validate::table_data(&raw),
+                Content::List => {
+                    let items = validate::list_items(&raw).into_iter().map(inline::parse).collect();
+                    self.nodes[n].data = Some(Data::List { items });
+                }
+                Content::Images => {
+                    self.nodes[n].data = Some(Data::Images { images: validate::images_in(&raw) });
+                }
+                _ => {}
+            }
+            let mut d = Vec::new();
+            validate::check_content(spec, &self.nodes[n], &self.nodes, &mut d);
+            for x in d {
+                self.diag(x);
+            }
+        }
+        self.nodes[n].closed = true;
+        self.close_op(n);
+    }
+
+    // ---------- block level ----------
+
+    fn blocks_of(&mut self, c: usize) -> &mut Blocks {
+        if self.blocks.len() <= c {
+            self.blocks.resize_with(c + 1, || None);
+        }
+        self.blocks[c].get_or_insert_with(|| Blocks { partial: String::new(), cur: Cur::None, run: None })
+    }
+
+    fn feed_blocks(&mut self, c: usize, t: &str) {
+        self.blocks_of(c).partial.push_str(t);
+        while let Some(p) = self.blocks_of(c).partial.find('\n') {
+            let b = self.blocks_of(c);
+            let line: String = b.partial[..p].to_string();
+            b.partial.drain(..=p);
+            self.complete_line(c, &line);
+        }
+    }
+
+    fn end_blocks(&mut self, c: usize) {
+        if self.blocks.get(c).map_or(true, |b| b.is_none()) {
+            return;
+        }
+        let rest = core::mem::take(&mut self.blocks_of(c).partial);
+        if !rest.is_empty() {
+            self.complete_line(c, &rest);
+        }
+        self.end_block(c);
+    }
+
+    fn complete_line(&mut self, c: usize, line: &str) {
+        if let Cur::Code { node, lines } = &mut self.blocks_of(c).cur {
+            let node = *node;
+            if line.trim_start().starts_with("```") {
+                self.end_block(c);
+            } else {
+                lines.push(line.to_string());
+                let text = lines.join("\n");
+                self.set_spans(node, vec![Span::Text(text)]);
+            }
+            return;
+        }
+        let expanded = from_html(line);
+        for sub in expanded.split('\n') {
+            self.block_line(c, sub);
+        }
+    }
+
+    fn block_line(&mut self, c: usize, raw: &str) {
+        let l = raw.trim();
+        if l.is_empty() {
+            self.end_block(c);
+            return;
+        }
+        if let Some(rest) = l.strip_prefix("```") {
+            self.end_block(c);
+            let lang = rest.trim();
+            let attrs = if lang.is_empty() { Vec::new() } else { vec![("lang".to_string(), Some(lang.to_string()))] };
+            let node = self.add_node(c, "code", "code", attrs, false);
+            self.blocks_of(c).cur = Cur::Code { node, lines: Vec::new() };
+            return;
+        }
+        if let Some((level, text)) = heading(l) {
+            let node = match core::mem::replace(&mut self.blocks_of(c).cur, Cur::None) {
+                Cur::Heading { node } => node,
+                other => {
+                    self.blocks_of(c).cur = other;
+                    self.end_block(c);
+                    self.add_node(c, "h", "h", vec![("level".to_string(), Some(level.to_string()))], false)
+                }
+            };
+            self.set_spans(node, inline::parse(text));
+            self.close_block(node);
+            return;
+        }
+        if l == "---" || l == "***" || l == "___" {
+            self.end_block(c);
+            let node = self.add_node(c, "hr", "hr", Vec::new(), false);
+            self.close_block(node);
+            return;
+        }
+        if l.starts_with('|') {
+            if !matches!(self.blocks_of(c).cur, Cur::Table { .. }) {
+                self.end_block(c);
+                let node = self.add_node(c, "table", "table", Vec::new(), false);
+                self.blocks_of(c).cur = Cur::Table { node, rows: 0, head: 0, body: Vec::new() };
+            }
+            self.table_row(c, l);
+            return;
+        }
+        if let Some((ordered, text)) = validate::list_item(l) {
+            let (list, item) = match core::mem::replace(&mut self.blocks_of(c).cur, Cur::None) {
+                Cur::List { node, item } => (node, item),
+                other => {
+                    self.blocks_of(c).cur = other;
+                    self.end_block(c);
+                    (self.add_node(c, if ordered { "ol" } else { "ul" }, "list", Vec::new(), false), None)
+                }
+            };
+            let (task, text) = task_item(text);
+            let li = item.unwrap_or_else(|| self.add_node(list, "li", "li", task_attrs(task), false));
+            self.set_spans(li, inline::parse(text));
+            self.close_block(li);
+            self.blocks_of(c).cur = Cur::List { node: list, item: None };
+            return;
+        }
+        if let Some(rest) = l.strip_prefix('>') {
+            let text = rest.strip_prefix(' ').unwrap_or(rest).to_string();
+            let node = match &mut self.blocks_of(c).cur {
+                Cur::Quote { node, lines } => {
+                    lines.push(text);
+                    *node
+                }
+                _ => {
+                    self.end_block(c);
+                    let node = self.add_node(c, "quote", "quote", Vec::new(), false);
+                    self.blocks_of(c).cur = Cur::Quote { node, lines: vec![text] };
+                    node
+                }
+            };
+            let joined = match &self.blocks_of(c).cur {
+                Cur::Quote { lines, .. } => lines.join(" "),
+                _ => String::new(),
+            };
+            self.nodes[node].lines += 1;
+            self.set_spans(node, inline::parse(&joined));
+            return;
+        }
+        let node = match &mut self.blocks_of(c).cur {
+            Cur::Para { node, lines } => {
+                lines.push(l.to_string());
+                *node
+            }
+            _ => {
+                self.end_block(c);
+                let node = self.add_node(c, "p", "p", Vec::new(), false);
+                self.blocks_of(c).cur = Cur::Para { node, lines: vec![l.to_string()] };
+                node
+            }
+        };
+        let joined = match &self.blocks_of(c).cur {
+            Cur::Para { lines, .. } => lines.join(" "),
+            _ => String::new(),
+        };
+        self.set_spans(node, inline::parse(&joined));
+    }
+
+    fn table_row(&mut self, c: usize, line: &str) {
+        let cells = text::cells(line);
+        let Cur::Table { node, rows, .. } = &self.blocks_of(c).cur else { return };
+        let (table, seen) = (*node, *rows);
+        self.nodes[table].max_cols = self.nodes[table].max_cols.max(cells.len());
+        if seen == 1 && text::is_separator(line) {
+            self.nodes[table].sep = true;
+            if let Cur::Table { rows, .. } = &mut self.blocks_of(c).cur {
+                *rows += 1;
+            }
+            return;
+        }
+        let attrs = if seen == 0 { vec![("head".to_string(), None)] } else { Vec::new() };
+        let row = self.add_node(table, "row", "row", attrs, false);
+        for cell in &cells {
+            let cn = self.add_node(row, "cell", "cell", Vec::new(), false);
+            self.set_spans(cn, inline::parse(cell));
+            self.close_block(cn);
+        }
+        self.close_block(row);
+        if let Cur::Table { rows, head, body, .. } = &mut self.blocks_of(c).cur {
+            if seen == 0 {
+                *head = cells.len();
+            } else {
+                body.push(cells);
+            }
+            *rows += 1;
+        }
+    }
+
+    fn end_block(&mut self, c: usize) {
+        let cur = core::mem::replace(&mut self.blocks_of(c).cur, Cur::None);
+        match cur {
+            Cur::None => {}
+            Cur::Para { node, .. } | Cur::Quote { node, .. } | Cur::Heading { node } | Cur::Code { node, .. } => self.close_block(node),
+            Cur::List { node, item } => {
+                if let Some(li) = item {
+                    self.close_block(li);
+                }
+                self.close_block(node);
+            }
+            Cur::Table { node, head, body, .. } => {
+                let align = (0..head).map(|k| !body.is_empty() && body.iter().all(|r| table_num(r.get(k).map(|s| s.as_str()).unwrap_or("")))).collect();
+                self.nodes[node].data = Some(Data::Align(align));
+                self.close_block(node);
+            }
+        }
+    }
+
+    /// Streams the words of the line still arriving into the open block.
+    fn provisional(&mut self) {
+        let mut c = self.target();
+        if !self.is_block_container(c) {
+            return;
+        }
+        if self.nodes[c].ty == "Columns" {
+            match self.blocks.get(c).and_then(|b| b.as_ref()).and_then(|b| b.run) {
+                Some(g) => c = g,
+                None => return,
+            }
+        }
+        let partial = match self.blocks.get(c).and_then(|b| b.as_ref()) {
+            Some(b) if !b.partial.is_empty() && !matches!(b.cur, Cur::Code { .. }) => b.partial.clone(),
+            _ => return,
+        };
+        let Some(cut) = partial.rfind(char::is_whitespace) else { return };
+        let words = partial[..cut].trim();
+        if words.is_empty() {
+            return;
+        }
+        let t = partial.trim_start();
+        self.reinlined += words.len();
+        match classify(t) {
+            Prov::Wait => {}
+            Prov::Para => {
+                let node = match &self.blocks_of(c).cur {
+                    Cur::Para { node, .. } => *node,
+                    _ => {
+                        self.end_block(c);
+                        let node = self.add_node(c, "p", "p", Vec::new(), false);
+                        self.blocks_of(c).cur = Cur::Para { node, lines: Vec::new() };
+                        node
+                    }
+                };
+                let mut joined = match &self.blocks_of(c).cur {
+                    Cur::Para { lines, .. } => lines.join(" "),
+                    _ => String::new(),
+                };
+                if !joined.is_empty() {
+                    joined.push(' ');
+                }
+                joined.push_str(words);
+                self.reinlined += joined.len();
+                self.set_spans(node, inline::parse(&joined));
+            }
+            Prov::Heading(level, _) => {
+                let node = match &self.blocks_of(c).cur {
+                    Cur::Heading { node } => *node,
+                    _ => {
+                        self.end_block(c);
+                        let node = self.add_node(c, "h", "h", vec![("level".to_string(), Some(level.to_string()))], false);
+                        self.blocks_of(c).cur = Cur::Heading { node };
+                        node
+                    }
+                };
+                let text = heading(words).map(|(_, t)| t).unwrap_or("");
+                if !text.is_empty() {
+                    self.set_spans(node, inline::parse(text));
+                }
+            }
+            Prov::Item(ordered) => {
+                let Some((_, item_text)) = validate::list_item(words) else { return };
+                let (task, text) = task_item(item_text);
+                // "[", "[ ]", "[x" could still turn out to be a task marker.
+                if task.is_none() && ["[", "[ ", "[ ]", "[x", "[X", "[x]", "[X]"].contains(&item_text) {
+                    return;
+                }
+                if text.is_empty() && task.is_some() {
+                    return;
+                }
+                let li = match core::mem::replace(&mut self.blocks_of(c).cur, Cur::None) {
+                    Cur::List { node, item: Some(li) } => {
+                        self.blocks_of(c).cur = Cur::List { node, item: Some(li) };
+                        li
+                    }
+                    Cur::List { node, item: None } => {
+                        let li = self.add_node(node, "li", "li", task_attrs(task), false);
+                        self.blocks_of(c).cur = Cur::List { node, item: Some(li) };
+                        li
+                    }
+                    other => {
+                        self.blocks_of(c).cur = other;
+                        self.end_block(c);
+                        let list = self.add_node(c, if ordered { "ol" } else { "ul" }, "list", Vec::new(), false);
+                        let li = self.add_node(list, "li", "li", task_attrs(task), false);
+                        self.blocks_of(c).cur = Cur::List { node: list, item: Some(li) };
+                        li
+                    }
+                };
+                self.set_spans(li, inline::parse(text));
+            }
+            Prov::Quote => {
+                let text = words.strip_prefix('>').map(|r| r.strip_prefix(' ').unwrap_or(r)).unwrap_or(words);
+                let node = match &self.blocks_of(c).cur {
+                    Cur::Quote { node, .. } => *node,
+                    _ => {
+                        self.end_block(c);
+                        let node = self.add_node(c, "quote", "quote", Vec::new(), false);
+                        self.blocks_of(c).cur = Cur::Quote { node, lines: Vec::new() };
+                        node
+                    }
+                };
+                let mut joined = match &self.blocks_of(c).cur {
+                    Cur::Quote { lines, .. } => lines.join(" "),
+                    _ => String::new(),
+                };
+                if !joined.is_empty() {
+                    joined.push(' ');
+                }
+                joined.push_str(text);
+                self.set_spans(node, inline::parse(&joined));
+            }
+        }
+    }
+
+    // ---------- nodes and ops ----------
+
+    fn add_node(&mut self, parent: usize, ty: &str, written: &str, attrs: Attrs, component: bool) -> usize {
+        let idx = self.nodes.len();
+        let k = self.nodes[parent].children.len();
+        let id = if self.nodes[parent].id.is_empty() { format!("{}", k) } else { format!("{}.{}", self.nodes[parent].id, k) };
+        let node = Node {
+            id,
+            ty: ty.to_string(),
+            written: written.to_string(),
+            attrs,
+            children: Vec::new(),
+            spans: Vec::new(),
+            data: None,
+            raw: String::new(),
+            line: self.line_no,
+            parent,
+            closed: false,
+            component,
+            unknown: false,
+            run: false,
+            sep: false,
+            max_cols: 0,
+            lines: 0,
+        };
+        self.nodes.push(node);
+        self.nodes[parent].children.push(idx);
+        let n = &self.nodes[idx];
+        self.ops.push_str("{\"op\":\"open\",\"id\":");
+        crate::json::write_str(&mut self.ops, &n.id);
+        self.ops.push_str(",\"parent\":");
+        crate::json::write_str(&mut self.ops, &self.nodes[parent].id.clone());
+        self.ops.push_str(",\"type\":");
+        crate::json::write_str(&mut self.ops, &self.nodes[idx].ty.clone());
+        self.ops.push_str(",\"attrs\":");
+        let attrs = self.nodes[idx].attrs.clone();
+        write_attrs(&mut self.ops, &attrs);
+        self.ops.push_str("}\n");
+        idx
+    }
+
+    fn set_spans(&mut self, n: usize, spans: Vec<Span>) {
+        let spans = normalize(&self.cat, spans);
+        if self.nodes[n].spans == spans {
+            return;
+        }
+        self.ops.push_str("{\"op\":\"spans\",\"id\":");
+        crate::json::write_str(&mut self.ops, &self.nodes[n].id.clone());
+        self.ops.push_str(",\"spans\":");
+        write_spans(&mut self.ops, &spans);
+        self.ops.push_str("}\n");
+        self.nodes[n].spans = spans;
+    }
+
+    fn close_block(&mut self, n: usize) {
+        if self.nodes[n].closed {
+            return;
+        }
+        let spans = self.nodes[n].spans.clone();
+        let line = self.nodes[n].line;
+        let mut d = Vec::new();
+        validate::check_inline(&self.cat, &spans, line, &mut d);
+        for x in d {
+            self.diag(x);
+        }
+        self.nodes[n].closed = true;
+        self.close_op(n);
+    }
+
+    fn close_op(&mut self, n: usize) {
+        self.ops.push_str("{\"op\":\"close\",\"id\":");
+        crate::json::write_str(&mut self.ops, &self.nodes[n].id.clone());
+        if let Some(d) = self.nodes[n].data.clone() {
+            self.ops.push_str(",\"data\":");
+            write_data(&mut self.ops, &d);
+        }
+        self.ops.push_str("}\n");
+    }
+
+    fn diag(&mut self, d: Diag) {
+        self.ops.push_str("{\"op\":\"diag\",\"line\":");
+        num(&mut self.ops, d.line);
+        self.ops.push_str(",\"cls\":");
+        crate::json::write_str(&mut self.ops, d.cls);
+        self.ops.push_str(",\"detail\":");
+        crate::json::write_str(&mut self.ops, &d.detail);
+        self.ops.push_str(",\"severity\":");
+        self.ops.push_str(if d.severity == validate::Severity::Error { "\"error\"" } else { "\"note\"" });
+        self.ops.push_str("}\n");
+        self.diags.push(d);
+    }
+
+    /// The finished tree as JSON.
+    pub fn tree_json(&self) -> String {
+        let mut s = String::new();
+        crate::tree::write_tree(&mut s, &self.nodes, 0);
+        s
+    }
+
+    pub fn verdict(&self, truncated: bool, reqs: usize, strict: bool) -> validate::Verdict {
+        validate::verdict(&self.cat, &self.nodes, &self.diags, self.had_text, truncated, reqs, strict)
+    }
+}
+
+enum Step {
+    Wait,
+    Again,
+    Line,
+}
+
+enum Prov {
+    Wait,
+    Para,
+    Heading(usize, ()),
+    Item(bool),
+    Quote,
+}
+
+/// What a line still arriving will be, once that can no longer change.
+fn classify(t: &str) -> Prov {
+    let b = t.as_bytes();
+    let Some(&c) = b.first() else { return Prov::Wait };
+    match c {
+        b'#' => {
+            let n = b.iter().take_while(|&&x| x == b'#').count();
+            match b.get(n) {
+                None => Prov::Wait,
+                Some(x) if n <= 6 && (*x == b' ' || *x == b'\t') => Prov::Heading(n, ()),
+                Some(_) => Prov::Para,
+            }
+        }
+        b'-' | b'*' | b'+' | b'_' => match b.get(1) {
+            None => Prov::Wait,
+            Some(b' ') | Some(b'\t') if c != b'_' => Prov::Item(false),
+            Some(_) if t.trim_end().bytes().all(|x| x == c) && t.trim_end().len() <= 3 => Prov::Wait,
+            Some(_) => Prov::Para,
+        },
+        b'|' | b'<' | b'`' => Prov::Wait,
+        b'>' => Prov::Quote,
+        b'0'..=b'9' => {
+            let n = b.iter().take_while(|x| x.is_ascii_digit()).count();
+            match b.get(n) {
+                None => Prov::Wait,
+                Some(b'.') | Some(b')') => match b.get(n + 1) {
+                    None => Prov::Wait,
+                    Some(b' ') | Some(b'\t') => Prov::Item(true),
+                    Some(_) => Prov::Para,
+                },
+                Some(_) => Prov::Para,
+            }
+        }
+        _ => Prov::Para,
+    }
+}
+
+fn heading(l: &str) -> Option<(usize, &str)> {
+    let n = l.bytes().take_while(|&x| x == b'#').count();
+    if n == 0 || n > 6 {
+        return None;
+    }
+    let rest = &l[n..];
+    let text = rest.trim_start();
+    if text.len() == rest.len() {
+        return None;
+    }
+    Some((n, text))
+}
+
+/// `[ ] task` / `[x] done`: (Some(done?), the text).
+fn task_item(t: &str) -> (Option<bool>, &str) {
+    for (mark, done) in [("[ ]", false), ("[x]", true), ("[X]", true)] {
+        if let Some(rest) = t.strip_prefix(mark) {
+            let r = rest.trim_start();
+            if r.len() != rest.len() && !r.is_empty() {
+                return (Some(done), r);
+            }
+        }
+    }
+    (None, t)
+}
+
+fn task_attrs(task: Option<bool>) -> Attrs {
+    match task {
+        Some(done) => vec![("task".to_string(), Some(if done { "done" } else { "open" }.to_string()))],
+        None => Vec::new(),
+    }
+}
+
+/// A table cell that's a number (right-aligned): render/html.ts's rule.
+fn table_num(s: &str) -> bool {
+    let t = s.trim();
+    let cs: Vec<char> = t.chars().collect();
+    let mut i = 0;
+    if i < cs.len() && (cs[i] == '-' || cs[i] == '+') {
+        i += 1;
+    }
+    if i < cs.len() && "$€£₹¥".contains(cs[i]) {
+        i += 1;
+    }
+    if i < cs.len() && cs[i].is_whitespace() {
+        i += 1;
+    }
+    if i < cs.len() && (cs[i] == '-' || cs[i] == '+') {
+        i += 1;
+    }
+    if i >= cs.len() || !cs[i].is_ascii_digit() {
+        return false;
+    }
+    while i < cs.len() && (cs[i].is_ascii_digit() || cs[i] == ',' || cs[i] == '.') {
+        i += 1;
+    }
+    if i < cs.len() && cs[i].is_whitespace() {
+        i += 1;
+    }
+    let rest: String = cs[i..].iter().collect();
+    matches!(rest.as_str(), "" | "%" | "k" | "K" | "m" | "M" | "b" | "B" | "ms" | "s" | "h" | "x")
+}
+
+/// Components inside text get the same clean-up as standalone ones: canonical
+/// attribute values, and no typed bullet before a Badge's own dot.
+fn normalize(cat: &Catalog, spans: Vec<Span>) -> Vec<Span> {
+    spans
+        .into_iter()
+        .map(|s| match s {
+            Span::El { ty, attrs, children } => {
+                let resolved = cat.component(&ty).map(|c| c.name.clone()).or_else(|| cat.alias(&ty).map(|a| a.to_string()));
+                let spec = resolved.as_deref().and_then(|r| cat.component(r)).cloned();
+                let attrs = match &spec {
+                    Some(spec) => validate::clean_attrs(spec, &ty, attrs, 0, &mut Vec::new()),
+                    None => attrs,
+                };
+                let mut children = normalize(cat, children);
+                let ty = resolved.unwrap_or(ty);
+                if ty == "Badge" && attrs.iter().any(|(k, v)| k == "tone" && v.as_deref().map_or(false, |t| t != "neutral")) {
+                    if let Some(Span::Text(t)) = children.first_mut() {
+                        let stripped = t.trim_start_matches(['●', '○', '◉', '◎', '•', '■', '□', '▪', '▫', '◆', '◇', '▲', '△', '▼', '▽']);
+                        if stripped.len() != t.len() {
+                            *t = stripped.trim_start().to_string();
+                        }
+                    }
+                }
+                Span::El { ty, attrs, children }
+            }
+            Span::Fmt(f, c) => Span::Fmt(f, normalize(cat, c)),
+            Span::Link(h, c) => Span::Link(h, normalize(cat, c)),
+            other => other,
+        })
+        .collect()
+}
+
+/// A line made only of Badge and Button elements is a row of them.
+fn only_badges_and_buttons(t: &str) -> bool {
+    let mut s = t.trim();
+    while !s.is_empty() {
+        let name = if s.starts_with("<Badge") {
+            "Badge"
+        } else if s.starts_with("<Button") {
+            "Button"
+        } else {
+            return false;
+        };
+        let rest = &s[1 + name.len()..];
+        if rest.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            return false;
+        }
+        let Some(gt) = s.find('>') else { return false };
+        if s[..gt].ends_with('/') {
+            s = s[gt + 1..].trim_start();
+            continue;
+        }
+        let close = format!("</{}>", name);
+        let body = &s[gt + 1..];
+        match body.find(close.as_str()) {
+            Some(p) if !body[..p].contains('<') => s = body[p + close.len()..].trim_start(),
+            _ => return false,
+        }
+    }
+    true
+}

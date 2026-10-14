@@ -45,8 +45,10 @@ function protectInline(src: string): string {
     .map((line) => {
       const t = line.trim();
       if (t.startsWith("|")) return outsideCode(line, (p) => p.replace(/<(\/?)([A-Z][A-Za-z0-9]*)\b/g, `${SENTINEL}$1$2`));
-      const inlineOnly = /^<(Badge|Button)\b/.test(t);
-      if (inlineOnly && !/[^>]\s*<(Badge|Button)\b/.test(t.slice(1))) return line;
+      // A line holding nothing but Badges and Buttons is a row of them; anywhere
+      // else they sit inside the sentence.
+      const elements = /<(Badge|Button)\b[^>]*\/>|<(Badge|Button)\b[^>]*>[^<]*<\/\2>/g;
+      if (/^<(Badge|Button)\b/.test(t) && !t.replace(elements, "").trim()) return line;
       return outsideCode(line, (p) => p.replace(/<(\/?)(Badge|Button)\b/g, `${SENTINEL}$1$2`));
     })
     .join("\n");
@@ -209,6 +211,13 @@ function formatTags(html: string): string {
   return out + open.reverse().map((x) => `</${x}>`).join("");
 }
 
+/** Links and images only to places that can't run script: no javascript:, no data: except images. */
+function safeUrl(u: string, image: boolean): boolean {
+  const scheme = u.trimStart().match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/)?.[1].toLowerCase();
+  if (!scheme || !["javascript", "vbscript", "file", "data"].includes(scheme)) return true;
+  return image && scheme === "data" && /^\s*data:image\/(png|jpe?g|gif|webp|avif);/i.test(u);
+}
+
 function inline(s: string): string {
   // Inline components first, protected from escaping.
   const parts: string[] = [];
@@ -233,8 +242,8 @@ function inline(s: string): string {
   out = dashes(out)
     .replace(new RegExp(`^[\\s${BR}]+|[\\s${BR}]+$`, "g"), "")
     .replace(new RegExp(`\\s*${BR}[\\s${BR}]*`, "g"), "<br>")
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (_m, alt, src) => `<img src="${src}" alt="${alt}" loading="lazy">`)
-    .replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, (_m, t, href) => `<a href="${href}">${t}</a>`)
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (m, alt, src) => (safeUrl(src, true) ? `<img src="${src}" alt="${alt}" loading="lazy">` : alt))
+    .replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, (_m, t, href) => (safeUrl(href, false) ? `<a href="${href}">${t}</a>` : t))
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*\w])\*([^*\n]+)\*/g, "$1<em>$2</em>")
@@ -242,8 +251,26 @@ function inline(s: string): string {
   return out.replace(/\u0002(\d+)\u0002/g, (_m, k) => parts[Number(k)]);
 }
 
+/** A row's cells; a pipe inside a component tag or a code span doesn't split. */
 function cells(line: string): string[] {
-  return line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  const t = line.trim().replace(/^\||\|$/g, "");
+  const out: string[] = [];
+  let cur = "", tag = false, quote = "", code = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === "`" && !tag) code = !code;
+    else if (c === "<" && !code && !tag && /[A-Z]/.test(t[i + 1] ?? "")) tag = true;
+    else if ((c === '"' || c === "'") && tag) quote = quote === c ? "" : quote || c;
+    else if (c === ">" && tag && !quote) tag = false;
+    else if (c === "|" && !tag && !code) {
+      out.push(cur.trim());
+      cur = "";
+      continue;
+    }
+    cur += c;
+  }
+  out.push(cur.trim());
+  return out;
 }
 
 function markdown(text: string, depth: number): string {
@@ -546,9 +573,11 @@ const tone = (v: unknown, allowed: string[], fallback: string) => {
   const t = syn[s] ?? s;
   return allowed.includes(t) ? t : fallback;
 };
-const list = (v: unknown) => String(v ?? "").split(/\s*\|\s*/).filter(Boolean);
+const list = (v: unknown) => String(v ?? "").split("|").map((x) => x.trim()).filter(Boolean);
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 let tabsCounter = 0;
+// Forms the node being rendered is inside: there, Buttons submit.
+let formDepth = 0;
 // The width a chart will be shown at, so its 12px text stays 12px: the answer's
 // content width at the top, a tile's inner width inside Columns.
 const CONTENT_WIDTH = 700;
@@ -732,9 +761,9 @@ function renderNode(n: Node, depth: number): string {
     case "Steps":
       return `<ol class="steps">${n.children.filter((c): c is Node => typeof c !== "string").map((c) => renderNode(c, depth)).join("")}</ol>`;
     case "Step":
-      return `<li class="${tone(a.status, ["done", "current", "todo"], "todo")}"><strong>${s("title")}</strong>${children(n, depth)}</li>`;
+      return `<li class="${tone(a.status, ["done", "current", "todo"], "todo")}"><strong>${title(a.title)}</strong>${children(n, depth)}</li>`;
     case "Callout":
-      return `<aside class="callout ${tone(a.tone, ["neutral", "info", "success", "warning", "danger"], "info")}">${a.title ? `<strong>${s("title")}</strong>` : ""}${children(n, depth)}</aside>`;
+      return `<aside class="callout ${tone(a.tone, ["neutral", "info", "success", "warning", "danger"], "info")}">${a.title ? `<strong>${title(a.title)}</strong>` : ""}${children(n, depth)}</aside>`;
     case "Stat": {
       const ch = String(a.change ?? "");
       // tone overrides the sign: a falling churn rate is good news.
@@ -765,8 +794,12 @@ function renderNode(n: Node, depth: number): string {
       return chart(a, textOf(n));
     case "FollowUps":
       return `<nav class="followups">${textOf(n).split("\n").map((l) => l.trim().match(/^([-*+]|\d+[.)])\s+(.*)$/)?.[2]).filter(Boolean).map((q) => `<a href="?ask=${encodeURIComponent(q!)}">${inline(q!)}</a>`).join("")}</nav>`;
-    case "Form":
-      return `<form method="post" enctype="multipart/form-data" class="form">${children(n, depth)}</form>`;
+    case "Form": {
+      formDepth++;
+      const inner = children(n, depth);
+      formDepth--;
+      return `<form method="post" enctype="multipart/form-data" class="form">${inner}</form>`;
+    }
     case "Map":
       return map(a, textOf(n));
     case "Camera": {
@@ -805,7 +838,9 @@ function renderNode(n: Node, depth: number): string {
       const label = inline(textOf(n).trim());
       if (a.disabled === true || String(a.disabled) === "true") return `<button class="btn ${variant}" disabled>${label}</button>`;
       if (a.href) return `<a class="btn ${variant}" href="${s("href")}">${label}</a>`;
-      if (a.ask) return `<a class="btn ${variant}" href="?ask=${encodeURIComponent(String(a.ask))}">${label}</a>`;
+      // Outside a form a Button asks: its ask text, or its label.
+      if ((typeof a.ask === "string" && a.ask) || !formDepth)
+        return `<a class="btn ${variant}" href="?ask=${encodeURIComponent(typeof a.ask === "string" && a.ask ? a.ask : textOf(n).trim())}">${label}</a>`;
       return `<button class="btn ${variant}">${label}</button>`;
     }
     default: {
@@ -832,6 +867,7 @@ export function render(answer: string, opts: { catalog?: Catalog; components?: R
   catalog = opts.catalog ?? defaultCatalog;
   custom = opts.components ?? {};
   tabsCounter = 0;
+  formDepth = 0;
   chartWidth = CONTENT_WIDTH;
   return children(parse(protectInline(stripEmoji(unwrap(answer)))), 0);
 }

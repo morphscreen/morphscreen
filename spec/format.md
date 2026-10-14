@@ -1,4 +1,4 @@
-# houndUI format, v0.2 (draft)
+# houndUI format, v1.0-rc1
 
 A response is Markdown with a small set of components written like JSX. Models
 already write both, so the format needs little teaching, and a half-written
@@ -169,20 +169,110 @@ Lenient where the intent is clear, strict where it isn't:
 - Every problem is reported as a diagnostic tied to its line, so a repair pass
   can rewrite just that line. Truncation is reported, never silent.
 
-## Output (draft)
+## Output: the op stream (v1)
 
-The core turns a stream of chunks into a stream of operations:
+The core turns chunks of model text into a stream of operations, one JSON
+object per line (served as SSE `data:` lines by the API). Every renderer, on
+every platform, only applies ops; none of them parses the format.
 
-| Op | Meaning |
+### Nodes
+
+The document is a tree. A node's id is its position: the indexes from the
+root joined with dots (`"3"`, `"3.0"`, `"3.0.2"`). Ids never shift, because
+nodes only ever arrive after the ones before them.
+
+| Node type | What it is | Holds |
+|---|---|---|
+| A component name (`Card`, `Chart`, `Camera`, a customer's own) | a component, aliases already resolved | children, spans, or data, by its content kind |
+| `p` | paragraph | spans |
+| `h` | heading; `attrs.level` 1 to 6 | spans |
+| `ul`, `ol` | list | `li` children |
+| `li` | list item; `attrs.task` is `"open"` or `"done"` for task items | spans |
+| `table` | table | `row` children |
+| `row` | table row; `attrs.head` is true for the header row | `cell` children |
+| `cell` | table cell; `attrs.align` is `"right"` when its column is numeric | spans |
+| `code` | fenced code; `attrs.lang` when given | spans (one text span) |
+| `quote` | block quote | spans |
+| `hr` | thematic break | nothing |
+
+### Ops
+
+| Op | Fields | Meaning |
+|---|---|---|
+| `open` | `id`, `parent`, `type`, `attrs` | A node starts. A component's attributes are final when it opens (the tag was complete). Attribute values are strings, or `true` for a bare attribute. |
+| `spans` | `id`, `spans` | The whole inline content of an open leaf so far. Replaces the previous `spans` of that node. Sent at word boundaries and line ends. |
+| `close` | `id`, optional `data` | The node is final and never changes again. Components with table, list or image content carry their parsed content in `data`. |
+| `diag` | `line`, `cls`, `detail`, `severity` | A problem (`error`) or a coercion the core made (`note`), tied to the line, for repair. |
+| `end` | `complete`, `truncated` | The stream is over. Anything still open was closed first, with a diagnostic. |
+
+`data` by content kind:
+
+- `table` (Chart, Map): `{"columns": [...], "rows": [[...], ...]}`, cells as
+  the model wrote them (renderers parse numbers for charts).
+- `list` (FollowUps): `{"items": [spans, ...]}`.
+- `images` (Gallery): `{"images": [{"src": "...", "alt": "..."}]}`.
+
+### Spans
+
+Inline content is an array of spans:
+
+| Span | Fields |
 |---|---|
-| `open id type attrs` | a component or Markdown block starts |
-| `text id chars` | text appended to an open node |
-| `close id` | the node is final |
-| `diag line class detail` | a diagnostic |
+| `{"t": "text", "v": "..."}` | plain text |
+| `{"t": "strong" \| "em" \| "s" \| "u" \| "small" \| "sub" \| "sup" \| "mark" \| "kbd", "c": [spans]}` | formatting |
+| `{"t": "code", "v": "..."}` | inline code |
+| `{"t": "link", "href": "...", "c": [spans]}` | link |
+| `{"t": "img", "src": "...", "alt": "..."}` | inline image |
+| `{"t": "br"}` | line break |
+| `{"t": "el", "type": "Badge", "attrs": {...}, "c": [spans]}` | a component inside a sentence or a table cell |
 
-Renderers apply operations to their platform's views. The HTML renderer in the
-core turns them into HTML as they arrive, so a server can stream a page with no
-JavaScript on the client.
+The core strips emojis (keeping ©, ® and ™), reads the HTML models slip in as
+formatting, and keeps a dash between words from starting a line, so every
+renderer shows the same text.
+
+### Example
+
+```
+{"op":"open","id":"0","parent":"","type":"h","attrs":{"level":"1"}}
+{"op":"spans","id":"0","spans":[{"t":"text","v":"Revenue overview"}]}
+{"op":"close","id":"0"}
+{"op":"open","id":"1","parent":"","type":"Card","attrs":{"title":"Weekly revenue"}}
+{"op":"open","id":"1.0","parent":"1","type":"Chart","attrs":{"type":"line","x":"Week","y":"USD"}}
+{"op":"close","id":"1.0","data":{"columns":["Week","Revenue"],"rows":[["W1","24100"],["W2","30800"]]}}
+{"op":"close","id":"1"}
+{"op":"end","complete":true,"truncated":false}
+```
+
+## Actions: what the app sends back (v1)
+
+Components never run code. When the user acts, the renderer sends an action,
+and the API turns it into the model's next turn.
+
+| User does | Action | Next model turn |
+|---|---|---|
+| Taps a Button with `ask`, or one with no `href` outside a Form | `{"type": "ask", "text": ask or the label, "node": id}` | a user message with that text |
+| Taps a FollowUps item | `{"type": "ask", "text": the item, "node": id}` | a user message with that text |
+| Taps a Button with `href` | nothing is sent; the link opens | none |
+| Submits a Form (any Button inside it) | `{"type": "submit", "node": form id, "form": its name, "button": the label, "fields": {...}}` | a user message listing each field's label and value, with photos and files attached |
+| Switches a Tab, opens Details | nothing; local state | none |
+
+`fields` is keyed by each field's `name` (or its label as a slug when it has
+none):
+
+| Field | Value |
+|---|---|
+| Input, TextArea, Select, Radio, Date, Scan | a string |
+| Slider | a number |
+| Switch | `true` or `false` |
+| Checkboxes | an array of the chosen options |
+| Camera, File | an array of uploads: `{"file": upload id, "name", "type", "size"}` |
+| Location | `{"lat", "lng", "accuracy"}` in degrees and meters |
+
+Files and photos are uploaded first (`POST /v1/files`, multipart) and referred
+to by id, so a large photo never blocks the action. The renderer checks
+`required` before sending; the API checks again against the form as it was
+rendered and drops fields the form didn't have. Device values exist only after
+the user acted: a tap took the photo, a tap shared the location.
 
 ## Versioning
 
