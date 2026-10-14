@@ -6,7 +6,30 @@
 //!   hcore conformance DIR...                    every split gives the same tree
 
 use houndui_core::{Catalog, Parser};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::{env, fs, path::Path, process::exit};
+
+/// Counts live heap bytes, to measure memory while streaming.
+struct Counting;
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+static PEAK: AtomicUsize = AtomicUsize::new(0);
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        let p = System.alloc(l);
+        if !p.is_null() {
+            let now = LIVE.fetch_add(l.size(), Relaxed) + l.size();
+            PEAK.fetch_max(now, Relaxed);
+        }
+        p
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        LIVE.fetch_sub(l.size(), Relaxed);
+        System.dealloc(p, l)
+    }
+}
+#[global_allocator]
+static A: Counting = Counting;
 
 fn catalog(args: &[String]) -> Catalog {
     let packs: Vec<String> = flag(args, "--packs").map(|p| p.split(',').map(String::from).collect()).unwrap_or_default();
@@ -66,6 +89,14 @@ fn main() {
                     let _ = p.take_ops();
                     println!("complete={} n={} errs={:?} notes={:?}", v.complete, v.n, v.errs, v.notes);
                 }
+            }
+        }
+        "prompt" => {
+            let cat = catalog(&args);
+            if args.iter().any(|a| a == "--hash") {
+                println!("{}", houndui_core::prompt::prompt_hash(&cat));
+            } else {
+                print!("{}", houndui_core::prompt::system_prompt(&cat));
             }
         }
         "html" => {
@@ -130,6 +161,202 @@ fn main() {
                     line.push_str("]}");
                     println!("{line}");
                 }
+            }
+        }
+        "bench" => {
+            // hcore bench DIR...: stream every answer in 32-character chunks.
+            // Prints total time (median of 7 runs) and the worst peak memory
+            // relative to the answer's size.
+            let mut texts: Vec<(String, Vec<String>)> = Vec::new();
+            for dir in args[2..].iter().filter(|d| Path::new(d).is_dir()) {
+                let mut entries: Vec<_> = fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).collect();
+                entries.sort();
+                for path in entries {
+                    let name = path.file_name().unwrap().to_string_lossy().to_string();
+                    if name.starts_with("ours__") && name.ends_with(".txt") {
+                        let t = fs::read_to_string(&path).unwrap();
+                        if !t.trim().is_empty() {
+                            texts.push((t, packs_for(&path)));
+                        }
+                    }
+                }
+            }
+            let cats: Vec<Catalog> = texts.iter().map(|(_, p)| Catalog::build(&p.iter().map(|s| s.as_str()).collect::<Vec<_>>(), &[]).unwrap()).collect();
+            let chunks: Vec<Vec<String>> = texts.iter().map(|(t, _)| t.chars().collect::<Vec<_>>().chunks(32).map(|c| c.iter().collect()).collect()).collect();
+            let mut times = Vec::new();
+            for _ in 0..7 {
+                let t0 = std::time::Instant::now();
+                for (k, cs) in chunks.iter().enumerate() {
+                    let mut p = Parser::new(cats[k].clone());
+                    for c in cs {
+                        p.push(c);
+                        let _ = p.take_ops();
+                    }
+                    p.finish(false);
+                    let _ = p.take_ops();
+                }
+                times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            }
+            times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            let (mut worst, mut sum_ratio, mut bytes, mut scanned, mut reinlined) = (0f64, 0f64, 0usize, 0usize, 0usize);
+            for (k, cs) in chunks.iter().enumerate() {
+                let shared = std::rc::Rc::new(cats[k].clone());
+                let base = LIVE.load(Relaxed);
+                PEAK.store(base, Relaxed);
+                let mut p = Parser::shared(shared.clone());
+                for c in cs {
+                    p.push(c);
+                    let _ = p.take_ops();
+                }
+                p.finish(false);
+                let _ = p.take_ops();
+                let peak = PEAK.load(Relaxed) - base;
+                let len = texts[k].0.len();
+                let ratio = peak as f64 / len as f64;
+                worst = worst.max(ratio);
+                sum_ratio += ratio;
+                bytes += len;
+                scanned += p.scanned;
+                reinlined += p.reinlined;
+                drop(p);
+            }
+            println!(
+                "{} answers, {} KB: streamed in 32-char chunks in {:.2} ms (median of 7); peak memory median-ish {:.2}x, worst {:.2}x the answer's size; structure scan read {:.2} bytes per input byte, words re-read for streaming {:.2} per byte",
+                texts.len(),
+                bytes / 1000,
+                times[3],
+                sum_ratio / texts.len() as f64,
+                worst,
+                scanned as f64 / bytes as f64,
+                reinlined as f64 / bytes as f64
+            );
+        }
+        "sizes" => {
+            let text = fs::read_to_string(args.get(2).expect("file")).unwrap();
+            let cat = Catalog::build(&["device"], &[]).unwrap();
+            let base = LIVE.load(Relaxed);
+            let c2 = cat.clone();
+            let catalog_bytes = LIVE.load(Relaxed) - base;
+            drop(c2);
+            let (_, p) = parse_chunked(&cat, &text, &[32]);
+            let spans: usize = p.nodes.iter().map(|n| n.spans.len()).sum();
+            println!(
+                "answer {} B; Node is {} B; {} nodes ({} B of structs); {} spans; catalog clone {} B; live after parse {} B",
+                text.len(),
+                std::mem::size_of::<houndui_core::tree::Node>(),
+                p.nodes.len(),
+                p.nodes.len() * std::mem::size_of::<houndui_core::tree::Node>(),
+                spans,
+                catalog_bytes,
+                LIVE.load(Relaxed) - base
+            );
+        }
+        "check" => {
+            // hcore check FILE: exits 1 (and says where) if any chunking or
+            // two-way split gives a different tree.
+            let text = fs::read_to_string(args.get(2).expect("file")).expect("read");
+            let cat = Catalog::build(&["device"], &[]).unwrap();
+            let (whole, _) = parse_chunked(&cat, &text, &[usize::MAX]);
+            for sizes in [&[1usize][..], &[2], &[3], &[7]] {
+                if parse_chunked(&cat, &text, sizes).0 != whole {
+                    println!("differs with chunks {sizes:?}");
+                    exit(1);
+                }
+            }
+            let n = text.chars().count();
+            for at in 1..n {
+                if parse_chunked(&cat, &text, &[at, usize::MAX]).0 != whole {
+                    println!("differs split at char {at}");
+                    exit(1);
+                }
+            }
+            println!("same");
+        }
+        "fuzz" => {
+            // hcore fuzz SECONDS DIR...: mutate saved answers; every mutant must
+            // parse without a panic, render, and give the same tree whole and
+            // in random chunks. Failing inputs are written to fuzz-failures/.
+            let secs: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(60);
+            let mut corpus: Vec<String> = Vec::new();
+            for dir in args[3..].iter().filter(|d| Path::new(d).is_dir()) {
+                for e in fs::read_dir(dir).unwrap().filter_map(|e| e.ok()) {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    if name.starts_with("ours__") && name.ends_with(".txt") {
+                        if let Ok(t) = fs::read_to_string(e.path()) {
+                            if !t.trim().is_empty() {
+                                corpus.push(t);
+                            }
+                        }
+                    }
+                }
+            }
+            let cat = Catalog::build(&["device"], &[]).unwrap();
+            let start = std::time::Instant::now();
+            let mut rng = 0x9E3779B97F4A7C15u64 ^ std::process::id() as u64;
+            let mut next = move || {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                rng
+            };
+            const BITS: &[&str] = &[
+                "<Card title=\"x\">", "</Card>", "<Columns>", "</Columns>", "<Tabs>", "<Tab title=\"a\">", "</Tab>", "|", "| a | b |\n", "|---|\n", "\n", "\n\n", "```", "```js\n", "`", "**", "*", "_",
+                "[x](", "](http://a)", "![i](", "<br>", "<p>", "</p>", "<h2>", "</h2>", "<strong>", "</b>", "🎉", "\u{200d}", "\u{fe0f}", "👍🏽", "<think>", "</think>", "\"", "'", ">", "<", "{", "}", "#", "## ",
+                "- [ ] ", "- ", "1. ", "> ", "<Badge tone=\"success\">", "</Badge>", "<Button>", "</Button>", "<Stat label=\"a\" value=\"1\" />", "<Chart type=\"pie\">", "</Chart>", "<Map>", "</Map>",
+                "<Input label=\"a\"", "/>", "<Foo>", "</Foo>", "\u{0}", "\u{3}", "\r\n", "\t", "é", "—", " - ", "<Select options=\"A | B\" />", "javascript:alert(1)",
+            ];
+            let (mut runs, mut fails) = (0u64, 0u64);
+            fs::create_dir_all("fuzz-failures").ok();
+            while start.elapsed().as_secs() < secs {
+                let base = &corpus[(next() % corpus.len() as u64) as usize];
+                let mut chars: Vec<char> = base.chars().collect();
+                for _ in 0..1 + next() % 6 {
+                    let at = if chars.is_empty() { 0 } else { (next() % chars.len() as u64) as usize };
+                    match next() % 6 {
+                        0 => {
+                            let len = (next() % 40) as usize;
+                            let end = (at + len).min(chars.len());
+                            chars.drain(at..end);
+                        }
+                        1 | 2 => {
+                            let bit: Vec<char> = BITS[(next() % BITS.len() as u64) as usize].chars().collect();
+                            chars.splice(at..at, bit);
+                        }
+                        3 => {
+                            let len = (next() % 80) as usize;
+                            let end = (at + len).min(chars.len());
+                            let dup: Vec<char> = chars[at..end].to_vec();
+                            chars.splice(at..at, dup);
+                        }
+                        4 => chars.truncate(at),
+                        _ => {
+                            if let Some(c) = char::from_u32((next() % 0x2FFF) as u32) {
+                                chars.splice(at..at, [c]);
+                            }
+                        }
+                    }
+                }
+                let text: String = chars.into_iter().collect();
+                let sizes: Vec<usize> = (0..4).map(|_| 1 + (next() % 50) as usize).collect();
+                let cat2 = cat.clone();
+                let t2 = text.clone();
+                let result = std::panic::catch_unwind(move || {
+                    let (whole, p) = parse_chunked(&cat2, &t2, &[usize::MAX]);
+                    let _ = houndui_core::html::render(&p);
+                    let _ = p.verdict(false, 3, true);
+                    let (chunked, _) = parse_chunked(&cat2, &t2, &sizes);
+                    whole == chunked
+                });
+                runs += 1;
+                if !matches!(result, Ok(true)) {
+                    fails += 1;
+                    let kind = if result.is_err() { "panic" } else { "diff" };
+                    fs::write(format!("fuzz-failures/{kind}-{runs}.txt"), &text).ok();
+                }
+            }
+            println!("{runs} mutated answers in {secs}s, {fails} failures");
+            if fails > 0 {
+                exit(1);
             }
         }
         "conformance" => {

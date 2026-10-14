@@ -11,10 +11,10 @@ publish = false
 [profile.release]
 lto = true
 codegen-units = 1
-panic = "abort"
 
 # The WASM build: smallest code, still fast enough.
 [profile.wasm]
 inherits = "release"
 opt-level = "z"
 strip = true
+panic = "abort"

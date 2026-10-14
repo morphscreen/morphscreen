@@ -13,6 +13,7 @@ use crate::tree::{num, write_attrs, write_data, write_spans, Data, Node};
 use crate::validate::{self, Diag};
 use alloc::format;
 use alloc::string::{String, ToString};
+use alloc::rc::Rc;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -63,12 +64,13 @@ fn group_spec() -> Component {
 }
 
 pub struct Parser {
-    pub cat: Catalog,
+    pub cat: Rc<Catalog>,
     pub nodes: Vec<Node>,
     pub diags: Vec<Diag>,
     ops: String,
     stack: Vec<usize>,
-    blocks: Vec<Option<Blocks>>,
+    /// Block state of the containers that have text in flight.
+    blocks: Vec<(usize, Blocks)>,
     input: String,
     hold: String,
     line_no: usize,
@@ -87,6 +89,11 @@ pub struct Parser {
 
 impl Parser {
     pub fn new(cat: Catalog) -> Parser {
+        Parser::shared(Rc::new(cat))
+    }
+
+    /// A parser using a catalog other parsers share (a server builds it once).
+    pub fn shared(cat: Rc<Catalog>) -> Parser {
         let root = Node {
             id: String::new(),
             ty: "root".into(),
@@ -476,7 +483,7 @@ impl Parser {
             return;
         }
         if self.nodes[c].ty == "Columns" {
-            let run = self.blocks.get(c).and_then(|b| b.as_ref()).and_then(|b| b.run);
+            let run = self.blocks.iter().find(|(k, _)| *k == c).and_then(|(_, b)| b.run);
             let g = match run {
                 Some(g) => g,
                 None => {
@@ -498,8 +505,9 @@ impl Parser {
     /// The text run in container `c` is over (a tag follows, or the end).
     fn end_run(&mut self, c: usize) {
         if self.nodes[c].ty == "Columns" {
-            if let Some(g) = self.blocks.get_mut(c).and_then(|b| b.as_mut()).and_then(|b| b.run.take()) {
+            if let Some(g) = self.blocks.iter_mut().find(|(k, _)| *k == c).and_then(|(_, b)| b.run.take()) {
                 self.end_blocks(g);
+                self.blocks.retain(|(k, _)| *k != g);
                 self.nodes[g].closed = true;
                 self.close_op(g);
             }
@@ -613,16 +621,21 @@ impl Parser {
             }
         }
         self.nodes[n].closed = true;
+        self.blocks.retain(|(k, _)| *k != n);
         self.close_op(n);
     }
 
     // ---------- block level ----------
 
     fn blocks_of(&mut self, c: usize) -> &mut Blocks {
-        if self.blocks.len() <= c {
-            self.blocks.resize_with(c + 1, || None);
-        }
-        self.blocks[c].get_or_insert_with(|| Blocks { partial: String::new(), cur: Cur::None, run: None })
+        let i = match self.blocks.iter().position(|(k, _)| *k == c) {
+            Some(i) => i,
+            None => {
+                self.blocks.push((c, Blocks { partial: String::new(), cur: Cur::None, run: None }));
+                self.blocks.len() - 1
+            }
+        };
+        &mut self.blocks[i].1
     }
 
     fn feed_blocks(&mut self, c: usize, t: &str) {
@@ -636,7 +649,7 @@ impl Parser {
     }
 
     fn end_blocks(&mut self, c: usize) {
-        if self.blocks.get(c).map_or(true, |b| b.is_none()) {
+        if !self.blocks.iter().any(|(k, _)| *k == c) {
             return;
         }
         let rest = core::mem::take(&mut self.blocks_of(c).partial);
@@ -819,12 +832,12 @@ impl Parser {
             return;
         }
         if self.nodes[c].ty == "Columns" {
-            match self.blocks.get(c).and_then(|b| b.as_ref()).and_then(|b| b.run) {
+            match self.blocks.iter().find(|(k, _)| *k == c).and_then(|(_, b)| b.run) {
                 Some(g) => c = g,
                 None => return,
             }
         }
-        let partial = match self.blocks.get(c).and_then(|b| b.as_ref()) {
+        let partial = match self.blocks.iter().find(|(k, _)| *k == c).map(|(_, b)| b) {
             Some(b) if !b.partial.is_empty() && !matches!(b.cur, Cur::Code { .. }) => b.partial.clone(),
             _ => return,
         };
@@ -833,9 +846,14 @@ impl Parser {
         if words.is_empty() {
             return;
         }
-        let t = partial.trim_start();
+        // A tag may still be arriving, or HTML may still reshape the line
+        // when it ends: wait for the line rather than guess.
+        let b = words.as_bytes();
+        if b.windows(2).any(|w| w[0] == b'<' && (w[1].is_ascii_alphabetic() || w[1] == b'/')) {
+            return;
+        }
         self.reinlined += words.len();
-        match classify(t) {
+        match classify(words) {
             Prov::Wait => {}
             Prov::Para => {
                 let node = match &self.blocks_of(c).cur {

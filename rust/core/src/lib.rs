@@ -21,6 +21,7 @@ pub mod jsnum;
 pub mod inline;
 pub mod json;
 pub mod parse;
+pub mod prompt;
 pub mod sha256;
 pub mod text;
 pub mod tree;

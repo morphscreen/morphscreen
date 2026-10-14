@@ -10,6 +10,7 @@ use crate::parse::Parser;
 use crate::text::{cells, dashes, is_separator, js_len, js_slice};
 use crate::tree::{Data, Node};
 use alloc::format;
+use alloc::rc::Rc;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -37,14 +38,14 @@ fn title(s: &str) -> String {
 const CONTENT_WIDTH: f64 = 700.0;
 
 pub fn render(p: &Parser) -> String {
-    let mut r = R { cat: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
+    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
     r.children(0, 0)
 }
 
 /// One finished node, as the page would show it at `depth` (cards around it).
 pub fn render_node(p: &Parser, id: &str, depth: usize) -> Option<String> {
     let i = p.nodes.iter().position(|n| n.id == id)?;
-    let mut r = R { cat: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
+    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
     // Inside a Form, its Buttons submit it.
     let mut a = i;
     while a != 0 {
@@ -58,6 +59,7 @@ pub fn render_node(p: &Parser, id: &str, depth: usize) -> Option<String> {
 
 struct R<'a> {
     cat: &'a Catalog,
+    rc: &'a Rc<Catalog>,
     nodes: &'a [Node],
     tabs: usize,
     chart_width: f64,
@@ -90,7 +92,7 @@ fn list(v: Option<&str>) -> Vec<String> {
 fn slug(s: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
-    for c in s.to_lowercase().chars() {
+    for c in s.to_ascii_lowercase().chars() {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {
             if dash && !out.is_empty() {
                 out.push('-');
@@ -435,7 +437,7 @@ impl R<'_> {
             "Avatar" => {
                 let nm = a("name").unwrap_or("").to_string();
                 let initials: String = nm.split_whitespace().filter_map(|w| w.chars().next()).collect::<String>();
-                let initials = js_slice(&initials, 2).to_uppercase();
+                let initials = js_slice(&initials, 2).to_ascii_uppercase();
                 format!(
                     "<div class=\"avatar\">{}<div><strong>{}</strong>{}</div></div>",
                     if truthy("src") { format!("<img src=\"{}\" alt=\"\">", s("src")) } else { format!("<span>{}</span>", esc(&initials)) },
@@ -626,10 +628,10 @@ impl R<'_> {
 
     /// Markdown text (a Gallery's content) through the same block reader.
     fn markdown(&mut self, text: &str, depth: usize) -> String {
-        let mut p = Parser::new(self.cat.clone());
+        let mut p = Parser::shared(self.rc.clone());
         p.push(text);
         p.finish(false);
-        let mut r = R { cat: self.cat, nodes: &p.nodes, tabs: self.tabs, chart_width: self.chart_width, form: self.form };
+        let mut r = R { cat: self.cat, rc: self.rc, nodes: &p.nodes, tabs: self.tabs, chart_width: self.chart_width, form: self.form };
         let kids = p.nodes[0].children.clone();
         let html = r.list_of(&kids, depth);
         self.tabs = r.tabs;
@@ -967,7 +969,7 @@ impl R<'_> {
     // ---------- device: Map without JavaScript ----------
 
     fn map(&mut self, n: &Node, head: &[String], body: &[Vec<String>]) -> String {
-        let head: Vec<String> = head.iter().map(|h| h.to_lowercase()).collect();
+        let head: Vec<String> = head.iter().map(|h| h.to_ascii_lowercase()).collect();
         let col = |f: &dyn Fn(&str) -> bool| head.iter().enumerate().position(|(k, h)| k > 0 && f(h)).map(|p| p as isize).unwrap_or(-1);
         let lat_k = col(&|h| h.starts_with("lat"));
         let lng_k = col(&|h| h.starts_with("lng") || h.starts_with("lon") || h.starts_with("long"));
@@ -1070,14 +1072,14 @@ fn split_camel(k: &str) -> String {
         }
         o.push(c);
     }
-    o.to_lowercase()
+    o.to_ascii_lowercase()
 }
 
 /// File types models name in accept="PDF | Images" as the browser's accept list.
 fn accept_list(v: Option<&str>) -> String {
     list(v)
         .iter()
-        .map(|t| match t.to_lowercase().as_str() {
+        .map(|t| match t.to_ascii_lowercase().as_str() {
             "pdf" => ".pdf,application/pdf".to_string(),
             "image" | "images" | "photo" | "photos" => "image/*".to_string(),
             "video" | "videos" => "video/*".to_string(),
