@@ -785,7 +785,7 @@ function renderNode(n: Node, depth: number): string {
       return field(String(a.label ?? ""), `<input type="file" name="${esc(name)}"${accept ? ` accept="${esc(accept)}"` : ""}${a.multiple === true || String(a.multiple) === "true" ? " multiple" : ""}${a.required ? " required" : ""}>`, a.hint);
     }
     case "Input":
-      return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone(a.type, ["text", "email", "number", "password", "url", "tel", "search", "date"], "text")}"${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
+      return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone(a.type, ["text", "email", "number", "password", "url", "tel", "search", "date", "time"], "text")}"${a.step !== undefined ? ` step="${s("step")}"` : ""}${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
     case "TextArea":
       return field(String(a.label ?? ""), `<textarea name="${esc(name)}" rows="${Number(a.rows) || 3}"${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.required ? " required" : ""}>${s("value")}</textarea>`, a.hint);
     case "Select":
