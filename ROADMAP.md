@@ -1,7 +1,8 @@
 # Roadmap to the first commercial release
 
-Working name houndUI until the real name is picked (step B1). Written
-2026-10-11; update it as steps finish, and keep the dates honest.
+Working name houndUI until the real name is picked (K1). Written 2026-10-11,
+restructured 2026-10-14; update the Status column as steps finish and keep
+the dates honest.
 
 ## What we're releasing
 
@@ -19,269 +20,194 @@ license.
 | Format | Markdown plus JSX-style tags (spec/format.md) |
 | Core | Rust first: no_std + alloc, C ABI and WASM |
 | Source | Everything closed |
-| Model tokens | Bundled in our price (needs a provider agreement, B4) |
-| Name | A new one before anything public (B1) |
+| Model tokens | Bundled in our price (needs a provider agreement, K4) |
+| Name | A new one before anything public (K1) |
 | Quality bar | Benchmark every step; ahead of OpenUI on every axis at release |
 
-## Where we are (done)
+## Done before Phase A
 
-- Format v0.3: 25 core components, 1,048-token prompt, lenient validation with
-  notes, aliases, one tone vocabulary.
-- Catalog from packs plus customer components (spec/catalog.ts), with JSON
-  Schema / Zod import and a renderer hook for customer components.
-- Device pack: Map, Camera, Scan, Location, File, with no-JavaScript web
-  fallbacks.
-- Prototype HTML renderer (TypeScript), comparison pages against OpenUI's chat
-  library, and the scoreboard (bench/SCOREBOARD.md): ahead on 9 axes, behind
-  on 3, even on 1, 7 not measured.
+| Step | What | Status |
+|---|---|---|
+| 0.1 | Format v0.3: 25 core components, 1,048-token prompt, lenient validation with notes, aliases, one tone vocabulary | done |
+| 0.2 | Catalog from packs plus customer components (spec/catalog.ts), JSON Schema / Zod import, renderer hook for customer components | done |
+| 0.3 | Device pack: Map, Camera, Scan, Location, File, with no-JavaScript web fallbacks | done |
+| 0.4 | Prototype HTML renderer (TypeScript) and side-by-side pages against OpenUI's chat library | done |
+| 0.5 | Scoreboard (bench/SCOREBOARD.md): ahead on 9 axes, behind on 3, even on 1, 7 not measured | done |
 
 ## How every step is judged
 
-Each step below ends with a gate. A step is done when its exit criteria hold
-and `node bench/scoreboard.ts` shows no axis got worse. A prompt or catalog
-change needs a fresh model run before its numbers count. The release itself
-is gated on the scoreboard (section R).
+A step is done when its "Done when" holds and `node bench/scoreboard.ts`
+shows no axis got worse. A prompt or catalog change needs a fresh model run
+before its numbers count. Release is gated on the scoreboard (J1).
 
 Estimates are focused working weeks: about 27 in all, so roughly 6 months at
 full time (release around April 2027) or 8 at 30 hours a week (around June
 2027).
 
+## Phases at a glance
+
+| Phase | Name | Weeks | Starts after | Exit gate |
+|---|---|---|---|---|
+| A | Format freeze | 1.5 | now | Validity at or above OpenUI on the full benchmark; spec v1.0-rc |
+| B | Rust core | 3 | A | Streaming 5x faster than OpenUI; conformance and fuzzing clean |
+| C | Web renderer and React SDK | 2.5 | B | Ahead of OpenUI's React renderer on every browser metric |
+| D | iOS (SwiftUI) | 3 | B | All core and device components native; ahead in the in-app bench |
+| E | Android (Compose) | 3 | B | All core and device components native; frame and memory bench |
+| F | Component packs and custom components | 4, alongside C to E | A | More components than OpenUI; every pack gated |
+| G | The API | 4 | B, K4 signed before charging | 99.5% for 2 weeks; under 50 ms p95 overhead |
+| H | Developer experience | 3 | C, G | New developer has UI on screen in under 15 minutes |
+| I | Private beta | 4 | D, G, H | 5 partners weekly; no P0 open for 2 weeks |
+| J | Release gates and launch | 2 | I | Every scoreboard axis ahead or tied |
+| K | Business and legal | runs alongside from week 1 | now | Provider deal signed, company, billing and legal ready |
+
+The critical path is A, B, C, G, I, J, plus K4: without a signed provider
+agreement there is nothing to sell, so K4 starts in week 1.
+
 ---
 
-## Track E: engineering
-
-### E1. Format release candidate (1.5 weeks)
+## Phase A: format freeze (1.5 weeks)
 
 Close the correctness gap before the format is frozen into Rust.
 
-- [ ] Stop the stray `</Card>` (our most common error): find the pattern in
-      the raws, try a prompt rule and an example change, keep whichever wins
-      on a fresh run.
-- [ ] Rerun the DeepSeek pilot's blank answers with reasoning off; if blanks
-      drop to OpenUI's level, reasoning off becomes the API default for that
-      model.
-- [ ] Full generative-ui-bench run: 46 briefs x 4 repeats, both formats,
-      DeepSeek V4 Flash and Nemotron. Needs model credit (the first pilot cost
-      about $40).
-- [ ] Small-model baseline: Gemma 4 26B (or the closest available), both
-      formats. Published numbers put OpenUI Lang between 30% and 50% valid on
-      that model, depending on who measured.
-- [ ] Action protocol v1: what a client sends back when a form is submitted
-      or a button pressed (field values, files as uploads, location as
-      coordinates), and how that becomes the next model turn.
-- [ ] Streaming op protocol v1: open, text, close, diag as JSON lines over
-      SSE; finished nodes never change; ids by position.
-- [ ] Spec v1.0-rc: freeze names and semantics of everything in core and
-      device.
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| A1 | Stop the stray `</Card>` (our most common error): find the pattern in the raws, try a prompt rule and an example change | The winner cuts stray closes on a fresh run with no other axis worse | 2 days | todo |
+| A2 | Rerun the DeepSeek pilot's blank answers with reasoning off | Blanks at or below OpenUI's; if so, reasoning off becomes the API default for that model | 1 day | todo |
+| A3 | Full generative-ui-bench run: 46 briefs x 4, both formats, DeepSeek V4 Flash and Nemotron (needs model credit; the first pilot cost about $40) | Raws committed, scored, on the scoreboard | 1 day | todo |
+| A4 | Small-model baseline: Gemma 4 26B or the closest available, both formats (published numbers put OpenUI Lang between 30% and 50% valid there) | Measured and on the scoreboard | 1 day | todo |
+| A5 | Action protocol v1: what a client sends back on form submit or button press (values, files as uploads, location as coordinates) and how that becomes the next model turn | Spec section written, with example exchanges | 1 day | todo |
+| A6 | Streaming op protocol v1: open, text, close, diag as JSON lines over SSE; finished nodes never change; ids by position | Spec section written; the TypeScript reference emits it | 1 day | todo |
+| A7 | Spec v1.0-rc: freeze names and semantics of everything in core and device | Tagged; catalog test pins the hash | 0.5 day | todo |
 
 Exit: validity at or above OpenUI on the full benchmark with both models;
 blank answers no more than OpenUI's; spec v1.0-rc tagged.
 
-### E2. Rust core (3 weeks)
+## Phase B: Rust core (3 weeks)
 
 One implementation of the format that every platform runs.
 
-- [ ] Streaming tokenizer and parser: text chunks in, ops out, proportional
-      to the new text only (never re-reads what it already processed).
-- [ ] Catalog loading from the same pack JSON; customer packs at runtime.
-- [ ] Validator with the TypeScript prototype's rules; diagnostics per line
-      for repair.
-- [ ] HTML renderer in Rust: theme, SVG charts, device fallbacks (port of
-      render/html.ts).
-- [ ] Bindings: C ABI (Swift, Kotlin), WASM (web, server).
-- [ ] Conformance suite: every recorded answer, split at every point, gives
-      the same tree as parsing it whole; Rust and the TypeScript reference
-      agree on every raw in bench/raw.
-- [ ] Fuzzing (cargo-fuzz) for 24 hours with no crash, hang or panic.
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| B1 | Streaming tokenizer and parser: text chunks in, ops out, proportional to the new text only | Never re-reads processed text (checked by a counting test) | 4 days | todo |
+| B2 | Catalog loading from the same pack JSON; customer packs at runtime | Same catalog hash as the TypeScript loader for every pack set | 1 day | todo |
+| B3 | Validator with the prototype's rules; diagnostics per line for repair | Same verdict as the TypeScript validator on every raw in bench/raw | 3 days | todo |
+| B4 | HTML renderer in Rust: theme, SVG charts, device fallbacks (port of render/html.ts) | Byte-identical or reviewed-equal to the prototype on every raw | 3 days | todo |
+| B5 | Bindings: C ABI (Swift, Kotlin), WASM (web, server) | A smoke test calls each binding | 2 days | todo |
+| B6 | Conformance suite: every recorded answer split at every point gives the same tree as parsing it whole | Green on all raws | 1 day | todo |
+| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | todo |
 
-Exit, measured on the scoreboard:
-- streaming all briefs at least 5x faster than OpenUI's streaming parser
-  (today: our naive prototype 141 ms, OpenUI 1,023 ms);
-- the 42 recordings from the #1295 work in under 30 ms (lang-core in V8: 74);
-- memory while streaming under 2x the answer's size;
-- WASM under 100 KB brotli.
+Exit, on the scoreboard: streaming all briefs at least 5x faster than
+OpenUI's streaming parser (today our naive prototype 141 ms, OpenUI 1,023 ms);
+the 42 recordings from the #1295 work in under 30 ms (lang-core in V8: 74);
+memory while streaming under 2x the answer's size; WASM under 100 KB brotli.
 
-### E3. Renderers: write once, run everywhere (8 to 9 weeks, staged)
+## Phase C: web renderer and React SDK (2.5 weeks)
 
-Every core and device component on every platform, native where it matters.
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| C1 | DOM renderer applying ops from the WASM core or the API stream | Renders every raw; matches the HTML renderer's output | 4 days | todo |
+| C2 | React SDK: `<Answer>` with streaming, custom component registry, theming through CSS tokens | Example app streams a recording and a custom component | 3 days | todo |
+| C3 | Device on the web: MapLibre with OpenStreetMap tiles (loaded only when a Map appears), camera capture, `BarcodeDetector`, Geolocation | Each device brief works in Chrome and Safari, with fallbacks elsewhere | 3 days | todo |
+| C4 | Browser benchmarks against OpenUI's React renderer: time to first component, layout shifts while streaming, memory, accessibility (axe), bundle size | On the scoreboard; zero axe violations; under 40 KB brotli without MapLibre | 2 days | todo |
 
-E3a. Web (2.5 weeks)
-- [ ] DOM renderer applying ops from the WASM core or the API stream.
-- [ ] React SDK: `<Answer>` with streaming, custom component registry,
-      theming through CSS tokens.
-- [ ] Device: MapLibre with OpenStreetMap tiles (loaded only when a Map
-      appears), camera through capture inputs, `BarcodeDetector`,
-      Geolocation.
-- [ ] Benchmarks against OpenUI's React renderer in the same browser: time to
-      first component, layout shifts while streaming, memory, accessibility
-      (axe: zero violations), bundle size (target under 40 KB brotli without
-      MapLibre).
+Exit: ahead of OpenUI's React renderer on every browser metric.
 
-E3b. iOS, SwiftUI (3 weeks)
-- [ ] Swift package with the core as an XCFramework.
-- [ ] All core components; device pack on MapKit, VisionKit
-      `DataScannerViewController`, camera and PhotosPicker,
-      `LocationButton`, `fileImporter`.
-- [ ] In-app benchmark (the CFRunLoop method from the #1295 work): main-thread
-      time and memory per streamed answer, against OpenUI's Swift port numbers.
+## Phase D: iOS, SwiftUI (3 weeks)
 
-E3c. Android, Compose (3 weeks)
-- [ ] Kotlin library with the core over JNI (UniFFI).
-- [ ] All core components; device pack on CameraX, ML Kit barcode scanning,
-      a map without per-request fees (osmdroid or MapLibre), fused location,
-      `OpenDocument`.
-- [ ] Frame timing and memory benchmark per streamed answer.
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| D1 | Swift package with the core as an XCFramework | Builds for device and simulator | 2 days | todo |
+| D2 | All core components in SwiftUI | Every raw renders; screenshots reviewed | 6 days | todo |
+| D3 | Device pack: MapKit, VisionKit `DataScannerViewController`, camera and PhotosPicker, `LocationButton`, `fileImporter` | Each device brief works on a real iPhone | 4 days | todo |
+| D4 | In-app benchmark (the CFRunLoop method from the #1295 work): main-thread time and memory per streamed answer | On the scoreboard, against OpenUI's Swift port numbers | 2 days | todo |
 
-E3d. Cross-platform conformance (with each of the above)
-- [ ] The same recordings rendered on every platform and screenshot-reviewed;
-      a coverage matrix (component x platform) that must be 100% for core and
-      device before release.
+Exit: every core and device component native; ahead of OpenUI's Swift port.
 
-Exit: coverage matrix complete; each platform's numbers ahead of OpenUI where
-a comparison exists.
+## Phase E: Android, Compose (3 weeks)
 
-### E4. Component packs (4 weeks, interleaved with E3)
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| E1 | Kotlin library with the core over JNI (UniFFI) | Builds for arm64 and x86_64 | 2 days | todo |
+| E2 | All core components in Compose | Every raw renders; screenshots reviewed | 6 days | todo |
+| E3 | Device pack: CameraX, ML Kit barcode scanning, a map without per-request fees (osmdroid or MapLibre), fused location, `OpenDocument` | Each device brief works on a real phone | 4 days | todo |
+| E4 | Frame timing and memory benchmark per streamed answer | On the scoreboard | 2 days | todo |
 
-More components without making every app's prompt longer.
+Exit: every core and device component native; no dropped frames while
+streaming the recordings.
 
-| Pack | Components (first cut) |
-|---|---|
-| data | KeyValue, Timeline, Gauge, Heatmap, Funnel, Sparkline, Tree |
-| commerce | Product, Plan, Cart, Rating, Compare, Price |
-| scheduling | Calendar, Event, TimeSlots, Agenda, Countdown |
-| media | Video, Audio, Embed (allow-listed hosts only), Carousel |
-| docs | Code, Diff, Math, FileTree, Citation |
-| inputs | RatingInput, Combobox, Time, ToggleGroup, Stepper, Signature |
-| device v2 | Contacts pick, AddToCalendar, Share, VoiceNote, QR (show a code) |
+## Phase F: component packs and custom components (4 weeks, alongside C to E)
 
-For each pack:
-- [ ] Definition in spec/packs, following the one-meaning-per-attribute rule.
-- [ ] Gate run on the regular briefs: no worse validity, no pack component
-      where none was asked for.
-- [ ] Eight pack briefs, both formats; every requested feature delivered.
-- [ ] Renderers on all four platforms, screenshots reviewed.
+More components without making every app's prompt longer. Each pack goes
+through the same steps: definition following the one-meaning-per-attribute
+rule; a gate run on the regular briefs (no worse validity, no pack component
+where none was asked for); eight pack briefs for both formats; renderers on
+all four platforms with screenshots reviewed.
 
-Customer components:
-- [ ] Register from TypeScript, Swift and Kotlin; Zod / JSON Schema import;
-      versioned in the dashboard.
-- [ ] Walkthrough measured: a new custom component on screen in under 10
-      minutes from the docs.
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| F1 | data pack: KeyValue, Timeline, Gauge, Heatmap, Funnel, Sparkline, Tree | Gated and on all platforms | 3 days | todo |
+| F2 | commerce pack: Product, Plan, Cart, Rating, Compare, Price | Gated and on all platforms | 3 days | todo |
+| F3 | scheduling pack: Calendar, Event, TimeSlots, Agenda, Countdown | Gated and on all platforms | 3 days | todo |
+| F4 | media pack: Video, Audio, Embed (allow-listed hosts only), Carousel | Gated and on all platforms | 2 days | todo |
+| F5 | docs pack: Code, Diff, Math, FileTree, Citation | Gated and on all platforms | 2 days | todo |
+| F6 | inputs pack: RatingInput, Combobox, Time, ToggleGroup, Stepper, Signature | Gated and on all platforms | 3 days | todo |
+| F7 | device v2 pack: Contacts pick, AddToCalendar, Share, VoiceNote, QR (show a code) | Gated and on all platforms | 2 days | todo |
+| F8 | Custom components from TypeScript, Swift and Kotlin; Zod / JSON Schema import; versioned in the dashboard | A new custom component on screen in under 10 minutes from the docs | 2 days | todo |
 
 Exit: more distinct components than OpenUI's chat library (counted the same
 way for both) and every pack gated.
 
-### E5. The API (4 weeks)
+## Phase G: the API (4 weeks)
 
-- [ ] Endpoints: OpenAI-compatible `/v1/chat/completions` returning our
-      format, plus `/v1/ui` streaming ops; the catalog (packs plus custom set)
-      chosen per request or per project; output as ops, HTML or text.
-- [ ] Server in Rust (axum) using the core natively.
-- [ ] Model layer under the provider agreement (B4): routing, retries,
-      fallbacks, prompt caching where offered, zero data retention.
-- [ ] Repair loop: diagnostics drive a line-level repair call; measure how
-      often it fixes the answer and what it costs in latency.
-- [ ] Accounts, organisations, projects, API keys (stored hashed), rate
-      limits per key, quotas, metering per call and per token.
-- [ ] Postgres for accounts and metering; no prompts or answers stored by
-      default, opt-in debug logs kept 7 days.
-- [ ] Security: input limits, abuse controls on the free tier, secrets
-      handling, dependency audit, our own penetration test before the beta.
-- [ ] Ops on the VPS behind Caddy: monitoring (latency p50/p95, error rate),
-      alerts to your phone, daily backups, a status page, load test (k6) to
-      50 concurrent streams.
-- [ ] Benchmark against Thesys's API with the same model: time to first
-      component, total time, cost per response.
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| G1 | Endpoints: OpenAI-compatible `/v1/chat/completions` returning our format, plus `/v1/ui` streaming ops; catalog per request or per project; output as ops, HTML or text | Integration tests for each output | 3 days | todo |
+| G2 | Server in Rust (axum) using the core natively | Serves the recordings end to end | 2 days | todo |
+| G3 | Model layer under the provider agreement (K4): routing, retries, fallbacks, prompt caching where offered, zero data retention | Survives a provider outage in a test | 3 days | todo |
+| G4 | Repair loop: diagnostics drive a line-level repair call | Repair rate and its latency cost on the scoreboard | 2 days | todo |
+| G5 | Accounts, organisations, projects, API keys (stored hashed), rate limits per key, quotas, metering per call and per token | Metering matches provider bills on a test month | 4 days | todo |
+| G6 | Postgres for accounts and metering; no prompts or answers stored by default; opt-in debug logs kept 7 days | Retention job tested | 1 day | todo |
+| G7 | Security: input limits, abuse controls on the free tier, secrets handling, dependency audit, our own penetration test | Findings fixed or written up | 2 days | todo |
+| G8 | Ops on the VPS behind Caddy: latency and error monitoring, alerts to your phone, daily backups, status page, load test (k6) to 50 concurrent streams | Load test passes; restore from backup tested | 2 days | todo |
+| G9 | Benchmark against Thesys's API with the same model: time to first component, total time, cost per response | On the scoreboard | 1 day | todo |
 
 Exit: 2 weeks of internal use at 99.5% availability; API overhead under
 50 ms at p95 on top of the model.
 
-### E6. Developer experience (3 weeks)
+## Phase H: developer experience (3 weeks)
 
-- [ ] Docs site: getting started per platform, component reference generated
-      from the catalog, custom components guide, API reference, pricing, the
-      public benchmark page.
-- [ ] Playground: prompt in, live UI out on the web, with a QR code that opens
-      the same answer in the iOS and Android demo apps.
-- [ ] Dashboard: keys, usage, billing, catalog and custom components,
-      diagnostics (which answers failed, what repair did).
-- [ ] Packaging: npm (proprietary license, minified), Swift Package with a
-      binary XCFramework, Maven AAR; semantic versions and a changelog.
-- [ ] Demo apps: web chat, iOS on TestFlight, Android on Play internal testing.
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| H1 | Docs site: getting started per platform, component reference generated from the catalog, custom components guide, API reference, pricing, public benchmark page | Every page reviewed; reference regenerates from the catalog | 5 days | todo |
+| H2 | Playground: prompt in, live UI out on the web, QR code that opens the same answer in the iOS and Android demo apps | Works on all three | 3 days | todo |
+| H3 | Dashboard: keys, usage, billing, catalog and custom components, diagnostics (which answers failed, what repair did) | Usable without help by a beta partner | 4 days | todo |
+| H4 | Packaging: npm (proprietary license, minified), Swift Package with a binary XCFramework, Maven AAR; semantic versions and a changelog | Installs clean in a fresh project on each platform | 2 days | todo |
+| H5 | Demo apps: web chat, iOS on TestFlight, Android on Play internal testing | Installed by someone outside | 1 day | todo |
 
-Exit: a developer who has never seen it gets UI on screen in under 15 minutes
-on each platform (timed with two real people).
+Exit: a developer who has never seen it gets UI on screen in under 15
+minutes on each platform, timed with two real people.
 
----
+## Phase I: private beta (4 weeks)
 
-## Track B: business and legal (starts now, runs alongside)
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| I1 | Recruit 10 to 20 design partners building AI apps; free credit; weekly call or written check-in | 10 signed up | ongoing | todo |
+| I2 | Measure in production (diagnostics only, no content): validity, repair rate, time to first component, errors per platform | Weekly numbers on the scoreboard | ongoing | todo |
+| I3 | Fix every P0 and P1 partners find | None open | ongoing | todo |
 
-### B1. Name (week 1)
-- [ ] Pick the name (.com free on 2026-10-11: tesselui, glintui, quillui,
-      hounddraw; or your own).
-- [ ] Trademark search in India (IP India) and the US (USPTO) for software
-      and SaaS classes (9 and 42); file in India once picked.
-- [ ] Register the domain, npm organisation, GitHub organisation, App Store
-      and Play developer names, and social handles.
+Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 
-### B2. Company and tax (weeks 1-4, with a CA)
-- [ ] Choose the entity: sole proprietorship to start fast, or LLP / private
-      limited if you plan to raise.
-- [ ] GST registration, and a LUT so exports of the service aren't charged GST.
-- [ ] Business bank account that takes foreign payments.
+## Phase J: release gates and launch (2 weeks)
 
-### B3. Payments (weeks 3-6)
-- [ ] Choose between a merchant of record (Paddle, Lemon Squeezy, Dodo
-      Payments: they handle VAT and sales tax worldwide for a fee around 5%)
-      and a gateway (Stripe, Razorpay: lower fees, but tax is ours).
-- [ ] Usage-based billing wired to metering; test the whole path with a real
-      card, including refunds and failed payments.
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| J1 | Release gates: every scoreboard axis ahead or tied, or a written reason the comparison doesn't apply (table below) | All green | 2 days | todo |
+| J2 | Public benchmark page with the method and the raw answers | Published | 1 day | todo |
+| J3 | Pricing live, billing tested with a real card, status page up, alerts on | Real payment and refund done | 1 day | todo |
+| J4 | API v1 and SDK 1.0 with a deprecation policy | Tagged and published | 1 day | todo |
+| J5 | Launch posts in your voice: Show HN, Product Hunt, X, LinkedIn, and the communities where AI app developers are | Posted | 2 days | todo |
 
-### B4. Model provider agreement (start now; the longest lead time)
-- [ ] OpenRouter and DeepSeek's own terms forbid reselling model access, so
-      bundled tokens need a written agreement. Contact DeepSeek, Together,
-      Fireworks and DeepInfra sales: reseller or enterprise terms, price per
-      million tokens, zero data retention, rate limits.
-- [ ] A fallback provider under the same kind of terms.
-
-### B5. Pricing (weeks 4-8)
-- [ ] Unit economics per response at each provider's price: our answers run
-      about 2.6k tokens all in, OpenUI's about 17.4k on the same briefs.
-- [ ] Plans with bundled tokens: a free tier, a starter and a growth plan,
-      overage per call; target gross margin at least 60%.
-- [ ] Compare against Thesys (Build $49 for 25K calls plus the customer's own
-      token bill) and Tambo ($25 for 200K messages).
-
-### B6. Legal documents (weeks 6-10)
-- [ ] Terms of service, privacy policy, acceptable use policy, data
-      processing agreement, list of sub-processors, SLA for paid plans.
-- [ ] India's DPDP Act and GDPR for customers' end users (camera, location
-      and files make this matter); App Store and Play privacy labels for the
-      demo apps.
-
-### B7. Developer accounts and costs
-- [ ] Apple Developer ($99 a year), Google Play ($25 once).
-- [ ] Budget for benchmark runs (every prompt change needs a run) and for the
-      beta's bundled tokens.
-
----
-
-## Track R: release
-
-### R1. Private beta (4 weeks)
-- [ ] 10 to 20 design partners building AI apps; free credit; a weekly call or
-      written check-in.
-- [ ] Measure in production (diagnostics only, no content): validity, repair
-      rate, time to first component, errors per platform.
-- [ ] Fix every P0 and P1 they find.
-
-Exit: at least 5 partners using it every week, no P0 open for 2 weeks.
-
-### R2. Release gates: ahead of OpenUI everywhere
-
-Release is blocked until each axis is ahead or tied on the scoreboard, or has
-a written reason why the comparison doesn't apply.
-
-| Axis | Today | Target |
+| Axis | Today | Target at release |
 |---|---|---|
 | System prompt tokens | ahead (1,048 vs 14,041) | ahead |
 | Validity, full benchmark, DeepSeek V4 Flash | behind (91.9% vs 94.4%, old prompt) | ahead |
@@ -300,34 +226,35 @@ a written reason why the comparison doesn't apply.
 | Components | behind (30 vs 84) | ahead, counted the same way |
 | Cost per 1,000 responses, same model | not measured | ahead |
 
-### R3. Launch (2 weeks)
-- [ ] Public benchmark page with the method and the raw answers, so anyone
-      can check it.
-- [ ] Pricing live, billing tested, status page up, alerts on.
-- [ ] API v1 and SDK 1.0 with a deprecation policy.
-- [ ] Launch posts in your voice: Show HN, Product Hunt, X, LinkedIn, and the
-      communities where AI app developers are.
+## Phase K: business and legal (alongside, from week 1)
+
+| Step | What | Done when | When | Status |
+|---|---|---|---|---|
+| K1 | Pick the name (.com free on 2026-10-11: tesselui, glintui, quillui, hounddraw; or your own); trademark search in India and the US for classes 9 and 42; register domain, npm and GitHub orgs, store developer names, social handles | Name chosen and filed in India | week 1 | todo |
+| K2 | Company and tax with a CA: sole proprietorship to start fast, or LLP / private limited if you plan to raise; GST registration and a LUT for exported services; a bank account that takes foreign payments | Registered | weeks 1 to 4 | todo |
+| K3 | Payments: merchant of record (Paddle, Lemon Squeezy, Dodo Payments; they handle VAT and sales tax for about 5%) or a gateway (Stripe, Razorpay; lower fees, tax is ours); usage billing wired to metering | Real card, refund and failed payment tested | weeks 3 to 6 | todo |
+| K4 | Model provider agreement: OpenRouter's and DeepSeek's terms forbid reselling, so bundled tokens need a written deal. Contact DeepSeek, Together, Fireworks and DeepInfra: reseller or enterprise terms, price per million tokens, zero data retention, rate limits; plus a fallback provider | Signed | start week 1, the longest lead time | todo |
+| K5 | Pricing: unit economics per response (ours about 2.6k tokens all in, OpenUI about 17.4k on the same briefs); free, starter and growth plans with bundled tokens and overage; at least 60% gross margin; compare Thesys ($49 for 25K calls plus the customer's own tokens) and Tambo ($25 for 200K messages) | Price sheet decided | weeks 4 to 8 | todo |
+| K6 | Legal: terms of service, privacy policy, acceptable use, data processing agreement, sub-processor list, SLA; India's DPDP Act and GDPR (camera, location and files make this matter); App Store and Play privacy labels | Published | weeks 6 to 10 | todo |
+| K7 | Accounts and costs: Apple Developer ($99 a year), Google Play ($25 once), budget for benchmark runs and the beta's bundled tokens | Accounts open, budget set | week 2 | todo |
 
 ---
 
 ## Order and timing
 
 ```
-Weeks   1-2   E1 format RC                 B1 name, B2 company, B4 provider talks
-        3-5   E2 Rust core                 B3 payments, B5 pricing
-        6-8   E3a web + E4 packs           B6 legal
-        9-11  E3b iOS + E4 packs
-       12-14  E3c Android + E4 packs
-       15-18  E5 API                       B4 signed
-       19-21  E6 docs, dashboard, SDKs
-       22-25  R1 private beta (fixes, last packs)
-       26-27  R2 gates, R3 launch
+Weeks   1-2   A format freeze               K1 name, K2 company, K4 provider talks, K7 accounts
+        3-5   B Rust core                   K3 payments, K5 pricing
+        6-8   C web + F packs               K6 legal
+        9-11  D iOS + F packs
+       12-14  E Android + F packs
+       15-18  G API                         K4 signed
+       19-21  H docs, dashboard, SDKs
+       22-25  I private beta (fixes, last packs)
+       26-27  J gates and launch
 ```
 
-The critical path is E1 → E2 → E3 → E5 → R1, plus B4: without a signed
-provider agreement there is nothing to sell, so it starts in week 1.
-
-Cut line if time runs short: ship web, HTML and iOS with Android as an early
+Cut line if time runs short: ship web, HTML and iOS, with Android as an early
 access preview in the same release. That still leads OpenUI on platforms.
 
 ## After the first release
