@@ -19,6 +19,7 @@ internal object Native {
     @JvmStatic external fun verdict(handle: Long, truncated: Boolean, reqs: Int, strict: Boolean): ByteArray?
     @JvmStatic external fun free(handle: Long)
     @JvmStatic external fun prompt(packs: ByteArray, custom: ByteArray): ByteArray?
+    @JvmStatic external fun parseInline(text: ByteArray): ByteArray?
     @JvmStatic external fun lastError(): ByteArray
 
     fun text(b: ByteArray?): String = b?.decodeToString() ?: throw CoreException(lastError().decodeToString())
@@ -49,3 +50,5 @@ actual class Session actual constructor(packs: List<String>, custom: List<String
 
 actual fun systemPrompt(packs: List<String>, custom: List<String>): String =
     Native.text(Native.prompt(packs.joinToString(",").encodeToByteArray(), customJson(custom)))
+
+actual fun parseInline(text: String): List<Span> = decodeSpansJson(Native.text(Native.parseInline(text.encodeToByteArray())))

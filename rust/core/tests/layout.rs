@@ -110,3 +110,8 @@ fn a_url_part_too_long_for_a_phone_is_left_breakable() {
     let h = keep_ids("https://images.example.com/photo-1598103442097-8b74394b95c6?w=400&h=300&fit=crop&q=80");
     assert!(!h.contains("<span class=\"nb\">photo-"), "{h}");
 }
+
+#[test]
+fn pack_cells_parse_like_content() {
+    assert_eq!(houndui_core::tree::inline_json("**Keynote** at `9:00`"), r#"[{"t":"strong","c":[{"t":"text","v":"Keynote"}]},{"t":"text","v":" at "},{"t":"code","v":"9:00"}]"#);
+}

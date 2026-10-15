@@ -71,6 +71,23 @@ function parse(src: string, errs: BenchError[]): Node {
   let atLineStart = true;
   while (i < src.length) {
     const c = src[i];
+    // Inside a code component every tag is text, up to the tag that closes it.
+    const top = stack[stack.length - 1];
+    if (top !== root && catalog.components[top.name]?.content === "code") {
+      const close = `</${top.name}>`;
+      const end = src.indexOf(close, i);
+      const body = src.slice(i, end < 0 ? src.length : end);
+      text += body;
+      line += body.split("\n").length - 1;
+      i += body.length;
+      if (end >= 0) {
+        flush();
+        closeTag(top.name, line, stack, errs);
+        i += close.length;
+      }
+      atLineStart = false;
+      continue;
+    }
     // Fenced code block: copied as text up to the closing fence.
     if (atLineStart && src.startsWith("```", i)) {
       const end = src.indexOf("\n```", i + 3);
@@ -375,6 +392,9 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
       if (!stripEmoji(text).trim() && !tags.length && !(spec.attrs.label && typeof n.attrs.label === "string" && n.attrs.label.trim()))
         errs.push({ cls: "required-field", detail: `${n.name} label` });
       if (tags.length) errs.push({ cls: "placement", detail: `components inside ${n.name}` });
+      return count;
+    case "code":
+      if (!text.trim()) errs.push({ cls: "required-field", detail: `${n.name} needs code` });
       return count;
     case "table": {
       const t = parseTable(text);

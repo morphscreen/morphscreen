@@ -812,8 +812,9 @@ function renderNode(n: Node, depth: number): string {
     case "Tabs": {
       const id = `t${++tabsCounter}`;
       const tabs = n.children.filter((c): c is Node => typeof c !== "string" && c.name === "Tab");
-      const radios = tabs.map((t, k) => `<input type="radio" name="${id}" id="${id}-${k}"${k ? "" : " checked"}><label for="${id}-${k}">${title(t.attrs.title ?? `Tab ${k + 1}`)}</label>`).join("");
-      return `<div class="tabs">${radios}<div class="panels">${tabs.map((t) => `<div>${children(t, depth)}</div>`).join("")}</div></div>`;
+      const radios = tabs.map((_, k) => `<input type="radio" name="${id}" id="${id}-${k}"${k ? "" : " checked"}>`).join("");
+      const labels = tabs.map((t, k) => `<label for="${id}-${k}">${title(t.attrs.title ?? `Tab ${k + 1}`)}</label>`).join("");
+      return `<div class="tabs">${radios}<div class="tablist">${labels}</div><div class="panels">${tabs.map((t) => `<div>${children(t, depth)}</div>`).join("")}</div></div>`;
     }
     case "Tab":
       return children(n, depth);

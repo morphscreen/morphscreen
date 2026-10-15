@@ -120,6 +120,11 @@ final class FormTests: XCTestCase {
         XCTAssertEqual(options(nil), [])
     }
 
+    func testPackCellsParseLikeContent() {
+        XCTAssertEqual(parseInline("**Keynote** at `9:00`"), [.format("strong", [.text("Keynote")]), .text(" at "), .code("9:00")])
+        XCTAssertEqual(parseInline("plain"), [.text("plain")])
+    }
+
     func testIDsAndDashesKeepTogether() {
         let j = "\u{2060}"
         XCTAssertEqual(keepIDs("Order WO-2025 shipped"), "Order WO-\(j)2025 shipped")

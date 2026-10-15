@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import com.houndui.core.parseInline
 import com.houndui.core.NodeData
 import com.houndui.core.UINode
 import kotlinx.coroutines.delay
@@ -203,7 +204,7 @@ private fun KeyValueView(node: UINode) {
         for (r in table(node)?.rows ?: emptyList()) {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Txt(r.firstOrNull() ?: "", Type.callout.copy(color = c.ink3), Modifier.widthIn(min = 96.dp))
-                Txt(r.drop(1).joinToString(" · "), Type.callout.copy(fontFeatureSettings = "tnum"))
+                Txt(cellText(r.drop(1).joinToString(" · ")), Type.callout.copy(fontFeatureSettings = "tnum"))
             }
         }
     }
@@ -214,6 +215,10 @@ internal fun timelineParts(text: String): Pair<String, String> {
     val i = text.indexOf(": ")
     return if (i in 1..32) text.take(i) to text.substring(i + 2) else "" to text
 }
+
+/** A pack cell's text parsed as the core parses content: bold, code and links, not raw markers. */
+@Composable
+private fun cellText(text: String) = inlineText(parseInline(text))
 
 /** The widest of these labels in this style, so a column of them lines up without breaking one. */
 @Composable
@@ -240,14 +245,14 @@ private fun TimelineView(node: UINode) {
                     Box(Modifier.padding(top = 6.dp).size(7.dp).background(c.ink, CircleShape))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (time.isNotEmpty()) Txt(time, timeStyle)
-                        Txt(what)
+                        Txt(cellText(what))
                     }
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Txt(time, timeStyle, Modifier.width(timeW.coerceAtLeast(56.dp)))
                     Box(Modifier.size(7.dp).background(c.ink, CircleShape))
-                    Txt(what)
+                    Txt(cellText(what))
                 }
             }
         }
@@ -535,7 +540,7 @@ private fun CartView(node: UINode) {
         for (r in t.rows) {
             Row {
                 r.forEachIndexed { k, cell ->
-                    Txt(cell, Type.callout.copy(fontFeatureSettings = "tnum", textAlign = if (k == 0) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End), Modifier.weight(if (k == 0) 2f else 1f))
+                    Txt(cellText(cell), Type.callout.copy(fontFeatureSettings = "tnum", textAlign = if (k == 0) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End), Modifier.weight(if (k == 0) 2f else 1f))
                 }
             }
         }
@@ -565,7 +570,7 @@ private fun CompareView(node: UINode) {
                         when (if (k == 0) "" else cell.trim().lowercase()) {
                             "yes", "y", "true", "✓", "✔", "x" -> Tick(c.good, Modifier.size(14.dp).semantics { contentDescription = "Yes" })
                             "no", "n", "false", "✗", "✘", "-", "—" -> Box(Modifier.size(12.dp, 2.dp).background(c.ink3).semantics { contentDescription = "No" })
-                            else -> Txt(cell, Type.callout.copy(color = if (k == 0) c.ink2 else c.ink))
+                            else -> Txt(cellText(cell), Type.callout.copy(color = if (k == 0) c.ink2 else c.ink))
                         }
                     }
                 }
@@ -629,7 +634,7 @@ private fun CalendarView(node: UINode) {
                 for ((d, what) in shown) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Txt("${d.third} ${MONTH_NAMES[m - 1].take(3)}", Type.footnote.copy(color = c.ink3, fontFeatureSettings = "tnum"), Modifier.width(52.dp))
-                        Txt(what, Type.footnote, Modifier.weight(1f))
+                        Txt(cellText(what), Type.footnote, Modifier.weight(1f))
                     }
                 }
             }
@@ -670,7 +675,7 @@ private fun AgendaView(node: UINode) {
             if (k > 0) Rule()
             Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Txt(r.firstOrNull() ?: "", timeStyle, Modifier.width(timeW))
-                Txt(r.drop(1).joinToString(" · "))
+                Txt(cellText(r.drop(1).joinToString(" · ")))
             }
         }
     }
@@ -763,8 +768,8 @@ private fun CarouselView(node: UINode) {
 @Composable
 private fun CodeFileView(node: UINode) {
     val c = colors
-    val code = node.children.firstOrNull { it.type == "code" }
-    val lines = plainText(code?.spans ?: emptyList()).split("\n")
+    // The lines the core kept as written (older trees: a fenced block inside).
+    val lines = (node.data as? NodeData.Lines)?.lines ?: plainText(node.children.firstOrNull { it.type == "code" }?.spans ?: emptyList()).split("\n")
     val marks = options(node.attr("highlight")).mapNotNull { it.toIntOrNull() }.toSet()
     val diff = node.type == "Diff"
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

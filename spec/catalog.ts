@@ -52,7 +52,7 @@ export type Catalog = {
 
 const NAME = /^[A-Z][A-Za-z0-9]*$/;
 const SCALARS = new Set(["string", "number", "boolean", "url", "list"]);
-const CONTENT = new Set(["any", "text", "table", "images", "list", "none"]);
+const CONTENT = new Set(["any", "text", "table", "images", "list", "code", "none"]);
 const TONES = ["neutral", "info", "success", "warning", "danger"];
 
 export function attrSpec(raw: AttrSpec): { type: string | string[]; required?: boolean; default?: unknown } {

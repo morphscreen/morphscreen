@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -230,7 +231,8 @@ private fun Paragraph(node: UINode) {
     val ask = askTarget(node.spans)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val m = if (ask != null) Modifier.clickable { act(Action.Ask(ask, node.id)) } else Modifier
-        Txt(inlineText(node.spans), Type.body, m)
+        // A readable line length (about 70 characters) in a wide card.
+        Txt(inlineText(node.spans), Type.body, m.widthIn(max = 620.dp))
         for (img in inlineImages(node.spans)) LocalImage.current(img.src, img.alt, Modifier.fillMaxWidth().height(160.dp))
     }
 }

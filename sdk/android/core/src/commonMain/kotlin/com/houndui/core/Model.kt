@@ -127,3 +127,6 @@ expect class Session(packs: List<String> = emptyList(), custom: List<String> = e
 
 /** The system prompt for a catalog (servers usually build it; it's here too). */
 expect fun systemPrompt(packs: List<String> = emptyList(), custom: List<String> = emptyList()): String
+
+/** Inline text (a table cell, a list item) parsed as the core parses content. */
+expect fun parseInline(text: String): List<Span>

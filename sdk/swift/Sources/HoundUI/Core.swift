@@ -156,6 +156,14 @@ public final class Session {
     public var treeJSON: String { takeString(hui_parser_tree(handle)) }
 }
 
+/// Inline text (a table cell, a list item) parsed as the core parses content,
+/// so pack cells draw bold, code and links like everything else.
+public func parseInline(_ text: String) -> [Span] {
+    guard let p = text.withCString({ hui_inline($0) }) else { return [.text(text)] }
+    let json = takeString(p)
+    return decodeSpans(try? JSONSerialization.jsonObject(with: Data(json.utf8)))
+}
+
 /// The system prompt for a catalog (servers usually build it; it's here too).
 public func systemPrompt(packs: [String] = [], custom: [String] = []) throws -> String {
     let customJSON = custom.isEmpty ? nil : "[" + custom.joined(separator: ",") + "]"

@@ -30,6 +30,9 @@ void hui_parser_free(HuiParser *p);
 /* The system prompt for this catalog. */
 char *hui_prompt(const char *packs, const char *custom);
 
+/* Inline text (a table cell, a list item) parsed into spans, as JSON. */
+char *hui_inline(const char *text);
+
 char *hui_last_error(void);
 void hui_string_free(char *s);
 

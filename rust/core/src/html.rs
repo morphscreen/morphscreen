@@ -431,6 +431,8 @@ impl R<'_> {
             _ => String::new(),
         };
         let truthy = |k: &str| n.attrs.iter().any(|(key, v)| key == k && v.as_deref().map_or(true, |x| !x.is_empty()));
+        // Subtitles carry IDs, regions and times: the text rules apply.
+        let sub = || keep_ids(n.attr("subtitle").unwrap_or(""));
         let name = match n.attr("name") {
             Some(v) => v.to_string(),
             None => slug(n.attr("label").unwrap_or("field")),
@@ -454,7 +456,7 @@ impl R<'_> {
                     format!(
                         "<header>{}{}</header>",
                         if truthy("title") { format!("<h{h}>{}</h{h}>", title(a("title").unwrap())) } else { String::new() },
-                        if truthy("subtitle") { format!("<p>{}</p>", s("subtitle")) } else { String::new() }
+                        if truthy("subtitle") { format!("<p>{}</p>", sub()) } else { String::new() }
                     )
                 } else {
                     String::new()
@@ -467,20 +469,25 @@ impl R<'_> {
                 self.tabs += 1;
                 let id = format!("t{}", self.tabs);
                 let tabs: Vec<usize> = kids.iter().copied().filter(|&c| self.n(c).component && self.n(c).ty == "Tab").collect();
+                // The radios stay siblings of the panels (that's what switches them
+                // without script); the labels sit in a row of their own that
+                // scrolls sideways when the tabs don't fit.
                 let mut radios = String::new();
+                let mut labels = String::new();
                 for (k, &t) in tabs.iter().enumerate() {
                     let label = match self.n(t).attr("title") {
                         Some(x) => title(x),
                         None => format!("Tab {}", k + 1),
                     };
-                    radios.push_str(&format!("<input type=\"radio\" name=\"{id}\" id=\"{id}-{k}\"{}><label for=\"{id}-{k}\">{label}</label>", if k > 0 { "" } else { " checked" }));
+                    radios.push_str(&format!("<input type=\"radio\" name=\"{id}\" id=\"{id}-{k}\"{}>", if k > 0 { "" } else { " checked" }));
+                    labels.push_str(&format!("<label for=\"{id}-{k}\">{label}</label>"));
                 }
                 let mut panels = String::new();
                 for &t in &tabs {
                     let inner = self.children(t, depth);
                     panels.push_str(&format!("<div>{inner}</div>"));
                 }
-                format!("<div class=\"tabs\">{radios}<div class=\"panels\">{panels}</div></div>")
+                format!("<div class=\"tabs\">{radios}<div class=\"tablist\">{labels}</div><div class=\"panels\">{panels}</div></div>")
             }
             "Tab" => self.list_of(kids, depth),
             "Details" => {
@@ -503,7 +510,7 @@ impl R<'_> {
                     "<li class=\"{}\"><strong>{}</strong>{}{inner}</li>",
                     tone(a("status"), &["done", "current", "todo"], "todo"),
                     title(a("title").unwrap_or("")),
-                    if truthy("subtitle") { format!("<small>{}</small>", s("subtitle")) } else { String::new() }
+                    if truthy("subtitle") { format!("<small>{}</small>", sub()) } else { String::new() }
                 )
             }
             "Callout" => {
@@ -570,7 +577,7 @@ impl R<'_> {
                     "<div class=\"avatar\">{}<div><strong>{}</strong>{}</div></div>",
                     if truthy("src") { format!("<img src=\"{}\" alt=\"\">", s("src")) } else { format!("<span>{}</span>", esc(&initials)) },
                     esc(&nm),
-                    if truthy("subtitle") { format!("<small>{}</small>", s("subtitle")) } else { String::new() }
+                    if truthy("subtitle") { format!("<small>{}</small>", sub()) } else { String::new() }
                 )
             }
             "Gallery" => {
@@ -935,6 +942,13 @@ impl R<'_> {
             round(w * 0.45) + 40.0
         } else if spark {
             round(w * 0.42)
+        } else if ty == "horizontal" {
+            // A row a bar, each tall enough for its label (two lines when names
+            // are longer than the label column holds), however many there are.
+            let longest = data.iter().map(|r| r.first().map(|x| js_len(x)).unwrap_or(0)).max().unwrap_or(0) as f64;
+            let fit = ((w * 0.5).min(180.0) - 8.0) / 7.4;
+            let row_h = if longest > fit { 34.0 } else { 22.0 };
+            (round(w * 0.36) + 24.0).max(8.0 + 24.0 + data.len() as f64 * row_h)
         } else {
             round(w * 0.36) + 24.0
         };
@@ -1005,7 +1019,8 @@ impl R<'_> {
             // text, about 7 units a character), within a quarter to a half of the width.
             let longest = labels.iter().map(|s| js_len(s)).max().unwrap_or(0).min(24) as f64;
             let l = if spark { 2.0 } else if horizontal { (longest * 7.0 + 12.0).clamp(w * 0.25, w * 0.5).min(180.0) } else { 40.0 };
-            let rr = if spark { 2.0 } else { 8.0 };
+            // Room on the right for half of the last axis number.
+            let rr = if spark { 2.0 } else if horizontal { 16.0 } else { 8.0 };
             let t = if spark { 4.0 } else { 8.0 };
             let b = if spark { 4.0 } else if horizontal { 24.0 } else { 28.0 };
             let pw = w - l - rr;
@@ -1039,8 +1054,22 @@ impl R<'_> {
                         ));
                     }
                     let fit = (((l - 8.0) / 7.4) as usize).max(4);
-                    let shown = if js_len(lab) > fit { format!("{}…", js_slice(lab, fit - 1)) } else { lab.clone() };
-                    svg.push_str(&format!("<text x=\"{}\" y=\"{}\" text-anchor=\"end\">{}</text>", num_str(l - 8.0), f1(t + i as f64 * bh + bh / 2.0 + 4.0), esc(&shown)));
+                    let cut = |s: &str| if js_len(s) > fit { format!("{}…", js_slice(s, fit - 1)) } else { String::from(s) };
+                    let mid = t + i as f64 * bh + bh / 2.0;
+                    // A long name takes two lines when the row has room, broken between words.
+                    let two = (js_len(lab) > fit && bh >= 30.0)
+                        .then(|| lab.char_indices().filter(|&(k, c)| c == ' ' && js_len(&lab[..k]) <= fit).map(|(k, _)| k).last())
+                        .flatten();
+                    match two {
+                        Some(k) => svg.push_str(&format!(
+                            "<text x=\"{0}\" y=\"{1}\" text-anchor=\"end\"><tspan x=\"{0}\">{2}</tspan><tspan x=\"{0}\" dy=\"14\">{3}</tspan></text>",
+                            num_str(l - 8.0),
+                            f1(mid - 3.0),
+                            esc(&lab[..k]),
+                            esc(&cut(&lab[k + 1..]))
+                        )),
+                        None => svg.push_str(&format!("<text x=\"{}\" y=\"{}\" text-anchor=\"end\">{}</text>", num_str(l - 8.0), f1(mid + 4.0), esc(&cut(lab)))),
+                    }
                 }
             } else {
                 let y = |v: f64| t + ph - ((v - lo) / span) * ph;

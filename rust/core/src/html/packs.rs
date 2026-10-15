@@ -546,8 +546,12 @@ impl R<'_> {
             }
             // ---------- docs ----------
             "Code" | "Diff" => {
+                // The lines the core kept as written (older trees: a fenced block inside).
                 let code = kids.iter().copied().find(|&c| self.n(c).ty == "code");
-                let text = code.map(|c| plain(&self.n(c).spans)).unwrap_or_default();
+                let text = match &n.data {
+                    Some(Data::Lines(l)) => l.join("\n"),
+                    _ => code.map(|c| plain(&self.n(c).spans)).unwrap_or_default(),
+                };
                 let marks: Vec<usize> = list(a("highlight")).iter().filter_map(|x| x.trim().parse().ok()).collect();
                 let mut lines = String::new();
                 for (k, l) in text.lines().enumerate() {

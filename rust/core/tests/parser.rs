@@ -228,3 +228,14 @@ fn a_label_attribute_counts_only_where_the_component_has_one() {
         assert_eq!(v.errs.iter().all(|(c, _)| c != "required-field"), ok, "{text:?}: {:?}", v.errs);
     }
 }
+
+#[test]
+fn code_is_kept_as_written_fenced_or_not() {
+    let plain = parse("<Code file=\"app.tsx\">\nconst a = <Card title=\"x\" />;\nfn f() -> Promise<void> {}\n</Code>\n", usize::MAX, &["docs"]);
+    let fenced = parse("<Code file=\"app.tsx\">\n```tsx\nconst a = <Card title=\"x\" />;\nfn f() -> Promise<void> {}\n```\n</Code>\n", usize::MAX, &["docs"]);
+    assert!(plain.1.complete, "{:?}", plain.1.errs);
+    assert!(plain.0.contains(r#""data":{"lines":["const a = <Card title=\"x\" />;","fn f() -> Promise<void> {}"]}"#), "{}", plain.0);
+    assert_eq!(plain.0, fenced.0);
+    // Streamed a character at a time it's the same.
+    assert_eq!(parse("<Code file=\"app.tsx\">\nconst a = <Card title=\"x\" />;\nfn f() -> Promise<void> {}\n</Code>\n", 1, &["docs"]).0, plain.0);
+}

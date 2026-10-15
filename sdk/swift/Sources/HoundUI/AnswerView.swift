@@ -163,7 +163,8 @@ struct Paragraph: View {
                 Button { act(.ask(text: ask, node: node.id)) } label: { inlineText(node.spans).multilineTextAlignment(.leading) }
                     .buttonStyle(.plain)
             } else {
-                inlineText(node.spans).fixedSize(horizontal: false, vertical: true)
+                // A readable line length (about 70 characters) in a wide card.
+                inlineText(node.spans).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 620, alignment: .leading)
             }
             ForEach(inlineImages(node.spans), id: \.self) { src in
                 AsyncImage(url: URL(string: src)) { $0.resizable().scaledToFit() } placeholder: { Theme.tile.frame(height: 120) }
@@ -235,7 +236,7 @@ struct CodeBlock: View {
     let node: UINode
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Text(plainText(node.spans)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled).padding(12)
+            Text(plainText(node.spans)).font(.system(.footnote, design: .monospaced)).fixedSize(horizontal: true, vertical: false).textSelection(.enabled).padding(12)
         }
         .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
@@ -252,7 +253,7 @@ struct Facts: View {
                     ForEach(listed, id: \.0) { k, v in
                         GridRow {
                             Text(k).foregroundColor(Theme.ink3)
-                            Text(v)
+                            Text(v).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }

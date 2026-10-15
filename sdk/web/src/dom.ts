@@ -4,6 +4,7 @@
 // the page ends up identical to the server-rendered HTML. Finished nodes are
 // never touched again.
 
+import { keepIds } from "./text";
 import type { Attrs, Op, Session, Span } from "./core";
 import { enhance } from "./device";
 import { serialize, type Action } from "./actions";
@@ -203,7 +204,7 @@ export class Renderer {
         if (t || sub) {
           const head = h("header");
           if (t) head.appendChild(h(cards > 0 ? "h3" : "h2", undefined, t));
-          if (sub) head.appendChild(h("p", undefined, sub));
+          if (sub) head.appendChild(h("p")).innerHTML = keepIds(sub);
           s.appendChild(head);
         }
         e.el = e.own = s;
@@ -224,6 +225,7 @@ export class Renderer {
       case "Tabs": {
         const d = h("div", "tabs");
         d.dataset.tabs = `h${++this.tabs}`;
+        d.appendChild(h("div", "tablist"));
         d.appendChild(h("div", "panels"));
         e.el = e.own = d;
         break;
@@ -239,9 +241,10 @@ export class Renderer {
         if (k === 0) input.setAttribute("checked", "");
         const label = h("label", undefined, str(attrs.title) || `Tab ${k + 1}`);
         label.htmlFor = input.id;
+        const list = tabs.querySelector(":scope > .tablist")!;
         const panels = tabs.querySelector(":scope > .panels")!;
-        tabs.insertBefore(input, panels);
-        tabs.insertBefore(label, panels);
+        tabs.insertBefore(input, list);
+        list.appendChild(label);
         const panel = h("div");
         panels.appendChild(panel);
         e.el = e.own = panel;
@@ -261,7 +264,7 @@ export class Renderer {
       case "Step": {
         const li = h("li", str(attrs.status) || "todo");
         li.appendChild(h("strong", undefined, str(attrs.title)));
-        if (str(attrs.subtitle).trim()) li.appendChild(h("small", undefined, str(attrs.subtitle)));
+        if (str(attrs.subtitle).trim()) li.appendChild(h("small")).innerHTML = keepIds(str(attrs.subtitle));
         e.el = e.own = li;
         break;
       }

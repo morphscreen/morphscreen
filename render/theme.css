@@ -289,12 +289,29 @@ details[open] > summary::after { content: "−"; }
 
 /* ---------- Tabs (radio inputs, no script) ---------- */
 .tabs > input { position: absolute; opacity: 0; pointer-events: none; }
-.tabs > label { display: inline-block; padding: var(--s2) 0; margin-right: var(--s5); cursor: pointer; color: var(--ink-3); font-size: .93em; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.tabs > label:hover { color: var(--ink-2); }
-.tabs > input:checked + label { color: var(--ink); border-bottom-color: var(--ink); }
-.tabs > input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
-.tabs .panels { border-top: 1px solid var(--line); padding-top: var(--s4); }
+/* The tab names in one row that scrolls sideways on a phone, never a second row. */
+.tablist { display: flex; gap: var(--s5); overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
+.tablist::-webkit-scrollbar { display: none; }
+.tablist > label { flex: none; white-space: nowrap; padding: var(--s2) 0; cursor: pointer; color: var(--ink-3); font-size: .93em; font-weight: 500; border-bottom: 2px solid transparent; }
+.tablist > label:hover { color: var(--ink-2); }
+.tabs .panels { padding-top: var(--s4); }
 .tabs .panels > div { display: none; }
+.tabs > input:nth-of-type(1):checked ~ .tablist > label:nth-child(1),
+.tabs > input:nth-of-type(2):checked ~ .tablist > label:nth-child(2),
+.tabs > input:nth-of-type(3):checked ~ .tablist > label:nth-child(3),
+.tabs > input:nth-of-type(4):checked ~ .tablist > label:nth-child(4),
+.tabs > input:nth-of-type(5):checked ~ .tablist > label:nth-child(5),
+.tabs > input:nth-of-type(6):checked ~ .tablist > label:nth-child(6),
+.tabs > input:nth-of-type(7):checked ~ .tablist > label:nth-child(7),
+.tabs > input:nth-of-type(8):checked ~ .tablist > label:nth-child(8) { color: var(--ink); border-bottom-color: var(--ink); }
+.tabs > input:nth-of-type(1):focus-visible ~ .tablist > label:nth-child(1),
+.tabs > input:nth-of-type(2):focus-visible ~ .tablist > label:nth-child(2),
+.tabs > input:nth-of-type(3):focus-visible ~ .tablist > label:nth-child(3),
+.tabs > input:nth-of-type(4):focus-visible ~ .tablist > label:nth-child(4),
+.tabs > input:nth-of-type(5):focus-visible ~ .tablist > label:nth-child(5),
+.tabs > input:nth-of-type(6):focus-visible ~ .tablist > label:nth-child(6),
+.tabs > input:nth-of-type(7):focus-visible ~ .tablist > label:nth-child(7),
+.tabs > input:nth-of-type(8):focus-visible ~ .tablist > label:nth-child(8) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tabs > input:nth-of-type(1):checked ~ .panels > div:nth-child(1),
 .tabs > input:nth-of-type(2):checked ~ .panels > div:nth-child(2),
 .tabs > input:nth-of-type(3):checked ~ .panels > div:nth-child(3),
@@ -344,7 +361,7 @@ td .btn, .btn.small { min-height: 28px; line-height: 18px; padding: 4px 10px; fo
 .cell > .card > header h2 { font-size: 1rem; }
 .cell > .card > header + * { margin-top: var(--s3); }
 .cell > .card .stat, .cell > .group .stat { background: transparent; padding: 0; }
-.cell > .card .stat .value { font-size: 1.6rem; }
+.cell > .card .stat .value { font-size: clamp(1.05rem, 15cqi, 1.6rem); }
 
 /* Buttons never stretch with their cell; they sit at its foot. */
 .actions { align-items: center; }
@@ -373,7 +390,13 @@ td .avatar small { font-size: .85em; }
 .cols.v14 .stat .value { font-size: clamp(.95rem, 10.5cqi, 1.75rem); }
 .cols.v17 .stat .value { font-size: clamp(.9rem, 8.5cqi, 1.75rem); }
 .stat .change:empty, .stat .note:empty { display: none; }
-.cols.label2 .stat .label { min-height: calc(2 * 1.45em); line-height: 1.45; }
+/* Only while every tile is on one row (a phone wraps them, and a row of short
+   labels then has nothing to line up with): at least per x 140px plus gaps. */
+.cols.label2 { container: cols / inline-size; }
+@container cols (min-width: 292px) { .cols.n2.label2 .stat .label { min-height: calc(2 * 1.45em); line-height: 1.45; } }
+@container cols (min-width: 444px) { .cols.n3.label2 .stat .label { min-height: calc(2 * 1.45em); line-height: 1.45; } }
+@container cols (min-width: 596px) { .cols.n4.label2 .stat .label { min-height: calc(2 * 1.45em); line-height: 1.45; } }
+@container cols (min-width: 748px) { .cols.n5.label2 .stat .label { min-height: calc(2 * 1.45em); line-height: 1.45; } }
 
 /* ---------- While an answer streams (the web renderer) ----------
    Columns lay out by width until they close and get their final grid; a
@@ -576,6 +599,8 @@ p, li, dd, blockquote, .callout > * { hyphens: auto; overflow-wrap: break-word; 
 a { hyphens: manual; }
 /* Table columns are narrow, so a cell breaks between words, never inside one. */
 td { overflow-wrap: break-word; }
+/* Running text keeps to a readable length (about 70 characters a line) in a wide card. */
+p, li, blockquote { max-inline-size: 70ch; }
 /* Running text and cells don't leave one word alone on their last line. */
 p, li, td, dd, blockquote { text-wrap-style: pretty; }
 /* Short labels and titles share their lines evenly instead of stranding a word. */

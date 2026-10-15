@@ -357,6 +357,8 @@ impl Parser {
     fn scan(&mut self, eof: bool) -> bool {
         let row = self.mode == LineMode::Row;
         let bb_inline = matches!(self.mode, LineMode::Normal { bb_inline: true });
+        // Inside code every tag is text, but the one that closes it.
+        let code_in = self.code_name();
         let mut i = 0;
         loop {
             let b = &self.input.as_bytes()[self.pos..];
@@ -432,7 +434,7 @@ impl Parser {
                             i += 1;
                             continue;
                         }
-                        if row || (bb_inline && (name == "Badge" || name == "Button")) {
+                        if row || (bb_inline && (name == "Badge" || name == "Button")) || code_in.as_deref().is_some_and(|c| c != name) {
                             i = gt + 1;
                             continue;
                         }
@@ -458,7 +460,7 @@ impl Parser {
                         }
                         TagRead::Invalid => i += 1,
                         TagRead::Ok { name, attrs, self_closing, end } => {
-                            if row || (bb_inline && (name == "Badge" || name == "Button")) {
+                            if row || (bb_inline && (name == "Badge" || name == "Button")) || code_in.is_some() {
                                 i = end;
                                 continue;
                             }
@@ -657,6 +659,9 @@ impl Parser {
                 }
                 Content::Images => {
                     self.nodes[n].data = Some(Data::Images { images: validate::images_in(&raw) });
+                }
+                Content::Code => {
+                    self.nodes[n].data = Some(Data::Lines(code_lines(&raw)));
                 }
                 Content::Any if spec.name == "Columns" => {
                     let items = self.nodes[n].children.clone();
@@ -1117,12 +1122,18 @@ impl Parser {
     }
 
     /// Whether a node is a leaf the renderers draw whole (its open can be held).
+    /// The written name of the code component text is going to, if it is one.
+    fn code_name(&self) -> Option<String> {
+        let n = &self.nodes[self.target()];
+        (n.component && matches!(self.cat.component(&n.ty).map(|c| &c.content), Some(Content::Code))).then(|| n.written.clone())
+    }
+
     fn is_leaf(&self, n: usize) -> bool {
         let node = &self.nodes[n];
         if !node.component {
             return matches!(node.ty.as_str(), "p" | "h" | "li" | "cell" | "quote" | "code" | "hr");
         }
-        matches!(self.cat.component(&node.ty).map(|c| &c.content), Some(Content::None | Content::Text | Content::Table | Content::List | Content::Images))
+        matches!(self.cat.component(&node.ty).map(|c| &c.content), Some(Content::None | Content::Text | Content::Table | Content::List | Content::Images | Content::Code))
     }
 
     /// Sends the held leaf's open op (something else is about to be sent).
@@ -1394,4 +1405,24 @@ fn only_badges_and_buttons(t: &str) -> bool {
         }
     }
     true
+}
+
+/// The lines of a code component: a fence around them (with its language) is
+/// dropped, and the indentation they share, so code reads the same written either way.
+pub fn code_lines(raw: &str) -> Vec<String> {
+    let mut lines: Vec<&str> = raw.lines().collect();
+    while lines.first().is_some_and(|l| l.trim().is_empty()) {
+        lines.remove(0);
+    }
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    if lines.first().is_some_and(|l| l.trim_start().starts_with("```")) {
+        lines.remove(0);
+        if lines.last().is_some_and(|l| l.trim() == "```") {
+            lines.pop();
+        }
+    }
+    let indent = lines.iter().filter(|l| !l.trim().is_empty()).map(|l| l.len() - l.trim_start().len()).min().unwrap_or(0);
+    lines.iter().map(|l| String::from(if l.len() >= indent { &l[indent..] } else { l.trim_start() })).collect()
 }

@@ -260,7 +260,8 @@ struct Secondary: ButtonStyle {
 struct SecondaryLabel: ViewModifier {
     func body(content: Content) -> some View {
         content.font(.footnote.weight(.semibold)).foregroundColor(Theme.ink)
-            .padding(.horizontal, 10).frame(height: 30)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 30)
             .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line2))
     }
 }

@@ -123,8 +123,8 @@ struct KeyValueView: View {
             Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
                 ForEach(Array(tableData(node).rows.enumerated()), id: \.offset) { _, r in
                     GridRow {
-                        Text(r.first ?? "").foregroundColor(Theme.ink3)
-                        Text(r.dropFirst().joined(separator: " · ")).monospacedDigit()
+                        Text(r.first ?? "").foregroundColor(Theme.ink3).fixedSize(horizontal: false, vertical: true)
+                        inlineText(parseInline(r.dropFirst().joined(separator: " · "))).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -145,7 +145,7 @@ struct TimelineList: View {
                     GridRow(alignment: .firstTextBaseline) {
                         Text(keepIDs(when)).font(.footnote).monospacedDigit().foregroundColor(Theme.ink3)
                         Circle().fill(Theme.ink).frame(width: 7, height: 7)
-                        Text(what).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        inlineText(parseInline(what)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -245,7 +245,7 @@ struct FunnelView: View {
                     let raw = r.count > 1 ? r[1] : ""
                     let pct = min(max((chartNumber(raw) ?? 0) / first, 0), 1)
                     GridRow {
-                        Text(r.first ?? "").font(.callout)
+                        Text(r.first ?? "").font(.callout).fixedSize(horizontal: false, vertical: true)
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
                                 RoundedRectangle(cornerRadius: 4).fill(Theme.tile)
@@ -446,7 +446,7 @@ struct CartView: View {
                 }
                 Divider().gridCellUnsizedAxes(.horizontal)
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                    GridRow { ForEach(Array(r.enumerated()), id: \.offset) { _, c in Text(c).font(.callout).monospacedDigit() } }
+                    GridRow { ForEach(Array(r.enumerated()), id: \.offset) { _, c in inlineText(parseInline(c)).font(.callout).monospacedDigit().fixedSize(horizontal: false, vertical: true) } }
                 }
                 if let total = node.attr("total") {
                     Divider().gridCellUnsizedAxes(.horizontal)
@@ -477,7 +477,7 @@ struct CompareView: View {
                                 switch k == 0 ? "" : c.trimmingCharacters(in: .whitespaces).lowercased() {
                                 case "yes", "y", "true", "✓", "✔", "x": Image(systemName: "checkmark").foregroundColor(Theme.good).accessibilityLabel("Yes")
                                 case "no", "n", "false", "✗", "✘", "-", "—": Image(systemName: "minus").foregroundColor(Theme.ink3).accessibilityLabel("No")
-                                default: Text(c).font(.callout).foregroundColor(k == 0 ? Theme.ink2 : Theme.ink)
+                                default: inlineText(parseInline(c)).font(.callout).foregroundColor(k == 0 ? Theme.ink2 : Theme.ink)
                                 }
                             }
                         }
@@ -588,7 +588,7 @@ struct AgendaView: View {
                     if k > 0 { Divider() }
                     GridRow(alignment: .firstTextBaseline) {
                         Text(keepIDs(r.first ?? "")).font(.callout).monospacedDigit().foregroundColor(Theme.ink3).padding(.vertical, 8)
-                        Text(r.dropFirst().joined(separator: " · ")).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                        inlineText(parseInline(r.dropFirst().joined(separator: " · "))).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -748,8 +748,8 @@ struct CodeFileView: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
-        let code = node.children.first { $0.type == "code" }
-        let lines = plainText(code?.spans ?? []).components(separatedBy: "\n")
+        // The lines the core kept as written (older trees: a fenced block inside).
+        let lines: [String] = if case let .lines(l) = node.data { l } else { plainText(node.children.first { $0.type == "code" }?.spans ?? []).components(separatedBy: "\n") }
         let marks = Set(options(node.attr("highlight")).compactMap { Int($0) })
         let diff = node.type == "Diff"
         VStack(alignment: .leading, spacing: 8) {
@@ -764,7 +764,8 @@ struct CodeFileView: View {
                             let kind = diff ? (l.hasPrefix("+++") || l.hasPrefix("---") || l.hasPrefix("@@") ? "meta" : l.hasPrefix("+") ? "add" : l.hasPrefix("-") ? "del" : "") : (marks.contains(k + 1) ? "hl" : "")
                             HStack(spacing: 12) {
                                 if !diff { Text("\(k + 1)").foregroundColor(Theme.ink3).frame(width: 24, alignment: .trailing) }
-                                Text(l.isEmpty ? " " : l).foregroundColor(kind == "add" ? Theme.good : kind == "del" ? Theme.bad : kind == "meta" ? Theme.ink3 : Theme.ink)
+                                // Code keeps its lines; the block scrolls sideways instead.
+                                Text(l.isEmpty ? " " : l).fixedSize(horizontal: true, vertical: false).foregroundColor(kind == "add" ? Theme.good : kind == "del" ? Theme.bad : kind == "meta" ? Theme.ink3 : Theme.ink)
                             }
                             .padding(.horizontal, 12).padding(.vertical, 1)
                             .frame(minWidth: width, alignment: .leading)

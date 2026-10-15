@@ -104,6 +104,9 @@ internal fun decodeData(v: JsonElement?): NodeData? {
 
 private val json = Json { ignoreUnknownKeys = true }
 
+/** A span array as the core writes it. */
+internal fun decodeSpansJson(text: String): List<Span> = decodeSpans(runCatching { json.parseToJsonElement(text) }.getOrNull())
+
 /** One op per line, as the core writes them. */
 fun decodeOps(text: String): List<Op> {
     val ops = ArrayList<Op>()

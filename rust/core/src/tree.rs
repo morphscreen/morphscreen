@@ -89,6 +89,14 @@ pub fn write_spans_field(out: &mut String, spans: &[Span]) {
     }
 }
 
+/// Inline text (a table cell, a list item) parsed as the core parses content,
+/// as span JSON: native renderers draw pack cells with it.
+pub fn inline_json(text: &str) -> String {
+    let mut out = String::new();
+    write_spans(&mut out, &crate::inline::parse(text));
+    out
+}
+
 pub fn write_spans(out: &mut String, spans: &[Span]) {
     out.push('[');
     for (i, s) in spans.iter().enumerate() {

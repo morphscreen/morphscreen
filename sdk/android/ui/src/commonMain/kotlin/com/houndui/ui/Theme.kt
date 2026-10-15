@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,9 +67,10 @@ data class HoundColors(
 
 /** Type sizes, one place to change them. */
 internal object Type {
-    val body = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
-    val callout = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
-    val footnote = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
+    // Running text hyphenates long words where the platform can (Android does).
+    val body = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, hyphens = Hyphens.Auto)
+    val callout = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, hyphens = Hyphens.Auto)
+    val footnote = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, hyphens = Hyphens.Auto)
     val caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
     val caption2 = TextStyle(fontSize = 11.sp, lineHeight = 14.sp)
     // Titles share their lines evenly instead of stranding a word.

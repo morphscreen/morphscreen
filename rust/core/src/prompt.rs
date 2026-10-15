@@ -39,7 +39,8 @@ pub fn signature(c: &Component) -> String {
         Content::Images => format!(">Markdown images</{}>", c.name),
         Content::List => format!(">Markdown list</{}>", c.name),
         Content::Only(t) => format!("><{}>…</{}>", t, c.name),
-        Content::Any => format!(">…</{}>", c.name),
+        // Code reads like any content in the prompt; only the parser treats it differently.
+        Content::Any | Content::Code => format!(">…</{}>", c.name),
     };
     let parent = match &c.parent {
         Some(p) => format!(" (only inside {})", p),

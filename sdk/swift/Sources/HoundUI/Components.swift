@@ -13,7 +13,7 @@ struct CardView: View {
             if node.attr("title") != nil || node.attr("subtitle") != nil {
                 VStack(alignment: .leading, spacing: 2) {
                     if let t = node.attr("title") { Text(t).font(nested || inTile ? .headline : .title2.weight(.semibold)) }
-                    if let s = node.attr("subtitle") { Text(s).font(.subheadline).foregroundColor(Theme.ink3) }
+                    if let s = node.attr("subtitle") { Text(keepIDs(s)).font(.subheadline).foregroundColor(Theme.ink3) }
                 }
             }
             Children(nodes: node.children)
@@ -92,7 +92,7 @@ struct DetailsView: View {
         DisclosureGroup(isExpanded: Binding(get: { open ?? node.flag("open") }, set: { open = $0 })) {
             Children(nodes: node.children).padding(.top, 8)
         } label: {
-            Text(node.attr("title") ?? "").fontWeight(.medium)
+            Text(keepIDs(node.attr("title") ?? "")).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
         }
         .tint(Theme.ink3)
     }
@@ -118,7 +118,7 @@ struct StepsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(step.attr("title") ?? "").fontWeight(status == "todo" ? .regular : .semibold)
                             .foregroundColor(status == "todo" ? Theme.ink2 : Theme.ink)
-                        if let sub = step.attr("subtitle"), !sub.trimmingCharacters(in: .whitespaces).isEmpty { Text(sub).font(.footnote).foregroundColor(Theme.ink3) }
+                        if let sub = step.attr("subtitle"), !sub.trimmingCharacters(in: .whitespaces).isEmpty { Text(keepIDs(sub)).font(.footnote).foregroundColor(Theme.ink3) }
                         Children(nodes: step.children, spacing: 6).font(.callout).foregroundColor(Theme.ink3)
                     }
                 }
@@ -181,8 +181,10 @@ struct BadgeView: View {
         }
         .font(.caption.weight(.semibold))
         .foregroundColor(fg)
-        .padding(.horizontal, 7)
-        .frame(height: 20)
+        // A long badge wraps rather than being cut off.
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .frame(minHeight: 20)
         .background(bg, in: RoundedRectangle(cornerRadius: 4))
     }
 }
@@ -300,8 +302,12 @@ struct ButtonView: View {
         } label: {
             label
                 .font(size == "small" ? .footnote.weight(.semibold) : size == "large" ? .body.weight(.semibold) : .subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, size == "small" ? 10 : size == "large" ? 20 : 14)
-                .frame(height: size == "small" ? 28 : size == "large" ? 44 : 36)
+                .padding(.vertical, 6)
+                // At least the usual height; a long label wraps onto a second line.
+                .frame(minHeight: size == "small" ? 28 : size == "large" ? 44 : 36)
                 .foregroundColor(variant == "primary" ? Theme.surface : variant == "danger" ? Theme.bad : variant == "tertiary" ? Theme.ink2 : Theme.ink)
                 .background {
                     switch variant {

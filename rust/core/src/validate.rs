@@ -155,7 +155,7 @@ pub fn clean_attrs(spec: &Component, written: &str, attrs: Attrs, line: usize, d
             }
             AttrType::Str => {
                 let v = value.unwrap_or_default();
-                out.push((key.clone(), Some(if key == "title" { dashes(&v) } else { v })));
+                out.push((key.clone(), Some(if key == "title" || key == "subtitle" { dashes(&v) } else { v })));
             }
         }
     }
@@ -246,6 +246,11 @@ pub fn check_content(spec: &Component, node: &Node, nodes: &[Node], diags: &mut 
     let line = node.line;
     match &spec.content {
         Content::None | Content::Any => {}
+        Content::Code => {
+            if text.is_empty() {
+                diags.push(Diag::error(line, "required-field", format!("{} needs code", name)));
+            }
+        }
         Content::Text => {
             if text.is_empty() && tags.is_empty() && node.attr("label").map_or(true, |l| l.trim().is_empty()) {
                 diags.push(Diag::error(line, "required-field", format!("{} label", name)));

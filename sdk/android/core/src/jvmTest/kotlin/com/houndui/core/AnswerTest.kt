@@ -93,6 +93,11 @@ class AnswerTest {
     }
 
     @Test
+    fun packCellsParseLikeContent() {
+        assertEquals(listOf(Span.Format("strong", listOf(Span.Text("Keynote"))), Span.Text(" at "), Span.Code("9:00")), parseInline("**Keynote** at `9:00`"))
+    }
+
+    @Test
     fun verdictAndHtml() {
         val s = Session()
         s.push("<Callout tone=\"warning\" title=\"Heads up\">\nRoads close at 6.\n</Callout>\n")

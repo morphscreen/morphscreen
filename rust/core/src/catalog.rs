@@ -33,6 +33,8 @@ pub enum Content {
     Table,
     Images,
     List,
+    /// Code exactly as written (a fence around it is optional): no Markdown, no tags.
+    Code,
     None,
     Only(String),
 }
@@ -83,6 +85,7 @@ fn content_of(s: &str) -> Option<Content> {
         "table" => Content::Table,
         "images" => Content::Images,
         "list" => Content::List,
+        "code" => Content::Code,
         "none" => Content::None,
         _ => match s.strip_prefix("only:") {
             Some(t) if is_name(t) => Content::Only(t.to_string()),

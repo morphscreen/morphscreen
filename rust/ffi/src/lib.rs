@@ -225,6 +225,12 @@ mod c {
         guard(|| system_prompt(arg(packs), arg(custom)).map(out), std::ptr::null_mut())
     }
 
+    /// Inline text parsed into spans, as JSON (pack cells on native).
+    #[no_mangle]
+    pub extern "C" fn hui_inline(text: *const c_char) -> *mut c_char {
+        out(houndui_core::tree::inline_json(arg(text)))
+    }
+
     /// The message of the last failure on this thread.
     #[no_mangle]
     pub extern "C" fn hui_last_error() -> *mut c_char {
@@ -490,6 +496,11 @@ mod jni {
     pub unsafe extern "system" fn Java_com_houndui_core_Native_prompt(env: Env, _: Obj, packs: Obj, custom: Obj) -> Obj {
         let (p, c) = (text(env, packs), text(env, custom));
         guard(|| system_prompt(&p, &c).map(Some), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_parseInline(env: Env, _: Obj, t: Obj) -> Obj {
+        array(env, &houndui_core::tree::inline_json(&text(env, t)))
     }
 
     #[no_mangle]
