@@ -69,8 +69,10 @@ fn main() {
             let file = args.get(2).expect("file");
             let text = fs::read_to_string(file).expect("read");
             let cat = catalog(&args);
-            let chunk: usize = flag(&args, "--chunk").map(|c| c.parse().unwrap()).unwrap_or(usize::MAX);
-            let (tree, mut p) = parse_chunked(&cat, &text, &[chunk]);
+            // --chunk 7, or a sequence the fuzzer saved: --chunk 3,17,8,41 (cycled).
+            let sizes: Vec<usize> = flag(&args, "--chunk").map(|c| c.split(',').map(|x| x.trim().parse().unwrap()).collect()).unwrap_or_else(|| vec![usize::MAX]);
+            let chunk = sizes[0];
+            let (tree, mut p) = parse_chunked(&cat, &text, &sizes);
             match cmd {
                 "ops" => {
                     let mut q = Parser::new(cat.clone());
@@ -306,9 +308,12 @@ fn main() {
         "check" => {
             // hcore check FILE: exits 1 (and says where) if any chunking or
             // two-way split gives a different tree.
+            // The same catalog as the fuzzer (every pack), and the HTML too, since
+            // a failure saved by the fuzzer may be a renderer panic.
             let text = fs::read_to_string(args.get(2).expect("file")).expect("read");
-            let cat = Catalog::build(&["device"], &[]).unwrap();
-            let (whole, _) = parse_chunked(&cat, &text, &[usize::MAX]);
+            let cat = Catalog::build(&["data", "commerce", "scheduling", "media", "docs", "inputs", "device"], &[]).unwrap();
+            let (whole, p) = parse_chunked(&cat, &text, &[usize::MAX]);
+            let _ = houndui_core::html::render(&p);
             for sizes in [&[1usize][..], &[2], &[3], &[7]] {
                 if parse_chunked(&cat, &text, sizes).0 != whole {
                     println!("differs with chunks {sizes:?}");
@@ -342,7 +347,8 @@ fn main() {
                     }
                 }
             }
-            let cat = Catalog::build(&["device"], &[]).unwrap();
+            // Every pack on, so their code (QR, TeX, pack HTML) is fuzzed too.
+            let cat = Catalog::build(&["data", "commerce", "scheduling", "media", "docs", "inputs", "device"], &[]).unwrap();
             let start = std::time::Instant::now();
             let mut rng = 0x9E3779B97F4A7C15u64 ^ std::process::id() as u64;
             let mut next = move || {
@@ -356,6 +362,9 @@ fn main() {
                 "[x](", "](http://a)", "![i](", "<br>", "<p>", "</p>", "<h2>", "</h2>", "<strong>", "</b>", "🎉", "\u{200d}", "\u{fe0f}", "👍🏽", "<think>", "</think>", "\"", "'", ">", "<", "{", "}", "#", "## ",
                 "- [ ] ", "- ", "1. ", "> ", "<Badge tone=\"success\">", "</Badge>", "<Button>", "</Button>", "<Stat label=\"a\" value=\"1\" />", "<Chart type=\"pie\">", "</Chart>", "<Map>", "</Map>",
                 "<Input label=\"a\"", "/>", "<Foo>", "</Foo>", "\u{0}", "\u{3}", "\r\n", "\t", "é", "—", " - ", "<Select options=\"A | B\" />", "javascript:alert(1)",
+                "<QR value=\"", "\" />", "<Math tex=\"\\frac{", "^{", "_{", "\\sqrt[", "\\", "<Code file=\"a\">", "</Code>", "<Diff>", "</Diff>", "<Calendar month=\"2026-13\">", "</Calendar>",
+                "| 2026-02-30 | x |\n", "<Gauge label=\"g\" value=\"", "<Embed src=\"https://youtu.be/", "<FileTree>", "- a/b/\n", "</FileTree>", "<Tree>", "- a > > b\n", "</Tree>", "</badge>",
+                "<Event title=\"e\" start=\"2026-10-20T18:00\" end=\"", "<Countdown label=\"c\" until=\"", "<AddToCalendar title=\"t\" start=\"", "</AddToCalendar>", "<Sparkline label=\"s\" values=\"1 | x | 3\" />",
             ];
             let (mut runs, mut fails) = (0u64, 0u64);
             fs::create_dir_all("fuzz-failures").ok();
@@ -390,6 +399,7 @@ fn main() {
                 }
                 let text: String = chars.into_iter().collect();
                 let sizes: Vec<usize> = (0..4).map(|_| 1 + (next() % 50) as usize).collect();
+                let tag = sizes.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",");
                 let cat2 = cat.clone();
                 let t2 = text.clone();
                 let result = std::panic::catch_unwind(move || {
@@ -402,8 +412,9 @@ fn main() {
                 runs += 1;
                 if !matches!(result, Ok(true)) {
                     fails += 1;
+                    // The chunk sizes go in the name: replay with hcore tree FILE --chunk 3,17,8,41.
                     let kind = if result.is_err() { "panic" } else { "diff" };
-                    fs::write(format!("fuzz-failures/{kind}-{runs}.txt"), &text).ok();
+                    fs::write(format!("fuzz-failures/{kind}-{runs}-chunks-{tag}.txt"), &text).ok();
                 }
             }
             println!("{runs} mutated answers in {secs}s, {fails} failures");

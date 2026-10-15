@@ -73,7 +73,8 @@ fn ymd(s: &str) -> Option<(i64, i64, i64)> {
     if t.len() < 10 || t.as_bytes()[4] != b'-' || t.as_bytes()[7] != b'-' {
         return None;
     }
-    Some((t[0..4].parse().ok()?, t[5..7].parse().ok()?, t[8..10].parse().ok()?))
+    // get(): a byte offset can fall inside a character in what the model wrote.
+    Some((t.get(0..4)?.parse().ok()?, t.get(5..7)?.parse().ok()?, t.get(8..10)?.parse().ok()?))
 }
 
 /// An embed's player URL, for the hosts we allow; None for anything else.
@@ -460,8 +461,11 @@ impl R<'_> {
                     if has("end") {
                         // Same day: only the end time.
                         let (st, en) = (a("start").unwrap_or(""), a("end").unwrap());
-                        let same = st.len() >= 16 && en.len() >= 16 && st.get(0..10) == en.get(0..10);
-                        format!(" \u{2013} {}", if same { esc(&en[11..16]) } else { when(en) })
+                        let same = st.get(0..10).is_some() && st.get(0..10) == en.get(0..10);
+                        format!(" \u{2013} {}", match en.get(11..16) {
+                            Some(time) if same => esc(time),
+                            _ => when(en),
+                        })
                     } else {
                         String::new()
                     },

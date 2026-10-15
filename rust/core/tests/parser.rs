@@ -153,3 +153,20 @@ fn embeds_only_from_known_hosts() {
     assert!(embed_url("javascript:alert(1)").is_none());
     assert!(embed_url("https://youtube.com/watch?v=a\"onload=x").is_none());
 }
+
+#[test]
+fn dates_with_odd_characters_dont_panic() {
+    // Found by the fuzzer: a byte offset inside a character in a date.
+    for text in [
+        "<Calendar>\n| Date | What |\n|---|---|\n| 2026-10-1\u{1b6} | x |\n</Calendar>\n",
+        "<Event title=\"e\" start=\"2026-10-20T18:00\" end=\"2026-10-20T1\u{1b6}:0\">x</Event>\n",
+        "<Event title=\"e\" start=\"2026-10-2\u{e9}T18:00\" end=\"2026-10-2\u{e9}T19:00\">x</Event>\n",
+        "<Countdown label=\"c\" until=\"2026-\u{1b6}-01\" />\n",
+    ] {
+        let mut p = Parser::new(Catalog::build(ALL_PACKS, &[]).unwrap());
+        p.push(text);
+        p.finish(false);
+        let html = houndui_core::html::render(&p);
+        assert!(!html.is_empty(), "{text}");
+    }
+}
