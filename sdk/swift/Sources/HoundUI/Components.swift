@@ -116,6 +116,7 @@ struct StepsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(step.attr("title") ?? "").fontWeight(status == "todo" ? .regular : .semibold)
                             .foregroundColor(status == "todo" ? Theme.ink2 : Theme.ink)
+                        if let sub = step.attr("subtitle"), !sub.trimmingCharacters(in: .whitespaces).isEmpty { Text(sub).font(.footnote).foregroundColor(Theme.ink3) }
                         Children(nodes: step.children, spacing: 6).font(.callout).foregroundColor(Theme.ink3)
                     }
                 }

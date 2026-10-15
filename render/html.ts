@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultCatalog, type Catalog } from "../spec/catalog.ts";
 import { stripEmoji } from "../spec/text.ts";
+import { synonym } from "../spec/synonyms.ts";
 
 export { stripEmoji };
 
@@ -570,10 +571,10 @@ function chart(attrs: Record<string, string | true>, text: string): string {
 
 // ---------- components ----------
 
-const tone = (v: unknown, allowed: string[], fallback: string) => {
+/** An enum attribute's value, through the shared synonyms (spec/synonyms.json), or the fallback. */
+const tone = (attr: string, v: unknown, allowed: string[], fallback: string) => {
   const s = String(v ?? "").toLowerCase();
-  const syn: Record<string, string> = { error: "danger", critical: "danger", warn: "warning", default: "neutral", sm: "small", md: "medium", lg: "large" };
-  const t = syn[s] ?? s;
+  const t = allowed.includes(s) ? s : (synonym(attr, s) ?? s);
   return allowed.includes(t) ? t : fallback;
 };
 const list = (v: unknown) => String(v ?? "").split("|").map((x) => x.trim()).filter(Boolean);
@@ -764,19 +765,19 @@ function renderNode(n: Node, depth: number): string {
     case "Steps":
       return `<ol class="steps">${n.children.filter((c): c is Node => typeof c !== "string").map((c) => renderNode(c, depth)).join("")}</ol>`;
     case "Step":
-      return `<li class="${tone(a.status, ["done", "current", "todo"], "todo")}"><strong>${title(a.title)}</strong>${children(n, depth)}</li>`;
+      return `<li class="${tone("status", a.status, ["done", "current", "todo"], "todo")}"><strong>${title(a.title)}</strong>${String(a.subtitle ?? "").trim() ? `<small>${esc(String(a.subtitle))}</small>` : ""}${children(n, depth)}</li>`;
     case "Callout":
-      return `<aside class="callout ${tone(a.tone, ["neutral", "info", "success", "warning", "danger"], "info")}">${a.title ? `<strong>${title(a.title)}</strong>` : ""}${children(n, depth)}</aside>`;
+      return `<aside class="callout ${tone("tone", a.tone, ["neutral", "info", "success", "warning", "danger"], "info")}">${a.title ? `<strong>${title(a.title)}</strong>` : ""}${children(n, depth)}</aside>`;
     case "Stat": {
       const ch = String(a.change ?? "");
       // tone overrides the sign: a falling churn rate is good news.
-      const t = tone(a.tone, ["info", "success", "warning", "danger"], "");
+      const t = tone("tone", a.tone, ["info", "success", "warning", "danger"], "");
       const dir = t ? t : /^[-−–]/.test(ch) ? "down" : ch ? "up" : "";
       // Always four parts, so a row of stats can align them on a shared grid.
       return `<div class="stat${t && !ch ? ` ${t}` : ""}"><span class="label">${s("label")}</span><span class="value">${s("value")}</span><span class="change ${dir}">${esc(ch)}</span><span class="note">${s("note")}</span></div>`;
     }
     case "Badge": {
-      const t = tone(a.tone, ["neutral", "info", "success", "warning", "danger"], "neutral");
+      const t = tone("tone", a.tone, ["neutral", "info", "success", "warning", "danger"], "neutral");
       // The badge draws its own dot, so a bullet the model typed would double it.
       const text = textOf(n).trim();
       return `<span class="badge ${t}">${inline(t === "neutral" ? text : text.replace(/^[●○◉◎•■□▪▫◆◇▲△▼▽]\s*/u, ""))}</span>`;
@@ -784,7 +785,7 @@ function renderNode(n: Node, depth: number): string {
     case "Progress": {
       const max = Number(a.max ?? 100) || 100;
       const value = Number(a.value) || 0;
-      const pt = tone(a.tone, ["info", "success", "warning", "danger"], "");
+      const pt = tone("tone", a.tone, ["info", "success", "warning", "danger"], "");
       return `<div class="progress${pt ? ` ${pt}` : ""}">${a.label ? `<span>${s("label")}</span>` : ""}<progress value="${value}" max="${max}"></progress><small>${+((value / max) * 100).toFixed(value / max < 0.1 ? 1 : 0)}%</small></div>`;
     }
     case "Avatar": {
@@ -808,7 +809,7 @@ function renderNode(n: Node, depth: number): string {
       return map(a, textOf(n));
     case "Camera": {
       // capture opens the camera on phones; elsewhere it's a file picker for images.
-      const facing = tone(a.facing, ["back", "front"], "back") === "front" ? "user" : "environment";
+      const facing = tone("facing", a.facing, ["back", "front"], "back") === "front" ? "user" : "environment";
       return field(String(a.label ?? ""), `<input type="file" name="${esc(name)}" accept="image/*" capture="${facing}"${a.multiple === true || String(a.multiple) === "true" ? " multiple" : ""}${a.required ? " required" : ""}>`, a.hint);
     }
     case "Scan":
@@ -822,7 +823,7 @@ function renderNode(n: Node, depth: number): string {
       return field(String(a.label ?? ""), `<input type="file" name="${esc(name)}"${accept ? ` accept="${esc(accept)}"` : ""}${a.multiple === true || String(a.multiple) === "true" ? " multiple" : ""}${a.required ? " required" : ""}>`, a.hint);
     }
     case "Input":
-      return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone(a.type, ["text", "email", "number", "password", "url", "tel", "search", "date", "time", "datetime-local"], "text")}"${a.step !== undefined ? ` step="${s("step")}"` : ""}${a.min ? ` min="${s("min")}"` : ""}${a.max ? ` max="${s("max")}"` : ""}${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
+      return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone("type", a.type, ["text", "email", "number", "password", "url", "tel", "search", "date", "time", "datetime-local"], "text")}"${a.step !== undefined ? ` step="${s("step")}"` : ""}${a.min ? ` min="${s("min")}"` : ""}${a.max ? ` max="${s("max")}"` : ""}${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
     case "TextArea":
       return field(String(a.label ?? ""), `<textarea name="${esc(name)}" rows="${Number(a.rows) || 3}"${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.required ? " required" : ""}>${s("value")}</textarea>`, a.hint);
     case "Select":
@@ -837,8 +838,8 @@ function renderNode(n: Node, depth: number): string {
     case "Switch":
       return `<label class="switch"><input type="checkbox" role="switch" name="${esc(name)}"${a.value === true || String(a.value) === "true" ? " checked" : ""}><span>${s("label")}</span></label>`;
     case "Button": {
-      const size = tone(a.size, ["small", "large"], "");
-      const variant = `${tone(a.variant, ["primary", "secondary", "tertiary", "danger"], "primary")}${size ? ` ${size}` : ""}`;
+      const size = tone("size", a.size, ["small", "large"], "");
+      const variant = `${tone("variant", a.variant, ["primary", "secondary", "tertiary", "danger"], "primary")}${size ? ` ${size}` : ""}`;
       const label = inline(textOf(n).trim() || (typeof a.label === "string" ? a.label : ""));
       if (a.disabled === true || String(a.disabled) === "true") return `<button class="btn ${variant}" disabled>${label}</button>`;
       if (a.href) return `<a class="btn ${variant}" href="${s("href")}">${label}</a>`;

@@ -36,14 +36,14 @@ fn any_chunking_gives_the_same_tree() {
 fn unknown_attributes_inside_text_are_reported() {
     // A component inside a sentence or table cell is checked like any other
     // (it used to be cleaned before the check, so these passed).
-    assert_eq!(errs("Status: <Badge tone=\"current\">On track</Badge>\n"), ["enum-mismatch:Badge.tone=current"]);
-    assert_eq!(errs("| Task | State |\n|---|---|\n| Ship | <Badge tone=\"todo\">Open</Badge> |\n"), ["enum-mismatch:Badge.tone=todo"]);
+    assert_eq!(errs("Status: <Badge tone=\"sparkly\">On track</Badge>\n"), ["enum-mismatch:Badge.tone=sparkly"]);
+    assert_eq!(errs("| Task | State |\n|---|---|\n| Ship | <Badge tone=\"later\">Open</Badge> |\n"), ["enum-mismatch:Badge.tone=later"]);
     assert_eq!(errs("  <Button variant=\"primary\" style=\"width: 100%\">\n    Join\n  </Button>\n"), ["signature-mismatch:Button.style"]);
 }
 
 #[test]
 fn inline_errors_are_reported_once_however_the_text_arrives() {
-    let text = "Status: <Badge tone=\"current\">On track</Badge> and <Badge tone=\"bogus\">x</Badge>\n";
+    let text = "Status: <Badge tone=\"sparkly\">On track</Badge> and <Badge tone=\"bogus\">x</Badge>\n";
     let whole = parse(text, usize::MAX, &[]).1.errs;
     assert_eq!(whole.len(), 2);
     for chunk in [1, 5, 13] {
@@ -168,5 +168,63 @@ fn dates_with_odd_characters_dont_panic() {
         p.finish(false);
         let html = houndui_core::html::render(&p);
         assert!(!html.is_empty(), "{text}");
+    }
+}
+
+fn verdict_of(text: &str, packs: &[&str], custom: &[&str]) -> Verdict {
+    let mut p = Parser::new(Catalog::build(packs, custom).unwrap());
+    p.push(text);
+    p.finish(false);
+    p.verdict(false, 0, false)
+}
+
+#[test]
+fn synonyms_coerce_with_a_note() {
+    let v = verdict_of("Status: <Badge tone=\"current\">On track</Badge>\n<Chart type=\"grouped\">\n| A | B |\n|---|---|\n| x | 1 |\n</Chart>\n", &[], &[]);
+    assert!(v.complete, "{:?}", v.errs);
+    assert!(v.notes.iter().any(|n| n.contains("Badge.tone=current")), "{:?}", v.notes);
+    assert!(v.notes.iter().any(|n| n.contains("Chart.type=grouped")), "{:?}", v.notes);
+    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
+    p.push("<Badge tone=\"current\">On track</Badge>\n");
+    p.finish(false);
+    assert!(houndui_core::html::render(&p).contains("badge info"));
+}
+
+#[test]
+fn synonyms_only_for_their_own_attribute() {
+    // A customer's "level" enum isn't a tone: "current" stays an error there.
+    let pack = r#"{"name":"logs","version":"1.0.0","components":{"Log":{"about":"a log line","attrs":{"level":["debug","info","error"]},"content":"text"}}}"#;
+    let v = verdict_of("<Log level=\"current\">Started</Log>\n", &[], &[pack]);
+    assert!(v.errs.iter().any(|(c, d)| c == "enum-mismatch" && d == "Log.level=current"), "{:?}", v.errs);
+}
+
+#[test]
+fn step_subtitle_and_default_status() {
+    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
+    p.push("<Steps>\n<Step title=\"Pack\" subtitle=\"Monday\">Boxes.</Step>\n<Step title=\"Ship\" subtitle=\"\">Van.</Step>\n</Steps>\n");
+    p.finish(false);
+    let html = houndui_core::html::render(&p);
+    assert!(html.contains("<strong>Pack</strong><small>Monday</small>"), "{html}");
+    assert!(html.contains("<li class=\"todo\"><strong>Ship</strong><p>"), "an empty subtitle draws nothing: {html}");
+    assert!(houndui_core::prompt::system_prompt(&Catalog::build(&[], &[]).unwrap()).contains("status=todo|done|current"));
+}
+
+#[test]
+fn a_label_attribute_counts_only_where_the_component_has_one() {
+    // Share has no label attribute: its text is required.
+    let v = verdict_of("<Share label=\"Send\" />\n", &["device"], &[]);
+    assert!(v.errs.iter().any(|(c, d)| c == "required-field" && d == "Share label"), "{:?}", v.errs);
+    assert!(v.errs.iter().any(|(c, d)| c == "signature-mismatch" && d == "Share.label"), "{:?}", v.errs);
+    // Button has one: a non-blank label stands in, a blank or bare one doesn't, inline or as a block.
+    for (text, ok) in [
+        ("<Button label=\"Go\"></Button>\n", true),
+        ("Click <Button label=\"Go\"></Button>\n", true),
+        ("<Button label=\"  \"></Button>\n", false),
+        ("Click <Button label=\"  \"></Button>\n", false),
+        ("<Button label></Button>\n", false),
+        ("Click <Button label></Button>\n", false),
+    ] {
+        let v = verdict_of(text, &[], &[]);
+        assert_eq!(v.errs.iter().all(|(c, _)| c != "required-field"), ok, "{text:?}: {:?}", v.errs);
     }
 }

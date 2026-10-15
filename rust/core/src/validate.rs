@@ -35,34 +35,8 @@ impl Diag {
     }
 }
 
-/// Values models reach for that mean an allowed one.
-pub const SYNONYMS: &[(&str, &str)] = &[
-    ("error", "danger"),
-    ("warn", "warning"),
-    ("critical", "danger"),
-    ("alert", "warning"),
-    ("neutral", "neutral"),
-    ("default", "neutral"),
-    ("column", "bar"),
-    ("columns", "bar"),
-    ("doughnut", "donut"),
-    ("horizontal-bar", "horizontal"),
-    ("horizontalbar", "horizontal"),
-    ("stacked-bar", "stacked"),
-    ("complete", "done"),
-    ("completed", "done"),
-    ("pending", "todo"),
-    ("upcoming", "todo"),
-    ("in-progress", "current"),
-    ("active", "current"),
-    ("outline", "secondary"),
-    ("ghost", "tertiary"),
-    ("link", "tertiary"),
-    ("destructive", "danger"),
-    ("sm", "small"),
-    ("md", "medium"),
-    ("lg", "large"),
-];
+// The allowed value a model's word stands for, by attribute (spec/synonyms.json).
+include!(concat!(env!("OUT_DIR"), "/synonyms.rs"));
 
 /// A number as models write them: "1,204", "$3.5k", "-12%", "2x".
 pub fn looks_numeric(v: &str) -> bool {
@@ -136,7 +110,7 @@ pub fn clean_attrs(spec: &Component, written: &str, attrs: Attrs, line: usize, d
                 let coerced = if vals.contains(&lower) {
                     Some(lower)
                 } else {
-                    SYNONYMS.iter().find(|(k, _)| *k == lower).map(|(_, x)| x.to_string()).filter(|x| vals.contains(x))
+                    synonym(&key, &lower).map(|x| x.to_string()).filter(|x| vals.contains(x))
                 };
                 match coerced {
                     Some(c) => {
@@ -273,7 +247,7 @@ pub fn check_content(spec: &Component, node: &Node, nodes: &[Node], diags: &mut 
     match &spec.content {
         Content::None | Content::Any => {}
         Content::Text => {
-            if text.is_empty() && tags.is_empty() && node.attr("label").map_or(true, |l| l.is_empty()) {
+            if text.is_empty() && tags.is_empty() && node.attr("label").map_or(true, |l| l.trim().is_empty()) {
                 diags.push(Diag::error(line, "required-field", format!("{} label", name)));
             }
             if !tags.is_empty() {
@@ -327,7 +301,7 @@ pub fn check_inline(cat: &Catalog, spans: &[Span], line: usize, diags: &mut Vec<
                 match resolved.and_then(|r| cat.component(r)) {
                     Some(spec) => {
                         clean_attrs(spec, ty, attrs.clone(), line, diags);
-                        let labelled = attrs.iter().any(|(k, v)| k == "label" && v.as_deref().map_or(false, |l| !l.trim().is_empty()));
+                        let labelled = spec.attr("label").is_some() && attrs.iter().any(|(k, v)| k == "label" && v.as_deref().map_or(false, |l| !l.trim().is_empty()));
                         if spec.content == Content::Text && children.is_empty() && !labelled {
                             diags.push(Diag::error(line, "required-field", format!("{} label", ty)));
                         }

@@ -104,16 +104,8 @@ struct R<'a> {
 }
 
 fn tone<'a>(v: Option<&'a str>, allowed: &[&'a str], fallback: &'a str) -> String {
-    let s = v.unwrap_or("").to_ascii_lowercase();
-    let t = match s.as_str() {
-        "error" | "critical" => "danger".to_string(),
-        "warn" => "warning".to_string(),
-        "default" => "neutral".to_string(),
-        "sm" => "small".to_string(),
-        "md" => "medium".to_string(),
-        "lg" => "large".to_string(),
-        _ => s,
-    };
+    // Synonyms were resolved when the attributes were read (validate::clean_attrs).
+    let t = v.unwrap_or("").to_ascii_lowercase();
     if allowed.contains(&t.as_str()) {
         t
     } else {
@@ -430,7 +422,12 @@ impl R<'_> {
             }
             "Step" => {
                 let inner = self.list_of(kids, depth);
-                format!("<li class=\"{}\"><strong>{}</strong>{inner}</li>", tone(a("status"), &["done", "current", "todo"], "todo"), title(a("title").unwrap_or("")))
+                format!(
+                    "<li class=\"{}\"><strong>{}</strong>{}{inner}</li>",
+                    tone(a("status"), &["done", "current", "todo"], "todo"),
+                    title(a("title").unwrap_or("")),
+                    if truthy("subtitle") { format!("<small>{}</small>", s("subtitle")) } else { String::new() }
+                )
             }
             "Callout" => {
                 let inner = self.list_of(kids, depth);

@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { attrSpec, defaultCatalog, type Catalog, type Component } from "../spec/catalog.ts";
 import { stripEmoji } from "../spec/text.ts";
+import { synonym } from "../spec/synonyms.ts";
 
 // An alias read as "group" is a plain container: any content, no attributes.
 const GROUP: Component = { about: "", attrs: {}, content: "any" };
@@ -31,34 +32,6 @@ export type Verdict = {
   notes: string[];
 };
 
-// Values models reach for that mean an allowed one.
-const SYNONYMS: Record<string, string> = {
-  error: "danger",
-  warn: "warning",
-  critical: "danger",
-  alert: "warning",
-  neutral: "neutral",
-  default: "neutral",
-  column: "bar",
-  columns: "bar",
-  doughnut: "donut",
-  "horizontal-bar": "horizontal",
-  horizontalbar: "horizontal",
-  "stacked-bar": "stacked",
-  complete: "done",
-  completed: "done",
-  pending: "todo",
-  upcoming: "todo",
-  "in-progress": "current",
-  active: "current",
-  outline: "secondary",
-  ghost: "tertiary",
-  link: "tertiary",
-  destructive: "danger",
-  sm: "small",
-  md: "medium",
-  lg: "large",
-};
 
 type Node = {
   kind: "element";
@@ -357,7 +330,7 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
       const v = String(value);
       if (s.type.includes(v)) continue;
       const lower = v.toLowerCase();
-      const coerced = s.type.includes(lower) ? lower : SYNONYMS[lower];
+      const coerced = s.type.includes(lower) ? lower : synonym(key, lower);
       if (coerced && s.type.includes(coerced)) {
         notes.push(`coerced ${n.name}.${key}=${v}`);
         if (strict) errs.push({ cls: "enum-mismatch", detail: `${n.name}.${key}=${v}` });
@@ -398,7 +371,9 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
       return count;
     case "text":
       // A label that is only emoji shows as nothing: emoji never reach the screen.
-      if (!stripEmoji(text).trim() && !tags.length && !n.attrs.label) errs.push({ cls: "required-field", detail: `${n.name} label` });
+      // A label attribute stands in for the text only where the component has one (Button).
+      if (!stripEmoji(text).trim() && !tags.length && !(spec.attrs.label && typeof n.attrs.label === "string" && n.attrs.label.trim()))
+        errs.push({ cls: "required-field", detail: `${n.name} label` });
       if (tags.length) errs.push({ cls: "placement", detail: `components inside ${n.name}` });
       return count;
     case "table": {

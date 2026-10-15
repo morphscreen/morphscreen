@@ -241,7 +241,7 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
     if (pairs.length) per.push(`${p} ${pv}/${pairs.length}`);
   }
   if (total) {
-    rows.push({ axis: `Valid answers, pack briefs (${total} answers, 7 packs)`, ours: pct(oValid, total), openui: pct(tValid, total), winner: higher(oValid / total, tValid / total), how: `Nemotron 3 Ultra, each pack's eight briefs x 2, ours with that pack, OpenUI with its chat library; ours by pack: ${per.join(", ")}; the pack component each brief calls for was used ${used} of ${asked} times` });
+    rows.push({ axis: `Valid answers, pack briefs (${total} answers, ${per.length} of 7 packs)`, ours: pct(oValid, total), openui: pct(tValid, total), winner: higher(oValid / total, tValid / total), how: `Nemotron 3 Ultra, the answers both formats have (up to 8 briefs x 2 per pack), ours with that pack, OpenUI with its chat library; ours by pack: ${per.join(", ")}; the pack component each brief calls for was used ${used} of ${asked} times` });
     rows.push({ axis: "Answer tokens, pack briefs (total)", ours: n(oTok), openui: n(tTok), winner: lower(oTok, tTok), how: "o200k on the answer text, same runs" });
   }
 }

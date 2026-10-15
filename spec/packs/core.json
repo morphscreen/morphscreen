@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "about": "Always included: layout, text blocks, numbers, charts, forms and buttons.",
   "components": {
     "Card": {
@@ -55,11 +55,15 @@
           "type": "string",
           "required": true
         },
-        "status": [
-          "done",
-          "current",
-          "todo"
-        ]
+        "status": {
+          "type": [
+            "done",
+            "current",
+            "todo"
+          ],
+          "default": "todo"
+        },
+        "subtitle": "string"
       },
       "content": "any",
       "parent": "Steps"
@@ -160,7 +164,7 @@
       "content": "images"
     },
     "Chart": {
-      "about": "charts the Markdown table inside: first column labels, other columns series",
+      "about": "charts the Markdown table inside: first column labels, every column after it numbers (one series each)",
       "attrs": {
         "type": {
           "type": [
