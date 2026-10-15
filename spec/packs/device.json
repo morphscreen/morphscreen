@@ -1,7 +1,7 @@
 {
   "name": "device",
-  "version": "0.1.0",
-  "about": "The device's own hardware and apps: maps, camera, scanning, location and files. Native on every platform, with a web fallback that needs no JavaScript.",
+  "version": "0.2.0",
+  "about": "The device's own hardware and apps: maps, camera, scanning, location, files, contacts, the calendar, sharing, voice notes and QR codes. Native on every platform, with a web fallback that needs no JavaScript.",
   "components": {
     "Map": {
       "about": "places on a map, from the Markdown table inside: the place first, then Address or Lat and Lng, then anything else; route draws a path through them in order",
@@ -85,6 +85,69 @@
         "multiple": "boolean",
         "hint": "string",
         "required": "boolean"
+      },
+      "content": "none"
+    },
+    "Contact": {
+      "about": "a form field: a person picked from the user's contacts",
+      "attrs": {
+        "label": {
+          "type": "string",
+          "required": true
+        },
+        "name": "string",
+        "hint": "string",
+        "required": "boolean"
+      },
+      "content": "none"
+    },
+    "AddToCalendar": {
+      "about": "a button that adds an event to the user's calendar; the button's label between the tags",
+      "attrs": {
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "start": {
+          "type": "string",
+          "required": true
+        },
+        "end": "string",
+        "where": "string",
+        "note": "string"
+      },
+      "content": "text"
+    },
+    "Share": {
+      "about": "a button that opens the share sheet with this text or link; the button's label between the tags",
+      "attrs": {
+        "text": "string",
+        "href": "url"
+      },
+      "content": "text"
+    },
+    "VoiceNote": {
+      "about": "a form field: the user records a short voice note",
+      "attrs": {
+        "label": {
+          "type": "string",
+          "required": true
+        },
+        "name": "string",
+        "max": "number",
+        "hint": "string",
+        "required": "boolean"
+      },
+      "content": "none"
+    },
+    "QR": {
+      "about": "a QR code for a link or short text, for another phone to scan",
+      "attrs": {
+        "value": {
+          "type": "string",
+          "required": true
+        },
+        "label": "string"
       },
       "content": "none"
     }

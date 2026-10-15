@@ -377,8 +377,9 @@ impl Inline<'_> {
             let TagRead::Ok { name, attrs, self_closing, end } = read_open_tag(&s[..to], i) else { return None };
             if !self_closing {
                 // <Name ...>body</Name>
-                let close = alloc::format!("</{}>", name);
-                if let Some(p) = s[end..to].find(close.as_str()) {
+                // </badge> closes <Badge> too: models slip into HTML's case.
+                let close = alloc::format!("</{}>", name).to_ascii_lowercase();
+                if let Some(p) = s[end..to].to_ascii_lowercase().find(close.as_str()) {
                     let children = self.run(end, end + p);
                     return Some((Some(Span::El { ty: name, attrs, children: trim_spans(children) }), end + p + close.len()));
                 }

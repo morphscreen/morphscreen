@@ -92,3 +92,64 @@ fn emoji_never_reach_the_tree() {
     assert!(tree.contains("Ready to go"), "{tree}");
     assert!(!tree.contains('\u{1F680}') && !tree.contains('\u{2705}'));
 }
+
+const ALL_PACKS: &[&str] = &["data", "commerce", "scheduling", "media", "docs", "inputs", "device"];
+
+#[test]
+fn every_pack_component_in_one_answer() {
+    let text = include_str!("../../../test/fixtures/packs-all.md");
+    let (_, v) = parse(text, 17, ALL_PACKS);
+    assert!(v.complete, "{:?}", v.errs);
+    let mut p = Parser::new(Catalog::build(ALL_PACKS, &[]).unwrap());
+    p.push(text);
+    p.finish(false);
+    let html = houndui_core::html::render(&p);
+    for class in ["class=\"kv\"", "class=\"timeline\"", "class=\"gauge warning\"", "class=\"heatmap\"", "class=\"funnel\"", "class=\"spark\"", "class=\"tree\"", "class=\"product\"", "class=\"plan featured\"", "class=\"cart\"", "class=\"stars\"", "class=\"compare\"", "class=\"price\"", "class=\"calendar\"", "class=\"event info\"", "class=\"field chips\"", "class=\"agenda\"", "class=\"countdown\"", "class=\"video\"", "class=\"audio\"", "class=\"embed\"", "class=\"carousel\"", "class=\"codefile\"", "class=\"diff\"", "class=\"math\"", "class=\"filetree\"", "class=\"citation\"", "class=\"field star-input\"", "<datalist", "type=\"time\"", "class=\"field stepper\"", "class=\"field signature\"", "class=\"field contact\"", "text/calendar", "class=\"btn secondary share\"", "class=\"field voice\"", "class=\"qr\""] {
+        assert!(html.contains(class), "no {class} in the HTML");
+    }
+    // Nothing from an embed's host loads until asked: a link, the player URL kept aside.
+    assert!(html.contains("data-player=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ\""));
+    assert!(!html.contains("<iframe"));
+}
+
+#[test]
+fn math_as_unicode() {
+    use houndui_core::math::to_unicode;
+    assert_eq!(to_unicode("E_k = \\frac{1}{2} m v^2"), "Eₖ = 1/2 m v²");
+    assert_eq!(to_unicode("\\sigma = \\sqrt{\\frac{1}{N} \\sum_{i=1}^{N} (x_i - \\mu)^2}"), "σ = √(1/N ∑ᵢ₌₁ᴺ (xᵢ - μ)²)");
+    assert_eq!(to_unicode("a \\le b \\cdot c"), "a ≤ b · c");
+    assert_eq!(to_unicode("x^{2n+1}"), "x²ⁿ⁺¹");
+    assert_eq!(to_unicode("\\mathbb{R}^n \\to \\mathbb{R}"), "ℝⁿ → ℝ");
+    assert_eq!(to_unicode("\\bar{x}"), "x\u{304}");
+    // Unknown commands keep their name rather than vanish.
+    assert_eq!(to_unicode("\\foo{x}"), "foox");
+}
+
+#[test]
+fn qr_codes() {
+    use houndui_core::qr::encode;
+    let rows = encode("https://example.com").unwrap();
+    assert_eq!(rows.len(), 25, "19 bytes fit version 2");
+    assert!(rows.iter().all(|r| r.len() == 25));
+    // The three finder patterns.
+    for (x, y) in [(0, 0), (18, 0), (0, 18)] {
+        assert_eq!(&rows[y][x..x + 7], "1111111");
+        assert_eq!(&rows[y + 1][x..x + 7], "1000001");
+        assert_eq!(&rows[y + 3][x..x + 7], "1011101");
+    }
+    assert_eq!(encode(&"x".repeat(213)).unwrap().len(), 57, "213 bytes is version 10");
+    assert!(encode(&"x".repeat(214)).is_none());
+    let (_, v) = parse(&format!("<QR value=\"{}\" />\n", "x".repeat(300)), usize::MAX, &["device"]);
+    assert!(v.errs.iter().any(|(c, d)| c == "signature-mismatch" && d.contains("213")));
+}
+
+#[test]
+fn embeds_only_from_known_hosts() {
+    use houndui_core::html::embed_url;
+    assert_eq!(embed_url("https://youtu.be/abc_DEF-123").unwrap().0, "https://www.youtube-nocookie.com/embed/abc_DEF-123");
+    assert_eq!(embed_url("https://vimeo.com/76979871").unwrap().0, "https://player.vimeo.com/video/76979871");
+    assert_eq!(embed_url("https://open.spotify.com/playlist/37i9dQZF1DX5trt9i14X7j").unwrap().0, "https://open.spotify.com/embed/playlist/37i9dQZF1DX5trt9i14X7j");
+    assert!(embed_url("https://evil.example/watch?v=x").is_none());
+    assert!(embed_url("javascript:alert(1)").is_none());
+    assert!(embed_url("https://youtube.com/watch?v=a\"onload=x").is_none());
+}

@@ -130,6 +130,18 @@ function parse(src: string, errs: BenchError[]): Node {
         continue;
       }
     }
+    // </badge> closes an open <Badge>: models slip into HTML's case.
+    if (c === "<" && src[i + 1] === "/" && /[a-z]/.test(src[i + 2] ?? "")) {
+      const end = src.indexOf(">", i);
+      const top = stack[stack.length - 1];
+      if (end > 0 && top !== root && src.slice(i + 2, end).trim().toLowerCase() === top.name.toLowerCase()) {
+        flush();
+        closeTag(top.name, line, stack, errs);
+        i = end + 1;
+        atLineStart = false;
+        continue;
+      }
+    }
     if (c === "<" && /[A-Z]/.test(src[i + 1] ?? "")) {
       const tag = readOpenTag(src, i);
       if (tag) {
@@ -373,10 +385,16 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
   }
   const text = textOf(n).trim();
   const tags = n.children.filter((c): c is Node => c.kind === "element");
+  // Components written inside list or image content are still components
+  // (the core opens them as nodes), with their own checks.
+  const nested = () => tags.reduce((k, t) => k + validateElement(t, n, errs, notes, strict), 0);
   switch (spec.content) {
     case "none":
       if (n.children.length && (text || tags.length))
         errs.push({ cls: "signature-mismatch", detail: `${n.name} takes no content` });
+      // The core's QR encoder takes up to 213 bytes (version 10, level M).
+      if (n.name === "QR" && new TextEncoder().encode(String(n.attrs.value ?? "")).length > 213)
+        errs.push({ cls: "signature-mismatch", detail: "QR.value longer than 213 bytes" });
       return count;
     case "text":
       // A label that is only emoji shows as nothing: emoji never reach the screen.
@@ -398,12 +416,12 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
     case "images": {
       const b = markdownBlocks(text);
       if (!b.images) errs.push({ cls: "required-field", detail: `${n.name} needs images` });
-      return count + b.images;
+      return count + b.images + nested();
     }
     case "list": {
       const b = markdownBlocks(text);
       if (!b.listItems) errs.push({ cls: "required-field", detail: `${n.name} needs a list` });
-      return count + b.listItems;
+      return count + b.listItems + nested();
     }
     default:
       if (spec.content.startsWith("only:")) {
@@ -423,7 +441,8 @@ export function evaluate(
   catalog = opts.catalog ?? defaultCatalog;
   const errs: BenchError[] = [];
   const notes: string[] = [];
-  const src = unwrapFence(stripThink(text), notes);
+  // Judged as it will show: emoji never reach the screen (the core strips them first too).
+  const src = stripEmoji(unwrapFence(stripThink(text), notes));
   const root = parse(src, errs);
   const n = validate(root, null, errs, notes, opts.strict === true);
   const renderable = src.trim().length > 0;

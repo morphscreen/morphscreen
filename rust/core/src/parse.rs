@@ -658,6 +658,21 @@ impl Parser {
                 Content::Images => {
                     self.nodes[n].data = Some(Data::Images { images: validate::images_in(&raw) });
                 }
+                Content::None => match spec.name.as_str() {
+                    // Worked out once here, so no renderer needs TeX or a QR encoder.
+                    "Math" => {
+                        let tex = self.nodes[n].attr("tex").unwrap_or("").to_string();
+                        self.nodes[n].data = Some(Data::Lines(alloc::vec![crate::math::to_unicode(&tex)]));
+                    }
+                    "QR" => {
+                        let value = self.nodes[n].attr("value").unwrap_or("").to_string();
+                        match crate::qr::encode(&value) {
+                            Some(rows) => self.nodes[n].data = Some(Data::Lines(rows)),
+                            None => self.diag(Diag::error(self.nodes[n].line, "signature-mismatch", String::from("QR.value longer than 213 bytes"))),
+                        }
+                    }
+                    _ => {}
+                },
                 _ => {}
             }
             let mut d = Vec::new();

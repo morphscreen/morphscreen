@@ -327,7 +327,8 @@ pub fn check_inline(cat: &Catalog, spans: &[Span], line: usize, diags: &mut Vec<
                 match resolved.and_then(|r| cat.component(r)) {
                     Some(spec) => {
                         clean_attrs(spec, ty, attrs.clone(), line, diags);
-                        if spec.content == Content::Text && children.is_empty() {
+                        let labelled = attrs.iter().any(|(k, v)| k == "label" && v.as_deref().map_or(false, |l| !l.trim().is_empty()));
+                        if spec.content == Content::Text && children.is_empty() && !labelled {
                             diags.push(Diag::error(line, "required-field", format!("{} label", ty)));
                         }
                     }

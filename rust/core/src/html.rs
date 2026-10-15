@@ -16,6 +16,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 use libm::{cos, floor, log10, pow, sin};
 
+mod packs;
+pub use packs::{embed_url, when};
+
 pub fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -219,7 +222,7 @@ impl R<'_> {
         let mut out: Vec<String> = Vec::new();
         let mut buttons: Vec<String> = Vec::new();
         for &c in kids {
-            if self.n(c).component && self.n(c).ty == "Button" {
+            if self.n(c).component && matches!(self.n(c).ty.as_str(), "Button" | "AddToCalendar" | "Share") {
                 let b = self.node(c, depth);
                 buttons.push(b);
                 continue;
@@ -673,6 +676,7 @@ impl R<'_> {
                     format!("<button class=\"btn {variant}\">{label}</button>")
                 }
             }
+            t if packs::PACK.contains(&t) => self.pack(n, kids, depth).unwrap_or_default(),
             _ => {
                 // No renderer here: the attributes as a list, then the content.
                 let listed: Vec<(String, String)> = n.attrs.iter().filter_map(|(k, v)| v.as_ref().filter(|v| !v.trim().is_empty()).map(|v| (k.clone(), v.clone()))).collect();
@@ -1177,7 +1181,7 @@ fn accept_list(v: Option<&str>) -> String {
 }
 
 /// A chart cell as a number: "$3.5k" is 3500.
-fn chart_num(v: &str) -> f64 {
+pub(crate) fn chart_num(v: &str) -> f64 {
     let t: String = v.chars().filter(|c| !"$€£₹¥,%".contains(*c) && !c.is_whitespace()).collect();
     let b = t.as_bytes();
     let mut i = 0;

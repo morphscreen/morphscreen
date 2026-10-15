@@ -15,6 +15,9 @@ pub enum Data {
     Images { images: Vec<(String, String)> },
     /// A Markdown table: which columns are all numbers (aligned right).
     Align(Vec<bool>),
+    /// What the core works out for a renderer: a Math formula as Unicode
+    /// (one line), a QR code's module rows ("1" dark, "0" light).
+    Lines(Vec<String>),
 }
 
 #[derive(Clone, Debug)]
@@ -184,6 +187,16 @@ pub fn write_data(out: &mut String, d: &Data) {
                 out.push_str(",\"alt\":");
                 write_str(out, alt);
                 out.push('}');
+            }
+            out.push_str("]}");
+        }
+        Data::Lines(lines) => {
+            out.push_str("{\"lines\":[");
+            for (i, l) in lines.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_str(out, l);
             }
             out.push_str("]}");
         }
