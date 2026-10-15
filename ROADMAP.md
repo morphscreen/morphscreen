@@ -94,7 +94,7 @@ One implementation of the format that every platform runs.
 | B4 | HTML renderer in Rust: theme, SVG charts, device fallbacks (port of render/html.ts) | Byte-identical or reviewed-equal to the prototype on every raw | 3 days | done: Rust renderer is the one the web and server use; 38 pack components added |
 | B5 | Bindings: C ABI (Swift, Kotlin), WASM (web, server) | A smoke test calls each binding | 2 days | done: C ABI, WASM, and JNI (feature "jni") |
 | B6 | Conformance suite: every recorded answer split at every point gives the same tree as parsing it whole | Green on all raws | 1 day | done: 939 answers, 1.15M splits, 0 different trees |
-| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | partial: 10 minutes (1.88M inputs, 2 bugs fixed); the 24-hour run not done |
+| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | partial: hour-long runs with every pack on; the first found a date panic (fixed, with a test), the next ran 14.06M mutated answers with 0 failures; the 24-hour run not done |
 
 Exit, on the scoreboard: streaming all briefs at least 5x faster than
 OpenUI's streaming parser (today our naive prototype 141 ms, OpenUI 1,023 ms);
