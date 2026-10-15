@@ -356,3 +356,145 @@ mod wasm {
         out(LAST_ERROR.with(|l| l.borrow().clone()))
     }
 }
+
+/// JNI exports for `com.houndui.core.Native` (sdk/android). Text crosses as
+/// UTF-8 byte arrays both ways: JNI's own strings are "modified UTF-8",
+/// which mangles emoji, and a model's text has them. Errors come back as 0
+/// or null with the message from `lastError`. A session belongs to the
+/// thread that made it.
+#[cfg(all(feature = "jni", not(target_arch = "wasm32")))]
+mod jni {
+    use super::*;
+    use std::ffi::c_void;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    type Env = *mut *const *const c_void;
+    type Obj = *mut c_void;
+
+    // Slots in JNI's function table (jni.h, JNINativeInterface_).
+    const GET_ARRAY_LENGTH: usize = 171;
+    const NEW_BYTE_ARRAY: usize = 176;
+    const GET_BYTE_ARRAY_REGION: usize = 200;
+    const SET_BYTE_ARRAY_REGION: usize = 208;
+
+    unsafe fn slot(env: Env, i: usize) -> *const c_void {
+        *(*env).add(i)
+    }
+
+    unsafe fn bytes(env: Env, arr: Obj) -> Vec<u8> {
+        if arr.is_null() {
+            return Vec::new();
+        }
+        let len: extern "system" fn(Env, Obj) -> i32 = std::mem::transmute(slot(env, GET_ARRAY_LENGTH));
+        let get: extern "system" fn(Env, Obj, i32, i32, *mut u8) = std::mem::transmute(slot(env, GET_BYTE_ARRAY_REGION));
+        let n = len(env, arr).max(0) as usize;
+        let mut v = vec![0u8; n];
+        get(env, arr, 0, n as i32, v.as_mut_ptr());
+        v
+    }
+
+    unsafe fn text(env: Env, arr: Obj) -> String {
+        let b = bytes(env, arr);
+        String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+    }
+
+    unsafe fn array(env: Env, s: &str) -> Obj {
+        let new: extern "system" fn(Env, i32) -> Obj = std::mem::transmute(slot(env, NEW_BYTE_ARRAY));
+        let set: extern "system" fn(Env, Obj, i32, i32, *const u8) = std::mem::transmute(slot(env, SET_BYTE_ARRAY_REGION));
+        let arr = new(env, s.len() as i32);
+        if !arr.is_null() {
+            set(env, arr, 0, s.len() as i32, s.as_ptr());
+        }
+        arr
+    }
+
+    fn guard<T>(f: impl FnOnce() -> Result<T, String>, fail: T) -> T {
+        match catch_unwind(AssertUnwindSafe(f)) {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => {
+                set_error(e);
+                fail
+            }
+            Err(_) => {
+                set_error("internal error (panic) in the core");
+                fail
+            }
+        }
+    }
+
+    fn session<'a>(h: i64) -> Result<&'a mut Session, String> {
+        if h == 0 {
+            return Err("closed session".into());
+        }
+        Ok(unsafe { &mut *(h as *mut Session) })
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_create(env: Env, _: Obj, packs: Obj, custom: Obj) -> i64 {
+        let (p, c) = (text(env, packs), text(env, custom));
+        guard(|| Session::new(&p, &c).map(|s| Box::into_raw(Box::new(s)) as i64), 0)
+    }
+
+    /// Feeds a chunk and returns the ops it produced.
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_push(env: Env, _: Obj, h: i64, chunk: Obj) -> Obj {
+        let t = text(env, chunk);
+        let ops = guard(
+            || {
+                let s = session(h)?;
+                s.push(&t);
+                Ok(Some(s.take_ops()))
+            },
+            None,
+        );
+        ops.map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_finish(env: Env, _: Obj, h: i64, truncated: u8) -> Obj {
+        let ops = guard(
+            || {
+                let s = session(h)?;
+                s.finish(truncated != 0);
+                Ok(Some(s.take_ops()))
+            },
+            None,
+        );
+        ops.map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_html(env: Env, _: Obj, h: i64) -> Obj {
+        guard(|| session(h).map(|s| Some(s.html())), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_nodeHtml(env: Env, _: Obj, h: i64, id: Obj) -> Obj {
+        let id = text(env, id);
+        guard(|| session(h).map(|s| Some(s.node_html(&id))), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_verdict(env: Env, _: Obj, h: i64, truncated: u8, reqs: i32, strict: u8) -> Obj {
+        guard(|| session(h).map(|s| Some(s.verdict(truncated != 0, reqs.max(0) as usize, strict != 0))), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_free(_: Env, _: Obj, h: i64) {
+        if h != 0 {
+            drop(Box::from_raw(h as *mut Session));
+        }
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_prompt(env: Env, _: Obj, packs: Obj, custom: Obj) -> Obj {
+        let (p, c) = (text(env, packs), text(env, custom));
+        guard(|| system_prompt(&p, &c).map(Some), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_lastError(env: Env, _: Obj) -> Obj {
+        let e = LAST_ERROR.with(|l| l.borrow().clone());
+        array(env, &e)
+    }
+}

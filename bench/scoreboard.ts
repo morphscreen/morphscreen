@@ -182,6 +182,13 @@ if (existsSync(nat)) {
   rows.push({ axis: "Crashes while streaming, SwiftUI", ours: `${s.crashes.ours} of ${s.answers}`, openui: `${s.crashes.openui} of ${s.answers}`, winner: lower(s.crashes.ours, s.crashes.openui), how: `each answer in its own process; OpenUI traps inside Swift Charts on ${crashed.join(", ") || "none"}` });
 }
 
+// ---- Compose (sdk/android) on the desktop JVM (bench/compose) ----
+const comp = join(here, "compose/results-nemotron-v03.json");
+if (existsSync(comp)) {
+  const r = JSON.parse(readFileSync(comp, "utf8"));
+  rows.push({ axis: "Compose renderer streams every bench answer", ours: `${r.rows.length} of ${r.rows.length}, ${(r.warmMs / 1000).toFixed(1)} s in all`, openui: "no Compose renderer", winner: "ours", how: `${r.machine}; Android itself not built here (no Android SDK)` });
+}
+
 // ---- Device features: our device briefs, with the device pack on ----
 const devRaw = join(here, "raw", "nemotron-device");
 if (existsSync(devRaw)) {
@@ -206,7 +213,8 @@ if (existsSync(devRaw)) {
 // ---- Platforms and components (facts) ----
 const platforms = ["HTML without JavaScript", "web (WASM core + DOM, React)"];
 if (existsSync(join(root, "sdk/swift/Package.swift"))) platforms.push("SwiftUI (iOS, macOS)");
-if (existsSync(join(root, "sdk/android/core/build.gradle.kts"))) platforms.push("Jetpack Compose (Android)");
+if (existsSync(join(root, "sdk/android/core/src/androidMain/jniLibs"))) platforms.push("Jetpack Compose (Android)");
+else if (existsSync(join(root, "sdk/android/core/build.gradle.kts"))) platforms.push("Compose (desktop JVM; the Android build needs the SDK)");
 rows.push({ axis: "Platforms", ours: platforms.join(", "), openui: "React (Swift port in review: #1295)", winner: higher(platforms.length, 1), how: "renderers on the same core and op stream" });
 for (const axis of ["Blind preference between screenshots", "Time to first component through the API", "Cost per 1,000 responses, same model"])
   rows.push({ axis, ours: "", openui: "", winner: "not measured", how: "" });
