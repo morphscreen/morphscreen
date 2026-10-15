@@ -33,6 +33,8 @@ public enum NodeData: Equatable, Sendable {
     case list([[Span]])
     case images([GalleryImage])
     case align([Bool])
+    /// Worked out by the core: a Math formula as Unicode, a QR code's rows.
+    case lines([String])
 }
 
 public struct GalleryImage: Equatable, Sendable {
@@ -55,6 +57,7 @@ func decodeData(_ v: Any?) -> NodeData? {
     if let items = d["items"] as? [Any] { return .list(items.map(decodeSpans)) }
     if let images = d["images"] as? [[String: Any]] { return .images(images.map { GalleryImage(src: $0["src"] as? String ?? "", alt: $0["alt"] as? String ?? "") }) }
     if let align = d["align"] as? [String] { return .align(align.map { $0 == "right" }) }
+    if let lines = d["lines"] as? [String] { return .lines(lines) }
     return nil
 }
 

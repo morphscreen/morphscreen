@@ -83,8 +83,9 @@ struct Children: View {
 
     private var groups: [[UINode]] {
         var out: [[UINode]] = []
+        let buttons: Set<String> = ["Button", "AddToCalendar", "Share"]
         for n in nodes {
-            if n.type == "Button", let last = out.last, last.first?.type == "Button" {
+            if buttons.contains(n.type), let last = out.last, let t = last.first?.type, buttons.contains(t) {
                 out[out.count - 1].append(n)
             } else {
                 out.append([n])
@@ -96,7 +97,7 @@ struct Children: View {
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(groups, id: \.first!.id) { g in
-                if g.first!.type == "Button" {
+                if ["Button", "AddToCalendar", "Share"].contains(g.first!.type) {
                     FlowLayout { ForEach(g) { NodeView(node: $0) } }
                 } else {
                     NodeView(node: g[0])
@@ -139,6 +140,7 @@ struct NodeView: View {
         case "Button": ButtonView(node: node)
         case "Map": MapBlock(node: node)
         case "Camera", "Scan", "Location", "File": DeviceField(node: node)
+        case _ where packComponents.contains(node.type): PackView(node: node)
         default:
             if let make = custom[node.type] {
                 make(CustomProps(attrs: node.attrs, text: plainText(node.spans), node: node))
