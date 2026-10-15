@@ -823,9 +823,10 @@ struct CitationView: View {
 
     @ViewBuilder private var source: some View {
         if let h = node.attr("href"), let url = URL(string: h), ["http", "https"].contains(url.scheme ?? "") {
-            Button(node.attr("title") ?? h) { openURL(url) }.buttonStyle(.plain).underline().font(.footnote.weight(.medium))
+            Button { openURL(url) } label: { Text(node.attr("title") ?? h).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                .buttonStyle(.plain).underline().font(.footnote.weight(.medium))
         } else {
-            Text(node.attr("title") ?? "").font(.footnote.weight(.medium))
+            Text(node.attr("title") ?? "").font(.footnote.weight(.medium)).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -942,8 +943,10 @@ struct QRView: View {
             }
             .frame(width: 200, height: 200)
             .accessibilityLabel("QR code: \(node.attr("value") ?? "")")
-            if let l = node.attr("label") { Text(l).font(.footnote.weight(.semibold)) }
-            Text(node.attr("value") ?? "").font(.caption).foregroundColor(Theme.ink3).multilineTextAlignment(.center).textSelection(.enabled)
+            if let l = node.attr("label") { Text(keepIDs(l)).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
+            // The code carries the value; the caption is one line, shortened in the
+            // middle, and copies whole (so no break characters go into it).
+            Text(node.attr("value") ?? "").font(.caption).foregroundColor(Theme.ink3).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
         }
         .frame(maxWidth: 220)
     }

@@ -76,6 +76,8 @@ private fun textDefects(t: String, r: TextLayoutResult, heading: Boolean, out: M
         val split = "\"${t.substring(maxOf(0, end - 8), end)}|${t.substring(end, minOf(t.length, end + 8))}\""
         val id = tok.any { it.isDigit() } || (Regex("[A-Z]{2}").containsMatchIn(tok) && before != '-' && before != '/')
         when {
+            // A URL or path may break after its slash.
+            before == '/' -> {}
             id -> out += Defect("broken-id", at, split)
             before in "-/–—_." -> {}
             hyphens && tok.all { it.isLetter() || it == '-' } -> {}

@@ -12,8 +12,8 @@ struct CardView: View {
         VStack(alignment: .leading, spacing: Tokens.s3) {
             if node.attr("title") != nil || node.attr("subtitle") != nil {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let t = node.attr("title") { Text(t).font(nested || inTile ? .headline : .title2.weight(.semibold)) }
-                    if let s = node.attr("subtitle") { Text(keepIDs(s)).font(.subheadline).foregroundColor(Theme.ink3) }
+                    if let t = node.attr("title") { Text(t).font(nested || inTile ? .headline : .title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }
+                    if let s = node.attr("subtitle") { Text(keepIDs(s)).font(.subheadline).foregroundColor(Theme.ink3).fixedSize(horizontal: false, vertical: true) }
                 }
             }
             Children(nodes: node.children)
@@ -116,9 +116,10 @@ struct StepsView: View {
                     }
                     .frame(width: 22, height: 22)
                     VStack(alignment: .leading, spacing: Tokens.s1) {
-                        Text(step.attr("title") ?? "").fontWeight(status == "todo" ? .regular : .semibold)
+                        Text(keepIDs(step.attr("title") ?? "")).fontWeight(status == "todo" ? .regular : .semibold)
                             .foregroundColor(status == "todo" ? Theme.ink2 : Theme.ink)
-                        if let sub = step.attr("subtitle"), !sub.trimmingCharacters(in: .whitespaces).isEmpty { Text(keepIDs(sub)).font(.footnote).foregroundColor(Theme.ink3) }
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let sub = step.attr("subtitle"), !sub.trimmingCharacters(in: .whitespaces).isEmpty { Text(keepIDs(sub)).font(.footnote).foregroundColor(Theme.ink3).fixedSize(horizontal: false, vertical: true) }
                         Children(nodes: step.children, spacing: 6).font(.callout).foregroundColor(Theme.ink3)
                     }
                 }
@@ -135,7 +136,7 @@ struct CalloutView: View {
         HStack(alignment: .top, spacing: Tokens.s3) {
             Circle().fill(fg).frame(width: 8, height: 8).padding(.top, 7)
             VStack(alignment: .leading, spacing: Tokens.s1) {
-                if let t = node.attr("title") { Text(t).fontWeight(.semibold) }
+                if let t = node.attr("title") { Text(keepIDs(t)).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true) }
                 Children(nodes: node.children, spacing: Tokens.s1).foregroundColor(Theme.ink2)
             }
         }

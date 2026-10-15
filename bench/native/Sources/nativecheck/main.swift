@@ -53,7 +53,10 @@ let lines: [Line] = (request.results ?? []).compactMap { o in
     let b = o.boundingBox
     let r = CGRect(x: b.minX * Double(w) / scale, y: (1 - b.maxY) * Double(h) / scale, width: b.width * Double(w) / scale, height: b.height * Double(h) / scale)
     return Line(text: s, rect: r)
-}.sorted { $0.rect.minY < $1.rect.minY }
+}
+// Vision now and then reads a drawing (a chart, a photo) as one tall "line": not text.
+.filter { $0.rect.height < 40 }
+.sorted { $0.rect.minY < $1.rect.minY }
 
 if ProcessInfo.processInfo.environment["CHECK_VERBOSE"] != nil {
     for l in lines { FileHandle.standardError.write("\(Int(l.rect.minX)),\(Int(l.rect.minY)) \(Int(l.rect.width))x\(Int(l.rect.height)) \(l.text)\n".data(using: .utf8)!) }
@@ -90,11 +93,19 @@ for i in lines.indices {
     let last = clean(lastRaw), first = clean(firstRaw)
     guard !last.isEmpty, !first.isEmpty else { continue }
     let joined = last + first
+    // Fragments this short are separate numbers or labels more often than a split.
+    guard joined.count >= 4 else { continue }
+    // A real split continues the line: the word before it, then the whole token,
+    // is in the answer ("Dr. Ch|ecked" from a misread "Dr. Chen" isn't).
+    let before = lines[i].text.split(separator: " ").dropLast().last.map { clean($0) } ?? ""
+    if !before.isEmpty, !norm(source).contains(norm(before + " " + joined)) { continue }
     // Only a split of something the answer really contains, and not two words of their own.
     guard tokens.contains(joined) || tokens.contains(clean(Substring(joined))) else { continue }
     if tokens.contains(last) && !last.hasSuffix("-") && !last.hasSuffix("/") { continue }
     let at = String(lines[i].text.prefix(48))
     let split = "\"\(last)|\(first)\""
+    // A URL or path may break after its slash.
+    if last.hasSuffix("/") { continue }
     if hasDigit(joined) { out.append(Defect(kind: "broken-id", at: at, detail: split)) }
     else if last.hasSuffix("-") || last.hasSuffix("/") || last.hasSuffix("–") || last.hasSuffix("—") { continue }
     else if twoCaps(joined) { out.append(Defect(kind: "broken-id", at: at, detail: split)) }
@@ -106,6 +117,9 @@ for i in lines.indices {
 // appear in it with an ellipsis soon after.
 func writtenEllipsis(_ text: String) -> Bool {
     if source.contains(text) { return true }
+    // The last letters before the ellipsis, written with one in the answer ("budget..." read as "buaget...").
+    let stem = text.trimmingCharacters(in: CharacterSet(charactersIn: ".…")).suffix(3)
+    if stem.count == 3, source.range(of: stem + "...", options: .caseInsensitive) != nil || source.range(of: stem + "…", options: .caseInsensitive) != nil { return true }
     let words = text.split(separator: " ").prefix(2).joined(separator: " ")
     guard !words.isEmpty else { return false }
     var from = source.startIndex

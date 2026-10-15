@@ -96,6 +96,8 @@ window.layoutCheck = (root) => {
       // Where the text may hyphenate, the browser drew a hyphen at the break: typeset, not broken.
       // (The hyphen isn't in the DOM, so the split shown can be a letter off.)
       const typeset = cs(el).hyphens === "auto" && /^[\p{L}/-]+$/u.test(token);
+      // A URL or path may break after its slash.
+      if (before === "/") continue;
       if (id) add("broken-id", el, `"${m[0].slice(0, at)}|${m[0].slice(at)}"`);
       else if (!typeset && !/[-/–—_.]/.test(before)) add("broken-word", el, `"${m[0].slice(0, at)}|${m[0].slice(at)}"`);
     }

@@ -42,8 +42,13 @@ fun keepIds(text: String): String {
     // A dash between words ("lobbying—Microsoft"): the line may break after it, never before it.
     val t = if ('\u2014' !in text && '\u2013' !in text) text
     else buildString { text.forEachIndexed { i, c -> if ((c == '\u2014' || c == '\u2013') && i > 0 && !text[i - 1].isWhitespace()) append('\u2060'); append(c) } }
-    if (t.none { it.isDigit() } && '@' !in t) return t
+    if (t.none { it.isDigit() } && '@' !in t && '/' !in t) return t
     return t.split(' ').joinToString(" ") { tok ->
+        // A long URL or path: it may break after a slash, never inside a part
+        // (a zero-width space there; answers aren't selectable text).
+        if (tok.length > 32 && ('/' in tok || ';' in tok)) return@joinToString tok.split('/').joinToString("/\u200B") { part ->
+            if (part.length > 32) part else buildString { for (c in part) { append(c); if (c in "-_.:") append('\u2060') } }
+        }
         val core = tok.trim('(', ')', '[', ']', ',', ';', '"', '\'')
         // An email address is one piece too.
         val email = core.length <= 40 && '@' in core && '.' in core && "://" !in core
@@ -67,7 +72,7 @@ internal fun inlineText(spans: List<Span>): AnnotatedString {
 private fun AnnotatedString.Builder.appendSpans(spans: List<Span>, c: HoundColors) {
     for (s in spans) when (s) {
         is Span.Text -> append(s.text)
-        is Span.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.92.em, color = c.ink2, background = c.tile)) { append(s.text) }
+        is Span.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.92.em, color = c.ink2, background = c.tile)) { append(keepIds(s.text)) }
         Span.LineBreak -> append('\n')
         is Span.Image -> if (s.alt.isNotEmpty()) withStyle(SpanStyle(color = c.ink3)) { append("[${s.alt}]") }
         is Span.Link ->

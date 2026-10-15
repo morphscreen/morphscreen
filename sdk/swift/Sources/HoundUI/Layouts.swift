@@ -56,11 +56,19 @@ struct ColumnsLayout: Layout {
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
 
+    /// An item's size: its natural width, but never wider than the row (a long
+    /// one wraps inside itself instead of running past the edge).
+    private func size(_ s: LayoutSubview, within width: CGFloat) -> CGSize {
+        let natural = s.sizeThatFits(.unspecified)
+        guard width.isFinite, natural.width > width else { return natural }
+        return s.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
         for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
+            let size = size(s, within: width)
             if x > 0 && x + size.width > width {
                 y += line + spacing
                 x = 0
@@ -76,7 +84,7 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
         for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
+            let size = size(s, within: bounds.width)
             if x > bounds.minX && x + size.width > bounds.maxX {
                 y += line + spacing
                 x = bounds.minX

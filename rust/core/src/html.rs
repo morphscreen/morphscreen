@@ -1020,7 +1020,9 @@ impl R<'_> {
             // Category labels on the left: as wide as the longest one needs (12px
             // text, about 7 units a character), within a quarter to a half of the width.
             let longest = labels.iter().map(|s| js_len(s)).max().unwrap_or(0).min(24) as f64;
-            let l = if spark { 2.0 } else if horizontal { (longest * 7.0 + 12.0).clamp(w * 0.25, w * 0.5).min(180.0) } else { 40.0 };
+            // Value labels on the left of a vertical chart: room for the widest one.
+            let widest_tick = tl.iter().map(|t| js_len(t)).max().unwrap_or(0) as f64;
+            let l = if spark { 2.0 } else if horizontal { (longest * 7.0 + 12.0).clamp(w * 0.25, w * 0.5).min(180.0) } else { (widest_tick * 7.0 + 12.0).max(40.0) };
             // Room on the right for half of the last axis number.
             let rr = if spark { 2.0 } else if horizontal { 16.0 } else { 8.0 };
             let t = if spark { 4.0 } else { 8.0 };

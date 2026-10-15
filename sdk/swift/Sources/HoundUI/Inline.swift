@@ -29,8 +29,15 @@ func keepIDs(_ t: String) -> String {
         }
         t = out
     }
-    guard t.contains(where: \.isNumber) || t.contains("@") else { return t }
+    guard t.contains(where: \.isNumber) || t.contains("@") || t.contains("/") else { return t }
     return t.split(separator: " ", omittingEmptySubsequences: false).map { tok -> String in
+        // A long URL or path: it may break after a slash, never inside a part
+        // (a zero-width space there; answers aren't selectable text).
+        if tok.count > 32, tok.contains("/") || tok.contains(";") {
+            return tok.split(separator: "/", omittingEmptySubsequences: false).map { part in
+                part.count <= 32 ? String(part).map { c in "-_.:".contains(c) ? "\(c)\u{2060}" : String(c) }.joined() : String(part)
+            }.joined(separator: "/\u{200B}")
+        }
         let core = tok.trimmingCharacters(in: CharacterSet(charactersIn: "()[],;\"'"))
         let marks: Set<Character> = ["-", "/", ":", ".", "_", "@", "\u{2013}"]
         // An email address is one piece too.
@@ -55,7 +62,7 @@ private func segment(_ s: Span, base: Font) -> Text {
     case let .text(t):
         return Text(keepIDs(t))
     case let .code(t):
-        return Text(t).font(.system(.callout, design: .monospaced)).foregroundColor(Theme.ink2)
+        return Text(keepIDs(t)).font(.system(.callout, design: .monospaced)).foregroundColor(Theme.ink2)
     case .lineBreak:
         return Text("\n")
     case let .image(_, alt):
