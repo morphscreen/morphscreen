@@ -97,10 +97,14 @@ internal fun ColumnsView(node: UINode) {
         }
         return
     }
-    val (per, rich) = columnsPlan(items)
+    // The core's plan once the Columns close; until then a guess from what has arrived.
+    val layout = node.data as? NodeData.Layout
+    val (guess, rich) = columnsPlan(items)
+    val per = layout?.per ?: guess
+    val min = layout?.min ?: if (rich) 200 else 140
     val c = colors
     CompositionLocalProvider(LocalInTile provides true) {
-        ColumnsLayout(per, rich) {
+        ColumnsLayout(per, min.dp) {
             for (item in items) androidx.compose.runtime.key(item.id) {
                 val tile = if (item.type == "group") Modifier.background(c.tile, RoundedCornerShape(Radius)).padding(16.dp) else Modifier
                 Box(Modifier.fillMaxSize().then(tile)) { NodeView(item) }
@@ -288,7 +292,9 @@ internal fun AvatarView(name: String, subtitle: String?, src: String?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
             val initials = name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
-            if (src != null) LocalImage.current(src, name, Modifier.size(40.dp)) else Txt(initials, Type.footnote.copy(fontWeight = FontWeight.SemiBold, color = c.ink2))
+            // Without a loader the photo can't show, and its description (the name) won't fit: initials.
+            val image = LocalImage.current
+            if (src != null && image !== NoImageLoader) image(src, name, Modifier.size(40.dp)) else Txt(initials, Type.footnote.copy(fontWeight = FontWeight.SemiBold, color = c.ink2))
         }
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Txt(name, Type.body.copy(fontWeight = FontWeight.SemiBold))
@@ -316,13 +322,14 @@ internal fun FollowUpsView(node: UINode) {
     val c = colors
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (q in items) {
-            val shape = RoundedCornerShape(50)
+            val shape = RoundedCornerShape(Radius)
             Row(
                 Modifier.clip(shape).border(1.dp, c.line2, shape).clickable(role = Role.Button) { act(Action.Ask(plainText(q), node.id)) }
                     .padding(horizontal = 12.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Txt(inlineText(q), Type.callout.copy(color = c.ink2))
+                // A long question wraps and leaves the arrow its room.
+                Txt(inlineText(q), Type.callout.copy(color = c.ink2), Modifier.weight(1f, fill = false))
                 Txt("→", Type.callout.copy(color = c.ink3))
             }
         }

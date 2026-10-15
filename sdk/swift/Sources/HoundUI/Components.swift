@@ -19,7 +19,8 @@ struct CardView: View {
             Children(nodes: node.children)
         }
         .environment(\.houndInTile, false)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // In a Columns row the tile fills the row's height, so tiles side by side match.
+        .frame(maxWidth: .infinity, maxHeight: inTile ? .infinity : nil, alignment: .topLeading)
         .padding(inTile ? 16 : nested ? 0 : 24)
         .background {
             if inTile {
@@ -39,8 +40,9 @@ struct ColumnsView: View {
         if !items.isEmpty && items.allSatisfy({ $0.type == "Button" }) {
             FlowLayout { ForEach(items) { NodeView(node: $0) } }
         } else {
-            let plan = columnsPlan(items)
-            ColumnsLayout(perRow: plan.perRow, rich: plan.rich) {
+            // The core's plan once the Columns close; until then a guess from what has arrived.
+            let plan: (per: Int, min: Int) = if case let .layout(per, min) = node.data { (per, min) } else { (columnsPlan(items).perRow, columnsPlan(items).rich ? 200 : 140) }
+            ColumnsLayout(perRow: plan.per, minWidth: CGFloat(plan.min)) {
                 ForEach(items) { item in
                     NodeView(node: item)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -262,12 +264,12 @@ struct FollowUpsView: View {
                 Button { act(.ask(text: plainText(q), node: node.id)) } label: {
                     HStack(spacing: 4) {
                         inlineText(q)
-                        Text("→").foregroundColor(Theme.ink3)
+                        Text("→").foregroundColor(Theme.ink3).layoutPriority(1)
                     }
                     .font(.subheadline)
                     .foregroundColor(Theme.ink2)
                     .padding(.horizontal, 12).padding(.vertical, 5)
-                    .overlay(Capsule().stroke(Theme.line2))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line2))
                 }
                 .buttonStyle(.plain)
             }

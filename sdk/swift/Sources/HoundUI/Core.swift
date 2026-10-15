@@ -35,6 +35,8 @@ public enum NodeData: Equatable, Sendable {
     case align([Bool])
     /// Worked out by the core: a Math formula as Unicode, a QR code's rows.
     case lines([String])
+    /// Columns: the most cells a row holds and the narrowest a cell may get (points).
+    case layout(per: Int, min: Int)
 }
 
 public struct GalleryImage: Equatable, Sendable {
@@ -58,6 +60,7 @@ func decodeData(_ v: Any?) -> NodeData? {
     if let images = d["images"] as? [[String: Any]] { return .images(images.map { GalleryImage(src: $0["src"] as? String ?? "", alt: $0["alt"] as? String ?? "") }) }
     if let align = d["align"] as? [String] { return .align(align.map { $0 == "right" }) }
     if let lines = d["lines"] as? [String] { return .lines(lines) }
+    if let l = d["layout"] as? [String: Any], let per = l["per"] as? Int, let min = l["min"] as? Int { return .layout(per: per, min: min) }
     return nil
 }
 

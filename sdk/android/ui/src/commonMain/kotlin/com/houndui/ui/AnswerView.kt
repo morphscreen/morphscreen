@@ -35,6 +35,9 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextDecoration
@@ -78,7 +81,9 @@ typealias ImageContent = @Composable (src: String, alt: String, modifier: Modifi
 
 internal val LocalAction = staticCompositionLocalOf<(Action) -> Unit> { {} }
 internal val LocalCustom = staticCompositionLocalOf<Map<String, CustomComponent>> { emptyMap() }
-internal val LocalImage = staticCompositionLocalOf<ImageContent> { { _, alt, m -> ImagePlaceholder(alt, m) } }
+/** Without an app's image loader, a picture is its description in a tile. */
+internal val NoImageLoader: ImageContent = { _, alt, m -> ImagePlaceholder(alt, m) }
+internal val LocalImage = staticCompositionLocalOf { NoImageLoader }
 
 /** Inside a Columns cell: sections become tiles, stats lose their own tile. */
 internal val LocalInTile = compositionLocalOf { false }
@@ -169,12 +174,45 @@ internal fun NodeView(node: UINode) {
 /** Text in our colors; `style` sets size and weight, color defaults to ink. */
 @Composable
 internal fun Txt(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
-    BasicText(text, modifier, style.merge(TextStyle(color = if (style.color.isSpecified()) style.color else colors.ink)), maxLines = maxLines)
+    val s = style.merge(TextStyle(color = if (style.color.isSpecified()) style.color else colors.ink))
+    // Labels get the inline text's rules too: IDs, times and dates never split.
+    val t = keepIds(text)
+    if (style.lineBreak == LineBreak.Heading && maxLines == Int.MAX_VALUE) BalancedText(AnnotatedString(t), s, modifier)
+    else BasicText(t, modifier, s, maxLines = maxLines)
 }
 
 @Composable
-internal fun Txt(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle = Type.body, modifier: Modifier = Modifier) {
-    BasicText(text, modifier, style.merge(TextStyle(color = if (style.color.isSpecified()) style.color else colors.ink)))
+internal fun Txt(text: AnnotatedString, style: TextStyle = Type.body, modifier: Modifier = Modifier) {
+    val s = style.merge(TextStyle(color = if (style.color.isSpecified()) style.color else colors.ink))
+    if (style.lineBreak == LineBreak.Heading) BalancedText(text, s, modifier) else BasicText(text, modifier, s)
+}
+
+/**
+ * A title on more than one line, laid out as narrow as it can be without
+ * adding a line, so its lines come out even and no word is left alone (what
+ * CSS's text-wrap: balance does; LineBreak.Heading only works on Android 13+).
+ */
+@Composable
+private fun BalancedText(text: AnnotatedString, style: TextStyle, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    Layout({ BasicText(text, style = style) }, modifier) { ms, cs ->
+        var w = cs.maxWidth
+        if (cs.hasBoundedWidth) {
+            val lines = measurer.measure(text, style, constraints = Constraints(maxWidth = w)).lineCount
+            if (lines > 1) {
+                // Balanced lines are never narrower than half the width.
+                var lo = w / 2
+                var hi = w
+                while (hi - lo > 2) {
+                    val mid = (lo + hi) / 2
+                    if (measurer.measure(text, style, constraints = Constraints(maxWidth = mid)).lineCount > lines) lo = mid else hi = mid
+                }
+                w = hi
+            }
+        }
+        val p = ms.first().measure(cs.copy(minWidth = minOf(cs.minWidth, w), maxWidth = w))
+        layout(maxOf(p.width, cs.minWidth), p.height) { p.place(0, 0) }
+    }
 }
 
 private fun androidx.compose.ui.graphics.Color.isSpecified() = this != androidx.compose.ui.graphics.Color.Unspecified

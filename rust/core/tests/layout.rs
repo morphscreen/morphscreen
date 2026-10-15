@@ -1,0 +1,106 @@
+// How answers lay out: the Columns plan and the line-breaking rules the HTML
+// renderer applies (roadmap Q3). bench/quality checks the result in a browser.
+
+use houndui_core::catalog::Catalog;
+use houndui_core::html::{keep_ids, render};
+use houndui_core::parse::Parser;
+
+fn html(text: &str, packs: &[&str]) -> String {
+    let mut p = Parser::new(Catalog::build(packs, &[]).unwrap());
+    p.push(text);
+    p.finish(false);
+    render(&p)
+}
+
+fn stats(k: usize) -> String {
+    let mut s = String::from("<Columns>\n");
+    for i in 0..k {
+        s += &format!("<Stat label=\"S{i}\" value=\"{i}\" />\n");
+    }
+    s + "</Columns>\n"
+}
+
+fn cards(k: usize, words: usize) -> String {
+    let mut s = String::from("<Columns>\n");
+    for i in 0..k {
+        s += &format!("<Card title=\"C{i}\">\n{}\n</Card>\n", "word ".repeat(words).trim_end());
+    }
+    s + "</Columns>\n"
+}
+
+#[test]
+fn small_tiles_share_a_row_and_rows_balance() {
+    assert!(html(&stats(3), &[]).contains("class=\"cols n3 m140"));
+    assert!(html(&stats(4), &[]).contains("class=\"cols n4 m140"));
+    // Five fit one row of five; six become two rows of three, never four and two.
+    assert!(html(&stats(5), &[]).contains("class=\"cols n5 m140"));
+    assert!(html(&stats(6), &[]).contains("class=\"cols n3 m140"));
+}
+
+#[test]
+fn cards_with_more_text_get_fewer_to_a_row() {
+    assert!(html(&cards(3, 4), &[]).contains("class=\"cols n3 m200"));
+    // Long text: two to a row at most, and wide enough to read.
+    assert!(html(&cards(4, 30), &[]).contains("class=\"cols n2 m260"));
+    assert!(html(&cards(5, 30), &[]).contains("class=\"cols n2 m260"));
+}
+
+#[test]
+fn ids_dates_and_codes_stay_on_one_line() {
+    assert_eq!(keep_ids("Order WO-2025-0892 shipped"), "Order <span class=\"nb\">WO-2025-0892</span> shipped");
+    assert_eq!(keep_ids("on 2025-07-24, at 14:30."), "on <span class=\"nb\">2025-07-24,</span> at <span class=\"nb\">14:30.</span>");
+    // Words, prices and links are left alone.
+    assert_eq!(keep_ids("a well-known fix for $1,200 at https://x.io/a-1"), "a well-known fix for $1,200 at https://x.io/a-1");
+    assert_eq!(keep_ids("Tom & Jerry"), "Tom &amp; Jerry");
+}
+
+#[test]
+fn a_dash_between_words_never_starts_a_line() {
+    assert_eq!(keep_ids("lobbying—Microsoft said"), "<span class=\"nb\">lobbying—</span>Microsoft said");
+    assert_eq!(keep_ids("a—b—c"), "<span class=\"nb\">a—</span><span class=\"nb\">b—</span>c");
+    // A number range is one unit.
+    assert_eq!(keep_ids("51–100"), "<span class=\"nb\">51–100</span>");
+}
+
+#[test]
+fn long_table_cells_are_marked_to_wrap() {
+    let long = "Gearbox vibration alarm on the main extruder";
+    let h = html(&format!("| WO | Description | Hours |\n|---|---|---|\n| WO-1 | {long} | 12 |\n| WO-2 | Belt | 3 |\n"), &[]);
+    assert!(h.contains(&format!("<td class=\"long\">{long}</td>")), "{h}");
+    assert!(h.contains("<td>Belt</td>"), "{h}");
+    assert!(h.contains("<td class=\"num\">12</td>"), "{h}");
+}
+
+#[test]
+fn key_values_with_long_values_stack_on_a_phone() {
+    let short = html("<KeyValue>\n| Key | Value |\n|---|---|\n| Name | Sarah |\n</KeyValue>\n", &["data"]);
+    assert!(short.contains("class=\"kv\""), "{short}");
+    let long = html("<KeyValue>\n| Key | Value |\n|---|---|\n| Moderate | Acceptable; some pollutants may affect sensitive groups |\n</KeyValue>\n", &["data"]);
+    assert!(long.contains("class=\"kv long\""), "{long}");
+}
+
+#[test]
+fn long_urls_and_paths_break_at_their_slashes() {
+    let h = keep_ids("see https://open.spotify.com/embed/playlist/37i9dQZF1DX3Ogo9pFvBkY now");
+    assert!(h.contains("/<wbr><span class=\"nb\">37i9dQZF1DX3Ogo9pFvBkY</span>"), "{h}");
+    assert!(h.contains("<span class=\"nb\">open.spotify.com/</span><wbr>embed/"), "{h}");
+    // A short path is one unit, as before.
+    assert_eq!(keep_ids("/v1/orders"), "<span class=\"nb\">/v1/orders</span>");
+}
+
+#[test]
+fn times_in_packs_stay_whole() {
+    let h = html("<Agenda>\n| Time | What |\n|---|---|\n| 09:00–09:30 | Standup |\n</Agenda>\n", &["scheduling"]);
+    assert!(h.contains("<time><span class=\"nb\">09:00–09:30</span></time>"), "{h}");
+}
+
+#[test]
+fn bar_labels_fit_their_column() {
+    // Long category names are cut to what the label column holds, at any width.
+    let chart = "<Chart type=\"horizontal\" title=\"Fill\">\n| Course | Fill |\n|---|---|\n| ENG 301 Thermodynamics and Heat | 92 |\n| CS 101 | 80 |\n</Chart>\n";
+    let h = html(chart, &[]);
+    for label in h.split("text-anchor=\"end\">").skip(1).map(|t| t.split('<').next().unwrap()) {
+        assert!(label.chars().count() <= 24, "{label}");
+    }
+    assert!(h.contains("CS 101<"), "{h}");
+}

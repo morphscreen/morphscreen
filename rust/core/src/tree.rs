@@ -18,6 +18,8 @@ pub enum Data {
     /// What the core works out for a renderer: a Math formula as Unicode
     /// (one line), a QR code's module rows ("1" dark, "0" light).
     Lines(Vec<String>),
+    /// Columns: the most cells a row holds and the narrowest a cell may get (crate::layout).
+    Layout { per: usize, min: usize },
 }
 
 #[derive(Clone, Debug)]
@@ -189,6 +191,9 @@ pub fn write_data(out: &mut String, d: &Data) {
                 out.push('}');
             }
             out.push_str("]}");
+        }
+        Data::Layout { per, min } => {
+            out.push_str(&alloc::format!("{{\"layout\":{{\"per\":{per},\"min\":{min}}}}}"));
         }
         Data::Lines(lines) => {
             out.push_str("{\"lines\":[");

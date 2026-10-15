@@ -22,13 +22,31 @@ import com.houndui.core.Span
 
 fun plainText(spans: List<Span>): String = buildString {
     for (s in spans) when (s) {
-        is Span.Text -> append(s.text)
+        is Span.Text -> append(keepIds(s.text))
         is Span.Code -> append(s.text)
         is Span.Format -> append(plainText(s.children))
         is Span.Link -> append(plainText(s.children))
         is Span.Element -> append(plainText(s.children))
         is Span.Image -> append(s.alt)
         Span.LineBreak -> append('\n')
+    }
+}
+
+private val ID_MARKS = setOf('-', '/', ':', '.', '_', '\u2013')
+
+/**
+ * IDs, dates, times, versions and codes (a token with a digit and a - / : . or
+ * _ inside) kept on one line: a word joiner after each of those marks.
+ */
+fun keepIds(text: String): String {
+    // A dash between words ("lobbying—Microsoft"): the line may break after it, never before it.
+    val t = if ('\u2014' !in text && '\u2013' !in text) text
+    else buildString { text.forEachIndexed { i, c -> if ((c == '\u2014' || c == '\u2013') && i > 0 && !text[i - 1].isWhitespace()) append('\u2060'); append(c) } }
+    if (t.none { it.isDigit() }) return t
+    return t.split(' ').joinToString(" ") { tok ->
+        val core = tok.trim('(', ')', '[', ']', ',', ';', '"', '\'')
+        if (core.length !in 3..32 || core.none { it.isDigit() } || core.none { it in ID_MARKS } || "://" in core) tok
+        else buildString { for (c in tok) { append(c); if (c in ID_MARKS) append('\u2060') } }
     }
 }
 

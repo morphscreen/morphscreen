@@ -48,6 +48,32 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: s
   return e;
 }
 
+/**
+ * A picture that doesn't load (blocked, gone, offline) shows what it stood
+ * for: a person's initials in an avatar, a tile with the description
+ * elsewhere, never the browser's broken-image icon.
+ */
+function fallbackImages(root: HTMLElement) {
+  for (const img of Array.from(root.querySelectorAll("img"))) {
+    const fail = () => {
+      const avatar = img.parentElement?.classList.contains("avatar") ? img.parentElement : null;
+      if (avatar) {
+        const name = avatar.querySelector("strong")?.textContent ?? "";
+        const s = document.createElement("span");
+        s.textContent = name.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+        img.replaceWith(s);
+      } else {
+        const tile = document.createElement("span");
+        tile.className = "img-missing";
+        tile.textContent = img.alt || "Image";
+        img.replaceWith(tile);
+      }
+    };
+    if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) fail();
+    else img.addEventListener("error", fail, { once: true });
+  }
+}
+
 function fromHtml(html: string): HTMLElement | null {
   const t = document.createElement("template");
   t.innerHTML = html;
@@ -348,10 +374,14 @@ export class Renderer {
           return;
         }
     }
-    if (e.type === "table" && data?.align) {
-      (data.align as string[]).forEach((a, k) => {
+    if (e.type === "table") {
+      (data?.align as string[] | undefined)?.forEach((a, k) => {
         if (a !== "right") return;
         e.own!.querySelectorAll(`tr > :nth-child(${k + 1})`).forEach((c) => c.classList.add("num"));
+      });
+      // As the core marks them: on a phone, cells longer than this wrap and the rest keep to one line.
+      e.own!.querySelectorAll("tbody td:not(.num)").forEach((c) => {
+        if ([...(c.textContent ?? "")].length > 32) c.classList.add("long");
       });
       return;
     }
@@ -380,6 +410,7 @@ export class Renderer {
     el.dataset.huiId = e.id;
     e.own.replaceWith(el);
     e.own = el;
+    fallbackImages(el);
     const off = enhance(el, e.type, e.attrs, data, this.opts);
     if (off) this.cleanups.push(off);
   }

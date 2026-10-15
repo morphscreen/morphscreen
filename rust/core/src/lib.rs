@@ -20,6 +20,7 @@ pub mod html;
 pub mod jsnum;
 pub mod inline;
 pub mod json;
+pub mod layout;
 pub mod math;
 pub mod parse;
 pub mod prompt;

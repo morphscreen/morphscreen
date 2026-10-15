@@ -41,6 +41,8 @@ sealed interface NodeData {
     data class Align(val right: List<Boolean>) : NodeData
     /** Worked out by the core: a Math formula as Unicode, a QR code's rows ("1" dark). */
     data class Lines(val lines: List<String>) : NodeData
+    /** Columns: the most cells a row holds and the narrowest a cell may get (dp). */
+    data class Layout(val per: Int, val min: Int) : NodeData
 }
 
 sealed interface Op {
@@ -92,6 +94,11 @@ internal fun decodeData(v: JsonElement?): NodeData? {
     }
     (d["align"] as? JsonArray)?.let { a -> return NodeData.Align(a.map { it.str() == "right" }) }
     (d["lines"] as? JsonArray)?.let { a -> return NodeData.Lines(a.map { it.str() ?: "" }) }
+    (d["layout"] as? JsonObject)?.let { l ->
+        val per = (l["per"] as? JsonPrimitive)?.intOrNull
+        val min = (l["min"] as? JsonPrimitive)?.intOrNull
+        if (per != null && min != null) return NodeData.Layout(per, min)
+    }
     return null
 }
 

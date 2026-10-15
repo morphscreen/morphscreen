@@ -658,6 +658,11 @@ impl Parser {
                 Content::Images => {
                     self.nodes[n].data = Some(Data::Images { images: validate::images_in(&raw) });
                 }
+                Content::Any if spec.name == "Columns" => {
+                    let items = self.nodes[n].children.clone();
+                    let plan = crate::layout::columns(&self.nodes, &items);
+                    self.nodes[n].data = Some(Data::Layout { per: plan.per, min: plan.min });
+                }
                 Content::None => match spec.name.as_str() {
                     // Worked out once here, so no renderer needs TeX or a QR encoder.
                     "Math" => {

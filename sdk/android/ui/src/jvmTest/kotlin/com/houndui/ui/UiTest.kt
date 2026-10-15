@@ -163,4 +163,13 @@ class UiTest {
         assertTrue(!safeHref("javascript:alert(1)"))
         assertTrue(!safeHref("file:///etc/passwd"))
     }
+
+    @Test
+    fun idsAndDashesKeepTogether() {
+        val j = "\u2060"
+        assertEquals("Order WO-${j}2025 shipped", keepIds("Order WO-2025 shipped"))
+        assertEquals("a well-known fix", keepIds("a well-known fix"))
+        assertEquals("lobbying$j\u2014Microsoft", keepIds("lobbying\u2014Microsoft"))
+        assertEquals("Z\u00a0\u2014 ok", keepIds("Z\u00a0\u2014 ok"))
+    }
 }

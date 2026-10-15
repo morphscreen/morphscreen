@@ -82,6 +82,8 @@ strong { font-weight: 600; }
 a { color: var(--ink); text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 a:hover { text-decoration-color: var(--ink); }
 code { font: .86em var(--mono); background: var(--tile); padding: .12em .35em; border-radius: var(--r-sm); }
+/* A long name in running text breaks where it must rather than widen the page. */
+:not(pre) > code { overflow-wrap: anywhere; }
 pre { background: var(--tile); padding: var(--s3) var(--s4); border-radius: var(--r); overflow-x: auto; font-size: 13px; line-height: 1.55; }
 pre code { background: none; padding: 0; font-size: inherit; }
 blockquote { padding-left: var(--s5); color: var(--ink-2); font-style: italic; }
@@ -108,28 +110,23 @@ img { max-width: 100%; height: auto; border-radius: var(--r); display: block; }
 .panels > div > * + .group,
 .cell > * + .group { margin-top: var(--s5); padding-top: var(--s5); border-top: 1px solid var(--line); }
 
-/* ---------- Columns: symmetric, equal-height ---------- */
-.cols { display: grid; gap: var(--s3); align-items: stretch; }
-.cols.n1 { grid-template-columns: 1fr; }
-.cols.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.cols.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.cols.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* ---------- Columns: symmetric, equal-height ----------
+   The core decides how many cells a row holds at most (n2 to n5) and how
+   narrow a cell may get (m140 to m280, by what the cells hold: small tiles,
+   cards, running text, charts). A row takes as many cells as fit at that
+   width, so four cards become two rows of two on a tablet and one column on
+   a phone, and a short last row shares its full width instead of leaving a
+   lone narrow card. Cells in a row are the same height. */
+.cols { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: stretch; --per: 1; --min: 0px; }
+.cols > .cell { flex: 1 1 max(var(--min), calc((100% - (var(--per) - 1) * var(--s3)) / var(--per) - .1px)); }
+.cols.n2 { --per: 2; } .cols.n3 { --per: 3; } .cols.n4 { --per: 4; } .cols.n5 { --per: 5; }
+.cols.m140 { --min: 140px; } .cols.m200 { --min: 200px; } .cols.m260 { --min: 260px; } .cols.m280 { --min: 280px; }
 .cell { display: flex; flex-direction: column; min-width: 0; }
 .cell > :only-child { flex: 1; }
 /* Sections and stats inside columns become tiles of the same height. */
 .cell > .group, .cell > .stat, .cell > .callout { flex: 1; }
-.cell > .group { background: var(--tile); border-radius: var(--r); padding: var(--s4); border: 0; margin: 0; }
+.cell > .group { background: var(--tile); border-radius: var(--r); padding: var(--s4) calc(var(--s4) + 2px); border: 0; margin: 0; }
 .cell > .group > header + * { margin-top: var(--s3); }
-.cols.n12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-.cols.n12 > .w3 { grid-column: span 3; }
-.cols.n12 > .w4 { grid-column: span 4; }
-.cols.n12 > .w6 { grid-column: span 6; }
-@media (max-width: 640px) {
-  .cols.n3, .cols.n4, .cols.n12 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cols.n12 > .cell { grid-column: auto; }
-  .cols.rich { grid-template-columns: 1fr; }
-}
-@media (max-width: 420px) { .cols { grid-template-columns: 1fr !important; } }
 
 /* ---------- Stat ---------- */
 .stat { display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s4); background: var(--tile); border-radius: var(--r); }
@@ -160,8 +157,10 @@ th:last-child, td:last-child { padding-right: 0; }
 tbody tr:last-child td { border-bottom: 0; }
 
 /* ---------- Badge ---------- */
-.badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; font-size: .75rem; font-weight: 550; border-radius: var(--r-sm); white-space: nowrap; vertical-align: 1px; background: var(--tile); color: var(--ink-2); }
-.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* Inline blocks, not flex: in a flex box every bold word or kept-together ID becomes
+   its own item, and the spaces around it disappear. */
+.badge { display: inline-block; max-width: 100%; padding: 2px 7px; font-size: .75rem; font-weight: 550; line-height: 16px; border-radius: var(--r-sm); vertical-align: 1px; background: var(--tile); color: var(--ink-2); }
+.badge::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; vertical-align: 1px; border-radius: 50%; background: currentColor; }
 .badge.neutral::before { display: none; }
 .badge.success { background: var(--good-bg); color: var(--good); }
 .badge.warning { background: var(--warn-bg); color: var(--warn); }
@@ -270,13 +269,13 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 550; marg
 .places small { display: block; color: var(--ink-3); font-size: .86em; }
 
 /* ---------- A component with no renderer: its attributes as a list ---------- */
-.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s4); font-size: .92em; }
+.facts { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: var(--s1) var(--s4); font-size: .92em; }
 .facts dt { color: var(--ink-3); }
 .facts dd { margin: 0; }
 
 /* ---------- Follow-ups ---------- */
 .followups { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.followups a { text-decoration: none; border: 1px solid var(--line-2); border-radius: 999px; padding: 5px 12px; font-size: .88em; color: var(--ink-2); background: var(--surface); }
+.followups a { text-decoration: none; border: 1px solid var(--line-2); border-radius: var(--r); padding: 5px 12px; font-size: .88em; color: var(--ink-2); background: var(--surface); }
 .followups a::after { content: " →"; color: var(--ink-3); }
 .followups a:hover { border-color: var(--ink-3); color: var(--ink); }
 
@@ -319,6 +318,7 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; padding
 .range { display: flex; justify-content: space-between; color: var(--ink-3); font-size: .8em; font-variant-numeric: tabular-nums; }
 fieldset.field { gap: var(--s2); }
 .choice { display: flex; gap: 9px; align-items: center; font-size: .94em; }
+.choice > input { flex: none; }
 .switch { display: flex; gap: var(--s3); align-items: center; font-size: .94em; }
 .switch input { appearance: none; width: 32px; height: 18px; border-radius: 9px; border: 0; background: var(--line-2); position: relative; cursor: pointer; flex: none; padding: 0; }
 .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); transition: transform .15s; }
@@ -327,18 +327,16 @@ fieldset.field { gap: var(--s2); }
 
 /* ---------- Buttons: consecutive buttons sit in one row ---------- */
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; font: inherit; font-size: .9em; font-weight: 550; border-radius: var(--r); border: 1px solid var(--ink); background: var(--ink); color: var(--surface); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.btn { display: inline-block; max-width: 100%; min-height: 36px; padding: 8px 14px; font: inherit; font-size: .9em; font-weight: 550; line-height: 18px; text-align: center; text-wrap: balance; text-decoration: none; border-radius: var(--r); border: 1px solid var(--ink); background: var(--ink); color: var(--surface); cursor: pointer; }
 .btn:hover { opacity: .88; }
 .btn:disabled { opacity: .4; cursor: not-allowed; }
 .btn.secondary { background: var(--surface); color: var(--ink); border-color: var(--line-2); }
 .btn.secondary:hover { border-color: var(--ink-3); opacity: 1; }
 .btn.tertiary { background: transparent; border-color: transparent; color: var(--ink-2); }
 .btn.danger { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
-td .btn, .btn.small { height: 28px; padding: 0 10px; font-size: .85em; }
-.btn.large { height: 44px; padding: 0 20px; font-size: 1em; }
+td .btn, .btn.small { min-height: 28px; line-height: 18px; padding: 4px 10px; font-size: .85em; }
+.btn.large { min-height: 44px; line-height: 20px; padding: 11px 20px; font-size: 1em; }
 .cell > .actions, .cell > .btn { margin-top: auto; }
-.cols.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-@media (max-width: 640px) { .cols.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* A card placed in columns is a tile, not a box in a box; a lone stat inside
    it takes the tile's surface. */
@@ -357,6 +355,8 @@ td .btn, .btn.small { height: 28px; padding: 0 10px; font-size: .85em; }
 .cell th:first-child, .cell td:first-child { padding-left: 0; }
 .cell th:last-child, .cell td:last-child { padding-right: 0; }
 .cell > .btn { flex: none !important; align-self: flex-start; margin-top: auto; }
+/* A badge on its own in a cell stays a badge, not a tall coloured block. */
+.cell > .badge { flex: none !important; align-self: flex-start; }
 .cols.with-field > .cell > .btn:only-child { margin-top: calc(.86em * 1.55 + 6px); }
 td .avatar { gap: var(--s2); }
 td .avatar > span, td .avatar > img { width: 28px; height: 28px; font-size: .72em; }
@@ -367,7 +367,7 @@ td .avatar small { font-size: .85em; }
    in a row wraps, every label in that row reserves two lines, so the values
    all start at the same height (the renderer sets .label2). */
 .stat { container-type: inline-size; }
-.stat .value { font-size: clamp(1.05rem, 15cqi, 1.75rem); overflow-wrap: anywhere; }
+.stat .value { font-size: clamp(1.05rem, 15cqi, 1.75rem); overflow-wrap: break-word; }
 /* Sized so the row's longest value fits: a digit is about .6em wide. */
 .cols.v12 .stat .value { font-size: clamp(.95rem, 12.5cqi, 1.75rem); }
 .cols.v14 .stat .value { font-size: clamp(.95rem, 10.5cqi, 1.75rem); }
@@ -378,7 +378,7 @@ td .avatar small { font-size: .85em; }
 /* ---------- While an answer streams (the web renderer) ----------
    Columns lay out by width until they close and get their final grid; a
    chart or map holds its place until its data has arrived. */
-.cols.streaming { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.cols.streaming > .cell { flex-basis: 150px; }
 .pending { min-height: 44px; background: var(--tile); border-radius: var(--r); }
 figure.pending { min-height: 200px; }
 .cols-pending { min-height: 88px; }
@@ -393,7 +393,7 @@ figure.pending { min-height: 200px; }
 /* ================= Packs (spec/packs) ================= */
 figure > figcaption { font-weight: 600; font-size: .92em; margin-bottom: var(--s3); }
 /* ---------- data ---------- */
-.kv dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s5); font-size: .94em; }
+.kv dl { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: var(--s2) var(--s5); font-size: .94em; }
 .kv dt { color: var(--ink-3); }
 .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
 .timeline ol { list-style: none; padding: 0; }
@@ -403,6 +403,17 @@ figure > figcaption { font-weight: 600; font-size: .92em; margin-bottom: var(--s
 .timeline li:last-child::after { display: none; }
 .timeline time { color: var(--ink-3); font-size: .88em; font-variant-numeric: tabular-nums; }
 .timeline li > span { padding-left: var(--s4); }
+/* In a narrow space the date sits above its entry, beside the rail, and a
+   key/value list with long values puts each value under its key. */
+.timeline, .kv { container-type: inline-size; }
+@container (max-width: 460px) {
+  .timeline li { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-left: var(--s5); }
+  .timeline li::before { left: 0; top: .45em; }
+  .timeline li::after { left: 3px; }
+  .timeline li > span { padding-left: 0; }
+  .kv.long dl { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .kv.long dd { margin-bottom: var(--s3); }
+}
 .gauge { display: grid; grid-template-columns: 1fr 1fr; max-width: 220px; text-align: center; --tone: var(--ink); }
 .gauge svg { grid-column: 1 / -1; width: 100%; }
 .gauge .track, .gauge .value { fill: none; stroke-width: 9; stroke-linecap: round; }
@@ -430,19 +441,26 @@ figure > figcaption { font-weight: 600; font-size: .92em; margin-bottom: var(--s
 .spark polyline { fill: none; stroke: var(--c1); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .spark .change { font-size: .8em; font-weight: 600; grid-row: 3; }
 .spark .change.up { color: var(--good); } .spark .change.down { color: var(--bad); }
+.spark .value { white-space: nowrap; }
+/* In a table row the sparkline is the line and its latest value, not a tile. */
+td .spark { grid-template-columns: auto 80px; grid-template-rows: auto; padding: 0; background: none; }
+td .spark .label, td .spark .change { display: none; }
+td .spark .value { grid-row: 1; font-size: inherit; font-weight: 500; }
+td .spark svg { grid-row: 1; width: 80px; height: 24px; }
 .tree-list ul { list-style: none; padding-left: 0; }
 .tree-list ul ul { padding-left: var(--s5); border-left: 1px solid var(--line-2); margin-left: 6px; }
 .tree-list li { margin: 0; padding: 2px 0 2px var(--s2); }
 .tree-list li.dir > span { font-weight: 550; }
 .filetree .tree-list { font: 13px/1.6 var(--mono); }
 /* ---------- commerce ---------- */
-.product { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.product { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--s4); align-items: start; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
 .product:not(:has(img)) { grid-template-columns: 1fr; }
-.product img { width: 96px; height: 96px; object-fit: cover; }
+.product img, .product .img-missing { width: 96px; height: 96px; object-fit: cover; background: var(--tile); }
 .product h4 { font-size: 1rem; }
 .product > div > * + * { margin-top: var(--s1); }
 .cell > .product { grid-template-columns: 1fr; }
-.cell > .product img { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.cell > .product img, .cell > .product .img-missing { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.cell > .product { flex: 1; }
 .price strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .price s { color: var(--ink-3); margin-left: var(--s2); font-size: .9em; }
 .price small { color: var(--ink-3); margin-left: var(--s1); }
@@ -464,17 +482,30 @@ figure > figcaption { font-weight: 600; font-size: .92em; margin-bottom: var(--s
 .cart tfoot th { text-align: right; font-weight: 600; }
 .cart tfoot td { font-weight: 600; }
 .cart > small { display: block; margin-top: var(--s2); color: var(--ink-3); }
-.compare .yes, .compare .no { font-size: 0; display: inline-block; width: 14px; height: 14px; position: relative; }
+.compare .yes, .compare .no { display: inline-block; width: 14px; height: 14px; position: relative; vertical-align: middle; }
 .compare .yes::after { content: ""; position: absolute; left: 3px; top: 2px; width: 8px; height: 4px; border-left: 2px solid var(--good); border-bottom: 2px solid var(--good); transform: rotate(-45deg); }
 .compare .no::after { content: ""; position: absolute; left: 2px; top: 6px; width: 10px; height: 2px; background: var(--ink-3); }
 /* ---------- scheduling ---------- */
 .calendar table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.calendar th { font-size: .75em; font-weight: 500; color: var(--ink-3); padding: var(--s1); }
+.calendar { container-type: inline-size; }
+.calendar th { font-size: max(12px, .75em); font-weight: 500; color: var(--ink-3); padding: var(--s1); }
 .calendar td { vertical-align: top; height: 64px; padding: var(--s1); border: 1px solid var(--line); font-size: .8em; }
 .calendar td > span { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .calendar td.on { background: var(--info-bg); }
 .calendar td.on > span { color: var(--info); font-weight: 600; }
-.calendar td small { display: block; margin-top: 2px; font-size: .92em; line-height: 1.3; overflow-wrap: anywhere; }
+.calendar td small { display: block; margin-top: 2px; font-size: max(12px, .92em); line-height: 1.3; hyphens: auto; }
+.cal-list { display: none; list-style: none; padding: 0; margin-top: var(--s3); font-size: .9em; }
+.cal-list li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: var(--s3); padding: var(--s1) 0; margin: 0; }
+.cal-list time { color: var(--info); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-list li.key { display: flex; align-items: center; gap: var(--s2); color: var(--ink-2); }
+.cal-list li.key::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--info); }
+/* A month on a phone: dots on the days, the events listed underneath. */
+@container (max-width: 520px) {
+  .calendar td { height: 40px; }
+  .calendar td small { display: none; }
+  .calendar td.on > span::after { content: ""; display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--info); margin-top: 3px; }
+  .cal-list { display: block; }
+}
 .event { padding: var(--s3) var(--s4); background: var(--tile); border-radius: var(--r); --tone: var(--ink-3); }
 .event > * + * { margin-top: 2px; }
 .event time { font-size: .82em; color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -535,3 +566,50 @@ figure > figcaption { font-weight: 600; font-size: .92em; margin-bottom: var(--s
 .qr svg { width: 200px; height: 200px; border-radius: var(--r-sm); }
 .qr figcaption { margin: 0; text-align: center; }
 .qr small { color: var(--ink-3); font-size: .78em; overflow-wrap: anywhere; text-align: center; }
+
+/* ================= Text that reads well at any width ================= */
+/* IDs, dates, times, versions and codes stay on one line (the renderer wraps them in .nb). */
+.nb { white-space: nowrap; }
+/* Long words may hyphenate in prose; nothing breaks mid-word otherwise. */
+p, li, dd, blockquote, .callout > * { hyphens: auto; overflow-wrap: break-word; }
+/* Link text is often a slug or a name: it breaks at its own hyphens, never at new ones. */
+a { hyphens: manual; }
+/* Table columns are narrow, so a cell breaks between words, never inside one. */
+td { overflow-wrap: break-word; }
+/* Running text and cells don't leave one word alone on their last line. */
+p, li, td, dd, blockquote { text-wrap-style: pretty; }
+/* Short labels and titles share their lines evenly instead of stranding a word. */
+h1, h2, h3, h4, strong, figcaption, legend, th, .stat .label, summary, .field > span { text-wrap: balance; }
+/* Small text never drops below 12px, however deep it sits. */
+.range small, td .btn, .btn.small, .field small, .stat .note, .stat .change, .chart .legend, .places small { font-size: max(12px, .8rem); }
+/* A chart comes drawn at up to three widths (the core's c-hi, c-mid, c-lo) and
+   the one nearest the space it has shows, so its labels stay readable from a
+   phone tile to a wide column. Without container queries the first one shows. */
+.chart-fit { container-type: inline-size; }
+.chart-fit > div:not(:first-child) { display: none; }
+@container (max-width: 460px) {
+  .chart-fit > div.c-hi:not(.c-mid) { display: none; }
+  .chart-fit > div.c-mid { display: block; }
+}
+@container (max-width: 340px) {
+  .chart-fit > div.c-mid { display: none; }
+  .chart-fit > div.c-lo { display: block; }
+}
+/* A picture that didn't load: its description in a quiet tile of the same size. */
+.img-missing { display: grid; place-items: center; text-align: center; padding: var(--s2); background: var(--tile); color: var(--ink-3); font-size: .8em; border-radius: var(--r); overflow-wrap: break-word; }
+.gallery .img-missing, .carousel .img-missing { aspect-ratio: 4 / 3; }
+.carousel .img-missing { flex: 0 0 85%; scroll-snap-align: start; }
+/* Text only screen readers get (a mark's meaning, say). */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Tables keep cells readable and scroll sideways rather than squeezing words into slivers. */
+.table table { min-width: 100%; }
+td:not(.num) { min-width: 12ch; }
+/* A table too wide for a phone scrolls rather than crushing every column:
+   short cells keep to one line, long ones wrap at a readable width. */
+.table { container-type: inline-size; }
+@container (max-width: 460px) {
+  .table th, .table td:not(.long) { white-space: nowrap; }
+  .table td.long { min-width: 24ch; }
+}
+.calendar td:not(.num), .heatmap td:not(.num) { min-width: 0; }
+.heatmap th, .heatmap td { font-size: max(12px, .85em); }

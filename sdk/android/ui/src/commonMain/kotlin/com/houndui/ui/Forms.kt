@@ -168,9 +168,9 @@ internal fun FieldView(node: UINode) {
                 Box {
                     FieldBox(Modifier.clickable(role = Role.DropdownList) { open = true }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Txt(value.ifEmpty { node.attr("placeholder") ?: "Choose" }, Type.body.copy(color = if (value.isEmpty()) c.ink3 else c.ink))
-                            Spacer(Modifier.weight(1f))
-                            Txt("▾", Type.footnote.copy(color = c.ink3))
+                            // The text takes what the arrow leaves, so a long placeholder never squeezes it.
+                            Txt(value.ifEmpty { node.attr("placeholder") ?: "Choose" }, Type.body.copy(color = if (value.isEmpty()) c.ink3 else c.ink), Modifier.weight(1f))
+                            Txt("▾", Type.footnote.copy(color = c.ink3), Modifier.padding(start = 8.dp))
                         }
                     }
                     DropdownMenu(open, { open = false }, containerColor = c.surface) {

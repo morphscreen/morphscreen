@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -64,6 +65,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.houndui.core.NodeData
 import com.houndui.core.UINode
@@ -210,19 +215,43 @@ internal fun timelineParts(text: String): Pair<String, String> {
     return if (i in 1..32) text.take(i) to text.substring(i + 2) else "" to text
 }
 
+/** The widest of these labels in this style, so a column of them lines up without breaking one. */
+@Composable
+private fun labelWidth(labels: List<String>, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val px = labels.maxOfOrNull { measurer.measure(keepIds(it), style, softWrap = false).size.width } ?: 0
+    return with(LocalDensity.current) { px.toDp() } + 1.dp
+}
+
 @Composable
 private fun TimelineView(node: UINode) {
     val c = colors
+    val parts = items(node).map { timelineParts(plainText(it)) }
+    val timeStyle = Type.footnote.copy(color = c.ink3, fontFeatureSettings = "tnum")
+    val timeW = labelWidth(parts.map { it.first }, timeStyle)
+    BoxWithConstraints {
+    // Dates beside the entries when they leave room; above them when they don't.
+    val stack = timeW > maxWidth * 0.4f
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Caption(node.attr("title"))
-        for (item in items(node)) {
-            val (time, what) = timelineParts(plainText(item))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Txt(time, Type.footnote.copy(color = c.ink3, fontFeatureSettings = "tnum"), Modifier.width(90.dp))
-                Box(Modifier.size(7.dp).background(c.ink, CircleShape))
-                Txt(what)
+        for ((time, what) in parts) {
+            if (stack) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.padding(top = 6.dp).size(7.dp).background(c.ink, CircleShape))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (time.isNotEmpty()) Txt(time, timeStyle)
+                        Txt(what)
+                    }
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(time, timeStyle, Modifier.width(timeW.coerceAtLeast(56.dp)))
+                    Box(Modifier.size(7.dp).background(c.ink, CircleShape))
+                    Txt(what)
+                }
             }
         }
+    }
     }
 }
 
@@ -561,6 +590,10 @@ private fun CalendarView(node: UINode) {
         ?: marked.firstOrNull()?.first?.let { it.first to it.second } ?: (2026 to 1)
     val lead = ((epochDays(y, m, 1) + 3) % 7 + 7).toInt() % 7
     val cells = List(lead) { 0 } + (1..monthLength(y, m)).toList()
+    // On a phone a day is too narrow for its events: a dot marks the day and
+    // the events are listed under the month (as on the web).
+    BoxWithConstraints {
+    val narrow = (maxWidth - 12.dp) / 7 < 64.dp
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Txt(node.attr("title") ?: "${MONTH_NAMES[m - 1]} $y", Type.callout.copy(fontWeight = FontWeight.SemiBold))
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { for (d in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) Txt(d, Type.caption2.copy(color = c.ink3), Modifier.weight(1f).padding(start = 4.dp)) }
@@ -576,11 +609,32 @@ private fun CalendarView(node: UINode) {
                             .padding(4.dp),
                     ) {
                         if (day > 0) Txt("$day", Type.caption.copy(color = if (on != null) c.info else c.ink3, fontWeight = if (on != null) FontWeight.SemiBold else FontWeight.Normal))
-                        if (on != null) Txt(on, Type.caption2, maxLines = 2)
+                        if (on != null) {
+                            if (narrow) Box(Modifier.padding(top = 3.dp).size(5.dp).background(c.info, CircleShape))
+                            else Txt(on, Type.caption2, maxLines = 2)
+                        }
                     }
                 }
             }
         }
+        if (narrow) {
+            val shown = marked.filter { it.first.first == y && it.first.second == m }
+            if (shown.size > 1 && shown.all { it.second == shown[0].second }) {
+                // Every day says the same thing: name it once, beside its dot.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(5.dp).background(c.info, CircleShape))
+                    Txt(shown[0].second, Type.footnote.copy(color = c.ink2))
+                }
+            } else {
+                for ((d, what) in shown) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Txt("${d.third} ${MONTH_NAMES[m - 1].take(3)}", Type.footnote.copy(color = c.ink3, fontFeatureSettings = "tnum"), Modifier.width(52.dp))
+                        Txt(what, Type.footnote, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
     }
 }
 
@@ -606,12 +660,16 @@ private fun EventView(node: UINode) {
 @Composable
 private fun AgendaView(node: UINode) {
     val c = colors
+    val rows = table(node)?.rows ?: emptyList()
+    val timeStyle = Type.callout.copy(color = c.ink3, fontFeatureSettings = "tnum")
+    // As wide as the longest time ("09:00–09:30"), within reason.
+    val timeW = labelWidth(rows.map { it.firstOrNull() ?: "" }, timeStyle).coerceIn(48.dp, 140.dp)
     Column {
         Caption(node.attr("title"))
-        (table(node)?.rows ?: emptyList()).forEachIndexed { k, r ->
+        rows.forEachIndexed { k, r ->
             if (k > 0) Rule()
             Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Txt(r.firstOrNull() ?: "", Type.callout.copy(color = c.ink3, fontFeatureSettings = "tnum"), Modifier.width(60.dp))
+                Txt(r.firstOrNull() ?: "", timeStyle, Modifier.width(timeW))
                 Txt(r.drop(1).joinToString(" · "))
             }
         }
@@ -764,6 +822,7 @@ private fun MathView(node: UINode) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CitationView(node: UINode) {
     val c = colors
@@ -771,7 +830,8 @@ private fun CitationView(node: UINode) {
     val shape = RoundedCornerShape(Radius)
     Column(Modifier.fillMaxWidth().border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (node.spans.isNotEmpty()) Txt(inlineText(node.spans), Type.body.copy(color = c.ink2))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Title, then source and date: on the same line when they fit, under it when not.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val href = node.attr("href")?.takeIf(::safeHref)
             Txt(
                 node.attr("title") ?: "",

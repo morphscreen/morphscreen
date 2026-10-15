@@ -44,18 +44,20 @@ internal fun columnsPlan(items: List<UINode>): Pair<Int, Boolean> {
 }
 
 /**
- * Cells in rows of `perRow`, each row as even as the count allows. Below
- * `compact` wide it uses two columns, or one for rich content.
+ * Cells in rows of up to `perRow` (fewer when cells would get narrower than
+ * `minWidth`), each row as even as the count allows; the core picks both
+ * numbers from what the cells hold.
  */
 @Composable
-internal fun ColumnsLayout(perRow: Int, rich: Boolean, modifier: Modifier = Modifier, spacing: Dp = 12.dp, compact: Dp = 560.dp, content: @Composable () -> Unit) {
-    Layout(content, modifier, ColumnsPolicy(perRow, rich, spacing, compact))
+internal fun ColumnsLayout(perRow: Int, minWidth: Dp, modifier: Modifier = Modifier, spacing: Dp = 12.dp, content: @Composable () -> Unit) {
+    Layout(content, modifier, ColumnsPolicy(perRow, minWidth, spacing))
 }
 
-private class ColumnsPolicy(val perRow: Int, val rich: Boolean, val spacing: Dp, val compact: Dp) : MeasurePolicy {
-    private fun rows(count: Int, width: Int, compactPx: Int): List<IntRange> {
+private class ColumnsPolicy(val perRow: Int, val minWidth: Dp, val spacing: Dp) : MeasurePolicy {
+    /** Up to perRow cells a row, fewer when a cell would get narrower than minWidth. */
+    private fun rows(count: Int, width: Int, minPx: Int, gapPx: Int): List<IntRange> {
         var per = maxOf(1, perRow)
-        if (width < compactPx) per = minOf(per, if (rich) 1 else 2)
+        if (minPx > 0) per = minOf(per, maxOf(1, (width + gapPx) / (minPx + gapPx)))
         val rowCount = ceil(count / per.toDouble()).toInt()
         if (rowCount == 0) return emptyList()
         val out = ArrayList<IntRange>()
@@ -73,11 +75,13 @@ private class ColumnsPolicy(val perRow: Int, val rich: Boolean, val spacing: Dp,
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else 700.dp.roundToPx()
         val gap = spacing.roundToPx()
-        val placed = rows(measurables.size, width, compact.roundToPx()).map { row ->
+        val placed = rows(measurables.size, width, minWidth.roundToPx(), spacing.roundToPx()).map { row ->
             val w = cellWidth(width, row.count(), gap)
-            // Every cell in the row as tall as the tallest.
+            // Every cell in the row as tall as the tallest. Intrinsics can come in
+            // short (rows of text inside rows), so a cell may still grow past
+            // them: never cut off.
             val h = row.maxOf { measurables[it].maxIntrinsicHeight(w) }
-            row.map { measurables[it].measure(Constraints(minWidth = w, maxWidth = w, minHeight = h, maxHeight = maxOf(h, measurables[it].minIntrinsicHeight(w)))) }
+            row.map { measurables[it].measure(Constraints(minWidth = w, maxWidth = w, minHeight = h)) }
         }
         val height = placed.sumOf { r -> r.maxOf { it.height } } + gap * (placed.size - 1).coerceAtLeast(0)
         return layout(width, height) {
@@ -95,7 +99,7 @@ private class ColumnsPolicy(val perRow: Int, val rich: Boolean, val spacing: Dp,
 
     private fun IntrinsicMeasureScope.heightFor(measurables: List<IntrinsicMeasurable>, width: Int): Int {
         val gap = spacing.roundToPx()
-        val rs = rows(measurables.size, width, compact.roundToPx())
+        val rs = rows(measurables.size, width, minWidth.roundToPx(), spacing.roundToPx())
         return rs.sumOf { row -> row.maxOf { measurables[it].maxIntrinsicHeight(cellWidth(width, row.count(), gap)) } } + gap * (rs.size - 1).coerceAtLeast(0)
     }
 

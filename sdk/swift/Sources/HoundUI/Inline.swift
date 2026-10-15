@@ -14,6 +14,35 @@ func plainText(_ spans: [Span]) -> String {
     }.joined()
 }
 
+/// IDs, dates, times, versions and codes (a token with a digit and a - / : .
+/// or _ inside) kept on one line: a word joiner after each of those marks.
+func keepIDs(_ t: String) -> String {
+    var t = t
+    // A dash between words ("lobbying—Microsoft"): the line may break after it, never before it.
+    if t.contains("\u{2014}") || t.contains("\u{2013}") {
+        var out = ""
+        var prev: Character = " "
+        for c in t {
+            if c == "\u{2014}" || c == "\u{2013}", !prev.isWhitespace { out.append("\u{2060}") }
+            out.append(c)
+            prev = c
+        }
+        t = out
+    }
+    guard t.contains(where: \.isNumber) else { return t }
+    return t.split(separator: " ", omittingEmptySubsequences: false).map { tok -> String in
+        let core = tok.trimmingCharacters(in: CharacterSet(charactersIn: "()[],;\"'"))
+        let marks: Set<Character> = ["-", "/", ":", ".", "_", "\u{2013}"]
+        guard (3...32).contains(core.count), core.contains(where: \.isNumber), core.contains(where: { marks.contains($0) }), !core.contains("://") else { return String(tok) }
+        var out = ""
+        for c in tok {
+            out.append(c)
+            if marks.contains(c) { out.append("\u{2060}") }
+        }
+        return out
+    }.joined(separator: " ")
+}
+
 /// Text for spans. `base` is the font of the block they sit in.
 func inlineText(_ spans: [Span], base: Font = .body) -> Text {
     spans.reduce(Text("")) { acc, s in acc + segment(s, base: base) }
@@ -22,7 +51,7 @@ func inlineText(_ spans: [Span], base: Font = .body) -> Text {
 private func segment(_ s: Span, base: Font) -> Text {
     switch s {
     case let .text(t):
-        return Text(t)
+        return Text(keepIDs(t))
     case let .code(t):
         return Text(t).font(.system(.callout, design: .monospaced)).foregroundColor(Theme.ink2)
     case .lineBreak:

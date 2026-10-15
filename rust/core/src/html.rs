@@ -33,9 +33,80 @@ pub fn esc(s: &str) -> String {
     o
 }
 
+/// Escaped text with IDs, dates, times, versions and codes (a token with a
+/// digit and a - / : . or _ inside, like 2024-01-18, 14:22, ap-southeast-1,
+/// INC-2024-0847) kept on one line: a line break inside one reads as two
+/// values.
+pub fn keep_ids(t: &str) -> String {
+    let mut o = String::with_capacity(t.len() + 16);
+    let mut start = 0;
+    let bytes = t.as_bytes();
+    let mut i = 0;
+    while i <= bytes.len() {
+        let end = i == bytes.len() || bytes[i].is_ascii_whitespace();
+        if end {
+            if start < i {
+                let tok = &t[start..i];
+                let core = tok.trim_matches(|c: char| matches!(c, '(' | ')' | ',' | ';' | '"' | '\'' | '[' | ']'));
+                let id = core.chars().count() >= 3
+                    && core.chars().count() <= 32
+                    && core.chars().any(|c| c.is_ascii_digit())
+                    && core.trim_end_matches(['.', ':']).chars().any(|c| matches!(c, '-' | '/' | ':' | '.' | '_' | '\u{2013}'))
+                    && !core.contains("://");
+                if id {
+                    o.push_str("<span class=\"nb\">");
+                    o.push_str(&esc(tok));
+                    o.push_str("</span>");
+                } else if tok.chars().count() > 32 && tok.contains(['/', ';']) {
+                    // A long URL, path or code: it may break after a slash, never inside a part.
+                    let mut first = true;
+                    for part in tok.split_inclusive(['/', ';']) {
+                        if !first {
+                            o.push_str("<wbr>");
+                        }
+                        first = false;
+                        if part.chars().count() > 1 && part.chars().any(|c| c.is_ascii_digit() || matches!(c, '-' | '_' | '.')) {
+                            o.push_str("<span class=\"nb\">");
+                            o.push_str(&esc(part));
+                            o.push_str("</span>");
+                        } else {
+                            o.push_str(&esc(part));
+                        }
+                    }
+                } else {
+                    // A dash between words ("lobbying—Microsoft"): the line may break
+                    // after it, never before it.
+                    let mut rest = tok;
+                    while let Some(p) = rest.find(['\u{2014}', '\u{2013}']) {
+                        let cut = p + 3;
+                        if p == 0 {
+                            o.push_str(&esc(&rest[..cut]));
+                        } else {
+                            o.push_str("<span class=\"nb\">");
+                            o.push_str(&esc(&rest[..cut]));
+                            o.push_str("</span>");
+                        }
+                        rest = &rest[cut..];
+                    }
+                    o.push_str(&esc(rest));
+                }
+            }
+            if i < bytes.len() {
+                o.push(bytes[i] as char);
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    o
+}
+
 fn title(s: &str) -> String {
     dashes(&esc(s))
 }
+
+/// A table cell longer than this wraps on a phone; shorter ones stay on one line.
+const LONG_CELL: usize = 32;
 
 /// The width a chart is shown at, so its 12px text stays 12px.
 const CONTENT_WIDTH: f64 = 700.0;
@@ -153,7 +224,7 @@ impl R<'_> {
         let mut o = String::new();
         for s in spans {
             match s {
-                Span::Text(t) => o.push_str(&esc(t)),
+                Span::Text(t) => o.push_str(&keep_ids(t)),
                 Span::Code(t) => {
                     o.push_str("<code>");
                     o.push_str(&esc(t));
@@ -293,7 +364,7 @@ impl R<'_> {
                     Some(Data::Align(a)) => a.clone(),
                     _ => Vec::new(),
                 };
-                let c = |k: usize| if align.get(k).copied().unwrap_or(false) { " class=\"num\"" } else { "" };
+                let num = |k: usize| align.get(k).copied().unwrap_or(false);
                 let rows = n.children.clone();
                 let mut head = String::new();
                 let mut body = String::new();
@@ -303,7 +374,11 @@ impl R<'_> {
                     for (k, &cell) in cells_.iter().enumerate() {
                         let inner = self.spans(&self.nodes[cell].spans);
                         let tag = if ri == 0 { "th" } else { "td" };
-                        tr.push_str(&format!("<{tag}{}>{inner}</{tag}>", c(k)));
+                        // On a phone short cells keep to one line; long ones wrap (theme.css).
+                        let mut text = String::new();
+                        crate::inline::plain(&self.nodes[cell].spans, &mut text);
+                        let class = if num(k) { " class=\"num\"" } else if ri > 0 && text.chars().count() > LONG_CELL { " class=\"long\"" } else { "" };
+                        tr.push_str(&format!("<{tag}{class}>{inner}</{tag}>"));
                     }
                     tr.push_str("</tr>");
                     if ri == 0 {
@@ -511,6 +586,25 @@ impl R<'_> {
                 format!("<div class=\"gallery\">{inner}</div>")
             }
             "Chart" => match &n.data {
+                // A chart drawn for a wide column, scaled down on a phone, has
+                // unreadable labels; it also comes drawn for a tablet column and
+                // a phone tile, and the theme shows whichever is nearest the space
+                // it has (no script): over 460px, 341 to 460, 340 and under.
+                Some(Data::Table { columns, rows }) if self.chart_width > 300.0 => {
+                    let saved = self.chart_width;
+                    let mut sizes = vec![(saved, if saved > 460.0 { "c-hi" } else { "c-hi c-mid" })];
+                    if saved > 460.0 {
+                        sizes.push((380.0, "c-mid"));
+                    }
+                    sizes.push((260.0, "c-lo"));
+                    let mut o = String::from("<div class=\"chart-fit\">");
+                    for (w, class) in sizes {
+                        self.chart_width = w;
+                        o.push_str(&format!("<div class=\"{class}\">{}</div>", self.chart(n, columns, rows)));
+                    }
+                    self.chart_width = saved;
+                    o + "</div>"
+                }
                 Some(Data::Table { columns, rows }) => self.chart(n, columns, rows),
                 _ => String::new(),
             },
@@ -714,19 +808,13 @@ impl R<'_> {
             }
             return format!("<div class=\"actions\">{o}</div>");
         }
-        let k = items.len();
         let is_text = |n: &Node| n.run;
         let all_stats = items.iter().all(|&c| !is_text(self.n(c)) && self.n(c).ty == "Stat");
-        let (per_row, rich) = self.layout(&items);
-        let rows = k.div_ceil(per_row);
-        let even = k % per_row == 0;
-        let mut span: Vec<usize> = Vec::new();
-        for r in 0..rows {
-            let size = k / rows + if r < k % rows { 1 } else { 0 };
-            for _ in 0..size {
-                span.push(12 / size.max(1));
-            }
-        }
+        // The core's plan (crate::layout): the most cells a row holds and how
+        // narrow a cell may get; the theme's flex rows do the rest at any width.
+        let plan = crate::layout::columns(self.nodes, &items);
+        let per_row = plan.per;
+        let (_, rich) = self.layout(&items);
         let saved = self.chart_width;
         if per_row > 1 {
             self.chart_width = round((saved - 12.0 * (per_row as f64 - 1.0)) / per_row as f64 - if rich { 32.0 } else { 0.0 });
@@ -737,7 +825,10 @@ impl R<'_> {
             let tile = (720.0 - (per_row as f64 - 1.0) * 12.0) / per_row as f64 - 32.0;
             items.iter().any(|&c| js_len(self.n(c).attr("label").unwrap_or("")) as f64 * 6.6 > tile)
         };
-        let mut classes = vec!["cols".to_string(), if even { format!("n{per_row}") } else { "n12".into() }];
+        let mut classes = vec!["cols".to_string(), format!("n{per_row}")];
+        if plan.min > 0 {
+            classes.push(format!("m{}", plan.min));
+        }
         if rich {
             classes.push("rich".into());
         }
@@ -760,10 +851,9 @@ impl R<'_> {
             classes.push(v.into());
         }
         let mut cells_html = String::new();
-        for (idx, &c) in items.iter().enumerate() {
+        for &c in &items {
             let inner = self.node(c, depth);
-            let w = if even { String::new() } else { format!(" w{}", span.get(idx).copied().unwrap_or(12)) };
-            cells_html.push_str(&format!("<div class=\"cell{w}\">{inner}</div>"));
+            cells_html.push_str(&format!("<div class=\"cell\">{inner}</div>"));
         }
         self.chart_width = saved;
         format!("<div class=\"{}\">{cells_html}</div>", classes.join(" "))
@@ -909,7 +999,10 @@ impl R<'_> {
             lo = ticks[0];
             hi = ticks[ticks.len() - 1];
             let tl = tick_fmt(&ticks);
-            let l = if spark { 2.0 } else if horizontal { (w * 0.3).min(120.0) } else { 40.0 };
+            // Category labels on the left: as wide as the longest one needs (12px
+            // text, about 7 units a character), within a quarter to a half of the width.
+            let longest = labels.iter().map(|s| js_len(s)).max().unwrap_or(0).min(24) as f64;
+            let l = if spark { 2.0 } else if horizontal { (longest * 7.0 + 12.0).clamp(w * 0.25, w * 0.5).min(180.0) } else { 40.0 };
             let rr = if spark { 2.0 } else { 8.0 };
             let t = if spark { 4.0 } else { 8.0 };
             let b = if spark { 4.0 } else if horizontal { 24.0 } else { 28.0 };
@@ -943,7 +1036,8 @@ impl R<'_> {
                             f1(hh - 2.0)
                         ));
                     }
-                    let shown = if js_len(lab) > 16 { format!("{}…", js_slice(lab, 15)) } else { lab.clone() };
+                    let fit = (((l - 8.0) / 7.4) as usize).max(4);
+                    let shown = if js_len(lab) > fit { format!("{}…", js_slice(lab, fit - 1)) } else { lab.clone() };
                     svg.push_str(&format!("<text x=\"{}\" y=\"{}\" text-anchor=\"end\">{}</text>", num_str(l - 8.0), f1(t + i as f64 * bh + bh / 2.0 + 4.0), esc(&shown)));
                 }
             } else {

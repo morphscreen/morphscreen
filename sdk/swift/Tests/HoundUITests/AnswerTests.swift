@@ -120,6 +120,14 @@ final class FormTests: XCTestCase {
         XCTAssertEqual(options(nil), [])
     }
 
+    func testIDsAndDashesKeepTogether() {
+        let j = "\u{2060}"
+        XCTAssertEqual(keepIDs("Order WO-2025 shipped"), "Order WO-\(j)2025 shipped")
+        XCTAssertEqual(keepIDs("a well-known fix"), "a well-known fix")
+        XCTAssertEqual(keepIDs("lobbying\u{2014}Microsoft"), "lobbying\(j)\u{2014}Microsoft")
+        XCTAssertEqual(keepIDs("Z\u{a0}\u{2014} ok"), "Z\u{a0}\u{2014} ok")
+    }
+
     func testSubmitCarriesTypedValues() throws {
         let a = try Answer()
         a.push("<Form name=\"rsvp\">\n<Input label=\"Name\" />\n<Switch label=\"Vegetarian\" />\n<Button>Send</Button>\n</Form>\n")

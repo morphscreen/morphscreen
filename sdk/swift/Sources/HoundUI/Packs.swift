@@ -138,12 +138,15 @@ struct TimelineList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             caption(node.attr("title"))
-            ForEach(Array(listData(node).enumerated()), id: \.offset) { _, item in
-                let (when, what) = timelineParts(plainText(item))
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(when).font(.footnote).monospacedDigit().foregroundColor(Theme.ink3).frame(width: 90, alignment: .leading)
-                    Circle().fill(Theme.ink).frame(width: 7, height: 7)
-                    Text(what).fixedSize(horizontal: false, vertical: true)
+            // The date column is as wide as its longest date, so none of them splits.
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                ForEach(Array(listData(node).enumerated()), id: \.offset) { _, item in
+                    let (when, what) = timelineParts(plainText(item))
+                    GridRow(alignment: .firstTextBaseline) {
+                        Text(keepIDs(when)).font(.footnote).monospacedDigit().foregroundColor(Theme.ink3)
+                        Circle().fill(Theme.ink).frame(width: 7, height: 7)
+                        Text(what).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             }
         }
@@ -489,6 +492,7 @@ struct CompareView: View {
 
 struct CalendarView: View {
     let node: UINode
+    @State private var width: CGFloat = 700
     var body: some View {
         let rows = tableData(node).rows
         let marked: [(DateComponents, String)] = rows.compactMap { r in
@@ -507,6 +511,10 @@ struct CalendarView: View {
         let lead = (cal.component(.weekday, from: first) + 5) % 7
         let cells: [Int?] = Array(repeating: nil, count: lead) + (1...len).map { $0 }
         let title = node.attr("title") ?? DateFormatter().monthSymbols[ym.1 - 1] + " \(ym.0)"
+        // On a phone a day is too narrow for its events: a dot marks it and the
+        // events are listed under the month, or named once if they're all the same.
+        let narrow = (width - 12) / 7 < 64
+        let shown = marked.filter { $0.0.year == ym.0 && $0.0.month == ym.1 }
         return VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.subheadline.weight(.semibold))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 2) {
@@ -515,16 +523,34 @@ struct CalendarView: View {
                     let on = day.flatMap { d in marked.first { $0.0.year == ym.0 && $0.0.month == ym.1 && $0.0.day == d }?.1 }
                     VStack(alignment: .leading, spacing: 2) {
                         if let day { Text("\(day)").font(.caption).fontWeight(on == nil ? .regular : .semibold).foregroundColor(on == nil ? Theme.ink3 : Theme.info) }
-                        if let on { Text(on).font(.caption2).lineLimit(2) }
+                        if let on {
+                            if narrow { Circle().fill(Theme.info).frame(width: 5, height: 5).padding(.top, 1) } else { Text(on).font(.caption2).lineLimit(2) }
+                        }
                         Spacer(minLength: 0)
                     }
                     .padding(4)
-                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: narrow ? 40 : 52, alignment: .topLeading)
                     .background(on == nil ? Color.clear : Theme.infoBg)
                     .overlay(Rectangle().stroke(day == nil ? Color.clear : Theme.line))
                 }
             }
+            if narrow {
+                if shown.count > 1, shown.allSatisfy({ $0.1 == shown[0].1 }) {
+                    HStack(spacing: 8) {
+                        Circle().fill(Theme.info).frame(width: 5, height: 5)
+                        Text(shown[0].1).font(.footnote).foregroundColor(Theme.ink2)
+                    }
+                } else {
+                    ForEach(Array(shown.enumerated()), id: \.offset) { _, e in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text("\(e.0.day ?? 0) \(DateFormatter().shortMonthSymbols[ym.1 - 1])").font(.footnote.weight(.semibold)).monospacedDigit().foregroundColor(Theme.info).frame(width: 52, alignment: .leading)
+                            Text(e.1).font(.footnote)
+                        }
+                    }
+                }
+            }
         }
+        .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = $1 } })
     }
 }
 
@@ -556,13 +582,15 @@ struct AgendaView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             caption(node.attr("title")).padding(.bottom, 6)
-            ForEach(Array(tableData(node).rows.enumerated()), id: \.offset) { k, r in
-                if k > 0 { Divider() }
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(r.first ?? "").font(.callout).monospacedDigit().foregroundColor(Theme.ink3).frame(width: 60, alignment: .leading)
-                    Text(r.dropFirst().joined(separator: " · "))
+            // The time column is as wide as its longest time ("09:00–09:30").
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
+                ForEach(Array(tableData(node).rows.enumerated()), id: \.offset) { k, r in
+                    if k > 0 { Divider() }
+                    GridRow(alignment: .firstTextBaseline) {
+                        Text(keepIDs(r.first ?? "")).font(.callout).monospacedDigit().foregroundColor(Theme.ink3).padding(.vertical, 8)
+                        Text(r.dropFirst().joined(separator: " · ")).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-                .padding(.vertical, 8)
             }
         }
     }
@@ -777,18 +805,27 @@ struct CitationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !node.spans.isEmpty { inlineText(node.spans).foregroundColor(Theme.ink2).fixedSize(horizontal: false, vertical: true) }
-            HStack(spacing: 6) {
-                if let h = node.attr("href"), let url = URL(string: h), ["http", "https"].contains(url.scheme ?? "") {
-                    Button(node.attr("title") ?? h) { openURL(url) }.buttonStyle(.plain).underline().font(.footnote.weight(.medium))
-                } else {
-                    Text(node.attr("title") ?? "").font(.footnote.weight(.medium))
-                }
-                Text([node.attr("source"), node.attr("date")].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundColor(Theme.ink3)
+            // Title, then source and date: on one line when they fit, under it when not.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { source; meta }
+                VStack(alignment: .leading, spacing: 2) { source; meta }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.vertical, 12)
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+    }
+
+    @ViewBuilder private var source: some View {
+        if let h = node.attr("href"), let url = URL(string: h), ["http", "https"].contains(url.scheme ?? "") {
+            Button(node.attr("title") ?? h) { openURL(url) }.buttonStyle(.plain).underline().font(.footnote.weight(.medium))
+        } else {
+            Text(node.attr("title") ?? "").font(.footnote.weight(.medium))
+        }
+    }
+
+    private var meta: some View {
+        Text(keepIDs([node.attr("source"), node.attr("date")].compactMap { $0 }.joined(separator: " · "))).font(.caption).foregroundColor(Theme.ink3)
     }
 }
 

@@ -3,18 +3,18 @@
 
 import SwiftUI
 
-/// Cells in rows of `perRow`, each row as even as the count allows, every
-/// cell in a row the same height. Below `compactWidth` it uses two columns,
-/// or one for rich content.
+/// Cells in rows of up to `perRow` (fewer when cells would get narrower than
+/// `minWidth`), each row as even as the count allows, every cell in a row the
+/// same height. The core picks both numbers from what the cells hold.
 struct ColumnsLayout: Layout {
     var perRow: Int
-    var rich: Bool
+    /// The narrowest a cell may get; a row drops a column before cells get narrower.
+    var minWidth: CGFloat
     var spacing: CGFloat = 12
-    var compactWidth: CGFloat = 560
 
     private func rows(count: Int, width: CGFloat) -> [Range<Int>] {
         var per = max(1, perRow)
-        if width < compactWidth { per = min(per, rich ? 1 : 2) }
+        if minWidth > 0 { per = min(per, max(1, Int((width + spacing) / (minWidth + spacing)))) }
         let rowCount = Int((Double(count) / Double(per)).rounded(.up))
         guard rowCount > 0 else { return [] }
         var out: [Range<Int>] = []

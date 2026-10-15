@@ -3,7 +3,7 @@
 //! the renderer it needs no JavaScript: the web SDK enhances some of these
 //! (live countdowns, a signature pad, embeds loaded on request).
 
-use super::{chart_num, esc, list, slug, title, tone, R};
+use super::{chart_num, esc, keep_ids, list, slug, title, tone, R};
 use crate::inline::{self, Span};
 use crate::jsnum::{encode_uri_component, fixed_num, num_str, number};
 use crate::tree::{Data, Node};
@@ -24,7 +24,8 @@ const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 
 fn caption(t: Option<&str>) -> String {
     match t {
-        Some(t) if !t.trim().is_empty() => format!("<figcaption>{}</figcaption>", title(t)),
+        // Captions follow the text rules: IDs whole, long URLs broken at their slashes.
+        Some(t) if !t.trim().is_empty() => format!("<figcaption>{}</figcaption>", keep_ids(&crate::text::dashes(t))),
         _ => String::new(),
     }
 }
@@ -220,7 +221,9 @@ impl R<'_> {
             // ---------- data ----------
             "KeyValue" => {
                 let (_, rows) = table().unwrap_or_default();
-                let mut o = format!("<figure class=\"kv\">{}<dl>", caption(a("title")));
+                // Long values go under their keys on a phone (theme.css).
+                let long = rows.iter().any(|r| r.get(1..).map(|x| x.iter().map(|c| c.chars().count()).sum::<usize>()).unwrap_or(0) > 40);
+                let mut o = format!("<figure class=\"kv{}\">{}<dl>", if long { " long" } else { "" }, caption(a("title")));
                 for r in rows {
                     let k = r.first().cloned().unwrap_or_default();
                     let v = r.get(1..).map(|x| x.join(" \u{b7} ")).unwrap_or_default();
@@ -235,7 +238,7 @@ impl R<'_> {
                         Some((t, w)) if t.chars().count() <= 32 => (t, w),
                         _ => ("", item),
                     };
-                    o.push_str(&format!("<li><time>{}</time><span>{}</span></li>", esc(t), self.spans(&inline::parse(what))));
+                    o.push_str(&format!("<li><time>{}</time><span>{}</span></li>", keep_ids(t), self.spans(&inline::parse(what))));
                 }
                 o + "</ol></figure>"
             }
@@ -385,8 +388,8 @@ impl R<'_> {
             "Compare" => {
                 let (cols, rows) = table().unwrap_or_default();
                 let mark = |c: &str| match c.trim().to_ascii_lowercase().as_str() {
-                    "yes" | "y" | "true" | "\u{2713}" | "\u{2714}" | "x" => Some("<span class=\"yes\">Yes</span>"),
-                    "no" | "n" | "false" | "\u{2717}" | "\u{2718}" | "-" | "\u{2014}" => Some("<span class=\"no\">No</span>"),
+                    "yes" | "y" | "true" | "\u{2713}" | "\u{2714}" | "x" => Some("<span class=\"yes\"><span class=\"sr\">Yes</span></span>"),
+                    "no" | "n" | "false" | "\u{2717}" | "\u{2718}" | "-" | "\u{2014}" => Some("<span class=\"no\"><span class=\"sr\">No</span></span>"),
                     _ => None,
                 };
                 let mut o = format!("<figure class=\"compare\">{}<div class=\"table\" tabindex=\"0\"><table><thead><tr>", caption(a("title")));
@@ -449,7 +452,22 @@ impl R<'_> {
                 for _ in 0..tail {
                     o.push_str("<td></td>");
                 }
-                o + "</tr></tbody></table></figure>"
+                o.push_str("</tr></tbody></table>");
+                // On a phone a day is too narrow for its events: they're listed under
+                // the month, or, when every day says the same thing, named once.
+                let shown: Vec<_> = marked.iter().filter(|((yy, mm, _), _)| *yy == y && *mm == m).collect();
+                let mut list = String::new();
+                if shown.len() > 1 && shown.iter().all(|(_, t)| *t == shown[0].1) {
+                    list.push_str(&format!("<li class=\"key\"><span>{}</span></li>", esc(&shown[0].1)));
+                } else {
+                    for ((_, _, dd), t) in &shown {
+                        list.push_str(&format!("<li><time>{} {}</time><span>{}</span></li>", dd, MONTHS[(m - 1) as usize], esc(t)));
+                    }
+                }
+                if !list.is_empty() {
+                    o.push_str(&format!("<ul class=\"cal-list\">{list}</ul>"));
+                }
+                o + "</figure>"
             }
             "Event" => {
                 let body = self.spans(&n.spans);
@@ -496,7 +514,7 @@ impl R<'_> {
                 let mut o = format!("<figure class=\"agenda\">{}<ol>", caption(a("title")));
                 for r in &rows {
                     let rest = r.get(1..).map(|x| x.join(" \u{b7} ")).unwrap_or_default();
-                    o.push_str(&format!("<li><time>{}</time><span>{}</span></li>", esc(r.first().map(String::as_str).unwrap_or("")), self.spans(&inline::parse(&rest))));
+                    o.push_str(&format!("<li><time>{}</time><span>{}</span></li>", keep_ids(r.first().map(String::as_str).unwrap_or("")), self.spans(&inline::parse(&rest))));
                 }
                 o + "</ol></figure>"
             }
@@ -516,7 +534,7 @@ impl R<'_> {
                 match embed_url(src) {
                     // Nothing from the host loads until the user asks (the web SDK swaps in the player).
                     Some((player, host)) => format!("<figure class=\"embed\" data-player=\"{}\"><a href=\"{}\" rel=\"noopener\"><strong>{label}</strong><small>Play on {host}</small></a></figure>", esc(&player), s("src")),
-                    None => format!("<figure class=\"embed\"><a href=\"{}\" rel=\"noopener\"><strong>{label}</strong><small>{}</small></a></figure>", s("src"), s("src")),
+                    None => format!("<figure class=\"embed\"><a href=\"{}\" rel=\"noopener\"><strong>{label}</strong><small>{}</small></a></figure>", s("src"), keep_ids(a("src").unwrap_or(""))),
                 }
             }
             "Carousel" => {
@@ -687,7 +705,7 @@ impl R<'_> {
                     "<figure class=\"qr\"><svg viewBox=\"0 0 {size} {size}\" role=\"img\" aria-label=\"QR code: {}\" shape-rendering=\"crispEdges\"><rect width=\"{size}\" height=\"{size}\" fill=\"#fff\"/><path d=\"{path}\" fill=\"#000\"/></svg>{}<small>{}</small></figure>",
                     s("value"),
                     caption(a("label")),
-                    s("value")
+                    keep_ids(a("value").unwrap_or(""))
                 )
             }
             _ => return None,

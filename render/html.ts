@@ -222,6 +222,9 @@ function safeUrl(u: string, image: boolean): boolean {
   return image && scheme === "data" && /^\s*data:image\/(png|jpe?g|gif|webp|avif);/i.test(u);
 }
 
+/** Roughly the length of a cell's text once markup is gone (tags, emphasis marks). */
+const plainLength = (s: string) => s.replace(/<[^>]*>/g, "").replace(/[*_`]/g, "").trim().length;
+
 function inline(s: string): string {
   // Inline components first, protected from escaping.
   const parts: string[] = [];
@@ -252,7 +255,7 @@ function inline(s: string): string {
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*\w])\*([^*\n]+)\*/g, "$1<em>$2</em>")
     .replace(/(^|\W)_([^_\n]+)_(?=\W|$)/g, "$1<em>$2</em>");
-  return out.replace(/\u0002(\d+)\u0002/g, (_m, k) => parts[Number(k)]);
+  return keepIds(out).replace(/\u0002(\d+)\u0002/g, (_m, k) => parts[Number(k)]);
 }
 
 /** A row's cells; a pipe inside a component tag or a code span doesn't split. */
@@ -325,7 +328,7 @@ function markdown(text: string, depth: number): string {
       const c = (k: number) => (numeric[k] ? ' class="num"' : "");
       out.push(
         `<div class="table"><table><thead><tr>${head.map((h, k) => `<th${c(k)}>${inline(h)}</th>`).join("")}</tr></thead><tbody>${body
-          .map((r) => `<tr>${r.map((v, k) => `<td${c(k)}>${inline(v)}</td>`).join("")}</tr>`)
+          .map((r) => `<tr>${r.map((v, k) => `<td${c(k) || (plainLength(v) > 32 ? ' class="long"' : "")}>${inline(v)}</td>`).join("")}</tr>`)
           .join("")}</tbody></table></div>`,
       );
       continue;
@@ -594,6 +597,67 @@ function labelsWrap(items: Child[], cols: number): boolean {
 }
 
 /** Widest Markdown table inside a node, in columns. */
+const SMALL = ["Stat", "Badge", "Progress", "Avatar", "Button", "Rating", "Price", "Sparkline", "Gauge", "Countdown", "QR"];
+const DRAWN = ["Chart", "Map", "Heatmap", "Funnel", "Calendar", "Carousel", "Video", "Embed"];
+
+/** The longest run of text in one block, all the text, and whether anything is drawn (charts, maps). */
+function weigh(c: Child): { longest: number; total: number; drawn: boolean } {
+  if (typeof c === "string") {
+    const blocks = c.split(/\n\s*\n|\n(?=\s*[-*|#>]|\s*\d+\.)/).map((b) => b.replace(/<[^>]*>/g, "").trim().length);
+    return { longest: Math.max(0, ...blocks), total: blocks.reduce((a, b) => a + b, 0), drawn: false };
+  }
+  const parts = c.children.map(weigh);
+  return {
+    longest: Math.max(0, ...parts.map((p) => p.longest)),
+    total: parts.reduce((a, p) => a + p.total, 0),
+    drawn: DRAWN.includes(c.name) || parts.some((p) => p.drawn),
+  };
+}
+
+/** The core's Columns plan (rust/core/src/layout.rs). */
+function columnsPlan(items: Child[]): { per: number; min: number } {
+  const k = Math.max(1, items.length);
+  const w = items.map(weigh);
+  const longest = Math.max(0, ...w.map((x) => x.longest));
+  const total = Math.max(0, ...w.map((x) => x.total));
+  const small = items.every((c) => typeof c !== "string" && SMALL.includes(c.name));
+  const [cap, min] = items.some((c) => maxTableCols(c) >= 4)
+    ? [1, 0]
+    : small
+      ? [k === 5 ? 5 : 4, 140]
+      : w.some((x) => x.drawn)
+        ? [2, 280]
+        : longest >= 90 || total >= 220
+          ? [2, 260]
+          : [3, 200];
+  const per = k <= cap ? k : Math.ceil(k / Math.ceil(k / cap));
+  return { per: Math.max(1, per), min };
+}
+
+/** Escaped text with IDs, dates, times, versions and codes kept on one line (as the core does). */
+function keepIds(html: string): string {
+  return html
+    .split(/(<[^>]*>)/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(/[^\s<>]+/g, (tok) => {
+            const core = tok.replace(/^[(\[,;"']+|[)\],;"']+$/g, "");
+            const id = core.length >= 3 && core.length <= 32 && /\d/.test(core) && /[-/:._\u2013]/.test(core.replace(/[.:]+$/, "")) && !core.includes("://");
+            // A dash between words: the line may break after it, never before it.
+            if (id) return `<span class="nb">${tok}</span>`;
+            // A long URL, path or code: it may break after a slash, never inside a part.
+            if (tok.length > 32 && /[/;]/.test(tok))
+              return tok
+                .split(/(?<=[/;])/)
+                .map((p) => (p.length > 1 && /[\d\-_.]/.test(p) ? `<span class="nb">${p}</span>` : p))
+                .join("<wbr>");
+            return tok.replace(/[^\u2013\u2014]+[\u2013\u2014]/g, (w) => `<span class="nb">${w}</span>`);
+          }),
+    )
+    .join("");
+}
+
 function maxTableCols(c: Child): number {
   if (typeof c === "string") {
     let max = 0;
@@ -716,20 +780,12 @@ function renderNode(n: Node, depth: number): string {
       // Buttons side by side are a row of actions, not a grid.
       if (items.length && items.every((c) => typeof c !== "string" && c.name === "Button"))
         return `<div class="actions">${items.map((c) => renderNode(c as Node, depth)).join("")}</div>`;
-      // Symmetric grids: 5 stats sit in one row, 6 items as 3x2, 7-8 as 4x2.
+      // The same plan as the core (rust/core/src/layout.rs): the most cells a
+      // row holds and the narrowest a cell may get, by what the cells hold.
       const k = items.length;
       const allStats = items.every((c) => typeof c !== "string" && c.name === "Stat");
-      // Rows of at most four, as even as possible. Five stats fit one row; other
-      // counts that don't divide evenly fill every row anyway: 5 is 3+2, 7 is 4+3.
       const rich = items.some((c) => typeof c === "string" || !["Stat", "Badge", "Progress", "Avatar", "Button"].includes(c.name));
-      // A table with four or more columns doesn't fit half a page: stack instead.
-      const wide = items.some((c) => maxTableCols(c) >= 4);
-      const perRow = wide ? 1 : k <= 4 ? k : k === 5 && allStats ? 5 : Math.ceil(k / Math.ceil(k / 4));
-      const rows = Math.ceil(k / perRow);
-      const even = k % perRow === 0;
-      // Uneven rows use a 12-column grid: each cell spans 12 / (cells in its row).
-      const sizes = Array.from({ length: rows }, (_, r) => Math.floor(k / rows) + (r < k % rows ? 1 : 0));
-      const span = sizes.flatMap((n) => Array(n).fill(12 / n));
+      const { per: perRow, min } = columnsPlan(items);
       const saved = chartWidth;
       if (perRow > 1) chartWidth = Math.round((saved - 12 * (perRow - 1)) / perRow - (rich ? 32 : 0));
       // A button next to a form field lines up with the field's control, not its hint.
@@ -738,14 +794,15 @@ function renderNode(n: Node, depth: number): string {
       const longest = Math.max(0, ...items.map(longestValue));
       const classes = [
         "cols",
-        even ? `n${perRow}` : "n12",
+        `n${perRow}`,
+        min && `m${min}`,
         rich && "rich",
         field && "with-field",
         allStats && labelsWrap(items, perRow) && "label2",
         longest > 16 ? "v17" : longest > 13 ? "v14" : longest > 11 ? "v12" : "",
       ].filter(Boolean).join(" ");
       const html = `<div class="${classes}">${items
-        .map((c, i) => `<div class="cell${even ? "" : ` w${span[i]}`}">${typeof c === "string" ? markdown(c, depth) : renderNode(c, depth)}</div>`)
+        .map((c) => `<div class="cell">${typeof c === "string" ? markdown(c, depth) : renderNode(c, depth)}</div>`)
         .join("")}</div>`;
       chartWidth = saved;
       return html;
