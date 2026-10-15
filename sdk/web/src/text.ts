@@ -9,7 +9,9 @@ const nb = (s: string) => `<span class="nb">${esc(s)}</span>`;
 
 function token(tok: string): string {
   const core = tok.replace(/^[(),;"'[\]]+|[(),;"'[\]]+$/g, "");
-  const id = len(core) >= 3 && len(core) <= 32 && /[0-9]/.test(core) && /[-/:._–]/.test(core.replace(/[.:]+$/, "")) && !core.includes("://");
+  const id =
+    (len(core) >= 3 && len(core) <= 32 && /[0-9]/.test(core) && /[-/:._–]/.test(core.replace(/[.:]+$/, "")) && !core.includes("://")) ||
+    (len(core) <= 40 && core.includes("@") && core.replace(/\.+$/, "").includes(".") && !core.includes("://"));
   if (id) return nb(tok);
   if (len(tok) > 32 && /[/;]/.test(tok))
     return tok

@@ -115,3 +115,8 @@ fn a_url_part_too_long_for_a_phone_is_left_breakable() {
 fn pack_cells_parse_like_content() {
     assert_eq!(houndui_core::tree::inline_json("**Keynote** at `9:00`"), r#"[{"t":"strong","c":[{"t":"text","v":"Keynote"}]},{"t":"text","v":" at "},{"t":"code","v":"9:00"}]"#);
 }
+
+#[test]
+fn email_addresses_stay_whole() {
+    assert_eq!(keep_ids("write to maria.santos@rentals.com today"), "write to <span class=\"nb\">maria.santos@rentals.com</span> today");
+}

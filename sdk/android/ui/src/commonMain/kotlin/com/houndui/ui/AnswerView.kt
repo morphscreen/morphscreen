@@ -122,7 +122,7 @@ internal fun Children(nodes: List<UINode>, spacing: Dp = 16.dp, modifier: Modifi
                 var j = i
                 while (j < nodes.size && nodes[j].type in BUTTONS) j++
                 val run = nodes.subList(i, j)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s2), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                     for (b in run) androidx.compose.runtime.key(b.id) { NodeView(b) }
                 }
                 i = j
@@ -142,7 +142,7 @@ internal fun NodeView(node: UINode) {
         "ul", "ol" -> ListBlock(node)
         "table" -> TableBlock(node)
         "code" -> CodeBlock(node)
-        "quote" -> Txt(inlineText(node.spans), Type.body.copy(fontStyle = FontStyle.Italic, color = colors.ink2), Modifier.padding(start = 16.dp))
+        "quote" -> Txt(inlineText(node.spans), Type.body.copy(fontStyle = FontStyle.Italic, color = colors.ink2), Modifier.padding(start = Tokens.s4))
         "hr" -> Rule()
         "group" -> Children(node.children)
         "Card" -> CardView(node)
@@ -229,7 +229,7 @@ internal fun Rule(modifier: Modifier = Modifier) {
 private fun Paragraph(node: UINode) {
     val act = LocalAction.current
     val ask = askTarget(node.spans)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         val m = if (ask != null) Modifier.clickable { act(Action.Ask(ask, node.id)) } else Modifier
         // A readable line length (about 70 characters) in a wide card.
         Txt(inlineText(node.spans), Type.body, m.widthIn(max = 620.dp))
@@ -245,18 +245,18 @@ private fun Heading(node: UINode) {
         3 -> Type.title3
         else -> Type.headline
     }
-    Txt(inlineText(node.spans), style, Modifier.padding(top = 4.dp).semantics { heading() })
+    Txt(inlineText(node.spans), style, Modifier.padding(top = Tokens.s1).semantics { heading() })
 }
 
 @Composable
 private fun ListBlock(node: UINode) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
         node.children.forEachIndexed { k, li ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                 val task = li.attr("task")
                 when (task) {
-                    "done" -> CheckMark(checked = true, Modifier.padding(top = 4.dp))
-                    "open" -> CheckMark(checked = false, Modifier.padding(top = 4.dp))
+                    "done" -> CheckMark(checked = true, Modifier.padding(top = Tokens.s1))
+                    "open" -> CheckMark(checked = false, Modifier.padding(top = Tokens.s1))
                     else -> Txt(if (node.type == "ol") "${k + 1}." else "•", Type.body.copy(color = colors.ink3))
                 }
                 Txt(
@@ -355,7 +355,7 @@ private class TablePolicy(val cells: List<Int>, val right: List<Boolean>) : Meas
 @Composable
 private fun CodeBlock(node: UINode) {
     Box(Modifier.fillMaxWidth().background(colors.tile, RoundedCornerShape(Radius)).horizontalScroll(rememberScrollState())) {
-        SelectionContainer { Txt(plainText(node.spans), Type.mono, Modifier.padding(12.dp)) }
+        SelectionContainer { Txt(plainText(node.spans), Type.mono, Modifier.padding(Tokens.s3)) }
     }
 }
 
@@ -363,9 +363,9 @@ private fun CodeBlock(node: UINode) {
 @Composable
 private fun Facts(node: UINode) {
     val listed = node.attrs.mapNotNull { (k, v) -> (v as? com.houndui.core.Attr.Str)?.value?.takeIf { it.isNotEmpty() }?.let { k to it } }.sortedBy { it.first }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         for ((k, v) in listed) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s4)) {
                 Txt(k, Type.callout.copy(color = colors.ink3), Modifier.width(120.dp))
                 Txt(v, Type.callout)
             }
@@ -377,7 +377,7 @@ private fun Facts(node: UINode) {
 
 @Composable
 internal fun ImagePlaceholder(alt: String, modifier: Modifier) {
-    Box(modifier.background(colors.tile, RoundedCornerShape(Radius)).padding(12.dp)) {
+    Box(modifier.background(colors.tile, RoundedCornerShape(Radius)).padding(Tokens.s3)) {
         Txt(alt.ifEmpty { "Image" }, Type.footnote.copy(color = colors.ink3))
     }
 }

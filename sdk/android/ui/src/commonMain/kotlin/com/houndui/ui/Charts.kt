@@ -132,7 +132,7 @@ internal fun ChartView(node: UINode) {
 @Composable
 private fun Legend(names: List<String>, values: List<String>? = null) {
     val c = colors
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s3), verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
         names.forEachIndexed { k, n ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(8.dp).background(c.series[k % c.series.size], RoundedCornerShape(2.dp)))

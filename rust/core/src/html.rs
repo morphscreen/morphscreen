@@ -48,11 +48,13 @@ pub fn keep_ids(t: &str) -> String {
             if start < i {
                 let tok = &t[start..i];
                 let core = tok.trim_matches(|c: char| matches!(c, '(' | ')' | ',' | ';' | '"' | '\'' | '[' | ']'));
-                let id = core.chars().count() >= 3
+                let id = (core.chars().count() >= 3
                     && core.chars().count() <= 32
                     && core.chars().any(|c| c.is_ascii_digit())
                     && core.trim_end_matches(['.', ':']).chars().any(|c| matches!(c, '-' | '/' | ':' | '.' | '_' | '\u{2013}'))
-                    && !core.contains("://");
+                    && !core.contains("://"))
+                    // An email address is one piece too.
+                    || (core.chars().count() <= 40 && core.contains('@') && core.trim_end_matches('.').contains('.') && !core.contains("://"));
                 if id {
                     o.push_str("<span class=\"nb\">");
                     o.push_str(&esc(tok));
@@ -538,8 +540,8 @@ impl R<'_> {
                     if !t.is_empty() && ch.is_empty() { format!(" {t}") } else { String::new() },
                     s("label"),
                     s("value"),
-                    esc(&ch),
-                    s("note")
+                    keep_ids(&ch),
+                    keep_ids(a("note").unwrap_or(""))
                 )
             }
             "Badge" => {

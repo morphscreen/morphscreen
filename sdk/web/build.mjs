@@ -3,12 +3,11 @@
 // so node_modules never lands in a synced folder.
 //   node sdk/web/build.mjs
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, statSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants } from "node:zlib";
-import { readFileSync } from "node:fs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../..");
@@ -22,7 +21,8 @@ mkdirSync(dist, { recursive: true });
 const rust = join(repo, "rust");
 execFileSync("cargo", ["build", "-p", "houndui-ffi", "--target", "wasm32-unknown-unknown", "--profile", "wasm"], { cwd: rust, stdio: "inherit" });
 execFileSync("wasm-opt", ["-Os", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-mutable-globals", "-o", join(dist, "houndui.wasm"), join(rust, "target.nosync/wasm32-unknown-unknown/wasm/houndui.wasm")]);
-copyFileSync(join(repo, "render/theme.css"), join(dist, "houndui.css"));
+// The tokens (generated from spec/tokens.json) come first, then the theme.
+writeFileSync(join(dist, "houndui.css"), readFileSync(join(repo, "render/tokens.css"), "utf8") + "\n" + readFileSync(join(repo, "render/theme.css"), "utf8"));
 
 const common = { bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true, nodePaths: [join(tools, "node_modules")], logLevel: "warning" };
 await esbuild.build({ ...common, entryPoints: [join(here, "src/index.ts")], outfile: join(dist, "index.js") });

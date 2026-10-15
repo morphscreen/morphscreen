@@ -170,7 +170,7 @@ internal fun FieldView(node: UINode) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // The text takes what the arrow leaves, so a long placeholder never squeezes it.
                             Txt(value.ifEmpty { node.attr("placeholder") ?: "Choose" }, Type.body.copy(color = if (value.isEmpty()) c.ink3 else c.ink), Modifier.weight(1f))
-                            Txt("▾", Type.footnote.copy(color = c.ink3), Modifier.padding(start = 8.dp))
+                            Txt("▾", Type.footnote.copy(color = c.ink3), Modifier.padding(start = Tokens.s2))
                         }
                     }
                     DropdownMenu(open, { open = false }, containerColor = c.surface) {
@@ -228,7 +228,7 @@ internal fun FieldView(node: UINode) {
             val opts = options(node.attr("options"))
             var chosen by rememberSaveable(node.id) { mutableStateOf(options(node.attr("value")).toSet()) }
             Labeled(label, hint, required) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                     for (o in opts) {
                         Row(
                             Modifier.clickable(role = Role.Checkbox) {
@@ -248,7 +248,7 @@ internal fun FieldView(node: UINode) {
         "Radio" -> {
             var value by rememberSaveable(node.id) { mutableStateOf(node.attr("value") ?: "") }
             Labeled(label, hint, required) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                     for (o in options(node.attr("options"))) {
                         Row(
                             Modifier.clickable(role = Role.RadioButton) { value = o; set(FieldValue.Text(o)) },

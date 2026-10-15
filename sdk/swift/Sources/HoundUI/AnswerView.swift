@@ -118,7 +118,7 @@ struct NodeView: View {
         case "ul", "ol": ListBlock(node: node)
         case "table": TableBlock(node: node)
         case "code": CodeBlock(node: node)
-        case "quote": inlineText(node.spans).italic().foregroundColor(Theme.ink2).padding(.leading, 16)
+        case "quote": inlineText(node.spans).italic().foregroundColor(Theme.ink2).padding(.leading, Tokens.s4)
         case "hr": Divider()
         case "group": Children(nodes: node.children)
         case "Card": CardView(node: node)
@@ -158,7 +158,7 @@ struct Paragraph: View {
     @Environment(\.houndAction) private var act
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
             if let ask = askTarget(node.spans) {
                 Button { act(.ask(text: ask, node: node.id)) } label: { inlineText(node.spans).multilineTextAlignment(.leading) }
                     .buttonStyle(.plain)
@@ -184,16 +184,16 @@ struct Heading: View {
         case 3: .title3.weight(.semibold)
         default: .headline
         }
-        inlineText(node.spans).font(font).padding(.top, 4)
+        inlineText(node.spans).font(font).padding(.top, Tokens.s1)
     }
 }
 
 struct ListBlock: View {
     let node: UINode
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Tokens.s1) {
             ForEach(Array(node.children.enumerated()), id: \.element.id) { k, li in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Tokens.s2) {
                     switch li.attr("task") {
                     case "done": Image(systemName: "checkmark.square.fill").foregroundColor(Theme.ink)
                     case "open": Image(systemName: "square").foregroundColor(Theme.ink3)
@@ -236,7 +236,7 @@ struct CodeBlock: View {
     let node: UINode
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Text(plainText(node.spans)).font(.system(.footnote, design: .monospaced)).fixedSize(horizontal: true, vertical: false).textSelection(.enabled).padding(12)
+            Text(plainText(node.spans)).font(.system(.footnote, design: .monospaced)).fixedSize(horizontal: true, vertical: false).textSelection(.enabled).padding(Tokens.s3)
         }
         .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
@@ -247,7 +247,7 @@ struct Facts: View {
     let node: UINode
     var body: some View {
         let listed = node.attrs.compactMap { k, v in v.string.map { (k, $0) } }.filter { !$0.1.isEmpty }.sorted { $0.0 < $1.0 }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
             if !listed.isEmpty {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                     ForEach(listed, id: \.0) { k, v in

@@ -112,7 +112,7 @@ struct FieldView: View {
                     TextField(node.attr("placeholder") ?? "", text: $text, axis: .vertical)
                         .lineLimit(Int(node.attr("rows") ?? "3") ?? 3, reservesSpace: true)
                         .textFieldStyle(.plain)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, Tokens.s2)
                         .modifier(FieldStyle())
                 }
                 .onChange(of: text) { set(.text(text)) }

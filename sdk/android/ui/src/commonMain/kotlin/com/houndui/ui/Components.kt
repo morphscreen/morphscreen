@@ -66,14 +66,14 @@ internal fun CardView(node: UINode) {
     val c = colors
     val shape = RoundedCornerShape(Radius)
     val frame = when {
-        inTile -> Modifier.background(c.tile, shape).padding(16.dp)
+        inTile -> Modifier.background(c.tile, shape).padding(Tokens.s4)
         nested -> Modifier
-        else -> Modifier.background(c.surface, shape).border(1.dp, c.line, shape).padding(24.dp)
+        else -> Modifier.background(c.surface, shape).border(1.dp, c.line, shape).padding(Tokens.s5)
     }
     CompositionLocalProvider(LocalInTile provides false) {
         // In a Columns row every tile is as tall as the tallest.
         val fill = if (inTile) Modifier.fillMaxHeight() else Modifier
-        Column(Modifier.fillMaxWidth().then(fill).then(frame), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().then(fill).then(frame), verticalArrangement = Arrangement.spacedBy(Tokens.s3)) {
             val title = node.attr("title")
             val subtitle = node.attr("subtitle")
             if (title != null || subtitle != null) {
@@ -92,7 +92,7 @@ internal fun CardView(node: UINode) {
 internal fun ColumnsView(node: UINode) {
     val items = node.children
     if (items.isNotEmpty() && items.all { it.type == "Button" }) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s2), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
             for (b in items) androidx.compose.runtime.key(b.id) { NodeView(b) }
         }
         return
@@ -106,7 +106,7 @@ internal fun ColumnsView(node: UINode) {
     CompositionLocalProvider(LocalInTile provides true) {
         ColumnsLayout(per, min.dp) {
             for (item in items) androidx.compose.runtime.key(item.id) {
-                val tile = if (item.type == "group") Modifier.background(c.tile, RoundedCornerShape(Radius)).padding(16.dp) else Modifier
+                val tile = if (item.type == "group") Modifier.background(c.tile, RoundedCornerShape(Radius)).padding(Tokens.s4) else Modifier
                 Box(Modifier.fillMaxSize().then(tile)) { NodeView(item) }
             }
         }
@@ -118,7 +118,7 @@ internal fun TabsView(node: UINode) {
     val tabs = node.children.filter { it.type == "Tab" }
     var selected by rememberSaveable(node.id) { mutableIntStateOf(0) }
     val c = colors
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s3)) {
         Column {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 tabs.forEachIndexed { k, t ->
@@ -142,7 +142,7 @@ internal fun TabsView(node: UINode) {
 internal fun DetailsView(node: UINode) {
     var open by rememberSaveable(node.id) { mutableStateOf(node.flag("open")) }
     val c = colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Row(Modifier.clickable(role = Role.Button) { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chevron(Modifier.rotate(if (open) 90f else 0f))
             Txt(node.attr("title") ?: "", Type.body.copy(fontWeight = FontWeight.Medium))
@@ -170,7 +170,7 @@ internal fun StepsView(node: UINode) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         node.children.filter { it.type == "Step" }.forEachIndexed { k, step ->
             val status = step.attr("status") ?: "todo"
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s3)) {
                 Box(
                     Modifier.size(22.dp).clip(CircleShape)
                         .background(if (status == "done") c.ink else c.surface)
@@ -178,9 +178,9 @@ internal fun StepsView(node: UINode) {
                     contentAlignment = Alignment.Center,
                 ) {
                     if (status == "done") Tick(c.surface, Modifier.size(10.dp))
-                    else Txt("${k + 1}", Type.caption2.copy(fontWeight = FontWeight.SemiBold, color = if (status == "current") c.ink else c.ink3))
+                    else Txt("${k + 1}", Type.caption.copy(fontWeight = FontWeight.SemiBold, color = if (status == "current") c.ink else c.ink3))
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
                     Txt(step.attr("title") ?: "", Type.body.copy(fontWeight = if (status == "todo") FontWeight.Normal else FontWeight.SemiBold, color = if (status == "todo") c.ink2 else c.ink))
                     step.attr("subtitle")?.takeIf { it.isNotBlank() }?.let { Txt(it, Type.footnote.copy(color = c.ink3)) }
                     CompositionLocalProvider(LocalHoundColors provides c.copy(ink = c.ink3)) { Children(step.children, spacing = 6.dp) }
@@ -220,11 +220,11 @@ internal fun CalloutView(node: UINode) {
     val c = colors
     val (fg, bg) = if (tone == "neutral") c.ink3 to c.tile else c.tone(tone)
     Row(
-        Modifier.fillMaxWidth().background(bg, RoundedCornerShape(Radius)).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().background(bg, RoundedCornerShape(Radius)).padding(horizontal = Tokens.s4, vertical = Tokens.s3),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.s3),
     ) {
         Box(Modifier.padding(top = 7.dp).size(8.dp).background(fg, CircleShape))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
             node.attr("title")?.let { Txt(it, Type.body.copy(fontWeight = FontWeight.SemiBold)) }
             CompositionLocalProvider(LocalHoundColors provides c.copy(ink = c.ink2)) { Children(node.children, spacing = 4.dp) }
         }
@@ -238,7 +238,7 @@ internal fun StatView(node: UINode) {
     val change = node.attr("change") ?: ""
     val tone = node.attr("tone")?.takeIf { it != "neutral" }
     val changeColor = tone?.let { c.tone(it).first } ?: if (change.startsWith("-") || change.startsWith("−")) c.bad else c.good
-    val frame = if (inTile) Modifier else Modifier.background(c.tile, RoundedCornerShape(Radius)).padding(12.dp)
+    val frame = if (inTile) Modifier else Modifier.background(c.tile, RoundedCornerShape(Radius)).padding(Tokens.s3)
     Column(Modifier.fillMaxWidth().then(frame), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (tone != null && change.isEmpty()) Box(Modifier.size(6.dp).background(c.tone(tone).first, CircleShape))
@@ -276,7 +276,7 @@ internal fun ProgressView(node: UINode) {
         Modifier.fillMaxWidth().semantics { progressBarRangeInfo = ProgressBarRangeInfo(pct.toFloat(), 0f..1f) },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.s2)) {
             Txt(node.attr("label") ?: "", Type.callout.copy(color = c.ink2), Modifier.weight(1f))
             Txt("${(pct * 100).roundToInt()}%", Type.footnote.copy(color = c.ink3, fontFeatureSettings = "tnum"), maxLines = 1)
         }
@@ -289,7 +289,7 @@ internal fun ProgressView(node: UINode) {
 @Composable
 internal fun AvatarView(name: String, subtitle: String?, src: String?) {
     val c = colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.s3)) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
             val initials = name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
             // Without a loader the photo can't show, and its description (the name) won't fit: initials.
@@ -308,7 +308,7 @@ internal fun AvatarView(name: String, subtitle: String?, src: String?) {
 internal fun GalleryView(node: UINode) {
     val images = (node.data as? NodeData.Images)?.images ?: emptyList()
     val image = LocalImage.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s2), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         for (img in images) image(img.src, img.alt, Modifier.width(160.dp).height(110.dp).clip(RoundedCornerShape(Radius)).semantics { contentDescription = img.alt })
         for (n in node.children) androidx.compose.runtime.key(n.id) { NodeView(n) }
     }
@@ -320,13 +320,13 @@ internal fun FollowUpsView(node: UINode) {
     val items = (node.data as? NodeData.Items)?.items ?: emptyList()
     val act = LocalAction.current
     val c = colors
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s2), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         for (q in items) {
             val shape = RoundedCornerShape(Radius)
             Row(
                 Modifier.clip(shape).border(1.dp, c.line2, shape).clickable(role = Role.Button) { act(Action.Ask(plainText(q), node.id)) }
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = Tokens.s3, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(Tokens.s1),
             ) {
                 // A long question wraps and leaves the arrow its room.
                 Txt(inlineText(q), Type.callout.copy(color = c.ink2), Modifier.weight(1f, fill = false))

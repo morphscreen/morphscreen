@@ -199,7 +199,7 @@ private fun num(v: Double) = if (v == v.toLong().toDouble()) v.toLong().toString
 @Composable
 private fun KeyValueView(node: UINode) {
     val c = colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Caption(node.attr("title"))
         for (r in table(node)?.rows ?: emptyList()) {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -241,7 +241,7 @@ private fun TimelineView(node: UINode) {
         Caption(node.attr("title"))
         for ((time, what) in parts) {
             if (stack) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s3)) {
                     Box(Modifier.padding(top = 6.dp).size(7.dp).background(c.ink, CircleShape))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (time.isNotEmpty()) Txt(time, timeStyle)
@@ -249,7 +249,7 @@ private fun TimelineView(node: UINode) {
                     }
                 }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s3), verticalAlignment = Alignment.CenterVertically) {
                     Txt(time, timeStyle, Modifier.width(timeW.coerceAtLeast(56.dp)))
                     Box(Modifier.size(7.dp).background(c.ink, CircleShape))
                     Txt(cellText(what))
@@ -283,13 +283,13 @@ private fun GaugeView(node: UINode) {
             }
             Row(verticalAlignment = Alignment.Bottom) {
                 Txt(node.attr("value") ?: "", Type.title2.copy(fontFeatureSettings = "tnum"))
-                node.attr("unit")?.let { Txt(it, Type.caption.copy(color = c.ink3), Modifier.padding(start = 2.dp, bottom = 4.dp)) }
+                node.attr("unit")?.let { Txt(it, Type.caption.copy(color = c.ink3), Modifier.padding(start = 2.dp, bottom = Tokens.s1)) }
             }
         }
         Row(Modifier.width(160.dp)) {
-            Txt(num(lo), Type.caption2.copy(color = c.ink3))
+            Txt(num(lo), Type.caption.copy(color = c.ink3))
             Spacer(Modifier.weight(1f))
-            Txt(num(hi), Type.caption2.copy(color = c.ink3))
+            Txt(num(hi), Type.caption.copy(color = c.ink3))
         }
         Txt(node.attr("label") ?: "", Type.footnote.copy(color = c.ink2, fontWeight = FontWeight.Medium))
     }
@@ -302,11 +302,11 @@ private fun HeatmapView(node: UINode) {
     val values = t.rows.flatMap { r -> r.drop(1).mapNotNull(::chartNumber) }
     val lo = values.minOrNull() ?: 0.0
     val hi = values.maxOrNull() ?: 1.0
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Caption(node.attr("title"))
         Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                t.columns.forEachIndexed { k, col -> Txt(col, Type.caption2.copy(color = c.ink3), Modifier.width(if (k == 0) 64.dp else 56.dp)) }
+                t.columns.forEachIndexed { k, col -> Txt(col, Type.caption.copy(color = c.ink3), Modifier.width(if (k == 0) 64.dp else 56.dp)) }
             }
             for (r in t.rows) {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -329,12 +329,12 @@ private fun FunnelView(node: UINode) {
     val rows = table(node)?.rows ?: return
     val c = colors
     val first = rows.firstOrNull()?.getOrNull(1)?.let(::chartNumber)?.takeIf { it > 0 } ?: 1.0
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Caption(node.attr("title"))
         for (r in rows) {
             val raw = r.getOrNull(1) ?: ""
             val pct = ((chartNumber(raw) ?: 0.0) / first).coerceIn(0.0, 1.0)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.s3)) {
                 Txt(r.firstOrNull() ?: "", Type.callout, Modifier.width(96.dp))
                 Box(Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(4.dp)).background(c.tile)) {
                     Box(Modifier.fillMaxWidth(pct.toFloat()).height(22.dp).background(c.series[0]))
@@ -352,7 +352,7 @@ private fun SparklineView(node: UINode) {
     val values = options(node.attr("values")).mapNotNull(::chartNumber)
     val change = node.attr("change") ?: ""
     Row(
-        Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = Tokens.s4, vertical = Tokens.s3),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -403,11 +403,11 @@ private fun PathTree(node: UINode) {
             text.split(" > ").map { it.trim() }.filter { it.isNotEmpty() }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
         Caption(node.attr("title"))
         for (e in treeEntries(paths)) {
             Row {
-                repeat(e.depth) { Box(Modifier.padding(start = 8.dp, end = 9.dp).width(1.dp).height(18.dp).background(c.line2)) }
+                repeat(e.depth) { Box(Modifier.padding(start = Tokens.s2, end = 9.dp).width(1.dp).height(18.dp).background(c.line2)) }
                 Txt(e.name, (if (files) Type.mono else Type.callout).copy(fontWeight = if (e.folder) FontWeight.SemiBold else FontWeight.Normal))
             }
         }
@@ -468,7 +468,7 @@ private fun ProductView(node: UINode) {
     val c = colors
     val href = node.attr("href")?.takeIf(::safeHref)
     val body = @Composable {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
             Txt(node.attr("name") ?: "", Type.headline)
             node.attr("badge")?.let { b ->
                 Row(
@@ -493,7 +493,7 @@ private fun ProductView(node: UINode) {
             body()
         }
     } else {
-        Row(m, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(m, horizontalArrangement = Arrangement.spacedBy(Tokens.s4)) {
             node.attr("image")?.let { image(it, node.attr("name") ?: "", Modifier.size(96.dp).clip(RoundedCornerShape(Radius))) }
             body()
         }
@@ -507,17 +507,17 @@ private fun PlanView(node: UINode) {
     val shape = RoundedCornerShape(Radius)
     Column(
         // In a Columns row, as tall as the tallest plan.
-        Modifier.fillMaxWidth().fillMaxHeight().background(c.surface, shape).border(if (featured) 2.dp else 1.dp, if (featured) c.ink else c.line, shape).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().fillMaxHeight().background(c.surface, shape).border(if (featured) 2.dp else 1.dp, if (featured) c.ink else c.line, shape).padding(Tokens.s4),
+        verticalArrangement = Arrangement.spacedBy(Tokens.s2),
     ) {
         Txt(node.attr("name") ?: "", Type.headline)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Tokens.s1)) {
             Txt(node.attr("price") ?: "", Type.title.copy(fontFeatureSettings = "tnum"))
             node.attr("period")?.let { Txt(it, Type.footnote.copy(color = c.ink3), Modifier.padding(bottom = 5.dp)) }
         }
         node.attr("note")?.let { Txt(it, Type.footnote.copy(color = c.ink3)) }
         for (f in items(node)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s2), verticalAlignment = Alignment.CenterVertically) {
                 Tick(c.good, Modifier.size(12.dp))
                 Txt(inlineText(f), Type.callout)
             }
@@ -529,7 +529,7 @@ private fun PlanView(node: UINode) {
 private fun CartView(node: UINode) {
     val t = table(node) ?: return
     val c = colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Caption(node.attr("title"))
         Row {
             t.columns.forEachIndexed { k, col ->
@@ -559,7 +559,7 @@ private fun CartView(node: UINode) {
 private fun CompareView(node: UINode) {
     val t = table(node) ?: return
     val c = colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Caption(node.attr("title"))
         Row { t.columns.forEachIndexed { k, col -> Txt(col, Type.footnote.copy(color = c.ink3, fontWeight = FontWeight.SemiBold), Modifier.weight(if (k == 0) 1.4f else 1f)) } }
         Rule()
@@ -601,7 +601,7 @@ private fun CalendarView(node: UINode) {
     val narrow = (maxWidth - 12.dp) / 7 < 64.dp
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Txt(node.attr("title") ?: "${MONTH_NAMES[m - 1]} $y", Type.callout.copy(fontWeight = FontWeight.SemiBold))
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { for (d in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) Txt(d, Type.caption2.copy(color = c.ink3), Modifier.weight(1f).padding(start = 4.dp)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { for (d in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) Txt(d, Type.caption.copy(color = c.ink3), Modifier.weight(1f).padding(start = Tokens.s1)) }
         for (week in cells.chunked(7)) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 for (k in 0 until 7) {
@@ -611,12 +611,12 @@ private fun CalendarView(node: UINode) {
                         Modifier.weight(1f).heightIn(min = 52.dp)
                             .then(if (day == 0) Modifier else Modifier.border(1.dp, c.line))
                             .background(if (on != null) c.infoBg else Color.Transparent)
-                            .padding(4.dp),
+                            .padding(Tokens.s1),
                     ) {
                         if (day > 0) Txt("$day", Type.caption.copy(color = if (on != null) c.info else c.ink3, fontWeight = if (on != null) FontWeight.SemiBold else FontWeight.Normal))
                         if (on != null) {
                             if (narrow) Box(Modifier.padding(top = 3.dp).size(5.dp).background(c.info, CircleShape))
-                            else Txt(on, Type.caption2, maxLines = 2)
+                            else Txt(on, Type.caption, maxLines = 2)
                         }
                     }
                 }
@@ -626,13 +626,13 @@ private fun CalendarView(node: UINode) {
             val shown = marked.filter { it.first.first == y && it.first.second == m }
             if (shown.size > 1 && shown.all { it.second == shown[0].second }) {
                 // Every day says the same thing: name it once, beside its dot.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                     Box(Modifier.size(5.dp).background(c.info, CircleShape))
                     Txt(shown[0].second, Type.footnote.copy(color = c.ink2))
                 }
             } else {
                 for ((d, what) in shown) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s3)) {
                         Txt("${d.third} ${MONTH_NAMES[m - 1].take(3)}", Type.footnote.copy(color = c.ink3, fontFeatureSettings = "tnum"), Modifier.width(52.dp))
                         Txt(cellText(what), Type.footnote, Modifier.weight(1f))
                     }
@@ -651,7 +651,7 @@ private fun EventView(node: UINode) {
     val end = node.attr("end")
     val sameDay = end != null && end.length >= 16 && start.length >= 16 && end.take(10) == start.take(10)
     val time = readableWhen(start) + (end?.let { " – " + if (sameDay) it.substring(11, 16) else readableWhen(it) } ?: "")
-    Column(Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = Tokens.s4, vertical = Tokens.s3), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(6.dp).background(if (tone == null || tone == "neutral") c.ink3 else c.tone(tone).first, CircleShape))
             Txt(time, Type.caption.copy(color = c.ink3, fontFeatureSettings = "tnum"))
@@ -673,7 +673,7 @@ private fun AgendaView(node: UINode) {
         Caption(node.attr("title"))
         rows.forEachIndexed { k, r ->
             if (k > 0) Rule()
-            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.padding(vertical = Tokens.s2), horizontalArrangement = Arrangement.spacedBy(Tokens.s3)) {
                 Txt(r.firstOrNull() ?: "", timeStyle, Modifier.width(timeW))
                 Txt(cellText(r.drop(1).joinToString(" · ")))
             }
@@ -693,7 +693,7 @@ private fun CountdownView(node: UINode) {
             now = currentMillis()
         }
     }
-    Column(Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = Tokens.s4, vertical = Tokens.s3), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Txt(node.attr("label") ?: "", Type.footnote.copy(color = c.ink2))
         Txt(target?.let { left((it - now) / 1000) } ?: readableWhen(until), Type.title3.copy(fontFeatureSettings = "tnum"))
     }
@@ -726,7 +726,7 @@ private fun MediaLink(node: UINode) {
     Row(
         Modifier.fillMaxWidth().clip(shape).border(1.dp, c.line, shape).clickable(role = Role.Button) { if (safeHref(src)) uri.openUri(src) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.s3),
     ) {
         Box(Modifier.size(28.dp).background(c.ink, CircleShape), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(10.dp)) {
@@ -755,9 +755,9 @@ internal fun embedHost(src: String): String? {
 private fun CarouselView(node: UINode) {
     val images = (node.data as? NodeData.Images)?.images ?: emptyList()
     val image = LocalImage.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Caption(node.attr("title"))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s2)) {
             itemsIndexed(images) { _, img -> image(img.src, img.alt, Modifier.width(300.dp).height(220.dp).clip(RoundedCornerShape(Radius))) }
         }
     }
@@ -772,14 +772,14 @@ private fun CodeFileView(node: UINode) {
     val lines = (node.data as? NodeData.Lines)?.lines ?: plainText(node.children.firstOrNull { it.type == "code" }?.spans ?: emptyList()).split("\n")
     val marks = options(node.attr("highlight")).mapNotNull { it.toIntOrNull() }.toSet()
     val diff = node.type == "Diff"
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Column(Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius))) {
             node.attr("file")?.let {
-                Txt(it, Type.mono.copy(color = c.ink2), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                Txt(it, Type.mono.copy(color = c.ink2), Modifier.padding(horizontal = Tokens.s3, vertical = 6.dp))
                 Rule()
             }
             SelectionContainer {
-                Column(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                Column(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = Tokens.s2)) {
                     lines.forEachIndexed { k, l ->
                         val kind = if (diff) {
                             when {
@@ -797,8 +797,8 @@ private fun CodeFileView(node: UINode) {
                                     "hl" -> c.warnBg
                                     else -> Color.Transparent
                                 },
-                            ).padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ).padding(horizontal = Tokens.s3),
+                            horizontalArrangement = Arrangement.spacedBy(Tokens.s3),
                         ) {
                             if (!diff) Txt("${k + 1}", Type.mono.copy(color = c.ink3, textAlign = androidx.compose.ui.text.style.TextAlign.End), Modifier.width(24.dp))
                             Txt(l.ifEmpty { " " }, Type.mono.copy(color = when (kind) { "add" -> c.good; "del" -> c.bad; "meta" -> c.ink3; else -> c.ink }))
@@ -820,7 +820,7 @@ private fun MathView(node: UINode) {
             Txt(
                 text,
                 Type.title3.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
-                Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = node.attr("tex") ?: text },
+                Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = Tokens.s4, vertical = Tokens.s3).semantics { contentDescription = node.attr("tex") ?: text },
             )
         }
         node.attr("label")?.let { Txt(it, Type.caption.copy(color = c.ink3)) }
@@ -833,7 +833,7 @@ private fun CitationView(node: UINode) {
     val c = colors
     val uri = LocalUriHandler.current
     val shape = RoundedCornerShape(Radius)
-    Column(Modifier.fillMaxWidth().border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().border(1.dp, c.line, shape).padding(horizontal = Tokens.s4, vertical = Tokens.s3), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         if (node.spans.isNotEmpty()) Txt(inlineText(node.spans), Type.body.copy(color = c.ink2))
         // Title, then source and date: on the same line when they fit, under it when not.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -854,7 +854,7 @@ private fun CitationView(node: UINode) {
 private fun QRView(node: UINode) {
     val rows = (node.data as? NodeData.Lines)?.lines ?: emptyList()
     val c = colors
-    Column(Modifier.widthIn(max = 220.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.widthIn(max = 220.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Canvas(Modifier.size(200.dp).semantics { contentDescription = "QR code: " + (node.attr("value") ?: "") }) {
             drawRect(Color.White)
             val n = rows.size + 8
@@ -864,7 +864,7 @@ private fun QRView(node: UINode) {
             }
         }
         node.attr("label")?.let { Txt(it, Type.footnote.copy(fontWeight = FontWeight.SemiBold)) }
-        Txt(node.attr("value") ?: "", Type.caption2.copy(color = c.ink3, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+        Txt(node.attr("value") ?: "", Type.caption.copy(color = c.ink3, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
     }
 }
 
@@ -885,7 +885,7 @@ private fun PackField(node: UINode) {
                 val multiple = node.type == "ToggleGroup" && node.flag("multiple")
                 val opts = options(node.attr("options"))
                 var chosen by rememberSaveable(node.id) { mutableStateOf(options(node.attr("value")).toSet()) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s2), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                     for (o in opts) {
                         val on = o in chosen
                         val shape = RoundedCornerShape(Radius)
@@ -896,7 +896,7 @@ private fun PackField(node: UINode) {
                                     set(if (multiple) FieldValue.Items(opts.filter { it in chosen }) else FieldValue.Text(o))
                                 }
                                 .semantics { selected = on }
-                                .heightIn(min = 34.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+                                .heightIn(min = 34.dp).padding(horizontal = Tokens.s3, vertical = 7.dp),
                             contentAlignment = Alignment.Center,
                         ) { Txt(o, Type.callout.copy(color = if (on) c.surface else c.ink, fontFeatureSettings = "tnum")) }
                     }
@@ -905,7 +905,7 @@ private fun PackField(node: UINode) {
             "RatingInput" -> {
                 val max = (node.attr("max")?.toIntOrNull() ?: 5).coerceIn(1, 10)
                 var stars by rememberSaveable(node.id) { mutableIntStateOf(node.attr("value")?.toDoubleOrNull()?.toInt() ?: 0) }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s1)) {
                     for (k in 1..max) {
                         Canvas(
                             Modifier.size(28.dp).clickable(role = Role.RadioButton) { stars = k; set(FieldValue.Number(k.toDouble())) }
@@ -917,7 +917,7 @@ private fun PackField(node: UINode) {
             "Combobox" -> {
                 var text by rememberSaveable(node.id) { mutableStateOf(node.attr("value") ?: "") }
                 val matches = if (text.isEmpty()) emptyList() else options(node.attr("options")).filter { it.contains(text, ignoreCase = true) && it != text }.take(6)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
                     TextInput(text, { text = it; set(FieldValue.Text(it)) }, node.attr("placeholder") ?: "")
                     for (m in matches) {
                         Txt(m, Type.body, Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius)).background(c.tile).clickable(role = Role.Button) { text = m; set(FieldValue.Text(m)) }.padding(horizontal = 10.dp, vertical = 6.dp))

@@ -643,7 +643,9 @@ function keepIds(html: string): string {
         ? part
         : part.replace(/[^\s<>]+/g, (tok) => {
             const core = tok.replace(/^[(\[,;"']+|[)\],;"']+$/g, "");
-            const id = core.length >= 3 && core.length <= 32 && /\d/.test(core) && /[-/:._\u2013]/.test(core.replace(/[.:]+$/, "")) && !core.includes("://");
+            const id =
+              (core.length >= 3 && core.length <= 32 && /\d/.test(core) && /[-/:._\u2013]/.test(core.replace(/[.:]+$/, "")) && !core.includes("://")) ||
+              (core.length <= 40 && core.includes("@") && core.replace(/\.+$/, "").includes(".") && !core.includes("://"));
             // A dash between words: the line may break after it, never before it.
             if (id) return `<span class="nb">${tok}</span>`;
             // A long URL, path or code: it may break after a slash, never inside a part.

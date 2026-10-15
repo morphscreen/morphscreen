@@ -107,10 +107,10 @@ private struct XYChart: View {
         .chartLegend(series.count > 1 ? .visible : .hidden)
         .chartXAxis {
             if type == "horizontal" {
-                AxisMarks { AxisValueLabel().font(.caption2) }
+                AxisMarks { AxisValueLabel().font(.caption) }
             } else {
                 // Labels that would overlap are dropped, not drawn on top of each other.
-                AxisMarks(values: xLabels) { AxisValueLabel(collisionResolution: .greedy(minimumSpacing: 6)).font(.caption2) }
+                AxisMarks(values: xLabels) { AxisValueLabel(collisionResolution: .greedy(minimumSpacing: 6)).font(.caption) }
             }
         }
     }
@@ -210,7 +210,7 @@ private struct Radar: View {
                 ctx.stroke(p, with: .color(Theme.line))
             }
             for (k, l) in labels.enumerated() {
-                ctx.draw(Text(l).font(.caption2).foregroundColor(Theme.ink3), at: pt(k, maxV * 1.18))
+                ctx.draw(Text(l).font(.caption).foregroundColor(Theme.ink3), at: pt(k, maxV * 1.18))
             }
             for (j, s) in series.enumerated() {
                 var p = Path()

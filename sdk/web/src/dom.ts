@@ -66,7 +66,7 @@ function fallbackImages(root: HTMLElement) {
       } else {
         const tile = document.createElement("span");
         tile.className = "img-missing";
-        tile.textContent = img.alt || "Image";
+        tile.innerHTML = keepIds(img.alt || "Image");
         img.replaceWith(tile);
       }
     };

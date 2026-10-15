@@ -127,8 +127,8 @@ struct DeviceField: View {
 
     // A photo from the library, or the camera where there is one.
     private var cameraField: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
+            HStack(spacing: Tokens.s2) {
                 #if os(iOS)
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button("Take photo") { camera = true }.buttonStyle(Secondary())
@@ -160,7 +160,7 @@ struct DeviceField: View {
     }
 
     private var scanField: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Tokens.s2) {
             TextField("Type the code", text: $code).textFieldStyle(.plain).modifier(FieldStyle())
             #if os(iOS)
             if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
@@ -180,7 +180,7 @@ struct DeviceField: View {
     }
 
     private var locationField: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
             #if os(iOS)
             LocationButton(.shareCurrentLocation) { locator.request(precise: node.attr("precision") == "precise") }
                 .labelStyle(.titleAndIcon)

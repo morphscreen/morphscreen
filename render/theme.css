@@ -8,52 +8,13 @@
    3. Columns are symmetric: the renderer picks 2, 3 or 4 equal columns from
       the child count (6 as 3x2, 8 as 4x2), and tiles in a row are equal height.
 
-   Quiet neutrals and one ink color; semantic colors only where they carry
-   meaning. No JavaScript: tabs switch with radio inputs.
-   data-theme="mono" on <html> is the grayscale variant; "light"/"dark" pin
-   the scheme. */
-
-:root {
-  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
-  --r: 6px; --r-sm: 4px;
-
-  --page: #fafaf9; --surface: #ffffff; --tile: #f4f4f2;
-  --ink: #18191b; --ink-2: #4a4e55; --ink-3: #656a71;
-  --line: #e8e7e4; --line-2: #d5d4d0; --focus: #2f5bd3;
-  --good: #1d7a49; --good-bg: #e7f3eb;
-  --warn: #8a5a00; --warn-bg: #fbf0d9;
-  --bad: #b3261e;  --bad-bg: #fbe8e6;
-  --info: #2f5bd3; --info-bg: #eaf0fc;
-  --c1: #2f5bd3; --c2: #1e9e8f; --c3: #d08a1e; --c4: #b54a7a; --c5: #6b6fd4; --c6: #7b8794; --c7: #5f8f2e; --c8: #c25a35;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="mono"]) {
-    --page: #101113; --surface: #16171a; --tile: #1c1d21;
-    --ink: #ececea; --ink-2: #b2b5ba; --ink-3: #8b8f95;
-    --line: #25272b; --line-2: #33353a; --focus: #7d9cff;
-    --good: #5cc38a; --good-bg: #15251c; --warn: #e2b04a; --warn-bg: #292113;
-    --bad: #f07a70; --bad-bg: #2c1716; --info: #8aa6ff; --info-bg: #172035;
-    --c1: #7d9cff; --c2: #4fc7b8; --c3: #e6ac4f; --c4: #e07fac; --c5: #a3a6f5; --c6: #9aa4ae; --c7: #9bcb68; --c8: #ec8b66;
-  }
-}
-:root[data-theme="dark"] {
-  --page: #101113; --surface: #16171a; --tile: #1c1d21;
-  --ink: #ececea; --ink-2: #b2b5ba; --ink-3: #8b8f95;
-  --line: #25272b; --line-2: #33353a; --focus: #7d9cff;
-  --good: #5cc38a; --good-bg: #15251c; --warn: #e2b04a; --warn-bg: #292113;
-  --bad: #f07a70; --bad-bg: #2c1716; --info: #8aa6ff; --info-bg: #172035;
-  --c1: #7d9cff; --c2: #4fc7b8; --c3: #e6ac4f; --c4: #e07fac; --c5: #a3a6f5; --c6: #9aa4ae; --c7: #9bcb68; --c8: #ec8b66;
-}
-:root[data-theme="mono"] {
-  --good: #18191b; --good-bg: #ecebe8; --warn: #18191b; --warn-bg: #ecebe8;
-  --bad: #ffffff; --bad-bg: #18191b; --info: #4a4e55; --info-bg: #f4f4f2; --focus: #18191b;
-  --c1: #18191b; --c2: #6b6e73; --c3: #a3a6aa; --c4: #c9cbce; --c5: #3f4246; --c6: #8a8d91; --c7: #55585c; --c8: #b4b6b9;
-}
+   Colors, type, spacing, corners and motion come from spec/tokens.json
+   (render/tokens.css, generated; the build puts it first). No JavaScript:
+   tabs switch with radio inputs. data-theme="mono" on <html> is the
+   grayscale palette; "light"/"dark" pin the scheme. */
 
 * { box-sizing: border-box; margin: 0; }
-body { background: var(--page); color: var(--ink); font: 15px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+body { background: var(--page); color: var(--ink); font: var(--t-body)/var(--lh-body) var(--font); -webkit-font-smoothing: antialiased; }
 .answer { max-width: 800px; margin: 0 auto; padding: var(--s6) var(--s5) 64px; }
 
 /* ---------- Rhythm: containers space their children ---------- */
@@ -73,10 +34,10 @@ details > * + *,
 
 /* ---------- Type ---------- */
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
-h1 { font-size: 1.55rem; letter-spacing: -0.02em; }
-h2 { font-size: 1.3rem; letter-spacing: -0.015em; }
-h3 { font-size: 1.05rem; }
-h4, h5, h6 { font-size: .95rem; }
+h1 { font-size: var(--t-title); letter-spacing: -0.02em; }
+h2 { font-size: var(--t-title2); letter-spacing: -0.015em; }
+h3 { font-size: var(--t-title3); }
+h4, h5, h6 { font-size: var(--t-headline); }
 p { text-wrap: pretty; }
 strong { font-weight: 600; }
 a { color: var(--ink); text-decoration-color: var(--line-2); text-underline-offset: 3px; }
@@ -84,7 +45,7 @@ a:hover { text-decoration-color: var(--ink); }
 code { font: .86em var(--mono); background: var(--tile); padding: .12em .35em; border-radius: var(--r-sm); }
 /* A long name in running text breaks where it must rather than widen the page. */
 :not(pre) > code { overflow-wrap: anywhere; }
-pre { background: var(--tile); padding: var(--s3) var(--s4); border-radius: var(--r); overflow-x: auto; font-size: 13px; line-height: 1.55; }
+pre { background: var(--tile); padding: var(--s3) var(--s4); border-radius: var(--r); overflow-x: auto; font-size: var(--t-mono); line-height: var(--lh-mono); }
 pre code { background: none; padding: 0; font-size: inherit; }
 blockquote { padding-left: var(--s5); color: var(--ink-2); font-style: italic; }
 hr { border: 0; border-top: 1px solid var(--line); }
@@ -99,7 +60,7 @@ img { max-width: 100%; height: auto; border-radius: var(--r); display: block; }
 
 /* ---------- Card and sections ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s5); }
-.card > header h2 { font-size: 1.3rem; }
+.card > header h2 { font-size: var(--t-title2); }
 .card > header p, .group > header p { color: var(--ink-3); font-size: .9em; margin-top: 2px; }
 .card > header + * { margin-top: var(--s5); }
 .group > header h3 { font-size: 1rem; }
@@ -338,7 +299,7 @@ fieldset.field { gap: var(--s2); }
 .choice > input { flex: none; }
 .switch { display: flex; gap: var(--s3); align-items: center; font-size: .94em; }
 .switch input { appearance: none; width: 32px; height: 18px; border-radius: 9px; border: 0; background: var(--line-2); position: relative; cursor: pointer; flex: none; padding: 0; }
-.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); transition: transform .15s; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-fast) var(--ease); }
 .switch input:checked { background: var(--ink); }
 .switch input:checked::after { transform: translateX(14px); }
 

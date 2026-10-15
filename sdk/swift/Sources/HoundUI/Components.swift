@@ -9,7 +9,7 @@ struct CardView: View {
 
     var body: some View {
         let nested = node.cardDepth > 0
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Tokens.s3) {
             if node.attr("title") != nil || node.attr("subtitle") != nil {
                 VStack(alignment: .leading, spacing: 2) {
                     if let t = node.attr("title") { Text(t).font(nested || inTile ? .headline : .title2.weight(.semibold)) }
@@ -63,7 +63,7 @@ struct TabsView: View {
 
     var body: some View {
         let tabs = node.children.filter { $0.type == "Tab" }
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Tokens.s3) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 20) {
                     ForEach(Array(tabs.enumerated()), id: \.element.id) { k, t in
@@ -90,7 +90,7 @@ struct DetailsView: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: Binding(get: { open ?? node.flag("open") }, set: { open = $0 })) {
-            Children(nodes: node.children).padding(.top, 8)
+            Children(nodes: node.children).padding(.top, Tokens.s2)
         } label: {
             Text(keepIDs(node.attr("title") ?? "")).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
         }
@@ -104,18 +104,18 @@ struct StepsView: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array(node.children.filter { $0.type == "Step" }.enumerated()), id: \.element.id) { k, step in
                 let status = step.attr("status") ?? "todo"
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: Tokens.s3) {
                     ZStack {
                         Circle().fill(status == "done" ? Theme.ink : Theme.surface)
                         Circle().stroke(status == "todo" ? Theme.line2 : Theme.ink, lineWidth: 1.5)
                         if status == "done" {
-                            Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundColor(Theme.surface)
+                            Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundColor(Theme.surface)
                         } else {
-                            Text("\(k + 1)").font(.caption2.weight(.semibold)).foregroundColor(status == "current" ? Theme.ink : Theme.ink3)
+                            Text("\(k + 1)").font(.caption.weight(.semibold)).foregroundColor(status == "current" ? Theme.ink : Theme.ink3)
                         }
                     }
                     .frame(width: 22, height: 22)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Tokens.s1) {
                         Text(step.attr("title") ?? "").fontWeight(status == "todo" ? .regular : .semibold)
                             .foregroundColor(status == "todo" ? Theme.ink2 : Theme.ink)
                         if let sub = step.attr("subtitle"), !sub.trimmingCharacters(in: .whitespaces).isEmpty { Text(keepIDs(sub)).font(.footnote).foregroundColor(Theme.ink3) }
@@ -132,15 +132,15 @@ struct CalloutView: View {
     var body: some View {
         let tone = node.attr("tone") ?? "info"
         let (fg, bg) = tone == "neutral" ? (Theme.ink3, Theme.tile) : Theme.tone(tone)
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Tokens.s3) {
             Circle().fill(fg).frame(width: 8, height: 8).padding(.top, 7)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Tokens.s1) {
                 if let t = node.attr("title") { Text(t).fontWeight(.semibold) }
-                Children(nodes: node.children, spacing: 4).foregroundColor(Theme.ink2)
+                Children(nodes: node.children, spacing: Tokens.s1).foregroundColor(Theme.ink2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, Tokens.s4).padding(.vertical, Tokens.s3)
         .background(bg, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
 }
@@ -213,7 +213,7 @@ struct AvatarView: View {
     let src: String?
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Tokens.s3) {
             Group {
                 if let src, let url = URL(string: src) {
                     AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { initials }
@@ -243,7 +243,7 @@ struct GalleryView: View {
     let node: UINode
     var body: some View {
         let images: [GalleryImage] = if case let .images(i) = node.data { i } else { [] }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Tokens.s2)], spacing: Tokens.s2) {
             ForEach(images, id: \.src) { img in
                 AsyncImage(url: URL(string: img.src)) { $0.resizable().scaledToFill() } placeholder: { Theme.tile }
                     .frame(height: 110)
@@ -264,13 +264,13 @@ struct FollowUpsView: View {
         FlowLayout {
             ForEach(Array(items.enumerated()), id: \.offset) { _, q in
                 Button { act(.ask(text: plainText(q), node: node.id)) } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Tokens.s1) {
                         inlineText(q)
                         Text("→").foregroundColor(Theme.ink3).layoutPriority(1)
                     }
                     .font(.subheadline)
                     .foregroundColor(Theme.ink2)
-                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .padding(.horizontal, Tokens.s3).padding(.vertical, 5)
                     .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line2))
                 }
                 .buttonStyle(.plain)

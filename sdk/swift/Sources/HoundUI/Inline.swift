@@ -29,11 +29,13 @@ func keepIDs(_ t: String) -> String {
         }
         t = out
     }
-    guard t.contains(where: \.isNumber) else { return t }
+    guard t.contains(where: \.isNumber) || t.contains("@") else { return t }
     return t.split(separator: " ", omittingEmptySubsequences: false).map { tok -> String in
         let core = tok.trimmingCharacters(in: CharacterSet(charactersIn: "()[],;\"'"))
-        let marks: Set<Character> = ["-", "/", ":", ".", "_", "\u{2013}"]
-        guard (3...32).contains(core.count), core.contains(where: \.isNumber), core.contains(where: { marks.contains($0) }), !core.contains("://") else { return String(tok) }
+        let marks: Set<Character> = ["-", "/", ":", ".", "_", "@", "\u{2013}"]
+        // An email address is one piece too.
+        let email = core.count <= 40 && core.contains("@") && core.contains(".") && !core.contains("://")
+        guard email || ((3...32).contains(core.count) && core.contains(where: \.isNumber) && core.contains(where: { marks.contains($0) }) && !core.contains("://")) else { return String(tok) }
         var out = ""
         for c in tok {
             out.append(c)

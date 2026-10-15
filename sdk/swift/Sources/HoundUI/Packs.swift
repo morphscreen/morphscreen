@@ -179,7 +179,7 @@ struct GaugeView: View {
                 }
             }
             .frame(width: 150, height: 80)
-            HStack { Text(numberText(lo)); Spacer(); Text(numberText(hi)) }.font(.caption2).foregroundColor(Theme.ink3).frame(width: 160)
+            HStack { Text(numberText(lo)); Spacer(); Text(numberText(hi)) }.font(.caption).foregroundColor(Theme.ink3).frame(width: 160)
             Text(node.attr("label") ?? "").font(.footnote.weight(.medium)).foregroundColor(Theme.ink2)
         }
         .accessibilityElement(children: .ignore)
@@ -212,7 +212,7 @@ struct HeatmapView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 Grid(horizontalSpacing: 2, verticalSpacing: 2) {
                     GridRow {
-                        ForEach(Array(cols.enumerated()), id: \.offset) { _, c in Text(c).font(.caption2).foregroundColor(Theme.ink3) }
+                        ForEach(Array(cols.enumerated()), id: \.offset) { _, c in Text(c).font(.caption).foregroundColor(Theme.ink3) }
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                         GridRow {
@@ -238,7 +238,7 @@ struct FunnelView: View {
     var body: some View {
         let rows = tableData(node).rows
         let first = rows.first.flatMap { $0.count > 1 ? chartNumber($0[1]) : nil }.flatMap { $0 > 0 ? $0 : nil } ?? 1
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
             caption(node.attr("title"))
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
@@ -267,7 +267,7 @@ struct SparklineView: View {
     var body: some View {
         let values = options(node.attr("values")).compactMap(chartNumber)
         let change = node.attr("change") ?? ""
-        HStack(spacing: 12) {
+        HStack(spacing: Tokens.s3) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(node.attr("label") ?? "").font(.footnote).foregroundColor(Theme.ink2)
                 if let v = node.attr("value") { Text(v).font(.title3.weight(.semibold)).monospacedDigit() }
@@ -289,7 +289,7 @@ struct SparklineView: View {
             .frame(width: 96, height: 32)
             .accessibilityLabel("Trend: \(options(node.attr("values")).joined(separator: ", "))")
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, Tokens.s4).padding(.vertical, Tokens.s3)
         .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
 }
@@ -308,7 +308,7 @@ struct PathTree: View {
             }
             return text.components(separatedBy: " > ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Tokens.s1) {
             caption(node.attr("title"))
             ForEach(treeEntries(paths)) { e in
                 Text(e.name)
@@ -377,7 +377,7 @@ struct ProductView: View {
     @Environment(\.houndInTile) private var inTile
 
     var body: some View {
-        let layout = inTile ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        let layout = inTile ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: Tokens.s4))
         layout {
             if let src = node.attr("image"), let url = URL(string: src) {
                 AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Theme.tile }
@@ -386,7 +386,7 @@ struct ProductView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
                     .accessibilityLabel(node.attr("name") ?? "")
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Tokens.s1) {
                 Text(node.attr("name") ?? "").font(.headline)
                 if let b = node.attr("badge") {
                     HStack(spacing: 5) {
@@ -411,22 +411,22 @@ struct PlanView: View {
     let node: UINode
     var body: some View {
         let featured = node.flag("featured")
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
             Text(node.attr("name") ?? "").font(.headline)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.s1) {
                 Text(node.attr("price") ?? "").font(.title.weight(.semibold)).monospacedDigit()
                 if let p = node.attr("period") { Text(p).font(.footnote).foregroundColor(Theme.ink3) }
             }
             if let n = node.attr("note") { Text(n).font(.footnote).foregroundColor(Theme.ink3) }
             ForEach(Array(listData(node).enumerated()), id: \.offset) { _, f in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Tokens.s2) {
                     Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundColor(Theme.good)
                     inlineText(f).font(.callout)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(16)
+        .padding(Tokens.s4)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(featured ? Theme.ink : Theme.line, lineWidth: featured ? 2 : 1))
     }
@@ -515,20 +515,20 @@ struct CalendarView: View {
         // events are listed under the month, or named once if they're all the same.
         let narrow = (width - 12) / 7 < 64
         let shown = marked.filter { $0.0.year == ym.0 && $0.0.month == ym.1 }
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: Tokens.s2) {
             Text(title).font(.subheadline.weight(.semibold))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 2) {
-                ForEach(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], id: \.self) { Text($0).font(.caption2).foregroundColor(Theme.ink3) }
+                ForEach(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], id: \.self) { Text($0).font(.caption).foregroundColor(Theme.ink3) }
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
                     let on = day.flatMap { d in marked.first { $0.0.year == ym.0 && $0.0.month == ym.1 && $0.0.day == d }?.1 }
                     VStack(alignment: .leading, spacing: 2) {
                         if let day { Text("\(day)").font(.caption).fontWeight(on == nil ? .regular : .semibold).foregroundColor(on == nil ? Theme.ink3 : Theme.info) }
                         if let on {
-                            if narrow { Circle().fill(Theme.info).frame(width: 5, height: 5).padding(.top, 1) } else { Text(on).font(.caption2).lineLimit(2) }
+                            if narrow { Circle().fill(Theme.info).frame(width: 5, height: 5).padding(.top, 1) } else { Text(on).font(.caption).lineLimit(2) }
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(4)
+                    .padding(Tokens.s1)
                     .frame(maxWidth: .infinity, minHeight: narrow ? 40 : 52, alignment: .topLeading)
                     .background(on == nil ? Color.clear : Theme.infoBg)
                     .overlay(Rectangle().stroke(day == nil ? Color.clear : Theme.line))
@@ -536,13 +536,13 @@ struct CalendarView: View {
             }
             if narrow {
                 if shown.count > 1, shown.allSatisfy({ $0.1 == shown[0].1 }) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Tokens.s2) {
                         Circle().fill(Theme.info).frame(width: 5, height: 5)
                         Text(shown[0].1).font(.footnote).foregroundColor(Theme.ink2)
                     }
                 } else {
                     ForEach(Array(shown.enumerated()), id: \.offset) { _, e in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        HStack(alignment: .firstTextBaseline, spacing: Tokens.s3) {
                             Text("\(e.0.day ?? 0) \(DateFormatter().shortMonthSymbols[ym.1 - 1])").font(.footnote.weight(.semibold)).monospacedDigit().foregroundColor(Theme.info).frame(width: 52, alignment: .leading)
                             Text(e.1).font(.footnote)
                         }
@@ -572,7 +572,7 @@ struct EventView: View {
             if !node.spans.isEmpty { inlineText(node.spans).font(.callout) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, Tokens.s4).padding(.vertical, Tokens.s3)
         .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
 }
@@ -587,8 +587,8 @@ struct AgendaView: View {
                 ForEach(Array(tableData(node).rows.enumerated()), id: \.offset) { k, r in
                     if k > 0 { Divider() }
                     GridRow(alignment: .firstTextBaseline) {
-                        Text(keepIDs(r.first ?? "")).font(.callout).monospacedDigit().foregroundColor(Theme.ink3).padding(.vertical, 8)
-                        inlineText(parseInline(r.dropFirst().joined(separator: " · "))).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(keepIDs(r.first ?? "")).font(.callout).monospacedDigit().foregroundColor(Theme.ink3).padding(.vertical, Tokens.s2)
+                        inlineText(parseInline(r.dropFirst().joined(separator: " · "))).fixedSize(horizontal: false, vertical: true).padding(.vertical, Tokens.s2).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -608,7 +608,7 @@ struct CountdownView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, Tokens.s4).padding(.vertical, Tokens.s3)
         .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
 
@@ -664,7 +664,7 @@ struct AudioBlock: View {
     @State private var playing = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Tokens.s3) {
             Button {
                 if player == nil, let s = node.attr("src"), let url = URL(string: s) { player = AVPlayer(url: url) }
                 playing ? player?.pause() : player?.play()
@@ -701,7 +701,7 @@ struct EmbedView: View {
         Button {
             if let url = URL(string: src), ["http", "https"].contains(url.scheme ?? "") { openURL(url) }
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: Tokens.s3) {
                 Image(systemName: "play.fill").font(.caption).foregroundColor(Theme.surface).frame(width: 26, height: 26).background(Circle().fill(Theme.ink))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(node.attr("title") ?? src).fontWeight(.semibold).foregroundColor(Theme.ink)
@@ -720,10 +720,10 @@ struct CarouselView: View {
     let node: UINode
     var body: some View {
         let images: [GalleryImage] = if case let .images(i) = node.data { i } else { [] }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
             caption(node.attr("title"))
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 8) {
+                LazyHStack(spacing: Tokens.s2) {
                     ForEach(images, id: \.src) { img in
                         AsyncImage(url: URL(string: img.src)) { $0.resizable().scaledToFill() } placeholder: { Theme.tile }
                             .containerRelativeFrame(.horizontal) { w, _ in w * 0.85 }
@@ -752,27 +752,27 @@ struct CodeFileView: View {
         let lines: [String] = if case let .lines(l) = node.data { l } else { plainText(node.children.first { $0.type == "code" }?.spans ?? []).components(separatedBy: "\n") }
         let marks = Set(options(node.attr("highlight")).compactMap { Int($0) })
         let diff = node.type == "Diff"
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
             VStack(alignment: .leading, spacing: 0) {
                 if let f = node.attr("file") {
-                    Text(f).font(.system(.caption, design: .monospaced)).foregroundColor(Theme.ink2).padding(.horizontal, 12).padding(.vertical, 6)
+                    Text(f).font(.system(.caption, design: .monospaced)).foregroundColor(Theme.ink2).padding(.horizontal, Tokens.s3).padding(.vertical, 6)
                     Divider()
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { k, l in
                             let kind = diff ? (l.hasPrefix("+++") || l.hasPrefix("---") || l.hasPrefix("@@") ? "meta" : l.hasPrefix("+") ? "add" : l.hasPrefix("-") ? "del" : "") : (marks.contains(k + 1) ? "hl" : "")
-                            HStack(spacing: 12) {
+                            HStack(spacing: Tokens.s3) {
                                 if !diff { Text("\(k + 1)").foregroundColor(Theme.ink3).frame(width: 24, alignment: .trailing) }
                                 // Code keeps its lines; the block scrolls sideways instead.
                                 Text(l.isEmpty ? " " : l).fixedSize(horizontal: true, vertical: false).foregroundColor(kind == "add" ? Theme.good : kind == "del" ? Theme.bad : kind == "meta" ? Theme.ink3 : Theme.ink)
                             }
-                            .padding(.horizontal, 12).padding(.vertical, 1)
+                            .padding(.horizontal, Tokens.s3).padding(.vertical, 1)
                             .frame(minWidth: width, alignment: .leading)
                             .background(kind == "add" ? Theme.goodBg : kind == "del" ? Theme.badBg : kind == "hl" ? Theme.warnBg : Color.clear)
                         }
                     }
-                    .padding(.vertical, 8)
+                    .padding(.vertical, Tokens.s2)
                 }
                 .font(.system(.footnote, design: .monospaced))
                 .textSelection(.enabled)
@@ -791,7 +791,7 @@ struct MathView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(text).font(.system(.title3, design: .serif)).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16).padding(.vertical, 12)
+                .padding(.horizontal, Tokens.s4).padding(.vertical, Tokens.s3)
                 .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .accessibilityLabel(node.attr("tex") ?? text)
             if let l = node.attr("label") { Text(l).font(.caption).foregroundColor(Theme.ink3) }
@@ -804,7 +804,7 @@ struct CitationView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Tokens.s2) {
             if !node.spans.isEmpty { inlineText(node.spans).foregroundColor(Theme.ink2).fixedSize(horizontal: false, vertical: true) }
             // Title, then source and date: on one line when they fit, under it when not.
             ViewThatFits(in: .horizontal) {
@@ -813,7 +813,7 @@ struct CitationView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, Tokens.s4).padding(.vertical, Tokens.s3)
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
     }
 
@@ -925,7 +925,7 @@ struct QRView: View {
     let node: UINode
     var body: some View {
         let rows: [String] = if case let .lines(l) = node.data { l } else { [] }
-        VStack(spacing: 8) {
+        VStack(spacing: Tokens.s2) {
             Canvas { ctx, size in
                 let n = CGFloat(rows.count + 8)
                 let cell = min(size.width, size.height) / n
@@ -939,7 +939,7 @@ struct QRView: View {
             .frame(width: 200, height: 200)
             .accessibilityLabel("QR code: \(node.attr("value") ?? "")")
             if let l = node.attr("label") { Text(l).font(.footnote.weight(.semibold)) }
-            Text(node.attr("value") ?? "").font(.caption2).foregroundColor(Theme.ink3).multilineTextAlignment(.center).textSelection(.enabled)
+            Text(node.attr("value") ?? "").font(.caption).foregroundColor(Theme.ink3).multilineTextAlignment(.center).textSelection(.enabled)
         }
         .frame(maxWidth: 220)
     }
@@ -999,7 +999,7 @@ struct PackField: View {
                 } label: {
                     Text(o).font(.subheadline).monospacedDigit()
                         .foregroundColor(on ? Theme.surface : Theme.ink)
-                        .padding(.horizontal, 12).frame(height: 34)
+                        .padding(.horizontal, Tokens.s3).frame(height: 34)
                         .background(on ? Theme.ink : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
                         .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(on ? Theme.ink : Theme.line2))
                 }
@@ -1012,7 +1012,7 @@ struct PackField: View {
 
     private var starInput: some View {
         let max = Swift.min(Swift.max(Int(node.attr("max") ?? "") ?? 5, 1), 10)
-        return HStack(spacing: 4) {
+        return HStack(spacing: Tokens.s1) {
             ForEach(1...max, id: \.self) { k in
                 Button { stars = k; set(.number(Double(k))) } label: {
                     Image(systemName: "star.fill").font(.title2).foregroundColor(k <= stars ? Theme.warn : Theme.line2)
@@ -1028,7 +1028,7 @@ struct PackField: View {
     private var combobox: some View {
         let opts = options(node.attr("options"))
         let matches = text.isEmpty ? [] : opts.filter { $0.localizedCaseInsensitiveContains(text) && $0 != text }.prefix(6)
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: Tokens.s1) {
             TextField(node.attr("placeholder") ?? "", text: $text).textFieldStyle(.plain).modifier(FieldStyle())
                 .onChange(of: text) { set(.text(text)) }
             ForEach(Array(matches), id: \.self) { m in
@@ -1092,7 +1092,7 @@ struct PackField: View {
     }
 
     private var contact: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Tokens.s2) {
             TextField("Name, phone or email", text: $text).textFieldStyle(.plain).modifier(FieldStyle())
                 .onChange(of: text) { set(.text(text)) }
             #if os(iOS)

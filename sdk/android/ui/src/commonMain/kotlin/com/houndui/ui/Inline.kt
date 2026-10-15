@@ -42,11 +42,13 @@ fun keepIds(text: String): String {
     // A dash between words ("lobbying—Microsoft"): the line may break after it, never before it.
     val t = if ('\u2014' !in text && '\u2013' !in text) text
     else buildString { text.forEachIndexed { i, c -> if ((c == '\u2014' || c == '\u2013') && i > 0 && !text[i - 1].isWhitespace()) append('\u2060'); append(c) } }
-    if (t.none { it.isDigit() }) return t
+    if (t.none { it.isDigit() } && '@' !in t) return t
     return t.split(' ').joinToString(" ") { tok ->
         val core = tok.trim('(', ')', '[', ']', ',', ';', '"', '\'')
-        if (core.length !in 3..32 || core.none { it.isDigit() } || core.none { it in ID_MARKS } || "://" in core) tok
-        else buildString { for (c in tok) { append(c); if (c in ID_MARKS) append('\u2060') } }
+        // An email address is one piece too.
+        val email = core.length <= 40 && '@' in core && '.' in core && "://" !in core
+        if (!email && (core.length !in 3..32 || core.none { it.isDigit() } || core.none { it in ID_MARKS } || "://" in core)) tok
+        else buildString { for (c in tok) { append(c); if (c in ID_MARKS || c == '@') append('\u2060') } }
     }
 }
 
