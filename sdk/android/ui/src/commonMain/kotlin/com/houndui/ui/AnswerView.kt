@@ -27,6 +27,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.houndui.core.Answer
 import com.houndui.core.Attrs
 import com.houndui.core.NodeData
+import com.houndui.core.Span
 import com.houndui.core.UINode
 
 /** What the app gets when the user acts (spec/format.md, "Actions"). */
@@ -74,9 +77,8 @@ class CustomProps(val attrs: Attrs, val text: String, val node: UINode)
 typealias CustomComponent = @Composable (CustomProps) -> Unit
 
 /**
- * How images load. The default shows the alt text in a tile and loads
- * nothing: an answer's image URLs are the model's, so fetching them is the
- * app's call (pass Coil's AsyncImage here, say).
+ * How images load (Coil's AsyncImage, say). It only ever gets URLs the
+ * [MediaPolicy] allows; the SDK's own loader is the default.
  */
 typealias ImageContent = @Composable (src: String, alt: String, modifier: Modifier) -> Unit
 
@@ -96,13 +98,16 @@ fun AnswerView(
     colors: HoundColors = houndColors(),
     components: Map<String, CustomComponent> = emptyMap(),
     image: ImageContent? = null,
+    /** Where images may load from; anything else shows its description. */
+    media: MediaPolicy = MediaPolicy(),
     onAction: (Action) -> Unit = {},
 ) {
     CompositionLocalProvider(
         LocalHoundColors provides colors,
         LocalAction provides onAction,
         LocalCustom provides components,
-        LocalImage provides (image ?: LocalImage.current),
+        LocalMedia provides media,
+        LocalImage provides guarded(image ?: MediaImageLoader, media),
     ) {
         Box(modifier.fillMaxWidth()) { Children(answer.root.children) }
     }
@@ -231,9 +236,9 @@ private fun Paragraph(node: UINode) {
     val ask = askTarget(node.spans)
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         val m = if (ask != null) Modifier.clickable { act(Action.Ask(ask, node.id)) } else Modifier
-        // A readable line length (about 70 characters) in a wide card.
-        Txt(inlineText(node.spans), Type.body, m.widthIn(max = 620.dp))
-        for (img in inlineImages(node.spans)) LocalImage.current(img.src, img.alt, Modifier.fillMaxWidth().height(160.dp))
+        // A readable line length (about 70 characters) in a wide card; a paragraph that is only a photo has no text.
+        if (plainText(node.spans.filter { it !is Span.Image }).isNotBlank()) Txt(inlineText(node.spans), Type.body, m.widthIn(max = 620.dp))
+        for (img in inlineImages(node.spans)) Photo(img.src, img.alt, img.credit)
     }
 }
 
@@ -377,7 +382,7 @@ private fun Facts(node: UINode) {
 
 @Composable
 internal fun ImagePlaceholder(alt: String, modifier: Modifier) {
-    Box(modifier.background(colors.tile, RoundedCornerShape(Radius)).padding(Tokens.s3)) {
-        Txt(alt.ifEmpty { "Image" }, Type.footnote.copy(color = colors.ink3))
+    Box(modifier.background(colors.tile, RoundedCornerShape(Radius)).padding(Tokens.s3), contentAlignment = Alignment.Center) {
+        Txt(alt.ifEmpty { "Image" }, Type.footnote.copy(color = colors.ink3, textAlign = TextAlign.Center))
     }
 }

@@ -30,6 +30,8 @@ pub struct Image {
     pub src: String,
     pub alt: String,
     pub credit: Vec<Span>,
+    /// In a Gallery: the words after the image on its line.
+    pub caption: Vec<Span>,
 }
 
 #[derive(Clone, Debug)]
@@ -213,6 +215,10 @@ pub fn write_data(out: &mut String, d: &Data) {
                 if !im.credit.is_empty() {
                     out.push_str(",\"credit\":");
                     write_spans(out, &im.credit);
+                }
+                if !im.caption.is_empty() {
+                    out.push_str(",\"caption\":");
+                    write_spans(out, &im.caption);
                 }
                 out.push('}');
             }

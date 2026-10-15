@@ -60,10 +60,14 @@ public struct AnswerView: View {
     let answer: Answer
     let components: [String: CustomView]
     let onAction: (Action) -> Void
+    let media: MediaPolicy
 
-    public init(_ answer: Answer, components: [String: CustomView] = [:], onAction: @escaping (Action) -> Void = { _ in }) {
+    /// `media` is where images may load from: the API's media origin and the
+    /// app's own hosts. Any other image shows its description.
+    public init(_ answer: Answer, components: [String: CustomView] = [:], media: MediaPolicy = MediaPolicy(), onAction: @escaping (Action) -> Void = { _ in }) {
         self.answer = answer
         self.components = components
+        self.media = media
         self.onAction = onAction
     }
 
@@ -71,6 +75,7 @@ public struct AnswerView: View {
         Children(nodes: answer.root.children)
             .environment(\.houndAction, onAction)
             .environment(\.houndCustom, components)
+            .environment(\.houndMedia, media)
             .foregroundColor(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -159,16 +164,16 @@ struct Paragraph: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.s2) {
+            let words = !plainText(node.spans.filter { if case .image = $0 { false } else { true } }).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if let ask = askTarget(node.spans) {
                 Button { act(.ask(text: ask, node: node.id)) } label: { inlineText(node.spans).multilineTextAlignment(.leading) }
                     .buttonStyle(.plain)
-            } else {
+            } else if words {
                 // A readable line length (about 70 characters) in a wide card.
                 inlineText(node.spans).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 620, alignment: .leading)
             }
-            ForEach(inlineImages(node.spans), id: \.self) { src in
-                AsyncImage(url: URL(string: src)) { $0.resizable().scaledToFit() } placeholder: { Theme.tile.frame(height: 120) }
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+            ForEach(Array(inlineImages(node.spans).enumerated()), id: \.offset) { _, img in
+                Photo(src: img.src, alt: img.alt, credit: img.credit)
             }
         }
     }

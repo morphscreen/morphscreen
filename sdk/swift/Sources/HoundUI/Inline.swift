@@ -8,7 +8,7 @@ func plainText(_ spans: [Span]) -> String {
         switch s {
         case let .text(t), let .code(t): return t
         case let .format(_, c), let .link(_, c), let .element(_, _, c): return plainText(c)
-        case let .image(_, alt): return alt
+        case let .image(_, alt, _): return alt
         case .lineBreak: return "\n"
         }
     }.joined()
@@ -65,8 +65,9 @@ private func segment(_ s: Span, base: Font) -> Text {
         return Text(keepIDs(t)).font(.system(.callout, design: .monospaced)).foregroundColor(Theme.ink2)
     case .lineBreak:
         return Text("\n")
-    case let .image(_, alt):
-        return Text(alt.isEmpty ? "" : "[\(alt)]").foregroundColor(Theme.ink3)
+    case .image:
+        // Shown under the text, as a photo or its description.
+        return Text("")
     case let .link(href, c):
         var a = AttributedString(plainText(c))
         a.link = URL(string: href)
@@ -102,10 +103,10 @@ private func segment(_ s: Span, base: Font) -> Text {
 }
 
 /// Inline images in a block, shown under its text.
-func inlineImages(_ spans: [Span]) -> [String] {
-    spans.flatMap { s -> [String] in
+func inlineImages(_ spans: [Span]) -> [GalleryImage] {
+    spans.flatMap { s -> [GalleryImage] in
         switch s {
-        case let .image(src, _): return [src]
+        case let .image(src, alt, credit): return [GalleryImage(src: src, alt: alt, credit: credit)]
         case let .format(_, c), let .link(_, c), let .element(_, _, c): return inlineImages(c)
         default: return []
         }

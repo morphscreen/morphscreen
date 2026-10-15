@@ -377,13 +377,14 @@ struct PriceView: View {
 
 struct ProductView: View {
     let node: UINode
+    @Environment(\.houndMedia) private var media
     @Environment(\.openURL) private var openURL
     @Environment(\.houndInTile) private var inTile
 
     var body: some View {
         let layout = inTile ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: Tokens.s4))
         layout {
-            if let src = node.attr("image"), let url = URL(string: src) {
+            if let src = node.attr("image"), let url = media.url(src, width: 500) {
                 AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Theme.tile }
                     .frame(width: inTile ? nil : 96, height: 96)
                     .frame(maxWidth: inTile ? .infinity : nil)
@@ -629,6 +630,7 @@ struct CountdownView: View {
 /// Nothing streams until the user taps play.
 struct VideoBlock: View {
     let node: UINode
+    @Environment(\.houndMedia) private var media
     @State private var player: AVPlayer?
 
     var body: some View {
@@ -638,7 +640,7 @@ struct VideoBlock: View {
                     VideoPlayer(player: player)
                 } else {
                     Rectangle().fill(Color.black)
-                    if let p = node.attr("poster"), let url = URL(string: p) { AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.black } }
+                    if let p = node.attr("poster"), let url = media.url(p) { AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.black } }
                     Button { start() } label: {
                         Image(systemName: "play.fill").font(.title2).foregroundColor(.white).padding(18).background(Circle().fill(.black.opacity(0.6)))
                     }
@@ -722,14 +724,21 @@ struct EmbedView: View {
 
 struct CarouselView: View {
     let node: UINode
+    @Environment(\.houndMedia) private var media
     var body: some View {
         let images: [GalleryImage] = if case let .images(i) = node.data { i } else { [] }
         VStack(alignment: .leading, spacing: Tokens.s2) {
             caption(node.attr("title"))
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: Tokens.s2) {
-                    ForEach(images, id: \.src) { img in
-                        AsyncImage(url: URL(string: img.src)) { $0.resizable().scaledToFill() } placeholder: { Theme.tile }
+                    ForEach(Array(images.enumerated()), id: \.offset) { _, img in
+                        Group {
+                            if let url = media.url(img.src) {
+                                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Theme.tile }
+                            } else {
+                                Text(keepIDs(img.alt)).font(.footnote).foregroundColor(Theme.ink3).padding(Tokens.s2).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.tile)
+                            }
+                        }
                             .containerRelativeFrame(.horizontal) { w, _ in w * 0.85 }
                             .frame(height: 240)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.radius))

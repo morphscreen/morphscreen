@@ -519,6 +519,27 @@ fn credit(title: Option<&str>) -> Vec<Span> {
     }
 }
 
+/// The words beside a gallery image as its caption: without the space and
+/// dash that set them off ("– 1,240 units").
+pub fn caption(mut v: Vec<Span>) -> Vec<Span> {
+    let dash = |t: &str| t.trim_start().trim_start_matches(['-', '\u{2013}', '\u{2014}', ':', '|']).trim_start().to_string();
+    if let Some(Span::Text(t)) = v.first_mut() {
+        *t = dash(t);
+    }
+    v.retain(|s| !matches!(s, Span::Text(t) if t.is_empty()));
+    // "**Name** – detail": the name on its own line, the dash gone.
+    if matches!(v.first(), Some(Span::Fmt("strong", _))) {
+        if let Some(Span::Text(t)) = v.get_mut(1) {
+            *t = dash(t);
+        }
+    }
+    if let Some(Span::Text(t)) = v.last_mut() {
+        *t = t.trim_end().to_string();
+    }
+    v.retain(|s| !matches!(s, Span::Text(t) if t.is_empty()));
+    v
+}
+
 /// An image at `i` (which holds '!'): its source, alt text, credit and end,
 /// read as the inline parser reads it (a Gallery's images, say).
 pub fn image_at(s: &str, i: usize) -> Option<(String, String, Vec<Span>, usize)> {

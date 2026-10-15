@@ -243,3 +243,20 @@ final class CustomComponentTests: XCTestCase {
         XCTAssertTrue(a.diagnostics.contains { $0.cls == "hallucinated-component" })
     }
 }
+
+final class MediaTests: XCTestCase {
+    /// Only the media origin and the app's hosts load; a model's URL never does.
+    func testOnlyAllowedHostsLoad() {
+        let p = MediaPolicy(origin: URL(string: "https://api.example.com"), hosts: ["cdn.shop.example"])
+        XCTAssertEqual(p.url("https://api.example.com/v1/media/images/t", width: 500)?.absoluteString, "https://api.example.com/v1/media/images/t?w=500")
+        XCTAssertEqual(p.url("https://cdn.shop.example/a.jpg")?.absoluteString, "https://cdn.shop.example/a.jpg")
+        XCTAssertNil(p.url("https://images.unsplash.com/photo-1"))
+        XCTAssertNil(p.url("https://api.example.com.evil.example/x.jpg"))
+        XCTAssertNil(p.url("http://api.example.com/v1/media/images/t"), "plain http only on this machine")
+        XCTAssertNil(p.url("find"))
+        XCTAssertNil(MediaPolicy().url("https://api.example.com/x.jpg"), "nothing loads by default")
+        let local = MediaPolicy(origin: URL(string: "http://127.0.0.1:8790"))
+        XCTAssertNotNil(local.url("http://127.0.0.1:8790/v1/media/images/t"))
+        XCTAssertNil(local.url("http://127.0.0.1:9999/track.png"), "another port is another host")
+    }
+}

@@ -25,13 +25,15 @@ sealed interface Span {
     /** strong, em, s, u, small, sub, sup, kbd, mark. */
     data class Format(val kind: String, val children: List<Span>) : Span
     data class Link(val href: String, val children: List<Span>) : Span
-    data class Image(val src: String, val alt: String) : Span
+    /** `credit` is the image's title: who made it and its license, with links. */
+    data class Image(val src: String, val alt: String, val credit: List<Span> = emptyList()) : Span
     data object LineBreak : Span
     /** A component inside a sentence or table cell. */
     data class Element(val type: String, val attrs: Attrs, val children: List<Span>) : Span
 }
 
-data class GalleryImage(val src: String, val alt: String)
+/** A Gallery's image, its credit, and the words after it on its line. */
+data class GalleryImage(val src: String, val alt: String, val credit: List<Span> = emptyList(), val caption: List<Span> = emptyList())
 
 /** What a component's content parsed to, or a table's right-aligned columns. */
 sealed interface NodeData {
@@ -73,7 +75,7 @@ internal fun decodeSpans(v: JsonElement?): List<Span> {
             "text" -> Span.Text(s.s("v"))
             "code" -> Span.Code(s.s("v"))
             "br" -> Span.LineBreak
-            "img" -> Span.Image(s.s("src"), s.s("alt"))
+            "img" -> Span.Image(s.s("src"), s.s("alt"), decodeSpans(s["credit"]))
             "link" -> Span.Link(s.s("href"), decodeSpans(s["c"]))
             "el" -> Span.Element(s.s("type"), decodeAttrs(s["attrs"]), decodeSpans(s["c"]))
             else -> Span.Format(t, decodeSpans(s["c"]))
@@ -90,7 +92,7 @@ internal fun decodeData(v: JsonElement?): NodeData? {
     }
     (d["items"] as? JsonArray)?.let { items -> return NodeData.Items(items.map(::decodeSpans)) }
     (d["images"] as? JsonArray)?.let { imgs ->
-        return NodeData.Images(imgs.mapNotNull { (it as? JsonObject)?.let { o -> GalleryImage(o.s("src"), o.s("alt")) } })
+        return NodeData.Images(imgs.mapNotNull { (it as? JsonObject)?.let { o -> GalleryImage(o.s("src"), o.s("alt"), decodeSpans(o["credit"]), decodeSpans(o["caption"])) } })
     }
     (d["align"] as? JsonArray)?.let { a -> return NodeData.Align(a.map { it.str() == "right" }) }
     (d["lines"] as? JsonArray)?.let { a -> return NodeData.Lines(a.map { it.str() ?: "" }) }

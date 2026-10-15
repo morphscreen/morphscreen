@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.houndui.core.NodeData
+import com.houndui.core.Span
 import com.houndui.core.UINode
 import kotlin.math.roundToInt
 
@@ -292,9 +293,9 @@ internal fun AvatarView(name: String, subtitle: String?, src: String?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.s3)) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
             val initials = name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
-            // Without a loader the photo can't show, and its description (the name) won't fit: initials.
-            val image = LocalImage.current
-            if (src != null && image !== NoImageLoader) image(src, name, Modifier.size(40.dp)) else Txt(initials, Type.footnote.copy(fontWeight = FontWeight.SemiBold, color = c.ink2))
+            // A photo from somewhere not allowed can't show, and its description (the name) won't fit: initials.
+            val url = src?.let { LocalMedia.current.url(it, 330) }
+            if (url != null) LocalImage.current(url, name, Modifier.size(40.dp)) else Txt(initials, Type.footnote.copy(fontWeight = FontWeight.SemiBold, color = c.ink2))
         }
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Txt(name, Type.body.copy(fontWeight = FontWeight.SemiBold))
@@ -307,9 +308,23 @@ internal fun AvatarView(name: String, subtitle: String?, src: String?) {
 @Composable
 internal fun GalleryView(node: UINode) {
     val images = (node.data as? NodeData.Images)?.images ?: emptyList()
-    val image = LocalImage.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s2), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
-        for (img in images) image(img.src, img.alt, Modifier.width(160.dp).height(110.dp).clip(RoundedCornerShape(Radius)).semantics { contentDescription = img.alt })
+    val c = colors
+    // One item a line: the photo, then its caption and credit. Three across, two on a phone, as on the web.
+    ColumnsLayout(perRow = 3, minWidth = 130.dp, spacing = Tokens.s2) {
+        for (img in images) {
+            Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
+                Photo(img.src, img.alt, aspect = 4f / 3f, width = 500)
+                val cap = img.caption
+                val name = (cap.firstOrNull() as? Span.Format)?.takeIf { it.kind == "strong" }
+                if (name != null) {
+                    Txt(plainText(name.children), Type.footnote.copy(fontWeight = FontWeight.SemiBold))
+                    if (plainText(cap.drop(1)).isNotBlank()) Txt(inlineText(cap.drop(1)), Type.footnote.copy(color = c.ink2))
+                } else if (cap.isNotEmpty()) {
+                    Txt(inlineText(cap), Type.footnote.copy(color = c.ink2))
+                }
+                if (img.credit.isNotEmpty() && LocalMedia.current.url(img.src) != null) Txt(inlineText(img.credit), Type.caption.copy(color = c.ink3))
+            }
+        }
         for (n in node.children) androidx.compose.runtime.key(n.id) { NodeView(n) }
     }
 }

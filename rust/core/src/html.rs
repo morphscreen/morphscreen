@@ -19,27 +19,6 @@ use libm::{cos, floor, log10, pow, sin};
 mod packs;
 pub use packs::{embed_url, when};
 
-/// The words beside a gallery image as its caption: without the space and
-/// dash that set them off ("– 1,240 units").
-fn caption_spans(mut v: Vec<Span>) -> Vec<Span> {
-    let dash = |t: &str| t.trim_start().trim_start_matches(['-', '\u{2013}', '\u{2014}', ':', '|']).trim_start().to_string();
-    if let Some(Span::Text(t)) = v.first_mut() {
-        *t = dash(t);
-    }
-    v.retain(|s| !matches!(s, Span::Text(t) if t.is_empty()));
-    // "**Name** – detail": the name on its own line, the dash gone.
-    if matches!(v.first(), Some(Span::Fmt("strong", _))) {
-        if let Some(Span::Text(t)) = v.get_mut(1) {
-            *t = dash(t);
-        }
-    }
-    if let Some(Span::Text(t)) = v.last_mut() {
-        *t = t.trim_end().to_string();
-    }
-    v.retain(|s| !matches!(s, Span::Text(t) if t.is_empty()));
-    v
-}
-
 /// An image, or for one the API was asked to find and didn't (`find` is
 /// still its source), its description in a tile: nothing loads for it.
 fn picture(src: &str, alt: &str, sizes: &str) -> String {
@@ -663,7 +642,7 @@ impl R<'_> {
                         continue;
                     }
                     let (pics, words): (Vec<Span>, Vec<Span>) = spans.into_iter().partition(|s| matches!(s, Span::Img { .. }));
-                    let caption = self.spans(&caption_spans(words));
+                    let caption = self.spans(&crate::inline::caption(words));
                     let last = pics.len() - 1;
                     for (k, p) in pics.iter().enumerate() {
                         let Span::Img { src, alt, credit } = p else { continue };

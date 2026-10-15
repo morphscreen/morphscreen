@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.houndui.core.Answer
 import com.houndui.ui.AnswerView
 import com.houndui.ui.HoundColors
+import com.houndui.ui.MediaPolicy
 import java.io.File
 import java.util.Locale
 
@@ -100,12 +101,18 @@ fun check(text: String, widthDp: Int, shot: String? = null): List<Defect> {
         val pad = if (widthDp < 600) 16.dp else 24.dp
         // CHECK_THEME=dark or mono for the theme review.
         val colors = when (System.getenv("CHECK_THEME")) { "dark" -> HoundColors.Dark; "mono" -> HoundColors.Mono; else -> HoundColors.Light }
+        // CHECK_MEDIA=http://127.0.0.1:8790: photos load from that media origin (and nothing else does).
+        val media = System.getenv("CHECK_MEDIA")
         setContent {
             Box(Modifier.fillMaxWidth().background(colors.page).verticalScroll(rememberScrollState()).padding(pad)) {
-                AnswerView(answer, colors = colors)
+                AnswerView(answer, colors = colors, media = MediaPolicy(origin = media))
             }
         }
         waitForIdle()
+        if (media != null) repeat(3) {
+            Thread.sleep(1500)
+            waitForIdle()
+        }
         if (shot != null) javax.imageio.ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File("$shot-$widthDp.png"))
         val nodes = onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes()
         val right = widthDp.toFloat()
@@ -159,6 +166,7 @@ fun main(args: Array<String>) {
             by.entries.sortedBy { it.key }.joinToString(",") { "${q(it.key)}:${it.value}" } + "}}}"
     }
     val theme = System.getenv("CHECK_THEME")
-    File(if (theme != null) "../quality/compose-results-$theme.json" else "../quality/compose-results.json").writeText("{\"summary\":{$summary},\"rows\":[\n" + rows.joinToString(",\n") + "]}\n")
+    // CHECK_OUT=file.json writes the results elsewhere (a one-off run).
+    File(System.getenv("CHECK_OUT") ?: if (theme != null) "../quality/compose-results-$theme.json" else "../quality/compose-results.json").writeText("{\"summary\":{$summary},\"rows\":[\n" + rows.joinToString(",\n") + "]}\n")
     println("{$summary}")
 }

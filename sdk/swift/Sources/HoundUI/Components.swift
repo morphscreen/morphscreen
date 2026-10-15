@@ -212,11 +212,12 @@ struct AvatarView: View {
     let name: String
     let subtitle: String?
     let src: String?
+    @Environment(\.houndMedia) private var media
 
     var body: some View {
         HStack(spacing: Tokens.s3) {
             Group {
-                if let src, let url = URL(string: src) {
+                if let src, let url = media.url(src, width: 330) {
                     AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { initials }
                 } else {
                     initials
@@ -244,15 +245,41 @@ struct GalleryView: View {
     let node: UINode
     var body: some View {
         let images: [GalleryImage] = if case let .images(i) = node.data { i } else { [] }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Tokens.s2)], spacing: Tokens.s2) {
-            ForEach(images, id: \.src) { img in
-                AsyncImage(url: URL(string: img.src)) { $0.resizable().scaledToFill() } placeholder: { Theme.tile }
-                    .frame(height: 110)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-                    .accessibilityLabel(img.alt)
+        // One item a line: the photo, then its caption and credit.
+        // Three across, two on a phone, as on the web.
+        ColumnsLayout(perRow: 3, minWidth: 130, spacing: Tokens.s2) {
+            ForEach(Array(images.enumerated()), id: \.offset) { _, img in
+                VStack(alignment: .leading, spacing: Tokens.s1) {
+                    Photo(src: img.src, alt: img.alt, aspect: 4 / 3, width: 500)
+                    if !img.caption.isEmpty {
+                        GalleryCaption(spans: img.caption)
+                    }
+                    if !img.credit.isEmpty && img.src != "find" {
+                        inlineText(img.credit).font(.caption).foregroundColor(Theme.ink3).tint(Theme.ink3).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             ForEach(node.children) { NodeView(node: $0) }
         }
+    }
+}
+
+/// A gallery item's caption: a bold name leading it gets its own line.
+struct GalleryCaption: View {
+    let spans: [Span]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if case let .format("strong", name) = spans.first {
+                Text(keepIDs(plainText(name))).font(.footnote.weight(.semibold))
+                let rest = Array(spans.dropFirst())
+                if !plainText(rest).trimmingCharacters(in: .whitespaces).isEmpty {
+                    inlineText(rest).font(.footnote).foregroundColor(Theme.ink2)
+                }
+            } else {
+                inlineText(spans).font(.footnote).foregroundColor(Theme.ink2)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

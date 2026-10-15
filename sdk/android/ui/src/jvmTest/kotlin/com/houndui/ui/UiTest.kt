@@ -172,4 +172,21 @@ class UiTest {
         assertEquals("lobbying$j\u2014Microsoft", keepIds("lobbying\u2014Microsoft"))
         assertEquals("Z\u00a0\u2014 ok", keepIds("Z\u00a0\u2014 ok"))
     }
+
+    /** Only the media origin and the app's hosts load; a model's URL never does. */
+    @Test
+    fun onlyAllowedHostsLoad() {
+        val p = MediaPolicy(origin = "https://api.example.com", hosts = listOf("cdn.shop.example"))
+        kotlin.test.assertEquals("https://api.example.com/v1/media/images/t?w=500", p.url("https://api.example.com/v1/media/images/t", 500))
+        kotlin.test.assertEquals("https://cdn.shop.example/a.jpg", p.url("https://cdn.shop.example/a.jpg"))
+        kotlin.test.assertNull(p.url("https://images.unsplash.com/photo-1"))
+        kotlin.test.assertNull(p.url("https://api.example.com.evil.example/x.jpg"))
+        kotlin.test.assertNull(p.url("https://user@evil.example/x.jpg"))
+        kotlin.test.assertNull(p.url("http://api.example.com/v1/media/images/t"), "plain http only on this machine")
+        kotlin.test.assertNull(p.url("find"))
+        kotlin.test.assertNull(MediaPolicy().url("https://api.example.com/x.jpg"), "nothing loads by default")
+        val local = MediaPolicy(origin = "http://127.0.0.1:8790")
+        kotlin.test.assertNotNull(local.url("http://127.0.0.1:8790/v1/media/images/t"))
+        kotlin.test.assertNull(local.url("http://127.0.0.1:9999/track.png"), "another port is another host")
+    }
 }

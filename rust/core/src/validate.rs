@@ -167,18 +167,22 @@ pub fn clean_attrs(spec: &Component, written: &str, attrs: Attrs, line: usize, d
     out
 }
 
-/// Images in Markdown text, as `![alt](src)`.
+/// Images in Markdown text, as `![alt](src "credit")`, each with the words
+/// after it on its line as its caption (a Gallery's "![Sword](...) **Sword**
+/// – 1,240 units").
 pub fn images_in(text: &str) -> Vec<crate::tree::Image> {
     let mut out = Vec::new();
-    let mut i = 0;
-    while let Some(p) = text[i..].find("![") {
-        let at = i + p;
-        match crate::inline::image_at(text, at) {
-            Some((src, alt, credit, end)) => {
-                out.push(crate::tree::Image { src, alt, credit });
-                i = end;
+    for line in text.lines().map(str::trim).filter(|l| l.contains("![")) {
+        let mut words = Vec::new();
+        let start = out.len();
+        for s in crate::inline::parse(line) {
+            match s {
+                crate::inline::Span::Img { src, alt, credit } => out.push(crate::tree::Image { src, alt, credit, caption: Vec::new() }),
+                s => words.push(s),
             }
-            None => i = at + 2,
+        }
+        if out.len() > start {
+            out.last_mut().unwrap().caption = crate::inline::caption(words);
         }
     }
     out

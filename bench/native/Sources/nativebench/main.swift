@@ -97,12 +97,14 @@ func main() throws {
     let parts = chunks(text, 32)
     // NATIVE_WIDTH=390 renders at a phone's width (screenshots only; the timings use 760).
     let width = CGFloat(Double(ProcessInfo.processInfo.environment["NATIVE_WIDTH"] ?? "") ?? 760)
+    // NATIVE_MEDIA=http://127.0.0.1:8790: photos load from that media origin (and nothing else does).
+    let media = MediaPolicy(origin: ProcessInfo.processInfo.environment["NATIVE_MEDIA"].flatMap { URL(string: $0) })
 
     func once() throws -> (ms: Double, host: NSHostingController<AnyView>) {
         if side == "ours" {
             // Every pack is on: briefs that use none of them are unaffected.
             let answer = try Answer(packs: ["data", "commerce", "scheduling", "media", "docs", "inputs", "device"])
-            return stream(parts, width: width, makeView: { _ in AnyView(AnswerView(answer).padding(24)) }, push: { answer.push(parts[$0]) }, finish: { answer.finish() })
+            return stream(parts, width: width, makeView: { _ in AnyView(AnswerView(answer, media: media).padding(24)) }, push: { answer.push(parts[$0]) }, finish: { answer.finish() })
         }
         var prefix = ""
         var done = false
@@ -113,7 +115,12 @@ func main() throws {
 
     // NATIVE_SHOT_ONLY=1: one pass and the screenshot (the layout check needs no timings).
     if ProcessInfo.processInfo.environment["NATIVE_SHOT_ONLY"] != nil {
-        snapshot(try once().host, to: "\(out)/\(brief)-\(side).png")
+        let host = try once().host
+        // NATIVE_WAIT=4: seconds for photos to arrive before the screenshot.
+        if let wait = Double(ProcessInfo.processInfo.environment["NATIVE_WAIT"] ?? "") {
+            RunLoop.main.run(until: Date().addingTimeInterval(wait))
+        }
+        snapshot(host, to: "\(out)/\(brief)-\(side).png")
         print("SHOT \(brief) \(side)")
         return
     }

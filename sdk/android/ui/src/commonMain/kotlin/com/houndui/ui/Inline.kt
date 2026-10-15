@@ -74,7 +74,8 @@ private fun AnnotatedString.Builder.appendSpans(spans: List<Span>, c: HoundColor
         is Span.Text -> append(s.text)
         is Span.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.92.em, color = c.ink2, background = c.tile)) { append(keepIds(s.text)) }
         Span.LineBreak -> append('\n')
-        is Span.Image -> if (s.alt.isNotEmpty()) withStyle(SpanStyle(color = c.ink3)) { append("[${s.alt}]") }
+        // Shown under the text, as a photo or its description.
+        is Span.Image -> {}
         is Span.Link ->
             if (safeHref(s.href)) {
                 withLink(LinkAnnotation.Url(s.href, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)))) { appendSpans(s.children, c) }

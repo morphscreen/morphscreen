@@ -21,7 +21,8 @@ public indirect enum Span: Equatable, Sendable {
     case code(String)
     case format(String, [Span])
     case link(String, [Span])
-    case image(src: String, alt: String)
+    /// `credit` is the image's title: who made it and its license, with links.
+    case image(src: String, alt: String, credit: [Span])
     case lineBreak
     case element(type: String, attrs: Attrs, children: [Span])
 }
@@ -42,6 +43,9 @@ public enum NodeData: Equatable, Sendable {
 public struct GalleryImage: Equatable, Sendable {
     public let src: String
     public let alt: String
+    public var credit: [Span] = []
+    /// The words after the image on its line.
+    public var caption: [Span] = []
 }
 
 public enum Op: Sendable {
@@ -57,7 +61,7 @@ func decodeData(_ v: Any?) -> NodeData? {
     guard let d = v as? [String: Any] else { return nil }
     if let cols = d["columns"] as? [String], let rows = d["rows"] as? [[String]] { return .table(columns: cols, rows: rows) }
     if let items = d["items"] as? [Any] { return .list(items.map(decodeSpans)) }
-    if let images = d["images"] as? [[String: Any]] { return .images(images.map { GalleryImage(src: $0["src"] as? String ?? "", alt: $0["alt"] as? String ?? "") }) }
+    if let images = d["images"] as? [[String: Any]] { return .images(images.map { GalleryImage(src: $0["src"] as? String ?? "", alt: $0["alt"] as? String ?? "", credit: decodeSpans($0["credit"]), caption: decodeSpans($0["caption"])) }) }
     if let align = d["align"] as? [String] { return .align(align.map { $0 == "right" }) }
     if let lines = d["lines"] as? [String] { return .lines(lines) }
     if let l = d["layout"] as? [String: Any], let per = l["per"] as? Int, let min = l["min"] as? Int { return .layout(per: per, min: min) }
@@ -94,7 +98,7 @@ func decodeSpans(_ v: Any?) -> [Span] {
         case "text": return .text(s["v"] as? String ?? "")
         case "code": return .code(s["v"] as? String ?? "")
         case "br": return .lineBreak
-        case "img": return .image(src: s["src"] as? String ?? "", alt: s["alt"] as? String ?? "")
+        case "img": return .image(src: s["src"] as? String ?? "", alt: s["alt"] as? String ?? "", credit: decodeSpans(s["credit"]))
         case "link": return .link(s["href"] as? String ?? "", decodeSpans(s["c"]))
         case "el": return .element(type: s["type"] as? String ?? "", attrs: decodeAttrs(s["attrs"]), children: decodeSpans(s["c"]))
         default: return .format(t, decodeSpans(s["c"]))
