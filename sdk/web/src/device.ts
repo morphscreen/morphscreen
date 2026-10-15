@@ -26,7 +26,140 @@ export function enhance(el: HTMLElement, type: string, attrs: Attrs, data: any, 
       return locator(el, attrs);
     case "Camera":
       return previews(el);
+    case "Countdown":
+      return countdown(el);
+    case "Embed":
+      return embed(el);
+    case "Signature":
+      return signature(el);
+    case "Share":
+      return share(el);
+    case "Contact":
+      return contact(el);
   }
+}
+
+/** The time left, ticking; the HTML shows the moment itself. */
+function countdown(el: HTMLElement): () => void {
+  const time = el.querySelector("time");
+  const until = Date.parse(el.dataset.until ?? "");
+  if (!time || Number.isNaN(until)) return () => {};
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const tick = () => {
+    const s = Math.max(0, Math.floor((until - Date.now()) / 1000));
+    const [d, h, m] = [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60)];
+    time.textContent = s === 0 ? "Now" : d > 0 ? `${d}d ${h}h ${m}m` : `${pad(h)}:${pad(m)}:${pad(s % 60)}`;
+  };
+  tick();
+  const t = setInterval(tick, 1000);
+  return () => clearInterval(t);
+}
+
+/** The host's player, loaded only when the user asks for it. */
+function embed(fig: HTMLElement) {
+  const player = fig.dataset.player;
+  const a = fig.querySelector("a");
+  if (!player || !a) return;
+  a.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    const f = document.createElement("iframe");
+    f.src = player;
+    f.title = a.querySelector("strong")?.textContent ?? "Embedded player";
+    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    f.referrerPolicy = "strict-origin-when-cross-origin";
+    f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation allow-popups");
+    a.replaceWith(f);
+  });
+}
+
+/** A pad to sign on; the drawing goes with the form as a PNG data URL, the typed name stays as the fallback. */
+function signature(el: HTMLElement) {
+  const input = el.querySelector("input");
+  if (!input) return;
+  // A <label> forwards clicks to its first control, which would be the Clear
+  // button: the field becomes a plain container, the input keeps its name.
+  const label = document.createElement("div");
+  label.className = el.className;
+  for (const [k, v] of Object.entries(el.dataset)) label.dataset[k] = v;
+  label.append(...Array.from(el.childNodes));
+  el.replaceWith(label);
+  input.setAttribute("aria-label", label.querySelector("span")?.textContent ?? "Signature");
+  const canvas = document.createElement("canvas");
+  canvas.width = 600;
+  canvas.height = 160;
+  canvas.style.cssText = "width:100%;height:140px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface);touch-action:none";
+  canvas.setAttribute("aria-label", "Signature pad");
+  const data = document.createElement("input");
+  data.type = "hidden";
+  data.name = `${input.name}-drawing`;
+  const clear = button("Clear");
+  const g = canvas.getContext("2d")!;
+  g.lineWidth = 2.5;
+  g.lineCap = "round";
+  g.strokeStyle = "#18191b";
+  let drawing = false;
+  const at = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height] as const;
+  };
+  canvas.addEventListener("pointerdown", (e) => {
+    drawing = true;
+    canvas.setPointerCapture(e.pointerId);
+    g.beginPath();
+    g.moveTo(...at(e));
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drawing) return;
+    g.lineTo(...at(e));
+    g.stroke();
+  });
+  canvas.addEventListener("pointerup", () => {
+    drawing = false;
+    data.value = canvas.toDataURL("image/png");
+    input.required = false;
+  });
+  clear.addEventListener("click", () => {
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    data.value = "";
+    input.required = label.querySelector("span")?.textContent?.endsWith("*") ?? false;
+  });
+  input.placeholder = "Or type your full name";
+  input.before(canvas);
+  canvas.after(clear);
+  label.append(data);
+}
+
+/** The system share sheet where there is one, else the link is copied. */
+function share(a: HTMLElement) {
+  a.addEventListener("click", async (ev) => {
+    const text = a.dataset.text || undefined;
+    const url = a.dataset.href || undefined;
+    if (navigator.share) {
+      ev.preventDefault();
+      try {
+        await navigator.share({ text, url });
+      } catch {}
+    } else if (navigator.clipboard) {
+      ev.preventDefault();
+      await navigator.clipboard.writeText([text, url].filter(Boolean).join(" "));
+      a.textContent = "Copied";
+    }
+  });
+}
+
+/** The Contact Picker where the browser has it (Chrome on Android). */
+function contact(label: HTMLElement) {
+  const input = label.querySelector("input");
+  const picker = (navigator as any).contacts;
+  if (!input || !picker?.select) return;
+  const b = button("Choose from contacts");
+  b.addEventListener("click", async () => {
+    try {
+      const [c] = await picker.select(["name", "tel", "email"], { multiple: false });
+      if (c) input.value = [c.name?.[0], c.tel?.[0] ?? c.email?.[0]].filter(Boolean).join(", ");
+    } catch {}
+  });
+  input.after(b);
 }
 
 /** Places with coordinates on a MapLibre map with OpenStreetMap tiles. */

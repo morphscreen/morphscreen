@@ -217,9 +217,10 @@ struct HeatmapView: View {
                             ForEach(Array(r.dropFirst().enumerated()), id: \.offset) { _, c in
                                 let f = hi > lo ? ((chartNumber(c) ?? lo) - lo) / (hi - lo) : 0
                                 Text(c).font(.caption).monospacedDigit()
-                                    .foregroundColor(f > 0.6 ? .white : Theme.ink)
+                                    .foregroundColor(Theme.ink)
                                     .frame(minWidth: 52, minHeight: 30)
-                                    .background(Theme.series[0].opacity(0.08 + f * 0.82))
+                                    // Capped so the ink stays readable on the darkest cell.
+                                    .background(Theme.series[0].opacity(0.06 + f * 0.59))
                             }
                         }
                     }

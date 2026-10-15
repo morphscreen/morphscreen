@@ -279,8 +279,9 @@ private fun HeatmapView(node: UINode) {
                     Txt(r.firstOrNull() ?: "", Type.caption.copy(color = c.ink3), Modifier.width(64.dp))
                     for (cell in r.drop(1)) {
                         val f = if (hi > lo) (((chartNumber(cell) ?: lo) - lo) / (hi - lo)).toFloat() else 0f
-                        Box(Modifier.size(56.dp, 30.dp).background(c.series[0].copy(alpha = 0.08f + f * 0.82f)), contentAlignment = Alignment.Center) {
-                            Txt(cell, Type.caption.copy(color = if (f > 0.6f) Color.White else c.ink, fontFeatureSettings = "tnum"))
+                        // Capped so the ink stays readable on the darkest cell.
+                        Box(Modifier.size(56.dp, 30.dp).background(c.series[0].copy(alpha = 0.06f + f * 0.59f)), contentAlignment = Alignment.Center) {
+                            Txt(cell, Type.caption.copy(color = c.ink, fontFeatureSettings = "tnum"))
                         }
                     }
                 }
