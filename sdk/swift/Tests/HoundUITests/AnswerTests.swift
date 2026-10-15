@@ -178,3 +178,33 @@ final class LayoutTests: XCTestCase {
         }
     }
 }
+
+final class CustomComponentTests: XCTestCase {
+    private let shop = #"{"name":"shop","version":"1.0.0","components":{"ProductCard":{"about":"a product with its price","attrs":{"name":{"type":"string","required":true},"price":{"type":"string","required":true}},"content":"none"}}}"#
+
+    /// The docs' example: a pack, the prompt, and the app's own view.
+    @MainActor
+    func testCustomComponentEndToEnd() throws {
+        XCTAssertTrue(try systemPrompt(custom: [shop]).contains("<ProductCard name! price! />"))
+        let a = try Answer(custom: [shop])
+        a.push("<ProductCard name=\"Kettle\" price=\"$40\" />\n")
+        a.finish()
+        XCTAssertTrue(a.complete)
+        var drawn: [String] = []
+        let view = AnswerView(a, components: ["ProductCard": { p in
+            drawn.append((p.attrs["name"]?.string ?? "") + " " + (p.attrs["price"]?.string ?? ""))
+            return AnyView(Text("card"))
+        }])
+        let host = NSHostingView(rootView: view.frame(width: 400))
+        host.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(drawn.last, "Kettle $40")
+    }
+
+    func testUnknownCustomComponentIsReported() throws {
+        let a = try Answer()
+        a.push("<ProductCard name=\"Kettle\" price=\"$40\" />\n")
+        a.finish()
+        XCTAssertTrue(a.diagnostics.contains { $0.cls == "hallucinated-component" })
+    }
+}

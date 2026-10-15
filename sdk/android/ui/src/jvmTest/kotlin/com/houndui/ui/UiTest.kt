@@ -63,6 +63,24 @@ class UiTest {
         a.close()
     }
 
+    /** The docs' example: a pack, the prompt, and the app's own composable. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun customComponentRenders() {
+        val shop = """{"name":"shop","version":"1.0.0","components":{"ProductCard":{"about":"a product with its price","attrs":{"name":{"type":"string","required":true},"price":{"type":"string","required":true}},"content":"none"}}}"""
+        assertTrue(com.houndui.core.systemPrompt(custom = listOf(shop)).contains("<ProductCard name! price! />"))
+        val a = Answer(custom = listOf(shop)).apply { push("<ProductCard name=\"Kettle\" price=\"$40\" />\n"); finish() }
+        assertTrue(a.complete)
+        val drawn = mutableListOf<String>()
+        val scene = ImageComposeScene(800, 400, Density(2f)) {
+            AnswerView(a, components = mapOf("ProductCard" to { p -> drawn += "${p.node.attr("name")} ${p.node.attr("price")}"; Txt("card") }))
+        }
+        scene.render()
+        assertEquals("Kettle $40", drawn.last())
+        scene.close()
+        a.close()
+    }
+
     @Test
     fun packHelpers() {
         assertEquals("20 Oct 2026, 18:00", readableWhen("2026-10-20T18:00"))
