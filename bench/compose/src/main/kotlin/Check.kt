@@ -74,7 +74,7 @@ private fun textDefects(t: String, r: TextLayoutResult, heading: Boolean, out: M
         if (mono) continue
         val tok = token(t, end)
         val split = "\"${t.substring(maxOf(0, end - 8), end)}|${t.substring(end, minOf(t.length, end + 8))}\""
-        val id = tok.any { it.isDigit() } || (Regex("[A-Z]{2}").containsMatchIn(tok) && before != '-')
+        val id = tok.any { it.isDigit() } || (Regex("[A-Z]{2}").containsMatchIn(tok) && before != '-' && before != '/')
         when {
             id -> out += Defect("broken-id", at, split)
             before in "-/–—_." -> {}
@@ -96,9 +96,11 @@ fun check(text: String, widthDp: Int, shot: String? = null): List<Defect> {
     val out = ArrayList<Defect>()
     runDesktopComposeUiTest(width = widthDp, height = 1600) {
         val pad = if (widthDp < 600) 16.dp else 24.dp
+        // CHECK_THEME=dark or mono for the theme review.
+        val colors = when (System.getenv("CHECK_THEME")) { "dark" -> HoundColors.Dark; "mono" -> HoundColors.Mono; else -> HoundColors.Light }
         setContent {
-            Box(Modifier.fillMaxWidth().background(HoundColors.Light.page).verticalScroll(rememberScrollState()).padding(pad)) {
-                AnswerView(answer, colors = HoundColors.Light)
+            Box(Modifier.fillMaxWidth().background(colors.page).verticalScroll(rememberScrollState()).padding(pad)) {
+                AnswerView(answer, colors = colors)
             }
         }
         waitForIdle()
@@ -154,6 +156,7 @@ fun main(args: Array<String>) {
         "\"$w\":{\"answers\":$answers,\"ours\":{\"layoutPerAnswer\":${String.format(Locale.ROOT, "%.2f", total.toDouble() / maxOf(1, answers))},\"cleanLayout\":${clean.getValue(w)},\"by\":{" +
             by.entries.sortedBy { it.key }.joinToString(",") { "${q(it.key)}:${it.value}" } + "}}}"
     }
-    File("../quality/compose-results.json").writeText("{\"summary\":{$summary},\"rows\":[\n" + rows.joinToString(",\n") + "]}\n")
+    val theme = System.getenv("CHECK_THEME")
+    File(if (theme != null) "../quality/compose-results-$theme.json" else "../quality/compose-results.json").writeText("{\"summary\":{$summary},\"rows\":[\n" + rows.joinToString(",\n") + "]}\n")
     println("{$summary}")
 }

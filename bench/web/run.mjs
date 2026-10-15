@@ -65,7 +65,7 @@ const parity = async (page) => ({
           if (c.nodeType === 3 && !c.textContent.trim()) c.remove();
           else if (c.nodeType === 1 && c.dataset.huiAdded) c.remove();
           else if (c.nodeType === 1) {
-            for (const a of [...c.attributes]) if (a.name.startsWith("data-") || (c.matches(".tabs > input, .tabs > label") && ["name", "id", "for"].includes(a.name))) c.removeAttribute(a.name);
+            for (const a of [...c.attributes]) if (a.name.startsWith("data-") || (c.matches(".tabs > input, .tabs > .tablist > label") && ["name", "id", "for"].includes(a.name))) c.removeAttribute(a.name);
             walk(c);
           }
         }

@@ -99,7 +99,7 @@ rows.push({ axis: "Answer tokens against the chat library, total", ours: n(tOurs
 
 // ---- What a browser downloads ----
 const dist = join(root, "sdk/web/dist");
-const ourCss = brotli(readFileSync(join(root, "render/theme.css")));
+const ourCss = brotli(Buffer.concat([readFileSync(join(root, "render/tokens.css")), readFileSync(join(root, "render/theme.css"))]));
 const bundle = join(root, "compare/build/openui.js");
 if (existsSync(bundle)) {
   const theirsKb = brotli(readFileSync(bundle)) + brotli(readFileSync(join(openuiRepo, "packages/react-ui/dist/styles/index.css")));
@@ -180,7 +180,7 @@ if (existsSync(quality)) {
     const s = q[width];
     if (!s) continue;
     const top = (side: string) => Object.entries(s[side].by as Record<string, number>).filter(([k, v]) => k !== "contrast" && v).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v}`).join(", ");
-    rows.push({ axis: `Layout defects per answer, ${place} (${width} px)`, ours: `${s.ours.layoutPerAnswer} (${s.ours.cleanLayout} of ${s.answers} clean)`, openui: `${s.openui.layoutPerAnswer} (${s.openui.cleanLayout} of ${s.answers} clean)`, winner: lower(s.ours.layoutPerAnswer, s.openui.layoutPerAnswer), how: `${s.answers} answer pairs, same briefs, bench/quality/check.js on the finished answer: overflow, clipped or broken words and IDs, tiny or cramped text, stranded words, lone or uneven cards; most common, ours: ${top("ours") || "none"}; OpenUI: ${top("openui") || "none"}` });
+    rows.push({ axis: `Layout defects per answer, ${place} (${width} px)`, ours: `${s.ours.layoutPerAnswer} (${s.ours.cleanLayout} of ${s.answers} clean)`, openui: `${s.openui.layoutPerAnswer} (${s.openui.cleanLayout} of ${s.answers} clean)`, winner: lower(s.ours.layoutPerAnswer, s.openui.layoutPerAnswer), how: `${s.answers} answer pairs, same briefs, bench/quality/check.js on the finished answer: overflow, clipped or broken words and IDs, tiny or cramped text, stranded words, lone or uneven cards, chart labels drawn over each other; most common, ours: ${top("ours") || "none"}; OpenUI: ${top("openui") || "none"}` });
   }
   const s = q["390"] ?? q["760"];
   rows.push({ axis: "Answers with low-contrast text", ours: `${s.ours.contrastAnswers} of ${s.answers}`, openui: `${s.openui.contrastAnswers} of ${s.answers}`, winner: lower(s.ours.contrastAnswers, s.openui.contrastAnswers), how: "axe-core's color-contrast rule on the same renders, light theme" });
@@ -192,6 +192,16 @@ if (existsSync(composeQuality)) {
   const { summary: q } = JSON.parse(readFileSync(composeQuality, "utf8"));
   const parts = ["390", "760"].filter((w) => q[w]).map((w) => `${q[w].ours.layoutPerAnswer} at ${w} dp (${q[w].ours.cleanLayout} of ${q[w].answers} clean)`);
   rows.push({ axis: "Layout defects per answer, Compose", ours: parts.join(", "), openui: "no Compose renderer", winner: "ours", how: "desktop Compose on the JVM, the answers in the web rows, checked from the semantics tree and each text's layout; chart labels are drawn on a canvas and not checked" });
+}
+
+// SwiftUI: both renderers' screenshots read by bench/native nativecheck (Vision OCR).
+const swiftQuality = join(here, "quality/swiftui-results.json");
+if (existsSync(swiftQuality)) {
+  const { summary: q } = JSON.parse(readFileSync(swiftQuality, "utf8"));
+  const side = (s: string) => ["390", "760"].filter((w) => q[w]).map((w) => `${q[w][s].layoutPerAnswer} at ${w} pt (${q[w][s].cleanLayout} of ${q[w].answers - q[w][s].renderErrors} clean)`).join(", ");
+  const crashes = q["390"]?.openui.renderErrors + q["760"]?.openui.renderErrors;
+  const mean = (s: string) => ["390", "760"].filter((w) => q[w]).reduce((a, w) => a + q[w][s].layoutPerAnswer, 0);
+  rows.push({ axis: "Layout defects per answer, SwiftUI", ours: side("ours"), openui: `${side("openui")}${crashes ? `; ${crashes} render${crashes > 1 ? "s" : ""} crashed` : ""}`, winner: lower(mean("ours"), mean("openui")), how: "macOS, offscreen window, our SwiftUI view against OpenUI's Swift port on the same answers; text found by Apple's Vision in each screenshot and checked against the answer's own text: split IDs and words, ellipses the answer didn't write, text cut at the window edge, paragraphs under 16 characters a line" });
 }
 
 // ---- Natively: sdk/swift against OpenUI's Swift port (bench/native/run.mjs) ----

@@ -79,6 +79,11 @@ func chunks(_ s: String, _ n: Int) -> [String] {
 @MainActor
 func main() throws {
     _ = NSApplication.shared
+    // Light, like the web and Compose runs, whatever the Mac is set to;
+    // NATIVE_THEME=dark or mono for the theme review.
+    let theme = ProcessInfo.processInfo.environment["NATIVE_THEME"]
+    NSApp.appearance = NSAppearance(named: theme == "dark" ? .darkAqua : .aqua)
+    Theme.monochrome = theme == "mono"
     let args = CommandLine.arguments
     guard args.count == 5 else {
         print("usage: nativebench <rawdir> <outdir> <brief> <ours|openui>")
@@ -106,6 +111,12 @@ func main() throws {
         }, push: { prefix += parts[$0] }, finish: { done = true })
     }
 
+    // NATIVE_SHOT_ONLY=1: one pass and the screenshot (the layout check needs no timings).
+    if ProcessInfo.processInfo.environment["NATIVE_SHOT_ONLY"] != nil {
+        snapshot(try once().host, to: "\(out)/\(brief)-\(side).png")
+        print("SHOT \(brief) \(side)")
+        return
+    }
     // Memory is read before the screenshot, so it's the renderer's, not the bitmap's.
     let base = footprint().now
     let cold = try once()

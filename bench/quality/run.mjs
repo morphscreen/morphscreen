@@ -22,6 +22,9 @@ const standard = ["nemotron-v03", "nemotron-full-v06", ...["data", "commerce", "
 const labels = given.length ? given : standard.filter((l) => existsSync(join(repo, "bench/raw", l)));
 const widths = [390, 760];
 const shots = process.argv.includes("--shots");
+// --theme=dark or --theme=mono: our answers alone, in that palette (the theme
+// review, Q4); writes results-<theme>.json.
+const theme = process.argv.find((a) => a.startsWith("--theme="))?.slice(8);
 const out = join(here, "out");
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json" };
@@ -41,6 +44,7 @@ async function render(side, text, width, opts, shot) {
   await page.setRequestInterception(true);
   page.on("request", (r) => (r.url().startsWith(base) || r.url().startsWith("data:") ? r.continue() : r.abort()));
   await page.goto(`${base}/bench/web/${side === "ours" ? "ours" : "openui"}.html`);
+  if (side === "ours" && theme) await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
   await page.waitForFunction("window.ready === true");
   let error = null;
   try {
@@ -74,15 +78,15 @@ for (const label of labels) {
       packsOf.set(m.id, m.packs ?? []);
     }
   const pairs = readdirSync(raw).map((f) => f.match(/^ours__(.+)\.txt$/)?.[1]).filter((b) => b && existsSync(join(raw, `openuichat__${b}.txt`))).sort();
-  mkdirSync(join(out, label), { recursive: true });
+  mkdirSync(join(out, theme ?? "", label), { recursive: true });
   for (const b of pairs) {
     const ours = readFileSync(join(raw, `ours__${b}.txt`), "utf8");
     const theirs = readFileSync(join(raw, `openuichat__${b}.txt`), "utf8");
     const packs = packsOf.get(`ours__${b}`) ?? [];
     for (const width of widths) {
-      const shot = (side) => (shots ? join(out, label, `${b}-${side}-${width}.png`) : null);
+      const shot = (side) => (shots ? join(out, theme ?? "", label, `${b}-${side}-${width}.png`) : null);
       const o = await render("ours", ours, width, { packs }, shot("ours"));
-      const t = await render("openui", theirs, width, {}, shot("openui"));
+      const t = theme ? { defects: [], text: 0, height: 0, error: null } : await render("openui", theirs, width, {}, shot("openui"));
       rows.push({ label, brief: b, width, ours: o, openui: t });
       const n = (x) => x.defects.length;
       console.log(`${label}/${b} @${width}: ours ${n(o)} defects, OpenUI ${n(t)}${t.error ? " (OpenUI error)" : ""}${t.text < 20 ? " (OpenUI drew nothing)" : ""}`);
@@ -108,5 +112,5 @@ for (const width of widths) {
 }
 // Rows keep each layout defect; contrast, which runs to thousands of elements, is a count.
 const slim = rows.map((r) => ({ ...r, ...Object.fromEntries(["ours", "openui"].map((side) => [side, { ...r[side], defects: r[side].defects.filter((d) => d.kind !== "contrast"), contrast: r[side].defects.filter((d) => d.kind === "contrast").length }])) }));
-writeFileSync(join(here, given.length ? `results-${labels.join("+")}.json` : "results.json"), JSON.stringify({ summary, rows: slim }, null, 1));
+writeFileSync(join(here, theme ? `results-${theme}.json` : given.length ? `results-${labels.join("+")}.json` : "results.json"), JSON.stringify({ summary, rows: slim }, null, 1));
 console.log(JSON.stringify(summary, null, 1));

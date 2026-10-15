@@ -17,6 +17,8 @@ let package = Package(
         .package(path: openui),
     ],
     targets: [
+        // Layout checker for SwiftUI screenshots (roadmap Q2), ours and OpenUI's alike.
+        .executableTarget(name: "nativecheck", swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(
             name: "nativebench",
             dependencies: [.product(name: "HoundUI", package: "swift"), .product(name: "OpenUISwiftUI", package: "swift-lang")],

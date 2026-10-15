@@ -92,10 +92,10 @@ window.layoutCheck = (root) => {
       // IDs, codes and numbers (a digit, or two capitals in a row) should never split;
       // prose may break after a hyphen as typesetting always has.
       // A compound like "ML-powered" may break after its hyphen; a code with a digit may not.
-      const id = /\d/.test(token) || (/[A-Z]{2}/.test(token) && before !== "-");
+      const id = /\d/.test(token) || (/[A-Z]{2}/.test(token) && before !== "-" && before !== "/");
       // Where the text may hyphenate, the browser drew a hyphen at the break: typeset, not broken.
       // (The hyphen isn't in the DOM, so the split shown can be a letter off.)
-      const typeset = cs(el).hyphens === "auto" && /^[\p{L}-]+$/u.test(token);
+      const typeset = cs(el).hyphens === "auto" && /^[\p{L}/-]+$/u.test(token);
       if (id) add("broken-id", el, `"${m[0].slice(0, at)}|${m[0].slice(at)}"`);
       else if (!typeset && !/[-/–—_.]/.test(before)) add("broken-word", el, `"${m[0].slice(0, at)}|${m[0].slice(at)}"`);
     }
@@ -140,6 +140,20 @@ window.layoutCheck = (root) => {
         break;
       }
     }
+  }
+  // Chart labels drawn over each other (too many rows for the height, crowded ticks).
+  for (const svg of root.querySelectorAll("svg")) {
+    if (!shown(svg)) continue;
+    const boxes = [...svg.querySelectorAll("text")].filter((t) => t.textContent.trim()).map((t) => t.getBoundingClientRect()).filter((r) => r.width > 0);
+    let hit = 0;
+    for (let i = 0; i < boxes.length && !hit; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i], b = boxes[j];
+        const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        // More than a sliver: a quarter of the smaller label's height and some width.
+        if (w > 2 && h > Math.min(a.height, b.height) * 0.25) { hit = 1; break; }
+      }
+    if (hit) add("overlapping-text", svg.closest("figure") || svg, "chart labels drawn over each other");
   }
   // Cramped: a block of running text getting fewer than 16 characters a line.
   for (const e of els) {
