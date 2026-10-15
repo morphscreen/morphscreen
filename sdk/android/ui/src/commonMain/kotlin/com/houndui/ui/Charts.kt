@@ -1,9 +1,31 @@
 // Charts drawn on a Canvas: bar, stacked, horizontal, line, area, scatter,
-// pie, donut and radar, with a legend and labelled axes.
+// pie, donut and radar, with a legend and labelled axes. A tap (or hover on
+// desktop) picks a category: a crosshair and dots on lines, a band on bars,
+// the slice on a pie, and a tooltip with each series' value as the answer
+// wrote it. Legend items switch a series off; the plot draws in.
 
 package com.houndui.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.atan2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,7 +104,8 @@ private fun ticks(lo: Double, hi: Double, count: Int = 4): List<Double> {
     val mag = 10.0.pow(floor(log10(raw)))
     val step = listOf(1.0, 2.0, 2.5, 5.0, 10.0).map { it * mag }.first { it >= raw }
     val start = floor(lo / step) * step
-    return generateSequence(start) { it + step }.takeWhile { it <= hi + step * 0.5 }.toList()
+    // Up to the first tick at or past the highest value, as the core does: the top tick is the plot's top.
+    return generateSequence(start) { it + step }.takeWhile { it < hi + step * 0.999 }.toList()
 }
 
 private fun short(v: Double): String {
@@ -106,9 +129,16 @@ internal fun ChartView(node: UINode) {
     if (d.columns.size < 2) return
     val type = (node.attr("type") ?: "bar").lowercase()
     val labels = d.rows.map { it.firstOrNull() ?: "" }
-    val series = d.columns.drop(1).mapIndexed { k, name -> Series(name, d.rows.map { r -> chartNumber(r.getOrNull(k + 1) ?: "") }) }
+    val all = d.columns.drop(1).mapIndexed { k, name -> Series(name, d.rows.map { r -> chartNumber(r.getOrNull(k + 1) ?: "") }) }
+    var hidden by remember(node.id) { mutableStateOf(setOf<Int>()) }
+    var picked by remember(node.id) { mutableStateOf<Picked?>(null) }
+    val drawn = remember(node.id) { Animatable(0f) }
+    LaunchedEffect(node.id) { drawn.animateTo(1f, tween(Tokens.SLOW * 5 / 2, easing = CubicBezierEasing(Tokens.ease[0], Tokens.ease[1], Tokens.ease[2], Tokens.ease[3]))) }
+    // A series switched off draws nothing (and leaves the scale to the rest).
+    val series = all.mapIndexed { k, s -> if (k in hidden) Series(s.name, s.values.map { null }) else s }
     val c = colors
     val tm = rememberTextMeasurer()
+    val density = LocalDensity.current.density
     val title = node.attr("title")
     val described = (title ?: "") + " " + type + " chart: " + labels.joinToString(", ")
     Column(Modifier.fillMaxWidth().semantics { contentDescription = described }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -118,34 +148,123 @@ internal fun ChartView(node: UINode) {
                 if (type != "pie" && type != "donut") node.attr("y")?.let { Txt(it, Type.caption.copy(color = c.ink3)) }
             }
         }
-        when (type) {
-            "pie", "donut" -> Pie(labels, series[0].values, type == "donut")
-            "radar" -> Canvas(Modifier.fillMaxWidth().height(240.dp)) { radar(labels, series, c, tm) }
-            "horizontal" -> Canvas(Modifier.fillMaxWidth().height((labels.size.coerceAtLeast(1) * (18 + 10 * series.size) + 40).dp)) { horizontal(labels, series, c, tm) }
-            else -> Canvas(Modifier.fillMaxWidth().height(200.dp)) { xy(type, labels, series, c, tm) }
+        if (type == "pie" || type == "donut") {
+            Pie(labels, series[0].values, d.rows.map { it.getOrNull(1) ?: "" }, type == "donut")
+        } else {
+            val height = when (type) {
+                "radar" -> 240.dp
+                // Long labels take two lines, so their rows are taller.
+                "horizontal" -> (labels.size.coerceAtLeast(1) * max(18 + 10 * series.size, if (labels.any { it.length > 18 }) 36 else 0) + 40).dp
+                else -> 200.dp
+            }
+            Box(Modifier.fillMaxWidth().height(height)) {
+                Canvas(Modifier.matchParentSize().chartPointer(type, labels.size) { at, size -> picked = at?.let { a -> pickIndex(type, a, size, labels.size, density)?.let { Picked(it, a) } } }) {
+                    val sel = picked?.index
+                    when (type) {
+                        "radar" -> radar(labels, series, c, tm, sel, drawn.value)
+                        "horizontal" -> clipRect(right = size.width * drawn.value) { horizontal(labels, series, c, tm, sel) }
+                        else -> clipRect(right = size.width * drawn.value) { xy(type, labels, series, c, tm, sel) }
+                    }
+                }
+                picked?.let { p ->
+                    val rows = all.indices.filter { it !in hidden }.mapNotNull { k ->
+                        val raw = d.rows.getOrNull(p.index)?.getOrNull(k + 1)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        Triple(all[k].name, raw, c.series[k % c.series.size])
+                    }.let { r -> if (type == "line" || type == "area") r.sortedByDescending { chartNumber(it.second) ?: Double.NEGATIVE_INFINITY } else r }
+                    ChartTip(labels.getOrNull(p.index) ?: "", rows, p.at)
+                }
+            }
         }
-        if (series.size > 1 && type != "pie" && type != "donut") Legend(series.map { it.name })
+        if (series.size > 1 && type != "pie" && type != "donut") {
+            Legend(all.map { it.name }, hidden = hidden) { k -> hidden = if (k in hidden) hidden - k else if (hidden.size < all.size - 1) hidden + k else hidden }
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Legend(names: List<String>, values: List<String>? = null) {
-    val c = colors
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s3), verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
-        names.forEachIndexed { k, n ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(8.dp).background(c.series[k % c.series.size], RoundedCornerShape(2.dp)))
-                Txt(n + (values?.getOrNull(k)?.let { "  $it" } ?: ""), Type.caption.copy(color = c.ink2))
+/** What a tap or hover picked: a category, and where the pointer was. */
+private class Picked(val index: Int, val at: Offset)
+
+/** Taps everywhere, hover with a mouse: the position, or null when the pointer leaves. */
+private fun Modifier.chartPointer(type: String, n: Int, onPick: (Offset?, IntSize) -> Unit) = pointerInput(type, n) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent()
+            val at = e.changes.firstOrNull()?.position ?: continue
+            when (e.type) {
+                PointerEventType.Exit -> onPick(null, size)
+                PointerEventType.Press, PointerEventType.Move -> onPick(at, size)
+                else -> {}
             }
         }
     }
 }
 
-private val axisStyle = TextStyle(fontSize = 10.sp)
+/** The category under a point, by the same geometry the chart is drawn with. */
+internal fun pickIndex(type: String, at: Offset, size: IntSize, n: Int, density: Float): Int? {
+    if (n < 1) return null
+    return when (type) {
+        "radar" -> {
+            val a = atan2((at.y - size.height / 2f).toDouble(), (at.x - size.width / 2f).toDouble()) + PI / 2
+            (((a / (2 * PI) * n).roundToInt() % n) + n) % n
+        }
+        "horizontal" -> {
+            val plotBottom = size.height - 20 * density
+            if (at.y < 0 || at.y > plotBottom) null else (at.y / (plotBottom / n)).toInt().coerceIn(0, n - 1)
+        }
+        else -> {
+            val left = 40 * density
+            if (at.x < left || at.y > size.height - 20 * density) null else ((at.x - left) / ((size.width - left) / n)).toInt().coerceIn(0, n - 1)
+        }
+    }
+}
 
-private fun DrawScope.label(tm: TextMeasurer, text: String, at: Offset, color: Color, alignEnd: Boolean = false, center: Boolean = false, maxWidth: Float = 140f) {
-    val r = tm.measure(text, axisStyle.copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = max(1, maxWidth.toInt())))
+/** The tooltip: the category, then each series' colour, name and value; beside the pointer, inside the chart. */
+@Composable
+private fun ChartTip(title: String, rows: List<Triple<String, String, Color>>, at: Offset) {
+    val c = colors
+    Layout(content = {
+        Column(Modifier.background(c.ink, RoundedCornerShape(Radius)).padding(horizontal = Tokens.s3, vertical = Tokens.s2), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (title.isNotEmpty()) Txt(title, Type.caption.copy(color = c.surface, fontWeight = FontWeight.SemiBold))
+            for ((name, value, color) in rows) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(8.dp).background(color, RoundedCornerShape(2.dp)))
+                    Txt(name, Type.caption.copy(color = c.surface))
+                    Txt(value, Type.caption.copy(color = c.surface, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"))
+                }
+            }
+        }
+    }) { ms, cons ->
+        val box = ms[0].measure(Constraints())
+        val gap = 14.dp.roundToPx()
+        val right = at.x.toInt() + gap
+        val x = if (right + box.width > cons.maxWidth) (at.x.toInt() - gap - box.width).coerceAtLeast(0) else right
+        val y = (at.y.toInt() - box.height / 2).coerceIn(0, (cons.maxHeight - box.height).coerceAtLeast(0))
+        layout(cons.maxWidth, cons.maxHeight) { box.place(x, y) }
+    }
+}
+
+/** Series names; with `onToggle` each switches its series on and off. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Legend(names: List<String>, hidden: Set<Int> = emptySet(), onToggle: ((Int) -> Unit)? = null) {
+    val c = colors
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s3), verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
+        names.forEachIndexed { k, n ->
+            val on = k !in hidden
+            val tap = if (onToggle != null) Modifier.toggleable(value = on, role = Role.Checkbox) { onToggle(k) } else Modifier
+            Row(tap, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).background(c.series[k % c.series.size].copy(alpha = if (on) 1f else 0.3f), RoundedCornerShape(2.dp)))
+                Txt(n, Type.caption.copy(color = if (on) c.ink2 else c.ink3, textDecoration = if (on) null else TextDecoration.LineThrough))
+            }
+        }
+    }
+}
+
+// Axis labels at the caption size: never under 12.
+private val axisStyle = TextStyle(fontSize = 12.sp)
+
+private fun DrawScope.label(tm: TextMeasurer, text: String, at: Offset, color: Color, alignEnd: Boolean = false, center: Boolean = false, maxWidth: Float = 140f, lines: Int = 1) {
+    val r = tm.measure(text, axisStyle.copy(color = color), maxLines = lines, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = max(1, maxWidth.toInt())))
     val x = when {
         alignEnd -> at.x - r.size.width
         center -> at.x - r.size.width / 2f
@@ -154,7 +273,7 @@ private fun DrawScope.label(tm: TextMeasurer, text: String, at: Offset, color: C
     drawText(r, topLeft = Offset(x, at.y - r.size.height / 2f))
 }
 
-private fun DrawScope.xy(type: String, labels: List<String>, series: List<Series>, c: HoundColors, tm: TextMeasurer) {
+private fun DrawScope.xy(type: String, labels: List<String>, series: List<Series>, c: HoundColors, tm: TextMeasurer, selected: Int? = null) {
     val all = series.flatMap { it.values.filterNotNull() }
     if (all.isEmpty() || labels.isEmpty()) return
     val stacked = type == "stacked"
@@ -164,7 +283,7 @@ private fun DrawScope.xy(type: String, labels: List<String>, series: List<Series
     val top = ts.last()
     val bottom = ts.first()
     val left = 40.dp.toPx()
-    val plotTop = 6.dp.toPx()
+    val plotTop = 9.dp.toPx()
     val plotBottom = size.height - 20.dp.toPx()
     fun y(v: Double) = (plotBottom - (v - bottom) / (top - bottom) * (plotBottom - plotTop)).toFloat()
     for (t in ts) {
@@ -176,6 +295,12 @@ private fun DrawScope.xy(type: String, labels: List<String>, series: List<Series
     // At most eight category labels, evenly spaced, so they never overlap.
     val every = ceil(n / min(8.0, max(1.0, ((size.width - left) / 70.dp.toPx()).toDouble()))).toInt().coerceAtLeast(1)
     for (i in labels.indices step every) label(tm, labels[i], Offset(left + band * (i + 0.5f), plotBottom + 11.dp.toPx()), c.ink3, center = true, maxWidth = band * every)
+    // The picked category: a band behind bars, a crosshair for lines (dots come after the lines).
+    if (selected != null && type != "line" && type != "area" && type != "scatter") drawRect(c.ink.copy(alpha = 0.06f), Offset(left + band * selected, plotTop), Size(band, plotBottom - plotTop))
+    if (selected != null && (type == "line" || type == "area" || type == "scatter")) {
+        val cx = left + band * (selected + 0.5f)
+        drawLine(c.ink3, Offset(cx, plotTop), Offset(cx, plotBottom), 1f)
+    }
     when (type) {
         "line", "area", "scatter" -> series.forEachIndexed { k, s ->
             val color = c.series[k % c.series.size]
@@ -197,6 +322,11 @@ private fun DrawScope.xy(type: String, labels: List<String>, series: List<Series
             }
             drawPath(path, color, style = Stroke(2.dp.toPx()))
             if (pts.size <= 24) for (p in pts) drawCircle(color, 2.5.dp.toPx(), p)
+            selected?.let { i -> s.values.getOrNull(i)?.let { v ->
+                val at = Offset(left + band * (i + 0.5f), y(v))
+                drawCircle(c.surface, 5.dp.toPx(), at)
+                drawCircle(color, 3.5.dp.toPx(), at)
+            } }
         }
         else -> {
             val groupW = band * 0.72f
@@ -223,7 +353,7 @@ private fun DrawScope.xy(type: String, labels: List<String>, series: List<Series
     }
 }
 
-private fun DrawScope.horizontal(labels: List<String>, series: List<Series>, c: HoundColors, tm: TextMeasurer) {
+private fun DrawScope.horizontal(labels: List<String>, series: List<Series>, c: HoundColors, tm: TextMeasurer, selected: Int? = null) {
     val all = series.flatMap { it.values.filterNotNull() }
     if (all.isEmpty()) return
     val ts = ticks(min(0.0, all.min()), max(all.max(), 1.0))
@@ -235,12 +365,14 @@ private fun DrawScope.horizontal(labels: List<String>, series: List<Series>, c: 
     fun x(v: Double) = (left + (v - bottom) / (top - bottom) * (plotRight - left)).toFloat()
     for (t in ts) {
         drawLine(c.line, Offset(x(t), 0f), Offset(x(t), plotBottom), 1f)
-        label(tm, short(t), Offset(x(t), plotBottom + 11.dp.toPx()), c.ink3, center = true)
+        // The last tick sits on the right edge: it ends there rather than centring past it.
+        label(tm, short(t), Offset(x(t), plotBottom + 11.dp.toPx()), c.ink3, center = t != ts.last(), alignEnd = t == ts.last())
     }
     val band = plotBottom / labels.size
     val barH = band * 0.7f / series.size
+    if (selected != null) drawRect(c.ink.copy(alpha = 0.06f), Offset(0f, band * selected), Size(size.width, band))
     labels.forEachIndexed { i, l ->
-        label(tm, l, Offset(0f, band * (i + 0.5f)), c.ink2, maxWidth = left - 8.dp.toPx())
+        label(tm, l, Offset(0f, band * (i + 0.5f)), c.ink2, maxWidth = left - 8.dp.toPx(), lines = 2)
         series.forEachIndexed { k, s ->
             val v = s.values[i] ?: return@forEachIndexed
             val y0 = band * i + band * 0.15f + barH * k
@@ -249,7 +381,7 @@ private fun DrawScope.horizontal(labels: List<String>, series: List<Series>, c: 
     }
 }
 
-private fun DrawScope.radar(labels: List<String>, series: List<Series>, c: HoundColors, tm: TextMeasurer) {
+private fun DrawScope.radar(labels: List<String>, series: List<Series>, c: HoundColors, tm: TextMeasurer, selected: Int? = null, drawn: Float = 1f) {
     val n = labels.size.coerceAtLeast(1)
     val maxV = max(series.flatMap { it.values.filterNotNull() }.maxOrNull() ?: 1.0, 1.0)
     val center = Offset(size.width / 2, size.height / 2)
@@ -262,29 +394,55 @@ private fun DrawScope.radar(labels: List<String>, series: List<Series>, c: Hound
         val p = Path().apply { for (k in 0 until n) pt(k, maxV * f).let { if (k == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }; close() }
         drawPath(p, c.line, style = Stroke(1f))
     }
-    labels.forEachIndexed { k, l -> label(tm, l, pt(k, maxV * 1.18), c.ink3, center = true) }
+    if (selected != null) drawLine(c.ink3, center, pt(selected, maxV), 1f)
+    // Labels on a side spoke start (or end) just past the ring; top and bottom ones centre on it.
+    labels.forEachIndexed { k, l ->
+        val dx = pt(k, maxV).x - center.x
+        val side = abs(dx) > 4.dp.toPx()
+        label(tm, l, pt(k, maxV * if (side) 1.08 else 1.18), if (k == selected) c.ink else c.ink3, alignEnd = side && dx < 0, center = !side)
+    }
     series.forEachIndexed { j, s ->
+        if (s.values.all { it == null }) return@forEachIndexed
         val p = Path().apply { for (k in labels.indices) pt(k, s.values[k] ?: 0.0).let { if (k == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }; close() }
-        val color = c.series[j % c.series.size]
-        drawPath(p, color.copy(alpha = 0.16f))
+        val color = c.series[j % c.series.size].copy(alpha = drawn)
+        drawPath(p, color.copy(alpha = 0.16f * drawn))
         drawPath(p, color, style = Stroke(1.5.dp.toPx()))
     }
 }
 
+/** The slice at a point of a pie of this size, counting clockwise from the top. */
+internal fun pieSlice(at: Offset, size: IntSize, values: List<Double>): Int? {
+    val total = values.sum()
+    if (total <= 0) return null
+    var a = Math.toDegrees(atan2((at.y - size.height / 2f).toDouble(), (at.x - size.width / 2f).toDouble())) + 90
+    if (a < 0) a += 360
+    var acc = 0.0
+    values.forEachIndexed { k, v ->
+        acc += v / total * 360
+        if (a <= acc) return k
+    }
+    return null
+}
+
 @Composable
-private fun Pie(labels: List<String>, values: List<Double?>, donut: Boolean) {
+private fun Pie(labels: List<String>, values: List<Double?>, raws: List<String>, donut: Boolean) {
     val c = colors
     val vs = values.map { max(it ?: 0.0, 0.0) }
     val total = vs.sum()
     val pct = vs.map { if (total > 0) "${(it / total * 100).roundToInt()}%" else "" }
+    var picked by remember(labels) { mutableStateOf<Picked?>(null) }
+    val shown = remember(labels) { Animatable(0f) }
+    LaunchedEffect(labels) { shown.animateTo(1f, tween(Tokens.SLOW * 9 / 5)) }
     // Legend beside the pie when there's room, under it in a narrow column.
     androidx.compose.ui.layout.Layout(content = {
-        Canvas(Modifier.size(180.dp)) {
+        Box(Modifier.size(180.dp)) {
+        Canvas(Modifier.matchParentSize().chartPointer("pie", labels.size) { at, size -> picked = at?.let { a -> pieSlice(a, size, vs)?.let { Picked(it, a) } } }) {
             var start = -90f
             vs.forEachIndexed { k, v ->
                 if (total <= 0) return@forEachIndexed
                 val sweep = (v / total * 360).toFloat()
-                val color = c.series[k % c.series.size]
+                val sel = picked?.index
+                val color = c.series[k % c.series.size].copy(alpha = shown.value * if (sel == null || sel == k) 1f else 0.4f)
                 if (donut) {
                     val w = size.minDimension * 0.2f
                     drawArc(color, start, max(sweep - 1f, 0.5f), false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
@@ -293,6 +451,10 @@ private fun Pie(labels: List<String>, values: List<Double?>, donut: Boolean) {
                 }
                 start += sweep
             }
+        }
+        picked?.let { p ->
+            ChartTip("", listOf(Triple(labels.getOrNull(p.index) ?: "", (raws.getOrNull(p.index) ?: "") + " · " + pct.getOrElse(p.index) { "" }, c.series[p.index % c.series.size])), p.at)
+        }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             labels.forEachIndexed { k, l ->
