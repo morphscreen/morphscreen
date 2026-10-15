@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluate as evalOurs } from "../validator/validate.ts";
+import { buildCatalog } from "../spec/catalog.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, ".vendor");
@@ -24,7 +25,7 @@ if (!label) {
 }
 const dir = join(here, "raw", label);
 const reqs = new Map<string, number>(SCENARIOS.map((s: { name: string; reqs: number }) => [s.name, s.reqs]));
-const meta = new Map<string, { truncated: boolean; outputTokens: number | null; promptTokens: number | null; cost: number | null; model: string }>();
+const meta = new Map<string, { truncated: boolean; outputTokens: number | null; promptTokens: number | null; cost: number | null; model: string; packs?: string[] }>();
 if (existsSync(join(dir, "meta.jsonl"))) {
   for (const line of readFileSync(join(dir, "meta.jsonl"), "utf8").split("\n").filter(Boolean)) {
     const m = JSON.parse(line);
@@ -42,8 +43,10 @@ for (const f of readdirSync(dir).sort()) {
   const text = readFileSync(join(dir, f), "utf8");
   const info = meta.get(id);
   const opts = { truncated: info?.truncated ?? false, reqs: reqs.get(scenario) ?? 0 };
-  const v = fmt === "ours" ? evalOurs(text, opts) : evalOpenui(text, opts);
-  const strict = fmt === "ours" ? evalOurs(text, { ...opts, strict: true }).complete : undefined;
+  // Ours is judged against the packs it was asked with (BENCH_PACKS, kept in meta.jsonl).
+  const catalog = info?.packs?.length ? buildCatalog({ packs: info.packs }) : undefined;
+  const v = fmt === "ours" ? evalOurs(text, { ...opts, catalog }) : evalOpenui(text, opts);
+  const strict = fmt === "ours" ? evalOurs(text, { ...opts, catalog, strict: true }).complete : undefined;
   rows.push({
     fmt,
     scenario,

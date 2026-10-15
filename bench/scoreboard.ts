@@ -247,8 +247,9 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
 }
 // The gate: every pack in the prompt must not make the regular briefs worse.
 {
+  // The gate ran on the v0.5 core prompt, so it's compared with the v0.5 run.
   const gate = results("gate-allpacks");
-  const base = results(latest);
+  const base = results("nemotron-full-v05");
   if (gate && base) {
     const g = gate.filter((r) => r.fmt === "ours");
     const keys = new Set(g.map(key));
@@ -263,7 +264,7 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
       ours: `${pct(share(g, (r) => r.complete), g.length)} (${pct(share(b, (r) => r.complete), b.length)} without packs)`,
       openui: pct(share(t, (r) => r.complete), t.length),
       winner: higher(gv, share(t, (r) => r.complete) / t.length),
-      how: `generative-ui-bench briefs, the same repeats; ${unasked} of ${g.length} answers used a pack component (they can, the briefs don't need one); prompt ${n(tokens(systemPrompt(buildCatalog({ packs: packNamesAll }))))} tokens with every pack`,
+      how: `generative-ui-bench briefs, core v0.5 with and without every pack, the same repeats; ${unasked} of ${g.length} answers used a pack component (they can, the briefs don't need one); prompt ${n(tokens(systemPrompt(buildCatalog({ packs: packNamesAll }))))} tokens with every pack`,
     });
   }
 }
