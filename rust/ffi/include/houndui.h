@@ -19,9 +19,9 @@ void hui_parser_push(HuiParser *p, const uint8_t *chunk, size_t len);
 void hui_parser_finish(HuiParser *p, bool truncated);
 /* The ops since the last call, one JSON object per line. */
 char *hui_parser_take_ops(HuiParser *p);
-/* The finished tree as HTML; one node (by id) as HTML at a card depth. */
+/* The finished tree as HTML; one finished node (by id) as it appears in it. */
 char *hui_parser_html(HuiParser *p);
-char *hui_parser_node_html(HuiParser *p, const char *id, size_t depth);
+char *hui_parser_node_html(HuiParser *p, const char *id);
 /* The finished tree as JSON, and the validator's verdict as JSON. */
 char *hui_parser_tree(HuiParser *p);
 char *hui_parser_verdict(HuiParser *p, bool truncated, size_t reqs, bool strict);

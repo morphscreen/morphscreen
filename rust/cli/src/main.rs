@@ -251,6 +251,58 @@ fn main() {
                 LIVE.load(Relaxed) - base
             );
         }
+        "nodes" => {
+            // hcore nodes DIR...: every closed node's own HTML must appear in
+            // the page's HTML (what the web renderer relies on).
+            let (mut checked, mut missing) = (0, 0);
+            for dir in args[2..].iter().filter(|d| Path::new(d).is_dir()) {
+                for e in fs::read_dir(dir).unwrap().filter_map(|e| e.ok()) {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    if !name.starts_with("ours__") || !name.ends_with(".txt") {
+                        continue;
+                    }
+                    let packs = packs_for(&e.path());
+                    let cat = Catalog::build(&packs.iter().map(|s| s.as_str()).collect::<Vec<_>>(), &[]).unwrap();
+                    let (_, p) = parse_chunked(&cat, &fs::read_to_string(e.path()).unwrap(), &[usize::MAX]);
+                    let page = houndui_core::html::render(&p);
+                    for n in p.nodes.iter().skip(1) {
+                        // Leaves the web renderer swaps in: components without children and leaf blocks.
+                        let leaf = if n.component { n.children.is_empty() && n.ty != "group" } else { matches!(n.ty.as_str(), "p" | "h" | "code" | "quote" | "hr") };
+                        if !leaf {
+                            continue;
+                        }
+                        checked += 1;
+                        let h = houndui_core::html::render_node(&p, &n.id).unwrap_or_default();
+                        if !h.is_empty() && !page.contains(&h) {
+                            missing += 1;
+                            if missing <= 5 {
+                                println!("{}: node {} ({}) not found in page:\n  {}", name, n.id, n.ty, &h[..h.len().min(200)]);
+                            }
+                        }
+                    }
+                }
+            }
+            println!("{checked} leaf nodes, {missing} whose HTML differs from the page's");
+        }
+        "parseloop" => {
+            // hcore parseloop DIR SECONDS: parse every answer whole, again and
+            // again (for a profiler to sample).
+            let secs: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(10);
+            let texts: Vec<String> = fs::read_dir(&args[2]).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("ours__")).map(|e| fs::read_to_string(e.path()).unwrap()).collect();
+            let cat = std::rc::Rc::new(Catalog::core());
+            let t0 = std::time::Instant::now();
+            let mut n = 0;
+            while t0.elapsed().as_secs() < secs {
+                for t in &texts {
+                    let mut p = Parser::shared(cat.clone());
+                    p.push(t);
+                    p.finish(false);
+                    let _ = p.take_ops();
+                }
+                n += 1;
+            }
+            println!("{n} rounds, {:.3} ms per round", t0.elapsed().as_secs_f64() * 1000.0 / n as f64);
+        }
         "check" => {
             // hcore check FILE: exits 1 (and says where) if any chunking or
             // two-way split gives a different tree.

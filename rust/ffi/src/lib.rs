@@ -5,9 +5,28 @@
 
 use houndui_core::{html, json, prompt, Catalog, Parser};
 use std::cell::RefCell;
+use std::rc::Rc;
 
 thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
+    /// Catalogs already built, by (packs, custom): a session starts without
+    /// re-reading pack JSON. Small; apps use one or two catalogs.
+    static CATALOGS: RefCell<Vec<(String, String, Rc<Catalog>)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn cached_catalog(packs: &str, custom: &str) -> Result<Rc<Catalog>, String> {
+    if let Some(c) = CATALOGS.with(|c| c.borrow().iter().find(|(p, q, _)| p == packs && q == custom).map(|(_, _, cat)| cat.clone())) {
+        return Ok(c);
+    }
+    let cat = Rc::new(build_catalog(packs, custom)?);
+    CATALOGS.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() >= 8 {
+            c.remove(0);
+        }
+        c.push((packs.to_string(), custom.to_string(), cat.clone()));
+    });
+    Ok(cat)
 }
 
 fn set_error(e: impl Into<String>) {
@@ -35,7 +54,7 @@ pub struct Session {
 
 impl Session {
     pub fn new(packs: &str, custom: &str) -> Result<Session, String> {
-        Ok(Session { parser: Parser::new(build_catalog(packs, custom)?) })
+        Ok(Session { parser: Parser::shared(cached_catalog(packs, custom)?) })
     }
     pub fn push(&mut self, chunk: &str) {
         self.parser.push(chunk)
@@ -49,8 +68,8 @@ impl Session {
     pub fn html(&self) -> String {
         html::render(&self.parser)
     }
-    pub fn node_html(&self, id: &str, depth: usize) -> String {
-        html::render_node(&self.parser, id, depth).unwrap_or_default()
+    pub fn node_html(&self, id: &str) -> String {
+        html::render_node(&self.parser, id).unwrap_or_default()
     }
     pub fn tree(&self) -> String {
         self.parser.tree_json()
@@ -81,7 +100,8 @@ impl Session {
 }
 
 pub fn system_prompt(packs: &str, custom: &str) -> Result<String, String> {
-    Ok(prompt::system_prompt(&build_catalog(packs, custom)?))
+    let cat = cached_catalog(packs, custom)?;
+    Ok(prompt::system_prompt(&cat))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -170,9 +190,9 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_node_html(p: *mut Session, id: *const c_char, depth: usize) -> *mut c_char {
+    pub extern "C" fn hui_parser_node_html(p: *mut Session, id: *const c_char) -> *mut c_char {
         match unsafe { p.as_ref() } {
-            Some(s) => guard(|| Ok(out(s.node_html(arg(id), depth))), std::ptr::null_mut()),
+            Some(s) => guard(|| Ok(out(s.node_html(arg(id)))), std::ptr::null_mut()),
             None => std::ptr::null_mut(),
         }
     }
@@ -299,8 +319,8 @@ mod wasm {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_node_html(p: *mut Session, id: *const u8, id_len: usize, depth: usize) -> *const u8 {
-        out(unsafe { p.as_ref() }.map(|s| s.node_html(&arg(id, id_len), depth)).unwrap_or_default())
+    pub extern "C" fn hui_node_html(p: *mut Session, id: *const u8, id_len: usize) -> *const u8 {
+        out(unsafe { p.as_ref() }.map(|s| s.node_html(&arg(id, id_len))).unwrap_or_default())
     }
 
     #[no_mangle]

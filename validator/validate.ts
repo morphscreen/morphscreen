@@ -358,7 +358,9 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
         errs.push({ cls: "signature-mismatch", detail: `${n.name}.${key} not true/false` });
     } else if (s.type === "list") {
       const items = String(value).split(/\s*\|\s*/).filter(Boolean);
-      if (!items.length) errs.push({ cls: "required-field", detail: `${n.name}.${key} empty` });
+      // An empty list is only wrong where the list is required (options); an
+      // empty value just means nothing is chosen.
+      if (!items.length && s.required) errs.push({ cls: "required-field", detail: `${n.name}.${key} empty` });
       count += items.length;
     }
   }
@@ -376,7 +378,7 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
         errs.push({ cls: "signature-mismatch", detail: `${n.name} takes no content` });
       return count;
     case "text":
-      if (!text && !tags.length) errs.push({ cls: "required-field", detail: `${n.name} label` });
+      if (!text && !tags.length && !n.attrs.label) errs.push({ cls: "required-field", detail: `${n.name} label` });
       if (tags.length) errs.push({ cls: "placement", detail: `components inside ${n.name}` });
       return count;
     case "table": {

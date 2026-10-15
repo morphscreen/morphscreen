@@ -1,0 +1,433 @@
+// The DOM renderer: applies ops to the page as they stream. Containers (Card,
+// Columns, Tabs, Form...) are built as they open, so their content appears
+// in place; every leaf is swapped for the core's own HTML when it closes, so
+// the page ends up identical to the server-rendered HTML. Finished nodes are
+// never touched again.
+
+import type { Attrs, Op, Session, Span } from "./core";
+import { enhance } from "./device";
+import { serialize, type Action } from "./actions";
+
+/** Mounts an app's own component into `el`; may return a cleanup. */
+export type Mount = (el: HTMLElement, props: { attrs: Attrs; html: string; text: string }) => void | (() => void);
+
+export interface RenderOptions {
+  /** Called when the user asks (a Button, a follow-up) or submits a form. */
+  onAction?: (a: Action) => void;
+  /** The app's own components, by name. */
+  components?: Record<string, Mount>;
+  /** MapLibre GL (the module, or a function that loads it) for live maps. */
+  maplibre?: unknown;
+}
+
+interface Entry {
+  id: string;
+  type: string;
+  attrs: Attrs;
+  parent: Entry | null;
+  /** Where this node's children go. */
+  el: HTMLElement;
+  /** The node's own element (null for a group: its children sit in its parent's). */
+  own: HTMLElement | null;
+  cards: number;
+  leaf: boolean;
+  closed?: boolean;
+  /** Columns: charts and maps waiting for the final cell width. */
+  waiting?: { e: Entry; data: any }[];
+  /** Columns: what holds its place on the page until it's finished. */
+  placeholder?: HTMLElement;
+}
+
+const CONTAINERS = new Set(["root", "Card", "Columns", "Tabs", "Tab", "Details", "Steps", "Step", "Callout", "Form", "group"]);
+const BLOCK_LEAVES = new Set(["p", "h", "quote", "code", "li", "cell"]);
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function fromHtml(html: string): HTMLElement | null {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  return t.content.firstElementChild as HTMLElement | null;
+}
+
+const str = (v: string | true | undefined) => (typeof v === "string" ? v : "");
+
+const parentOf = (id: string) => (id.includes(".") ? id.slice(0, id.lastIndexOf(".")) : "");
+
+/** Spans while a block is still streaming (the core's HTML replaces them when it closes). */
+function spans(target: HTMLElement, raw: Span[] | string) {
+  const list: Span[] = typeof raw === "string" ? [{ t: "text", v: raw }] : raw;
+  target.textContent = "";
+  const add = (parent: Node, s: Span) => {
+    switch (s.t) {
+      case "text":
+        parent.appendChild(document.createTextNode(s.v));
+        break;
+      case "code":
+        parent.appendChild(h("code", undefined, s.v));
+        break;
+      case "br":
+        parent.appendChild(h("br"));
+        break;
+      case "img": {
+        const i = h("img");
+        i.src = s.src;
+        i.alt = s.alt;
+        parent.appendChild(i);
+        break;
+      }
+      case "link": {
+        const a = h("a");
+        a.href = s.href;
+        s.c.forEach((c) => add(a, c));
+        parent.appendChild(a);
+        break;
+      }
+      case "el": {
+        const e = s.type === "Badge" ? h("span", `badge ${str(s.attrs.tone) || "neutral"}`) : h("span");
+        s.c.forEach((c) => add(e, c));
+        parent.appendChild(e);
+        break;
+      }
+      default: {
+        const e = document.createElement(s.t);
+        s.c.forEach((c) => add(e, c));
+        parent.appendChild(e);
+      }
+    }
+  };
+  list.forEach((s) => add(target, s));
+}
+
+export class Renderer {
+  private entries = new Map<string, Entry>();
+  private tabs = 0;
+  private cleanups: (() => void)[] = [];
+
+  constructor(
+    private root: HTMLElement,
+    private session: Session,
+    private opts: RenderOptions = {},
+  ) {
+    this.entries.set("", { id: "", type: "root", attrs: {}, parent: null, el: root, own: root, cards: 0, leaf: false });
+    root.addEventListener("click", this.onClick);
+    root.addEventListener("submit", this.onSubmit, true);
+  }
+
+  apply(ops: Op[]) {
+    for (const op of ops) {
+      if (op.op === "open") this.open(op.id, parentOf(op.id), op.type, op.attrs ?? {});
+      else if (op.op === "spans") this.spans(op.id, op.spans);
+      else if (op.op === "close") this.close(op.id, op.data);
+      else if (op.op === "node") {
+        this.open(op.id, parentOf(op.id), op.type, op.attrs ?? {});
+        if (op.spans !== undefined) this.spans(op.id, op.spans);
+        this.close(op.id, op.data);
+      }
+    }
+  }
+
+  destroy() {
+    this.root.removeEventListener("click", this.onClick);
+    this.root.removeEventListener("submit", this.onSubmit, true);
+    this.cleanups.forEach((c) => c());
+    this.cleanups = [];
+  }
+
+  private open(id: string, parentId: string, type: string, attrs: Attrs) {
+    const parent = this.entries.get(parentId)!;
+    const cards = parent.cards + (parent.type === "Card" ? 1 : 0);
+    const e: Entry = { id, type, attrs, parent, el: null!, own: null, cards, leaf: false };
+    // Where this node goes in its parent.
+    let slot = parent.el;
+    if (parent.type === "Columns") {
+      slot = h("div", "cell");
+      parent.el.appendChild(slot);
+    }
+    const place = (el: HTMLElement) => {
+      if (parent.leaf) {
+        slot.appendChild(el);
+        return;
+      }
+      if (type === "Button" && parent.type !== "Columns" && parent.type !== "Tabs") {
+        const last = slot.lastElementChild as HTMLElement | null;
+        let actions = last && last.dataset.actions ? last : null;
+        if (!actions) {
+          actions = h("div", "actions");
+          actions.dataset.actions = "1";
+          slot.appendChild(actions);
+        }
+        actions.appendChild(el);
+        return;
+      }
+      slot.appendChild(el);
+    };
+    if (parent.leaf) {
+      // Inside a component drawn as a whole when it closes: build off-page.
+      e.leaf = true;
+    }
+    switch (type) {
+      case "Card": {
+        const s = h("section", cards > 0 ? "group" : "card");
+        const t = str(attrs.title), sub = str(attrs.subtitle);
+        if (t || sub) {
+          const head = h("header");
+          if (t) head.appendChild(h(cards > 0 ? "h3" : "h2", undefined, t));
+          if (sub) head.appendChild(h("p", undefined, sub));
+          s.appendChild(head);
+        }
+        e.el = e.own = s;
+        break;
+      }
+      case "Columns": {
+        // Built off-page and shown whole when it closes: its layout depends on
+        // how many cells it ends up with, and cells sliding around while they
+        // arrive is worse than waiting for the row.
+        const cols = h("div", "cols streaming");
+        const ph = h("div", "pending cols-pending");
+        e.el = e.own = cols;
+        e.placeholder = ph;
+        place(ph);
+        this.entries.set(id, e);
+        return;
+      }
+      case "Tabs": {
+        const d = h("div", "tabs");
+        d.dataset.tabs = `h${++this.tabs}`;
+        d.appendChild(h("div", "panels"));
+        e.el = e.own = d;
+        break;
+      }
+      case "Tab": {
+        const tabs = parent.own!;
+        const name = tabs.dataset.tabs!;
+        const k = tabs.querySelectorAll(":scope > input").length;
+        const input = h("input");
+        input.type = "radio";
+        input.name = name;
+        input.id = `${name}-${k}`;
+        if (k === 0) input.setAttribute("checked", "");
+        const label = h("label", undefined, str(attrs.title) || `Tab ${k + 1}`);
+        label.htmlFor = input.id;
+        const panels = tabs.querySelector(":scope > .panels")!;
+        tabs.insertBefore(input, panels);
+        tabs.insertBefore(label, panels);
+        const panel = h("div");
+        panels.appendChild(panel);
+        e.el = e.own = panel;
+        this.entries.set(id, e);
+        return;
+      }
+      case "Details": {
+        const d = h("details");
+        if (attrs.open === true || attrs.open === "true") d.setAttribute("open", "");
+        d.appendChild(h("summary", undefined, str(attrs.title)));
+        e.el = e.own = d;
+        break;
+      }
+      case "Steps":
+        e.el = e.own = h("ol", "steps");
+        break;
+      case "Step": {
+        const li = h("li", str(attrs.status) || "todo");
+        li.appendChild(h("strong", undefined, str(attrs.title)));
+        e.el = e.own = li;
+        break;
+      }
+      case "Callout": {
+        const a = h("aside", `callout ${str(attrs.tone) || "info"}`);
+        if (str(attrs.title)) a.appendChild(h("strong", undefined, str(attrs.title)));
+        e.el = e.own = a;
+        break;
+      }
+      case "Form": {
+        const f = h("form", "form");
+        f.method = "post";
+        f.enctype = "multipart/form-data";
+        e.el = e.own = f;
+        break;
+      }
+      case "group":
+        // Its children sit where it is (a cell, inside Columns).
+        e.el = slot;
+        e.own = null;
+        break;
+      // ---- Markdown blocks ----
+      case "p":
+        e.el = e.own = h("p");
+        break;
+      case "h": {
+        const level = Math.min(6, Math.max(1, Number(attrs.level || 1)));
+        e.el = e.own = h(`h${level}` as "h1");
+        break;
+      }
+      case "quote":
+        e.el = e.own = h("blockquote");
+        break;
+      case "code": {
+        const pre = h("pre");
+        pre.appendChild(h("code"));
+        e.el = e.own = pre;
+        break;
+      }
+      case "hr":
+        e.el = e.own = h("hr");
+        break;
+      case "ul":
+      case "ol":
+        e.el = e.own = h(type);
+        break;
+      case "li":
+        e.el = e.own = h("li", attrs.task === "done" ? "task done" : attrs.task === "open" ? "task" : undefined);
+        break;
+      case "table": {
+        const wrap = h("div", "table");
+        wrap.tabIndex = 0;
+        const t = h("table");
+        t.appendChild(h("thead"));
+        t.appendChild(h("tbody"));
+        wrap.appendChild(t);
+        e.el = wrap;
+        e.own = wrap;
+        break;
+      }
+      case "row": {
+        const table = parent.own!.querySelector("table")!;
+        const tr = h("tr");
+        (attrs.head ? table.tHead! : table.tBodies[0]).appendChild(tr);
+        e.el = e.own = tr;
+        this.entries.set(id, e);
+        return;
+      }
+      case "cell": {
+        const head = !!parent.attrs.head;
+        e.el = e.own = h(head ? "th" : "td");
+        parent.el.appendChild(e.own);
+        this.entries.set(id, e);
+        return;
+      }
+      default: {
+        // A component drawn whole when it closes: a placeholder until then;
+        // its children (if any) are built off-page.
+        const ph = h(type === "Chart" || type === "Map" ? "figure" : "div", "pending");
+        ph.dataset.type = type;
+        e.own = ph;
+        e.el = h("div");
+        e.leaf = true;
+        place(ph);
+        this.entries.set(id, e);
+        return;
+      }
+    }
+    if (e.own) place(e.own);
+    this.entries.set(id, e);
+  }
+
+  private spans(id: string, list: Span[] | string) {
+    const e = this.entries.get(id);
+    if (!e) return;
+    const target = e.type === "code" ? (e.own!.firstElementChild as HTMLElement) : e.own!;
+    if (target) spans(target, list);
+  }
+
+  private close(id: string, data: any) {
+    const e = this.entries.get(id);
+    if (!e) return;
+    e.closed = true;
+    if (e.type === "Columns") return this.closeColumns(e);
+    // A chart or map is drawn at its cell's width, known when its Columns close.
+    if ((e.type === "Chart" || e.type === "Map") && !e.parent?.leaf) {
+      for (let a = e.parent; a; a = a.parent)
+        if (a.type === "Columns" && !a.closed) {
+          (a.waiting ??= []).push({ e, data });
+          return;
+        }
+    }
+    if (e.type === "table" && data?.align) {
+      (data.align as string[]).forEach((a, k) => {
+        if (a !== "right") return;
+        e.own!.querySelectorAll(`tr > :nth-child(${k + 1})`).forEach((c) => c.classList.add("num"));
+      });
+      return;
+    }
+    if (CONTAINERS.has(e.type) || e.type === "ul" || e.type === "ol" || e.type === "row" || e.type === "hr") return;
+    if (e.parent?.leaf) return;
+    if (BLOCK_LEAVES.has(e.type) || !CONTAINERS.has(e.type)) this.swap(e, data);
+  }
+
+  /** Replaces a finished leaf with the core's HTML for it. */
+  private swap(e: Entry, data: any) {
+    const custom = this.opts.components?.[e.type];
+    if (custom && !BLOCK_LEAVES.has(e.type)) {
+      const el = h("div", "custom");
+      el.dataset.type = e.type;
+      e.own!.replaceWith(el);
+      e.own = el;
+      const off = custom(el, { attrs: e.attrs, html: e.el.innerHTML, text: e.el.textContent ?? "" });
+      if (typeof off === "function") this.cleanups.push(off);
+      return;
+    }
+    const html = this.session.nodeHtml(e.id);
+    const el = fromHtml(html);
+    if (!el || !e.own) return;
+    if (e.type === "cell" && e.own.classList.contains("num")) el.classList.add("num");
+    el.dataset.huiType = e.type;
+    el.dataset.huiId = e.id;
+    e.own.replaceWith(el);
+    e.own = el;
+    const off = enhance(el, e.type, e.attrs, data, this.opts);
+    if (off) this.cleanups.push(off);
+  }
+
+  /** Columns get their final layout (or become a row of buttons) when they close. */
+  private closeColumns(e: Entry) {
+    const el = fromHtml(this.session.nodeHtml(e.id));
+    if (!el || !e.own) return;
+    if (!el.classList.contains("cols")) {
+      // Buttons side by side: a row of actions, swapped whole.
+      (e.placeholder ?? e.own).replaceWith(el);
+      e.own = el;
+      return;
+    }
+    e.own.className = el.className;
+    const cells = Array.from(el.children);
+    Array.from(e.own.children).forEach((c, k) => {
+      if (cells[k]) c.className = cells[k].className;
+    });
+    e.placeholder?.replaceWith(e.own);
+    e.placeholder = undefined;
+    // Charts and maps that waited for their width, unless an outer Columns
+    // is still open (then they wait for that one).
+    const waiting = e.waiting ?? [];
+    e.waiting = [];
+    let outer: Entry | null = null;
+    for (let a = e.parent; a; a = a.parent)
+      if (a.type === "Columns" && !a.closed) {
+        outer = a;
+        break;
+      }
+    if (outer) (outer.waiting ??= []).push(...waiting);
+    else for (const w of waiting) this.swap(w.e, w.data);
+  }
+
+  private onClick = (ev: MouseEvent) => {
+    const a = (ev.target as HTMLElement).closest?.("a[href^='?ask=']") as HTMLAnchorElement | null;
+    if (!a || !this.root.contains(a)) return;
+    ev.preventDefault();
+    const node = (a.closest("[data-hui-id]") as HTMLElement | null)?.dataset.huiId ?? "";
+    this.opts.onAction?.({ type: "ask", text: decodeURIComponent(a.getAttribute("href")!.slice(5)), node });
+  };
+
+  private onSubmit = (ev: Event) => {
+    const form = ev.target as HTMLFormElement;
+    if (!this.root.contains(form)) return;
+    ev.preventDefault();
+    const submitter = (ev as SubmitEvent).submitter as HTMLElement | null;
+    const entry = [...this.entries.values()].find((x) => x.own === form);
+    this.opts.onAction?.(serialize(form, { node: entry?.id ?? "", form: str(entry?.attrs.name), button: submitter?.textContent?.trim() ?? "" }));
+  };
+}

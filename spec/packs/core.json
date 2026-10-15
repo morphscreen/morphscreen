@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "about": "Always included: layout, text blocks, numbers, charts, forms and buttons.",
   "components": {
     "Card": {
@@ -131,7 +131,14 @@
           "type": "number",
           "default": 100
         },
-        "label": "string"
+        "label": "string",
+        "tone": [
+          "neutral",
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ]
       },
       "content": "none"
     },
@@ -206,13 +213,16 @@
             "tel",
             "search",
             "date",
-            "time"
+            "time",
+            "datetime-local"
           ],
           "default": "text"
         },
         "placeholder": "string",
         "value": "string",
         "step": "number",
+        "min": "number",
+        "max": "number",
         "hint": "string",
         "required": "boolean"
       },
@@ -338,7 +348,7 @@
       "content": "none"
     },
     "Button": {
-      "about": "in a Form it submits; elsewhere href opens a link and ask sends a message (the label by default)",
+      "about": "in a Form it submits; elsewhere href opens a link and ask sends a message (the label by default); the label goes between the tags or in label",
       "attrs": {
         "variant": {
           "type": [
@@ -359,7 +369,8 @@
             "large"
           ],
           "default": "medium"
-        }
+        },
+        "label": "string"
       },
       "content": "text"
     }
@@ -376,6 +387,10 @@
     "Buttons": {
       "as": "group",
       "about": "a row of buttons"
+    },
+    "Text": {
+      "as": "group",
+      "about": "what models call a run of text"
     }
   }
 }

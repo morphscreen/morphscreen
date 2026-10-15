@@ -10,7 +10,7 @@ int main(void) {
     for (int i = 0; i < 2; i++) hui_parser_push(p, (const uint8_t *)chunks[i], strlen(chunks[i]));
     hui_parser_finish(p, false);
     char *ops = hui_parser_take_ops(p), *html = hui_parser_html(p), *tree = hui_parser_tree(p);
-    char *node = hui_parser_node_html(p, "1.1", 1), *verdict = hui_parser_verdict(p, false, 0, false);
+    char *node = hui_parser_node_html(p, "1.1"), *verdict = hui_parser_verdict(p, false, 0, false);
     char *prompt = hui_prompt("device", NULL);
     int ok = ops && strstr(ops, "\"op\":\"end\"") && html && strstr(html, "capture=\"environment\"") && tree && node && strstr(node, "Ticket")
              && verdict && strstr(verdict, "\"complete\":true") && prompt && strstr(prompt, "<Camera");

@@ -11,7 +11,7 @@ for (const c of ["# Plan\n\n<Card title=\"Trip\">\nPack ", "light.\n<Camera labe
 x.hui_finish(s, 0);
 const ops = get(x.hui_take_ops(s)), html = get(x.hui_html(s)), tree = get(x.hui_tree(s));
 const [ip, il] = put("1.1");
-const node = get(x.hui_node_html(s, ip, il, 1)), verdict = get(x.hui_verdict(s, 0, 0, 0)), prompt = get(x.hui_prompt(pp, pl, 0, 0));
+const node = get(x.hui_node_html(s, ip, il)), verdict = get(x.hui_verdict(s, 0, 0, 0)), prompt = get(x.hui_prompt(pp, pl, 0, 0));
 const ok = ops.includes('"op":"end"') && html.includes('capture="environment"') && node.includes("Ticket") && verdict.includes('"complete":true') && prompt.includes("<Camera");
 console.log(`ops ${ops.length}, html ${html.length}, tree ${tree.length}, node ${node.length}, verdict ${verdict}, prompt ${prompt.length}: ${ok ? "ok" : "FAILED"}`);
 const [bp, bl] = put("nope");

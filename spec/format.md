@@ -199,8 +199,9 @@ nodes only ever arrive after the ones before them.
 
 | Op | Fields | Meaning |
 |---|---|---|
-| `open` | `id`, `parent`, `type`, `attrs` | A node starts. A component's attributes are final when it opens (the tag was complete). Attribute values are strings, or `true` for a bare attribute. |
-| `spans` | `id`, `spans` | The whole inline content of an open leaf so far. Replaces the previous `spans` of that node. Sent at word boundaries and line ends. |
+| `open` | `id`, `type`, `attrs` (left out when empty) | A node starts; its parent is its id up to the last dot. A component's attributes are final when it opens (the tag was complete). Attribute values are strings, or `true` for a bare attribute. |
+| `spans` | `id`, `spans` | The whole inline content of an open leaf so far (a string when it's plain text). Replaces the previous `spans` of that node. Sent at most once per chunk of input, and before the node closes. |
+| `node` | `id`, `type`, `attrs`, `spans`, `data` (each left out when empty) | A leaf that opened and finished within one chunk: `open`, `spans` and `close` in one op. |
 | `close` | `id`, optional `data` | The node is final and never changes again. Components with table, list or image content carry their parsed content in `data`. |
 | `diag` | `line`, `cls`, `detail`, `severity` | A problem (`error`) or a coercion the core made (`note`), tied to the line, for repair. |
 | `end` | `complete`, `truncated` | The stream is over. Anything still open was closed first, with a diagnostic. |
@@ -233,11 +234,11 @@ renderer shows the same text.
 ### Example
 
 ```
-{"op":"open","id":"0","parent":"","type":"h","attrs":{"level":"1"}}
+{"op":"open","id":"0","type":"h","attrs":{"level":"1"}}
 {"op":"spans","id":"0","spans":[{"t":"text","v":"Revenue overview"}]}
 {"op":"close","id":"0"}
-{"op":"open","id":"1","parent":"","type":"Card","attrs":{"title":"Weekly revenue"}}
-{"op":"open","id":"1.0","parent":"1","type":"Chart","attrs":{"type":"line","x":"Week","y":"USD"}}
+{"op":"open","id":"1","type":"Card","attrs":{"title":"Weekly revenue"}}
+{"op":"open","id":"1.0","type":"Chart","attrs":{"type":"line","x":"Week","y":"USD"}}
 {"op":"close","id":"1.0","data":{"columns":["Week","Revenue"],"rows":[["W1","24100"],["W2","30800"]]}}
 {"op":"close","id":"1"}
 {"op":"end","complete":true,"truncated":false}

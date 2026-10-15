@@ -34,36 +34,45 @@ fn is_modifier(c: char) -> bool {
 
 /// Removes emojis with their modifiers, joiners and one following space.
 pub fn strip_emoji(s: &str) -> String {
-    let cs: Vec<char> = s.chars().collect();
+    // Nothing below U+00A9 is an emoji or a modifier: most text leaves here.
+    if !s.chars().any(|c| (c as u32) >= 0xA9) {
+        return String::from(s);
+    }
     let mut out = String::with_capacity(s.len());
-    let mut i = 0;
-    while i < cs.len() {
-        let c = cs[i];
-        if is_strippable(c) {
-            i += 1;
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if (c as u32) >= 0xA9 && is_strippable(c) {
             loop {
-                if i < cs.len() && is_modifier(cs[i]) {
-                    i += 1;
-                } else if i + 1 < cs.len() && cs[i] == '\u{200D}' && is_ext_pict(cs[i + 1]) {
-                    i += 2;
-                    if i < cs.len() && cs[i] == '\u{FE0F}' {
-                        i += 1;
+                match it.peek().copied() {
+                    Some(m) if is_modifier(m) => {
+                        it.next();
                     }
-                } else {
-                    break;
+                    Some('\u{200D}') => {
+                        let mut look = it.clone();
+                        look.next();
+                        match look.peek().copied() {
+                            Some(e) if is_ext_pict(e) => {
+                                it.next();
+                                it.next();
+                                if it.peek() == Some(&'\u{FE0F}') {
+                                    it.next();
+                                }
+                            }
+                            _ => break,
+                        }
+                    }
+                    _ => break,
                 }
             }
-            if i < cs.len() && cs[i] == ' ' {
-                i += 1;
+            if it.peek() == Some(&' ') {
+                it.next();
             }
             continue;
         }
         if c == '\u{FE0F}' || c == '\u{20E3}' {
-            i += 1;
             continue;
         }
         out.push(c);
-        i += 1;
     }
     out
 }
@@ -242,12 +251,12 @@ pub fn cells(line: &str) -> Vec<String> {
     let t = t.strip_suffix('|').unwrap_or(t);
     let mut out = Vec::new();
     let mut cur = String::new();
-    let cs: Vec<char> = t.chars().collect();
     let (mut tag, mut quote, mut code) = (false, None::<char>, false);
-    for (i, &c) in cs.iter().enumerate() {
+    let mut it = t.chars().peekable();
+    while let Some(c) = it.next() {
         match c {
             '`' if !tag => code = !code,
-            '<' if !code && !tag && cs.get(i + 1).map_or(false, |n| n.is_ascii_uppercase()) => tag = true,
+            '<' if !code && !tag && it.peek().map_or(false, |n| n.is_ascii_uppercase()) => tag = true,
             '"' | '\'' if tag => match quote {
                 Some(q) if q == c => quote = None,
                 None => quote = Some(c),

@@ -165,7 +165,8 @@ pub fn clean_attrs(spec: &Component, written: &str, attrs: Attrs, line: usize, d
             },
             AttrType::List => {
                 let v = value.unwrap_or_default();
-                if v.split('|').all(|x| x.trim().is_empty()) {
+                // Empty is only wrong where the list is required (options).
+                if a.required && v.split('|').all(|x| x.trim().is_empty()) {
                     diags.push(Diag::error(line, "required-field", format!("{}.{} empty", written, key)));
                 }
                 out.push((key, Some(v)));
@@ -272,7 +273,7 @@ pub fn check_content(spec: &Component, node: &Node, nodes: &[Node], diags: &mut 
     match &spec.content {
         Content::None | Content::Any => {}
         Content::Text => {
-            if text.is_empty() && tags.is_empty() {
+            if text.is_empty() && tags.is_empty() && node.attr("label").map_or(true, |l| l.is_empty()) {
                 diags.push(Diag::error(line, "required-field", format!("{} label", name)));
             }
             if !tags.is_empty() {

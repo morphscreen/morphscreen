@@ -781,7 +781,8 @@ function renderNode(n: Node, depth: number): string {
     case "Progress": {
       const max = Number(a.max ?? 100) || 100;
       const value = Number(a.value) || 0;
-      return `<div class="progress">${a.label ? `<span>${s("label")}</span>` : ""}<progress value="${value}" max="${max}"></progress><small>${+((value / max) * 100).toFixed(value / max < 0.1 ? 1 : 0)}%</small></div>`;
+      const pt = tone(a.tone, ["info", "success", "warning", "danger"], "");
+      return `<div class="progress${pt ? ` ${pt}` : ""}">${a.label ? `<span>${s("label")}</span>` : ""}<progress value="${value}" max="${max}"></progress><small>${+((value / max) * 100).toFixed(value / max < 0.1 ? 1 : 0)}%</small></div>`;
     }
     case "Avatar": {
       const nm = String(a.name ?? "");
@@ -818,7 +819,7 @@ function renderNode(n: Node, depth: number): string {
       return field(String(a.label ?? ""), `<input type="file" name="${esc(name)}"${accept ? ` accept="${esc(accept)}"` : ""}${a.multiple === true || String(a.multiple) === "true" ? " multiple" : ""}${a.required ? " required" : ""}>`, a.hint);
     }
     case "Input":
-      return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone(a.type, ["text", "email", "number", "password", "url", "tel", "search", "date", "time"], "text")}"${a.step !== undefined ? ` step="${s("step")}"` : ""}${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
+      return field(String(a.label ?? ""), `<input name="${esc(name)}" type="${tone(a.type, ["text", "email", "number", "password", "url", "tel", "search", "date", "time", "datetime-local"], "text")}"${a.step !== undefined ? ` step="${s("step")}"` : ""}${a.min ? ` min="${s("min")}"` : ""}${a.max ? ` max="${s("max")}"` : ""}${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.value ? ` value="${s("value")}"` : ""}${a.required ? " required" : ""}>`, a.hint);
     case "TextArea":
       return field(String(a.label ?? ""), `<textarea name="${esc(name)}" rows="${Number(a.rows) || 3}"${a.placeholder ? ` placeholder="${s("placeholder")}"` : ""}${a.required ? " required" : ""}>${s("value")}</textarea>`, a.hint);
     case "Select":
@@ -835,7 +836,7 @@ function renderNode(n: Node, depth: number): string {
     case "Button": {
       const size = tone(a.size, ["small", "large"], "");
       const variant = `${tone(a.variant, ["primary", "secondary", "tertiary", "danger"], "primary")}${size ? ` ${size}` : ""}`;
-      const label = inline(textOf(n).trim());
+      const label = inline(textOf(n).trim() || (typeof a.label === "string" ? a.label : ""));
       if (a.disabled === true || String(a.disabled) === "true") return `<button class="btn ${variant}" disabled>${label}</button>`;
       if (a.href) return `<a class="btn ${variant}" href="${s("href")}">${label}</a>`;
       // Outside a form a Button asks: its ask text, or its label.

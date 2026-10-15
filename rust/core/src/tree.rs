@@ -76,6 +76,14 @@ pub fn write_attrs(out: &mut String, attrs: &Attrs) {
     out.push('}');
 }
 
+/// Spans as sent: plain text as a string, anything else as an array.
+pub fn write_spans_field(out: &mut String, spans: &[Span]) {
+    match spans {
+        [Span::Text(t)] => write_str(out, t),
+        _ => write_spans(out, spans),
+    }
+}
+
 pub fn write_spans(out: &mut String, spans: &[Span]) {
     out.push('[');
     for (i, s) in spans.iter().enumerate() {

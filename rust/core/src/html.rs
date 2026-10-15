@@ -42,20 +42,53 @@ pub fn render(p: &Parser) -> String {
     r.children(0, 0)
 }
 
-/// One finished node, as the page would show it at `depth` (cards around it).
-pub fn render_node(p: &Parser, id: &str, depth: usize) -> Option<String> {
+/// One finished node, exactly as it appears inside the whole page: the cards
+/// around it set its heading levels, the columns it sits in set its charts'
+/// width, and inside a Form its Buttons submit.
+pub fn render_node(p: &Parser, id: &str) -> Option<String> {
     let i = p.nodes.iter().position(|n| n.id == id)?;
     let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
-    // Inside a Form, its Buttons submit it.
+    let mut chain = Vec::new();
     let mut a = i;
     while a != 0 {
         a = p.nodes[a].parent;
-        if p.nodes[a].ty == "Form" {
-            r.form += 1;
+        chain.push(a);
+    }
+    let mut depth = 0;
+    for &anc in chain.iter().rev() {
+        let n = &p.nodes[anc];
+        if !n.component {
+            continue;
+        }
+        match n.ty.as_str() {
+            "Card" => depth += 1,
+            "Form" => r.form += 1,
+            "Columns" => {
+                let kids = n.children.clone();
+                let (per_row, rich) = r.layout(&kids);
+                if per_row > 1 {
+                    r.chart_width = round((r.chart_width - 12.0 * (per_row as f64 - 1.0)) / per_row as f64 - if rich { 32.0 } else { 0.0 });
+                }
+            }
+            _ => {
+                // Components with no renderer show their content one level in.
+                if r.cat.component(&n.ty).is_some() && !matches!(n.ty.as_str(), "Tabs" | "Tab" | "Details" | "Steps" | "Step" | "Callout") && n.ty != "group" {
+                    let listed = n.attrs.iter().any(|(_, v)| v.as_ref().map_or(false, |v| !v.trim().is_empty()));
+                    if listed && !KNOWN.contains(&n.ty.as_str()) {
+                        depth += 1;
+                    }
+                }
+            }
         }
     }
     Some(r.node(i, depth))
 }
+
+/// Components the HTML renderer draws itself (anything else falls back).
+const KNOWN: &[&str] = &[
+    "Card", "Columns", "Tabs", "Tab", "Details", "Steps", "Step", "Callout", "Stat", "Badge", "Progress", "Avatar", "Gallery", "Chart", "FollowUps", "Form", "Map", "Camera", "Scan",
+    "Location", "File", "Input", "TextArea", "Select", "Date", "Slider", "Checkboxes", "Radio", "Switch", "Button",
+];
 
 struct R<'a> {
     cat: &'a Catalog,
@@ -207,7 +240,7 @@ impl R<'_> {
     fn node(&mut self, i: usize, depth: usize) -> String {
         let n = &self.nodes[i];
         if !n.component {
-            return self.block(i, depth);
+            return self.block(i);
         }
         if n.ty == "group" {
             return self.children(i, depth);
@@ -216,13 +249,13 @@ impl R<'_> {
         self.component(n, &kids, depth)
     }
 
-    fn block(&mut self, i: usize, depth: usize) -> String {
+    fn block(&mut self, i: usize) -> String {
         let n = &self.nodes[i];
         match n.ty.as_str() {
             "p" => format!("<p>{}</p>", self.spans(&n.spans)),
             "h" => {
-                let lv = n.attr("level").and_then(|l| l.parse::<usize>().ok()).unwrap_or(1);
-                let level = (lv + depth.min(2)).min(6);
+                // The core already set the level to show (cards around it, no skipped levels).
+                let level = n.attr("level").and_then(|l| l.parse::<usize>().ok()).unwrap_or(1).clamp(1, 6);
                 format!("<h{level}>{}</h{level}>", self.spans(&n.spans))
             }
             "hr" => "<hr>".to_string(),
@@ -245,6 +278,20 @@ impl R<'_> {
                     items.push_str(&format!("<li{class}>{inner}</li>"));
                 }
                 format!("<{0}>{1}</{0}>", n.ty, items)
+            }
+            "li" => {
+                let class = match n.attr("task") {
+                    Some("open") => " class=\"task\"",
+                    Some("done") => " class=\"task done\"",
+                    _ => "",
+                };
+                format!("<li{class}>{}</li>", self.spans(&n.spans))
+            }
+            // A cell alone (its column's alignment is the table's, set when it closes).
+            "cell" => {
+                let head = self.nodes[n.parent].has("head");
+                let tag = if head { "th" } else { "td" };
+                format!("<{tag}>{}</{tag}>", self.spans(&n.spans))
             }
             "table" => {
                 let align = match &n.data {
@@ -270,7 +317,7 @@ impl R<'_> {
                         body.push_str(&tr);
                     }
                 }
-                format!("<div class=\"table\"><table><thead>{head}</thead><tbody>{body}</tbody></table></div>")
+                format!("<div class=\"table\" tabindex=\"0\"><table><thead>{head}</thead><tbody>{body}</tbody></table></div>")
             }
             _ => String::new(),
         }
@@ -428,7 +475,11 @@ impl R<'_> {
                 let value = if value.is_nan() || value == 0.0 { 0.0 } else { value };
                 let pct = fixed_num((value / max) * 100.0, if value / max < 0.1 { 1 } else { 0 });
                 format!(
-                    "<div class=\"progress\">{}<progress value=\"{}\" max=\"{}\"></progress><small>{pct}%</small></div>",
+                    "<div class=\"progress{}\">{}<progress value=\"{}\" max=\"{}\"></progress><small>{pct}%</small></div>",
+                    match tone(a("tone"), &["info", "success", "warning", "danger"], "").as_str() {
+                        "" => String::new(),
+                        t => format!(" {t}"),
+                    },
                     if truthy("label") { format!("<span>{}</span>", s("label")) } else { String::new() },
                     num_str(value),
                     num_str(max)
@@ -447,7 +498,16 @@ impl R<'_> {
             }
             "Gallery" => {
                 let raw = self.text_of(n);
-                let inner = self.markdown(&raw, depth);
+                let mut inner = self.markdown(&raw, depth);
+                // Components written inside (people as Avatars, say) show as
+                // items too, rather than vanishing.
+                let items = self.list_of(kids, depth);
+                if !items.is_empty() {
+                    if !inner.is_empty() {
+                        inner.push('\n');
+                    }
+                    inner.push_str(&items);
+                }
                 format!("<div class=\"gallery\">{inner}</div>")
             }
             "Chart" => match &n.data {
@@ -505,8 +565,13 @@ impl R<'_> {
                 format!(
                     "<input name=\"{}\" type=\"{}\"{}{}{}{req}>",
                     esc(&name),
-                    tone(a("type"), &["text", "email", "number", "password", "url", "tel", "search", "date", "time"], "text"),
-                    if n.has("step") { format!(" step=\"{}\"", s("step")) } else { String::new() },
+                    tone(a("type"), &["text", "email", "number", "password", "url", "tel", "search", "date", "time", "datetime-local"], "text"),
+                    format!(
+                        "{}{}{}",
+                        if n.has("step") { format!(" step=\"{}\"", s("step")) } else { String::new() },
+                        if truthy("min") { format!(" min=\"{}\"", s("min")) } else { String::new() },
+                        if truthy("max") { format!(" max=\"{}\"", s("max")) } else { String::new() }
+                    ),
                     if truthy("placeholder") { format!(" placeholder=\"{}\"", s("placeholder")) } else { String::new() },
                     if truthy("value") { format!(" value=\"{}\"", s("value")) } else { String::new() }
                 ),
@@ -651,18 +716,7 @@ impl R<'_> {
         let k = items.len();
         let is_text = |n: &Node| n.run;
         let all_stats = items.iter().all(|&c| !is_text(self.n(c)) && self.n(c).ty == "Stat");
-        let rich = items.iter().any(|&c| is_text(self.n(c)) || !["Stat", "Badge", "Progress", "Avatar", "Button"].contains(&self.n(c).written.as_str()));
-        let wide = items.iter().any(|&c| self.max_table_cols(c) >= 4);
-        let per_row = if wide {
-            1
-        } else if k <= 4 {
-            k
-        } else if k == 5 && all_stats {
-            5
-        } else {
-            k.div_ceil(k.div_ceil(4))
-        };
-        let per_row = per_row.max(1);
+        let (per_row, rich) = self.layout(&items);
         let rows = k.div_ceil(per_row);
         let even = k % per_row == 0;
         let mut span: Vec<usize> = Vec::new();
@@ -712,6 +766,25 @@ impl R<'_> {
         }
         self.chart_width = saved;
         format!("<div class=\"{}\">{cells_html}</div>", classes.join(" "))
+    }
+
+    /// How many cells a row of these Columns items holds, and whether they're
+    /// rich (anything but small tiles).
+    fn layout(&self, items: &[usize]) -> (usize, bool) {
+        let k = items.len();
+        let all_stats = items.iter().all(|&c| !self.n(c).run && self.n(c).ty == "Stat");
+        let rich = items.iter().any(|&c| self.n(c).run || !["Stat", "Badge", "Progress", "Avatar", "Button"].contains(&self.n(c).written.as_str()));
+        let wide = items.iter().any(|&c| self.max_table_cols(c) >= 4);
+        let per_row = if wide {
+            1
+        } else if k <= 4 {
+            k
+        } else if k == 5 && all_stats {
+            5
+        } else {
+            k.div_ceil(k.div_ceil(4))
+        };
+        (per_row.max(1), rich)
     }
 
     // ---------- charts ----------
@@ -1031,9 +1104,9 @@ impl R<'_> {
             }
             for (i, p) in &pinned {
                 let (x, y) = px(p);
+                // The pins are a picture; the list below links each place.
                 svg.push_str(&format!(
-                    "<a href=\"{}\"><circle class=\"pin\" cx=\"{}\" cy=\"{}\" r=\"11\"/><text x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text></a>",
-                    link(p),
+                    "<circle class=\"pin\" cx=\"{}\" cy=\"{}\" r=\"11\"/><text x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text>",
                     f1(x),
                     f1(y),
                     f1(x),

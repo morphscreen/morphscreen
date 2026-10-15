@@ -20,9 +20,10 @@ const acme: Pack = {
 };
 
 // Pinned so a prompt change is always deliberate: update it together with a
-// benchmark run of the new prompt (v0.2 was 89aaec82c8b7, v0.3 fd3a56d4fef9).
-test("core alone gives the v0.4 prompt", () => {
-  assert.equal(promptHash(), "78bfdcad0955");
+// benchmark run of the new prompt (v0.2 was 89aaec82c8b7, v0.3 fd3a56d4fef9,
+// v0.4 78bfdcad0955).
+test("core alone gives the v0.5 prompt", () => {
+  assert.equal(promptHash(), "bf7c4304b0e6");
 });
 
 test("a customer's components are taught after core's", () => {

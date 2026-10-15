@@ -1,0 +1,179 @@
+// The device pack on the web, on top of the HTML that already works without
+// JavaScript: a live map when MapLibre is given, live barcode scanning where
+// the browser has BarcodeDetector, the location from Geolocation, previews of
+// the photos picked. Nothing runs until the user acts.
+
+import type { Attrs } from "./core";
+
+const str = (v: string | true | undefined) => (typeof v === "string" ? v : "");
+
+function button(text: string): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn secondary small";
+  b.textContent = text;
+  b.dataset.huiAdded = "1";
+  return b;
+}
+
+export function enhance(el: HTMLElement, type: string, attrs: Attrs, data: any, opts: { maplibre?: unknown }): (() => void) | void {
+  switch (type) {
+    case "Map":
+      return liveMap(el, attrs, data, opts.maplibre);
+    case "Scan":
+      return scanner(el, attrs);
+    case "Location":
+      return locator(el, attrs);
+    case "Camera":
+      return previews(el);
+  }
+}
+
+/** Places with coordinates on a MapLibre map with OpenStreetMap tiles. */
+function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown): (() => void) | void {
+  if (!maplibre || !data?.columns) return;
+  const head: string[] = data.columns.map((c: string) => c.toLowerCase());
+  const col = (re: RegExp) => head.findIndex((h, k) => k > 0 && re.test(h));
+  const [latK, lngK] = [col(/^lat/), col(/^(lng|lon|long)/)];
+  const pts = (data.rows as string[][])
+    .map((r) => ({ name: r[0], lat: Number(r[latK]), lng: Number(r[lngK]) }))
+    .filter((p) => latK > 0 && lngK > 0 && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  if (!pts.length) return;
+  let map: any;
+  let gone = false;
+  (async () => {
+    const lib: any = typeof maplibre === "function" ? await (maplibre as () => Promise<unknown>)() : maplibre;
+    const gl = lib.default ?? lib;
+    if (gone) return;
+    const box = document.createElement("div");
+    box.className = "maplive";
+    box.dataset.huiAdded = "1";
+    const svg = fig.querySelector("svg");
+    if (svg) svg.replaceWith(box);
+    else fig.insertBefore(box, fig.querySelector("ol"));
+    map = new gl.Map({
+      container: box,
+      style: {
+        version: 8,
+        sources: { osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" } },
+        layers: [{ id: "osm", type: "raster", source: "osm" }],
+      },
+      center: [pts[0].lng, pts[0].lat],
+      zoom: 13,
+    });
+    pts.forEach((p, i) => {
+      const m = document.createElement("div");
+      m.className = "pin";
+      m.textContent = String(i + 1);
+      new gl.Marker({ element: m }).setLngLat([p.lng, p.lat]).addTo(map);
+    });
+    if (pts.length > 1) {
+      const lngs = pts.map((p) => p.lng), lats = pts.map((p) => p.lat);
+      map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 40, duration: 0 });
+    }
+    if ((attrs.route === true || attrs.route === "true") && pts.length > 1)
+      map.on("load", () => {
+        map.addSource("route", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts.map((p) => [p.lng, p.lat]) } } });
+        map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-width": 3, "line-dasharray": [2, 2] } });
+      });
+  })().catch(() => {});
+  return () => {
+    gone = true;
+    map?.remove();
+  };
+}
+
+/** Live scanning with the camera where the browser can detect barcodes. */
+function scanner(wrap: HTMLElement, attrs: Attrs): (() => void) | void {
+  const Detector = (globalThis as any).BarcodeDetector;
+  const input = wrap.querySelector<HTMLInputElement>("input:not([type=file])");
+  if (!Detector || !navigator.mediaDevices?.getUserMedia || !input) return;
+  const b = button("Scan");
+  input.after(b);
+  let stop = () => {};
+  b.addEventListener("click", async () => {
+    const formats = attrs.kind === "qr" ? ["qr_code"] : attrs.kind === "barcode" ? ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf"] : undefined;
+    const detector = new Detector(formats ? { formats } : undefined);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    } catch {
+      return;
+    }
+    const overlay = document.createElement("div");
+    overlay.className = "scan-overlay";
+    const video = document.createElement("video");
+    video.playsInline = true;
+    video.muted = true;
+    video.srcObject = stream;
+    const cancel = button("Cancel");
+    overlay.append(video, cancel);
+    document.body.appendChild(overlay);
+    let live = true;
+    stop = () => {
+      live = false;
+      stream.getTracks().forEach((t) => t.stop());
+      overlay.remove();
+    };
+    cancel.addEventListener("click", () => stop());
+    await video.play();
+    while (live) {
+      const found = await detector.detect(video).catch(() => []);
+      if (found.length) {
+        input.value = found[0].rawValue;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        stop();
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  });
+  return () => stop();
+}
+
+/** The location, once the user taps for it. */
+function locator(wrap: HTMLElement, attrs: Attrs): void {
+  const input = wrap.querySelector<HTMLInputElement>("input");
+  if (!navigator.geolocation || !input) return;
+  const b = button("Use my location");
+  input.after(b);
+  b.addEventListener("click", () => {
+    b.disabled = true;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        wrap.dataset.location = JSON.stringify({ lat, lng, accuracy });
+        input.value = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        b.textContent = "Location added";
+      },
+      () => {
+        b.disabled = false;
+        b.textContent = "Couldn't get your location";
+      },
+      { enableHighAccuracy: str(attrs.precision) === "precise", timeout: 15000 },
+    );
+  });
+}
+
+/** Thumbnails of the photos picked. */
+function previews(wrap: HTMLElement): () => void {
+  const input = wrap.querySelector<HTMLInputElement>("input[type=file]");
+  const urls: string[] = [];
+  const box = document.createElement("div");
+  box.className = "previews";
+  box.dataset.huiAdded = "1";
+  wrap.appendChild(box);
+  input?.addEventListener("change", () => {
+    urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+    box.textContent = "";
+    for (const f of Array.from(input.files ?? [])) {
+      const u = URL.createObjectURL(f);
+      urls.push(u);
+      const img = document.createElement("img");
+      img.src = u;
+      img.alt = f.name;
+      box.appendChild(img);
+    }
+  });
+  return () => urls.forEach((u) => URL.revokeObjectURL(u));
+}

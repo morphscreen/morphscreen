@@ -9,7 +9,7 @@
 use crate::catalog::{Catalog, Component, Content};
 use crate::inline::{self, read_open_tag, Attrs, Span, TagRead};
 use crate::text::{self, from_html};
-use crate::tree::{num, write_attrs, write_data, write_spans, Data, Node};
+use crate::tree::{num, write_attrs, write_data, write_spans_field, Data, Node};
 use crate::validate::{self, Diag};
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -71,7 +71,9 @@ pub struct Parser {
     stack: Vec<usize>,
     /// Block state of the containers that have text in flight.
     blocks: Vec<(usize, Blocks)>,
+    /// Text not yet read; `pos` is how far into it the structure level is.
     input: String,
+    pos: usize,
     hold: String,
     line_no: usize,
     at_line_start: bool,
@@ -81,6 +83,14 @@ pub struct Parser {
     think: Think,
     pub had_text: bool,
     ended: bool,
+    /// Leaves whose spans changed since they were last sent: sent once per
+    /// push (or when they close), not once per line.
+    dirty: Vec<usize>,
+    /// A leaf whose open op is held back: if it also closes before anything
+    /// else is sent, it goes out as one `node` op.
+    held: Option<usize>,
+    /// The last heading's level, so the next never skips one (h2 then h4).
+    last_heading: usize,
     /// Bytes the structure level has looked at (to check it never re-reads).
     pub scanned: usize,
     /// Characters run through the inline parser while lines were arriving.
@@ -121,6 +131,7 @@ impl Parser {
             stack: vec![0],
             blocks: Vec::new(),
             input: String::new(),
+            pos: 0,
             hold: String::new(),
             line_no: 1,
             at_line_start: true,
@@ -130,6 +141,9 @@ impl Parser {
             think: Think::Undecided,
             had_text: false,
             ended: false,
+            last_heading: 0,
+            dirty: Vec::new(),
+            held: None,
             scanned: 0,
             reinlined: 0,
         }
@@ -155,6 +169,7 @@ impl Parser {
             self.diag(Diag::error(l, "malformed-syntax", format!("<{}> never closed (line {})", w, l)));
             self.close_component(n);
         }
+        self.flush_spans(None);
         self.ended = true;
         let complete = !self.diags.iter().any(|d| d.severity == validate::Severity::Error) && !truncated && self.had_text;
         self.ops.push_str(&format!("{{\"op\":\"end\",\"complete\":{},\"truncated\":{}}}\n", complete, truncated));
@@ -199,6 +214,11 @@ impl Parser {
         if ready.chars().any(|c| !c.is_whitespace()) {
             self.had_text = true;
         }
+        // What's been read goes once per chunk, not once per line.
+        if self.pos > 0 {
+            self.input.drain(..self.pos);
+            self.pos = 0;
+        }
         self.input.push_str(&ready);
         self.process(eof);
     }
@@ -207,7 +227,7 @@ impl Parser {
 
     fn process(&mut self, eof: bool) {
         loop {
-            if self.input.is_empty() {
+            if self.pos >= self.input.len() {
                 break;
             }
             if self.at_line_start {
@@ -224,26 +244,28 @@ impl Parser {
         if !eof {
             self.provisional();
         }
+        self.flush_spans(None);
     }
 
     fn consume_line(&mut self, nl: Option<usize>, forward: bool) {
-        let end = nl.map_or(self.input.len(), |p| p + 1);
+        let end = nl.map_or(self.input.len() - self.pos, |p| p + 1);
         self.scanned += end;
         if forward {
-            let line: String = self.input[..end].to_string();
-            self.text(&line);
+            self.forward(end);
+        } else {
+            self.pos += end;
         }
-        self.input.drain(..end);
         if nl.is_some() {
             self.line_no += 1;
         }
     }
 
     fn line_start(&mut self, eof: bool) -> Step {
-        let nl = self.input.find('\n');
+        let rest = &self.input[self.pos..];
+        let nl = rest.find('\n');
         let complete = nl.is_some() || eof;
-        let end = nl.unwrap_or(self.input.len());
-        let line = self.input[..end].to_string();
+        let end = nl.unwrap_or(rest.len());
+        let line = rest[..end].to_string();
         let t = line.trim_start();
         if self.wrapper == Wrapper::Undecided {
             if t.trim().is_empty() {
@@ -332,7 +354,7 @@ impl Parser {
         let bb_inline = matches!(self.mode, LineMode::Normal { bb_inline: true });
         let mut i = 0;
         loop {
-            let b = self.input.as_bytes();
+            let b = &self.input.as_bytes()[self.pos..];
             if i >= b.len() {
                 self.scanned += i;
                 if i > 0 {
@@ -348,7 +370,7 @@ impl Parser {
                     self.at_line_start = true;
                     return true;
                 }
-                b'`' => match self.input[i + 1..].find(|c| c == '`' || c == '\n') {
+                b'`' => match self.input[self.pos + i + 1..].find(|c| c == '`' || c == '\n') {
                     Some(p) if b[i + 1 + p] == b'`' => i = i + 1 + p + 1,
                     Some(_) => i += 1,
                     None if eof => i += 1,
@@ -388,7 +410,7 @@ impl Parser {
                             i += 1;
                             continue;
                         }
-                        let Some(p) = self.input[i..].find('>') else {
+                        let Some(p) = self.input[self.pos + i..].find('>') else {
                             if eof {
                                 i += 1;
                                 continue;
@@ -400,7 +422,7 @@ impl Parser {
                             return false;
                         };
                         let gt = i + p;
-                        let name = self.input[i + 2..gt].to_string();
+                        let name = self.input[self.pos + i + 2..self.pos + gt].to_string();
                         if !name.bytes().all(|c| c.is_ascii_alphanumeric()) {
                             i += 1;
                             continue;
@@ -413,11 +435,11 @@ impl Parser {
                         self.scanned += gt + 1;
                         self.forward(i);
                         self.end_run(self.target());
-                        self.input.drain(..gt + 1 - i);
+                        self.pos += gt + 1 - i;
                         self.close_tag(&name, line);
                         return true;
                     }
-                    Some(c) if c.is_ascii_uppercase() => match read_open_tag(&self.input, i) {
+                    Some(c) if c.is_ascii_uppercase() => match read_open_tag(&self.input[self.pos..], i) {
                         TagRead::Incomplete => {
                             if eof {
                                 i += 1;
@@ -436,11 +458,11 @@ impl Parser {
                                 continue;
                             }
                             let line = self.line_no;
-                            let newlines = self.input[i..end].matches('\n').count();
+                            let newlines = self.input[self.pos + i..self.pos + end].matches('\n').count();
                             self.scanned += end;
                             self.forward(i);
                             self.end_run(self.target());
-                            self.input.drain(..end - i);
+                            self.pos += end - i;
                             self.line_no += newlines;
                             self.open_tag(name, attrs, self_closing, line);
                             return true;
@@ -448,7 +470,7 @@ impl Parser {
                     },
                     _ => i += 1,
                 },
-                _ => i += self.input[i..].chars().next().unwrap().len_utf8(),
+                _ => i += self.input[self.pos + i..].chars().next().unwrap().len_utf8(),
             }
         }
     }
@@ -458,9 +480,12 @@ impl Parser {
         if n == 0 {
             return;
         }
-        let t: String = self.input[..n].to_string();
-        self.input.drain(..n);
-        self.text(&t);
+        // Lend the buffer out instead of copying the text.
+        let input = core::mem::take(&mut self.input);
+        let (a, b) = (self.pos, self.pos + n);
+        self.pos = b;
+        self.text(&input[a..b]);
+        self.input = input;
     }
 
     /// The node text goes to now: the open container (or its run group).
@@ -520,26 +545,28 @@ impl Parser {
 
     fn open_tag(&mut self, name: String, attrs: Attrs, self_closing: bool, line: usize) {
         let parent = self.target();
-        let (ty, spec, unknown) = if let Some(c) = self.cat.component(&name) {
-            (c.name.clone(), Some(c.clone()), false)
-        } else if let Some(to) = self.cat.alias(&name).map(|s| s.to_string()) {
+        let cat = self.cat.clone();
+        let group = group_spec();
+        let (ty, spec, unknown): (String, Option<&Component>, bool) = if let Some(c) = cat.component(&name) {
+            (c.name.clone(), Some(c), false)
+        } else if let Some(to) = cat.alias(&name).map(|s| s.to_string()) {
             self.diag(Diag::note(line, format!("alias <{}> read as {}", name, to), "hallucinated-component", name.clone()));
             if to == "group" {
-                ("group".to_string(), Some(group_spec()), false)
+                ("group".to_string(), Some(&group), false)
             } else {
-                let c = self.cat.component(&to).cloned();
+                let c = cat.component(&to);
                 (to, c, false)
             }
         } else {
             self.diag(Diag::error(line, "hallucinated-component", name.clone()));
             ("group".to_string(), None, true)
         };
-        if let Some(p) = spec.as_ref().and_then(|s| s.parent.clone()) {
+        if let Some(p) = spec.and_then(|s| s.parent.clone()) {
             if self.nodes[parent].written != p {
                 self.diag(Diag::error(line, "placement", format!("{} outside {}", name, p)));
             }
         }
-        let attrs = match &spec {
+        let attrs = match spec {
             Some(s) => {
                 let mut d = Vec::new();
                 let a = validate::clean_attrs(s, &name, attrs, line, &mut d);
@@ -553,7 +580,16 @@ impl Parser {
         let n = self.add_node(parent, &ty, &name, attrs, true);
         self.nodes[n].line = line;
         self.nodes[n].unknown = unknown;
-        let void = self_closing || matches!(spec.as_ref().map(|s| &s.content), Some(Content::None));
+        if ty == "Card" && self.nodes[n].attr("title").map_or(false, |t| !t.is_empty()) {
+            let mut nested = false;
+            let mut a = parent;
+            while a != 0 {
+                nested |= self.nodes[a].ty == "Card";
+                a = self.nodes[a].parent;
+            }
+            self.last_heading = if nested { 3 } else { 2 };
+        }
+        let void = self_closing || matches!(spec.map(|s| &s.content), Some(Content::None));
         if void {
             self.close_component(n);
         } else {
@@ -584,12 +620,18 @@ impl Parser {
 
     fn close_component(&mut self, n: usize) {
         self.end_run(n);
-        let spec = if self.nodes[n].ty == "group" && !self.nodes[n].unknown { Some(group_spec()) } else { self.cat.component(&self.nodes[n].ty).cloned() };
-        if let Some(spec) = &spec {
+        let cat = self.cat.clone();
+        let group = group_spec();
+        let spec: Option<&Component> = if self.nodes[n].ty == "group" && !self.nodes[n].unknown { Some(&group) } else { cat.component(&self.nodes[n].ty) };
+        if let Some(spec) = spec {
             let raw = self.nodes[n].raw.clone();
             match spec.content {
                 Content::Text => {
+                    // The label between the tags, or in a label attribute.
                     let mut label = raw.trim().to_string();
+                    if label.is_empty() {
+                        label = self.nodes[n].attr("label").unwrap_or("").trim().to_string();
+                    }
                     if spec.name == "Badge" && self.nodes[n].attr("tone").map_or(false, |t| t != "neutral") {
                         let t = label.trim_start_matches(['●', '○', '◉', '◎', '•', '■', '□', '▪', '▫', '◆', '◇', '▲', '△', '▼', '▽']);
                         if t.len() != label.len() {
@@ -697,7 +739,8 @@ impl Parser {
                 other => {
                     self.blocks_of(c).cur = other;
                     self.end_block(c);
-                    self.add_node(c, "h", "h", vec![("level".to_string(), Some(level.to_string()))], false)
+                    let shown = self.heading_level(c, level);
+                    self.add_node(c, "h", "h", vec![("level".to_string(), Some(shown.to_string()))], false)
                 }
             };
             self.set_spans(node, inline::parse(text));
@@ -881,7 +924,8 @@ impl Parser {
                     Cur::Heading { node } => *node,
                     _ => {
                         self.end_block(c);
-                        let node = self.add_node(c, "h", "h", vec![("level".to_string(), Some(level.to_string()))], false);
+                        let shown = self.heading_level(c, level);
+                        let node = self.add_node(c, "h", "h", vec![("level".to_string(), Some(shown.to_string()))], false);
                         self.blocks_of(c).cur = Cur::Heading { node };
                         node
                     }
@@ -946,6 +990,23 @@ impl Parser {
         }
     }
 
+    /// The level a heading is shown at: its own plus the Cards around it (at
+    /// most two), never more than one below the previous heading.
+    fn heading_level(&mut self, c: usize, written: usize) -> usize {
+        let mut cards = 0;
+        let mut a = c;
+        while a != 0 {
+            if self.nodes[a].ty == "Card" {
+                cards += 1;
+            }
+            a = self.nodes[a].parent;
+        }
+        let level = (written + cards.min(2)).min(6);
+        let level = if self.last_heading > 0 { level.min(self.last_heading + 1) } else { level };
+        self.last_heading = level;
+        level
+    }
+
     // ---------- nodes and ops ----------
 
     fn add_node(&mut self, parent: usize, ty: &str, written: &str, attrs: Attrs, component: bool) -> usize {
@@ -974,16 +1035,16 @@ impl Parser {
         self.nodes.push(node);
         self.nodes[parent].children.push(idx);
         let n = &self.nodes[idx];
-        self.ops.push_str("{\"op\":\"open\",\"id\":");
-        crate::json::write_str(&mut self.ops, &n.id);
-        self.ops.push_str(",\"parent\":");
-        crate::json::write_str(&mut self.ops, &self.nodes[parent].id.clone());
-        self.ops.push_str(",\"type\":");
-        crate::json::write_str(&mut self.ops, &self.nodes[idx].ty.clone());
-        self.ops.push_str(",\"attrs\":");
-        let attrs = self.nodes[idx].attrs.clone();
-        write_attrs(&mut self.ops, &attrs);
-        self.ops.push_str("}\n");
+        let _ = n;
+        // The parent is the id up to its last dot; attrs only when there are
+        // some. A leaf's open is held, in case it finishes right away.
+        self.release();
+        if self.is_leaf(idx) {
+            self.held = Some(idx);
+        } else {
+            self.open_op(idx, "open");
+            self.ops.push_str("}\n");
+        }
         idx
     }
 
@@ -992,12 +1053,65 @@ impl Parser {
         if self.nodes[n].spans == spans {
             return;
         }
-        self.ops.push_str("{\"op\":\"spans\",\"id\":");
-        crate::json::write_str(&mut self.ops, &self.nodes[n].id.clone());
-        self.ops.push_str(",\"spans\":");
-        write_spans(&mut self.ops, &spans);
-        self.ops.push_str("}\n");
         self.nodes[n].spans = spans;
+        if !self.dirty.contains(&n) {
+            self.dirty.push(n);
+        }
+    }
+
+    /// Sends the spans of leaves that changed (`only`: just that node).
+    fn flush_spans(&mut self, only: Option<usize>) {
+        if only.is_none() {
+            self.release();
+        }
+        let mut i = 0;
+        while i < self.dirty.len() {
+            let n = self.dirty[i];
+            if only.map_or(false, |o| o != n) {
+                i += 1;
+                continue;
+            }
+            self.dirty.remove(i);
+            self.ops.push_str("{\"op\":\"spans\",\"id\":");
+            crate::json::write_str(&mut self.ops, &self.nodes[n].id.clone());
+            self.ops.push_str(",\"spans\":");
+            let spans = core::mem::take(&mut self.nodes[n].spans);
+            write_spans_field(&mut self.ops, &spans);
+            self.nodes[n].spans = spans;
+            self.ops.push_str("}\n");
+        }
+    }
+
+    /// Whether a node is a leaf the renderers draw whole (its open can be held).
+    fn is_leaf(&self, n: usize) -> bool {
+        let node = &self.nodes[n];
+        if !node.component {
+            return matches!(node.ty.as_str(), "p" | "h" | "li" | "cell" | "quote" | "code" | "hr");
+        }
+        matches!(self.cat.component(&node.ty).map(|c| &c.content), Some(Content::None | Content::Text | Content::Table | Content::List | Content::Images))
+    }
+
+    /// Sends the held leaf's open op (something else is about to be sent).
+    fn release(&mut self) {
+        if let Some(h) = self.held.take() {
+            self.open_op(h, "open");
+            self.ops.push_str("}\n");
+        }
+    }
+
+    /// `{"op":KIND,"id":..,"type":..[,"attrs":..]` (the caller closes it).
+    fn open_op(&mut self, idx: usize, kind: &str) {
+        self.ops.push_str("{\"op\":\"");
+        self.ops.push_str(kind);
+        self.ops.push_str("\",\"id\":");
+        crate::json::write_str(&mut self.ops, &self.nodes[idx].id.clone());
+        self.ops.push_str(",\"type\":");
+        crate::json::write_str(&mut self.ops, &self.nodes[idx].ty.clone());
+        if !self.nodes[idx].attrs.is_empty() {
+            self.ops.push_str(",\"attrs\":");
+            let attrs = self.nodes[idx].attrs.clone();
+            write_attrs(&mut self.ops, &attrs);
+        }
     }
 
     fn close_block(&mut self, n: usize) {
@@ -1016,6 +1130,26 @@ impl Parser {
     }
 
     fn close_op(&mut self, n: usize) {
+        if self.held == Some(n) {
+            // Opened and finished with nothing in between: one op.
+            self.held = None;
+            self.dirty.retain(|&d| d != n);
+            self.open_op(n, "node");
+            if !self.nodes[n].spans.is_empty() {
+                self.ops.push_str(",\"spans\":");
+                let spans = core::mem::take(&mut self.nodes[n].spans);
+                write_spans_field(&mut self.ops, &spans);
+                self.nodes[n].spans = spans;
+            }
+            if let Some(d) = self.nodes[n].data.clone() {
+                self.ops.push_str(",\"data\":");
+                write_data(&mut self.ops, &d);
+            }
+            self.ops.push_str("}\n");
+            return;
+        }
+        self.release();
+        self.flush_spans(Some(n));
         self.ops.push_str("{\"op\":\"close\",\"id\":");
         crate::json::write_str(&mut self.ops, &self.nodes[n].id.clone());
         if let Some(d) = self.nodes[n].data.clone() {
@@ -1026,6 +1160,7 @@ impl Parser {
     }
 
     fn diag(&mut self, d: Diag) {
+        self.release();
         self.ops.push_str("{\"op\":\"diag\",\"line\":");
         num(&mut self.ops, d.line);
         self.ops.push_str(",\"cls\":");
@@ -1064,22 +1199,25 @@ enum Prov {
     Quote,
 }
 
-/// What a line still arriving will be, once that can no longer change.
+/// What a line still arriving will be, once that can no longer change. Uses
+/// the same whitespace rule (Unicode) as the finished-line reader.
 fn classify(t: &str) -> Prov {
     let b = t.as_bytes();
     let Some(&c) = b.first() else { return Prov::Wait };
+    // Whether the character at byte `i` is whitespace (None: not arrived yet).
+    let ws = |i: usize| t.get(i..).and_then(|r| r.chars().next()).map(char::is_whitespace);
     match c {
         b'#' => {
             let n = b.iter().take_while(|&&x| x == b'#').count();
-            match b.get(n) {
+            match ws(n) {
                 None => Prov::Wait,
-                Some(x) if n <= 6 && (*x == b' ' || *x == b'\t') => Prov::Heading(n, ()),
+                Some(true) if n <= 6 => Prov::Heading(n, ()),
                 Some(_) => Prov::Para,
             }
         }
-        b'-' | b'*' | b'+' | b'_' => match b.get(1) {
+        b'-' | b'*' | b'+' | b'_' => match ws(1) {
             None => Prov::Wait,
-            Some(b' ') | Some(b'\t') if c != b'_' => Prov::Item(false),
+            Some(true) if c != b'_' => Prov::Item(false),
             Some(_) if t.trim_end().bytes().all(|x| x == c) && t.trim_end().len() <= 3 => Prov::Wait,
             Some(_) => Prov::Para,
         },
@@ -1089,10 +1227,10 @@ fn classify(t: &str) -> Prov {
             let n = b.iter().take_while(|x| x.is_ascii_digit()).count();
             match b.get(n) {
                 None => Prov::Wait,
-                Some(b'.') | Some(b')') => match b.get(n + 1) {
+                Some(b'.') | Some(b')') => match ws(n + 1) {
                     None => Prov::Wait,
-                    Some(b' ') | Some(b'\t') => Prov::Item(true),
-                    Some(_) => Prov::Para,
+                    Some(true) => Prov::Item(true),
+                    Some(false) => Prov::Para,
                 },
                 Some(_) => Prov::Para,
             }

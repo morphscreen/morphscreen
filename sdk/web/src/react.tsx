@@ -1,0 +1,87 @@
+// React: <Answer> renders an answer as it streams. Give it the text so far
+// (it reads only what's new), or an async iterable of chunks.
+
+import { useEffect, useRef, type ComponentType } from "react";
+import { createRoot } from "react-dom/client";
+import { createAnswer, type Action, type Answer as Handle, type Attrs, type Core, type Mount, type Pack } from "./index.js";
+
+export type CustomProps = { attrs: Attrs; html: string; text: string };
+
+export interface AnswerProps {
+  core: Core;
+  /** The answer so far; when it grows, only the new part is read. */
+  text?: string;
+  /** Or the chunks as they arrive. */
+  stream?: AsyncIterable<string>;
+  /** The answer is complete. */
+  done?: boolean;
+  packs?: string[];
+  custom?: Pack[];
+  /** React components for the app's own components, by name. */
+  components?: Record<string, ComponentType<CustomProps>>;
+  onAction?: (a: Action) => void;
+  maplibre?: unknown;
+  className?: string;
+}
+
+export function Answer(props: AnswerProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const handle = useRef<Handle | null>(null);
+  const fed = useRef("");
+  const onAction = useRef(props.onAction);
+  onAction.current = props.onAction;
+  const key = `${(props.packs ?? []).join(",")}|${JSON.stringify(props.custom ?? [])}`;
+
+  useEffect(() => {
+    const mounts: Record<string, Mount> = {};
+    for (const [name, C] of Object.entries(props.components ?? {})) {
+      mounts[name] = (el, p) => {
+        const root = createRoot(el);
+        root.render(<C {...p} />);
+        return () => root.unmount();
+      };
+    }
+    ref.current!.textContent = "";
+    fed.current = "";
+    handle.current = createAnswer(ref.current!, {
+      core: props.core,
+      packs: props.packs,
+      custom: props.custom,
+      components: mounts,
+      maplibre: props.maplibre,
+      onAction: (a) => onAction.current?.(a),
+    });
+    return () => {
+      handle.current?.destroy();
+      handle.current = null;
+    };
+    // The answer starts over when the catalog changes.
+  }, [props.core, key]);
+
+  useEffect(() => {
+    const h = handle.current;
+    if (!h || props.text === undefined) return;
+    if (!props.text.startsWith(fed.current)) return;
+    h.push(props.text.slice(fed.current.length));
+    fed.current = props.text;
+    if (props.done) h.end();
+  }, [props.text, props.done, key]);
+
+  useEffect(() => {
+    const h = handle.current;
+    if (!h || !props.stream) return;
+    let stop = false;
+    (async () => {
+      for await (const chunk of props.stream!) {
+        if (stop) return;
+        h.push(chunk);
+      }
+      if (!stop) h.end();
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [props.stream, key]);
+
+  return <div ref={ref} className={props.className ?? "answer"} />;
+}

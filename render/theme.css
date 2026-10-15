@@ -20,7 +20,7 @@
   --r: 6px; --r-sm: 4px;
 
   --page: #fafaf9; --surface: #ffffff; --tile: #f4f4f2;
-  --ink: #18191b; --ink-2: #4a4e55; --ink-3: #7f848b;
+  --ink: #18191b; --ink-2: #4a4e55; --ink-3: #656a71;
   --line: #e8e7e4; --line-2: #d5d4d0; --focus: #2f5bd3;
   --good: #1d7a49; --good-bg: #e7f3eb;
   --warn: #8a5a00; --warn-bg: #fbf0d9;
@@ -31,7 +31,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="mono"]) {
     --page: #101113; --surface: #16171a; --tile: #1c1d21;
-    --ink: #ececea; --ink-2: #b2b5ba; --ink-3: #80848a;
+    --ink: #ececea; --ink-2: #b2b5ba; --ink-3: #8b8f95;
     --line: #25272b; --line-2: #33353a; --focus: #7d9cff;
     --good: #5cc38a; --good-bg: #15251c; --warn: #e2b04a; --warn-bg: #292113;
     --bad: #f07a70; --bad-bg: #2c1716; --info: #8aa6ff; --info-bg: #172035;
@@ -40,7 +40,7 @@
 }
 :root[data-theme="dark"] {
   --page: #101113; --surface: #16171a; --tile: #1c1d21;
-  --ink: #ececea; --ink-2: #b2b5ba; --ink-3: #80848a;
+  --ink: #ececea; --ink-2: #b2b5ba; --ink-3: #8b8f95;
   --line: #25272b; --line-2: #33353a; --focus: #7d9cff;
   --good: #5cc38a; --good-bg: #15251c; --warn: #e2b04a; --warn-bg: #292113;
   --bad: #f07a70; --bad-bg: #2c1716; --info: #8aa6ff; --info-bg: #172035;
@@ -201,6 +201,10 @@ progress { grid-column: 1 / -1; width: 100%; height: 6px; appearance: none; bord
 progress::-webkit-progress-bar { background: var(--line); border-radius: 3px; }
 progress::-webkit-progress-value { background: var(--ink); border-radius: 3px; }
 progress::-moz-progress-bar { background: var(--ink); border-radius: 3px; }
+.progress.success progress::-webkit-progress-value { background: var(--good); } .progress.success progress::-moz-progress-bar { background: var(--good); }
+.progress.warning progress::-webkit-progress-value { background: var(--warn); } .progress.warning progress::-moz-progress-bar { background: var(--warn); }
+.progress.danger progress::-webkit-progress-value { background: var(--bad); } .progress.danger progress::-moz-progress-bar { background: var(--bad); }
+.progress.info progress::-webkit-progress-value { background: var(--info); } .progress.info progress::-moz-progress-bar { background: var(--info); }
 
 /* ---------- Avatar ---------- */
 .avatar { display: flex; gap: var(--s3); align-items: center; }
@@ -369,3 +373,18 @@ td .avatar small { font-size: .85em; }
 .cols.v17 .stat .value { font-size: clamp(.9rem, 8.5cqi, 1.75rem); }
 .stat .change:empty, .stat .note:empty { display: none; }
 .cols.label2 .stat .label { min-height: calc(2 * 1.45em); line-height: 1.45; }
+
+/* ---------- While an answer streams (the web renderer) ----------
+   Columns lay out by width until they close and get their final grid; a
+   chart or map holds its place until its data has arrived. */
+.cols.streaming { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.pending { min-height: 44px; background: var(--tile); border-radius: var(--r); }
+figure.pending { min-height: 200px; }
+.cols-pending { min-height: 88px; }
+.maplive { height: 320px; border-radius: var(--r); overflow: hidden; }
+.maplive .pin { width: 22px; height: 22px; border-radius: 50%; background: var(--c1); color: var(--surface); font: 600 11px var(--font); display: grid; place-items: center; border: 2px solid var(--surface); }
+.field > input + .btn, .field > .btn { justify-self: start; }
+.previews { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.previews img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--r-sm); }
+.scan-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .85); display: grid; place-items: center; gap: var(--s3); align-content: center; z-index: 1000; }
+.scan-overlay video { width: min(92vw, 480px); border-radius: var(--r); }

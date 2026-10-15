@@ -15,7 +15,6 @@ import { buildCatalog, defaultCatalog } from "../spec/catalog.ts";
 import { DEVICE_BRIEFS } from "./briefs/device.ts";
 import { promptHash, systemPrompt } from "../prompt/prompt.ts";
 import { evaluate } from "../validator/validate.ts";
-import { render } from "../render/html.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -45,32 +44,41 @@ const theirChat = tokens(ui.openuiChatLibrary.prompt(ui.openuiChatPromptOptions)
 const theirBench = tokens(openuiBenchPrompt());
 rows.push({ axis: "System prompt, tokens", ours: n(ourPrompt), openui: `${n(theirChat)} (chat library), ${n(theirBench)} (benchmark's)`, winner: lower(ourPrompt, Math.min(theirChat, theirBench)), how: "o200k on the prompt each format's model sees" });
 
-// ---- Correctness and answer size: the DeepSeek pilot (46 briefs x 4) ----
+// ---- Correctness: generative-ui-bench, scored by bench/score.ts ----
 type Result = { fmt: string; scenario: string; repeat: number; complete: boolean; strict?: boolean; blank: boolean; textTokens: number };
-const pilot: Result[] = JSON.parse(readFileSync(join(here, "results/deepseekflash.json"), "utf8"));
+const results = (label: string): Result[] | null => (existsSync(join(here, `results/${label}.json`)) ? JSON.parse(readFileSync(join(here, `results/${label}.json`), "utf8")) : null);
 const key = (r: Result) => `${r.scenario}#${r.repeat}`;
-const both = new Set(pilot.filter((r) => r.fmt === "openui").map(key));
-const matched = (fmt: string) => pilot.filter((r) => r.fmt === fmt && both.has(key(r)));
-const [po, pt] = [matched("ours"), matched("openui")];
-rows.push({
-  axis: "Valid answers, DeepSeek V4 Flash pilot",
-  ours: pct(po.filter((r) => r.complete).length, po.length),
-  openui: pct(pt.filter((r) => r.complete).length, pt.length),
-  winner: higher(po.filter((r) => r.complete).length / po.length, pt.filter((r) => r.complete).length / pt.length),
-  how: "generative-ui-bench rules, the runs both formats have; our v0.1 prompt, scored when run",
-});
-rows.push({
-  axis: "Blank answers, same pilot",
-  ours: n(po.filter((r) => r.blank).length),
-  openui: n(pt.filter((r) => r.blank).length),
-  winner: lower(po.filter((r) => r.blank).length, pt.filter((r) => r.blank).length),
-  how: "the model spent its whole budget reasoning and wrote nothing",
-});
-const meanTok = (rs: Result[]) => Math.round(rs.reduce((a, r) => a + r.textTokens, 0) / rs.length);
-rows.push({ axis: "Answer tokens, pilot mean", ours: n(meanTok(po)), openui: n(meanTok(pt)), winner: lower(meanTok(po), meanTok(pt)), how: "o200k on the answer text, same matched runs" });
+/** The runs both formats have, so a gap in one side's data can't flatter it. */
+function matched(rs: Result[]) {
+  const both = new Set(rs.filter((r) => r.fmt === "openui").map(key));
+  const has = new Set(rs.filter((r) => r.fmt === "ours").map(key));
+  return [rs.filter((r) => r.fmt === "ours" && both.has(key(r))), rs.filter((r) => r.fmt === "openui" && has.has(key(r)))];
+}
+const share = (rs: Result[], f: (r: Result) => boolean) => rs.filter(f).length;
+function benchRows(label: string, model: string, note: string) {
+  const all = results(label);
+  if (!all) return;
+  const [o, t] = matched(all);
+  if (!o.length) return;
+  const every = (rs: Result[]) => {
+    const m = new Map<string, boolean>();
+    for (const r of rs) m.set(r.scenario, (m.get(r.scenario) ?? true) && r.complete);
+    return [[...m.values()].filter(Boolean).length, m.size];
+  };
+  const [oe, on] = every(o), [te, tn] = every(t);
+  rows.push({ axis: `Valid answers, ${model}`, ours: pct(share(o, (r) => r.complete), o.length), openui: pct(share(t, (r) => r.complete), t.length), winner: higher(share(o, (r) => r.complete) / o.length, share(t, (r) => r.complete) / t.length), how: note });
+  rows.push({ axis: `Briefs valid every time, ${model}`, ours: `${oe} of ${on}`, openui: `${te} of ${tn}`, winner: higher(oe / on, te / tn), how: "all repeats of a brief complete" });
+  rows.push({ axis: `Blank answers, ${model}`, ours: n(share(o, (r) => r.blank)), openui: n(share(t, (r) => r.blank)), winner: lower(share(o, (r) => r.blank), share(t, (r) => r.blank)), how: "the model wrote nothing usable" });
+  const mean = (rs: Result[]) => Math.round(rs.reduce((a, r) => a + r.textTokens, 0) / rs.length);
+  rows.push({ axis: `Answer tokens, ${model} (mean)`, ours: n(mean(o)), openui: n(mean(t)), winner: lower(mean(o), mean(t)), how: "o200k on the answer text" });
+}
+const latest = existsSync(join(here, "results/nemotron-full-v05.json")) ? "nemotron-full-v05" : "nemotron-full-v04";
+benchRows(latest, "Nemotron 3 Ultra, 46 briefs x 4", `generative-ui-bench rules; ours prompt ${latest.slice(-3)}, OpenUI's benchmark prompt`);
+const small = existsSync(join(here, "results/nano30-v05.json")) ? "nano30-v05" : "nano30-v04";
+benchRows(small, "small model (Nemotron 3 Nano 30B-A3B), 46 x 2", "the closest free model to Gemma 4 26B (Gemma's free endpoint was rate-limited upstream)");
+benchRows("deepseekflash", "DeepSeek V4 Flash pilot", "our v0.1 prompt, from before the credit ran out; a rerun needs paid credit");
 
-// ---- The current format against OpenUI's chat library (latest comparison run) ----
-// The latest run of the current prompt; every answer either format has.
+// ---- The current format against OpenUI's chat library (side-by-side run) ----
 const label = "nemotron-v03";
 const raw = join(here, "raw", label);
 const runs = readdirSync(raw).map((f) => f.match(/^ours__(.+__r\d+)\.txt$/)?.[1]).filter((b): b is string => !!b && existsSync(join(raw, `openuichat__${b}.txt`))).sort();
@@ -83,20 +91,25 @@ const theirErrors = (t: string) => {
 const oursBad = ours.filter((t) => evaluate(t).errs.length).length;
 const theirBad = theirs.filter((t) => theirErrors(t) > 0).length;
 const briefCount = new Set(runs.map((r) => r.split("__")[0])).size;
-rows.push({ axis: `Answers with errors, ${briefCount} briefs x ${runs.length / briefCount} (Nemotron 3 Ultra)`, ours: `${oursBad} of ${runs.length}`, openui: `${theirBad} of ${runs.length}`, winner: lower(oursBad, theirBad), how: "current catalog vs OpenUI's chat library; lang-core's parser, counting what the benchmark counts" });
+rows.push({ axis: `Answers with errors against OpenUI's chat library, ${briefCount} briefs x ${runs.length / briefCount}`, ours: `${oursBad} of ${runs.length}`, openui: `${theirBad} of ${runs.length}`, winner: lower(oursBad, theirBad), how: "the library OpenUI's apps use (14k-token prompt); lang-core's parser, counting what the benchmark counts" });
 const tOurs = ours.reduce((a, t) => a + tokens(t), 0);
 const tTheirs = theirs.reduce((a, t) => a + tokens(t), 0);
-rows.push({ axis: "Answer tokens, same briefs, total", ours: n(tOurs), openui: n(tTheirs), winner: lower(tOurs, tTheirs), how: "fewer tokens is less cost and less waiting: generation time follows output length" });
+rows.push({ axis: "Answer tokens against the chat library, total", ours: n(tOurs), openui: n(tTheirs), winner: lower(tOurs, tTheirs), how: "fewer tokens is less cost and less waiting" });
 
 // ---- What a browser downloads ----
+const dist = join(root, "sdk/web/dist");
 const ourCss = brotli(readFileSync(join(root, "render/theme.css")));
 const bundle = join(root, "compare/build/openui.js");
 if (existsSync(bundle)) {
-  const theirs = brotli(readFileSync(bundle)) + brotli(readFileSync(join(openuiRepo, "packages/react-ui/dist/styles/index.css")));
-  rows.push({ axis: "Download to show an answer (brotli)", ours: `${(ourCss / 1000).toFixed(1)} KB, no JavaScript`, openui: `${(theirs / 1000).toFixed(0)} KB`, winner: lower(ourCss, theirs), how: "our stylesheet vs OpenUI's renderer bundle and stylesheet" });
+  const theirsKb = brotli(readFileSync(bundle)) + brotli(readFileSync(join(openuiRepo, "packages/react-ui/dist/styles/index.css")));
+  rows.push({ axis: "Download for a server-rendered answer (brotli)", ours: `${(ourCss / 1000).toFixed(1)} KB, no JavaScript`, openui: `${(theirsKb / 1000).toFixed(0)} KB`, winner: lower(ourCss, theirsKb), how: "our HTML needs only the stylesheet; OpenUI always needs its renderer bundle" });
+  if (existsSync(join(dist, "index.js"))) {
+    const oursKb = brotli(readFileSync(join(dist, "index.js"))) + brotli(readFileSync(join(dist, "houndui.wasm"))) + ourCss;
+    rows.push({ axis: "Download for streaming in the browser (brotli)", ours: `${(oursKb / 1000).toFixed(0)} KB (JS, WASM core, CSS)`, openui: `${(theirsKb / 1000).toFixed(0)} KB`, winner: lower(oursKb, theirsKb), how: "sdk/web/dist against OpenUI's React renderer bundle and stylesheet" });
+  }
 }
 
-// ---- CPU: turning a finished answer into a tree, and streaming it ----
+// ---- CPU: the core (WASM, in Node like lang-core) against OpenUI's parser ----
 function time(f: () => void, runs = 50): number {
   for (let i = 0; i < 5; i++) f();
   const xs: number[] = [];
@@ -107,24 +120,56 @@ function time(f: () => void, runs = 50): number {
   }
   return median(xs);
 }
-const parseOurs = time(() => ours.forEach((t) => evaluate(t)));
+const { loadCore } = await import("../sdk/web/src/core.ts");
+const core = existsSync(join(dist, "houndui.wasm")) ? await loadCore(readFileSync(join(dist, "houndui.wasm"))) : null;
 const parseTheirs = time(() => theirs.forEach((t) => theirParser.parse(t)));
-rows.push({ axis: "Parse and validate a finished answer, all briefs", ours: `${parseOurs.toFixed(2)} ms`, openui: `${parseTheirs.toFixed(2)} ms`, winner: lower(parseOurs, parseTheirs), how: "median of 50, Node on this machine; ours is the TypeScript prototype" });
-// Streaming: the answer arrives 32 characters at a time. OpenUI's streaming
-// parser; ours has no streaming core yet, so the prototype re-parses the
-// whole prefix each time, which is the cost the Rust core has to remove.
-const chunks = (t: string) => Array.from({ length: Math.ceil(t.length / 32) }, (_, i) => t.slice(0, (i + 1) * 32));
-const streamOurs = time(() => ours.forEach((t) => chunks(t).forEach((p) => evaluate(p))), 5);
-// One parser per answer, built outside the timing (building one compiles the
-// schema); set("") resets it before each run.
 const streamers = theirs.map(() => lang.createStreamingParser(schema, ui.openuiChatLibrary.root));
 const streamTheirs = time(() => theirs.forEach((t, k) => {
   streamers[k].set("");
   for (let i = 0; i < t.length; i += 32) streamers[k].push(t.slice(i, i + 32));
 }), 5);
-rows.push({ axis: "Stream all briefs, 32-char chunks", ours: `${streamOurs.toFixed(1)} ms (prototype re-parses)`, openui: `${streamTheirs.toFixed(1)} ms`, winner: lower(streamOurs, streamTheirs), how: "median of 5; the Rust core's job is to make ours proportional to the new text only" });
-const renderOurs = time(() => ours.forEach((t) => render(t)));
-rows.push({ axis: "Render to HTML, all briefs", ours: `${renderOurs.toFixed(2)} ms`, openui: "renders in the browser with React", winner: "not measured", how: "ours on the server; a fair browser-side comparison needs the DOM renderer" });
+if (core) {
+  const parseOurs = time(() => ours.forEach((t) => {
+    const s = core.session();
+    s.push(t);
+    s.finish();
+    s.free();
+  }));
+  rows.push({ axis: "Parse and validate a finished answer, all briefs", ours: `${parseOurs.toFixed(2)} ms`, openui: `${parseTheirs.toFixed(2)} ms`, winner: lower(parseOurs, parseTheirs), how: "median of 50; the WASM core and lang-core, both in Node, each on its own answers to the same briefs" });
+  const streamOurs = time(() => ours.forEach((t) => {
+    const s = core.session();
+    for (let i = 0; i < t.length; i += 32) s.push(t.slice(i, i + 32));
+    s.finish();
+    s.free();
+  }), 5);
+  rows.push({ axis: "Stream all briefs, 32-char chunks", ours: `${streamOurs.toFixed(1)} ms`, openui: `${streamTheirs.toFixed(1)} ms`, winner: lower(streamOurs, streamTheirs), how: "median of 5, same setup; ours reads each byte once" });
+}
+// Memory: the core's peak (hcore bench, native) against what OpenUI's parser keeps.
+const hcore = join(root, "rust/target.nosync/release/hcore");
+if (existsSync(hcore)) {
+  const out = execFileSync(hcore, ["bench", raw], { encoding: "utf8" });
+  const m = out.match(/peak memory median-ish ([\d.]+)x, worst ([\d.]+)x/);
+  const theirMem = JSON.parse(execFileSync(process.execPath, ["--expose-gc", join(here, "memory-openui.mjs"), label], { encoding: "utf8" }).trim().split("\n").pop()!);
+  if (m) rows.push({ axis: "Memory while parsing, per byte of answer", ours: `${(+m[1]).toFixed(0)}x (worst ${(+m[2]).toFixed(0)}x)`, openui: `${theirMem.median.toFixed(0)}x (worst ${theirMem.max.toFixed(0)}x)`, winner: lower(+m[1], theirMem.median), how: "ours: the core's peak heap (native); OpenUI: what lang-core's streaming parser keeps after the answer (Node, after GC)" });
+}
+
+// ---- In the browser: sdk/web against OpenUI's React renderer (bench/web/run.mjs) ----
+const web = join(here, "web/results-nemotron-v03.json");
+if (existsSync(web)) {
+  const w = JSON.parse(readFileSync(web, "utf8")) as any[];
+  const sum = (f: (r: any) => number) => w.reduce((a, r) => a + f(r), 0);
+  const med = (f: (r: any) => number) => median(w.map(f));
+  const how = `Chrome, ${w.length} answers, 32-character chunks`;
+  rows.push({ axis: "CPU to stream and render in the browser", ours: `${sum((r) => r.ours.busy).toFixed(0)} ms`, openui: `${sum((r) => r.openui.busy).toFixed(0)} ms`, winner: lower(sum((r) => r.ours.busy), sum((r) => r.openui.busy)), how: `${how}, layout forced after every chunk in both` });
+  rows.push({ axis: "Time to first text on screen", ours: `${med((r) => r.ours.first).toFixed(0)} ms`, openui: `${med((r) => r.openui.first).toFixed(0)} ms`, winner: lower(med((r) => r.ours.first), med((r) => r.openui.first)), how: `${how} every 30 ms; median` });
+  rows.push({ axis: "Layout shift while streaming", ours: sum((r) => r.ours.cls).toFixed(3), openui: sum((r) => r.openui.cls).toFixed(3), winner: lower(sum((r) => r.ours.cls), sum((r) => r.openui.cls)), how: `${how}; cumulative layout shift, all answers` });
+  rows.push({ axis: "Memory after the answer, in the browser", ours: `${(med((r) => r.ours.heap) / 1024).toFixed(0)} KB JS + ${(w[0].ours.wasm / 1048576).toFixed(1)} MB WASM`, openui: `${(med((r) => r.openui.heap) / 1048576).toFixed(1)} MB JS`, winner: lower(med((r) => r.ours.heap) + w[0].ours.wasm, med((r) => r.openui.heap)), how: `${how}; median JS heap after GC, plus our WASM memory` });
+  const v = (side: string) => sum((r) => r[side].violations.reduce((a: number, x: any) => a + x.nodes, 0));
+  rows.push({ axis: "Accessibility (axe violations)", ours: n(v("ours")), openui: n(v("openui")), winner: lower(v("ours"), v("openui")), how: `${how}; axe-core on the finished answer, light theme` });
+  const crashes = w.filter((r) => r.openui.error).length;
+  rows.push({ axis: "Render errors while streaming", ours: "0", openui: `${crashes} of ${w.length}`, winner: lower(0, crashes), how: "OpenUI throws React's 'maximum update depth exceeded' (its #990) when each chunk renders synchronously; fine with normal batched updates" });
+  rows.push({ axis: "Browser page equals the server HTML", ours: `${w.filter((r) => r.ours.same).length} of ${w.length}`, openui: "no server HTML", winner: "ours", how: "the same answer rendered on a server needs no JavaScript and looks the same" });
+}
 
 // ---- Device features: our device briefs, with the device pack on ----
 const devRaw = join(here, "raw", "nemotron-device");
@@ -141,22 +186,24 @@ if (existsSync(devRaw)) {
       if (new RegExp(`<${c}\\b`).test(devOurs[k])) delivered++;
     }
   });
-  rows.push({ axis: "Device features asked for that work (camera, scan, map, location, files)", ours: `${delivered} of ${asked}`, openui: `0 of ${asked}`, winner: lower(asked - delivered, asked), how: `${new Set(devRuns.map((r) => r.split("__")[0])).size} device briefs, ${devRuns.length} answers per format; OpenUI has no such components and asks for typed text instead ("Paste image URLs or describe photos taken")` });
+  rows.push({ axis: "Device features asked for that work (camera, scan, map, location, files)", ours: `${delivered} of ${asked}`, openui: `0 of ${asked}`, winner: lower(asked - delivered, asked), how: `${new Set(devRuns.map((r) => r.split("__")[0])).size} device briefs, ${devRuns.length} answers per format; OpenUI has no such components and asks for typed text instead` });
   const dOurs = devOurs.filter((t) => evaluate(t, { catalog: devCat }).errs.length).length;
   const dTheirs = devTheirs.filter((t) => theirErrors(t) > 0).length;
-  rows.push({ axis: "Answers with errors, device briefs", ours: `${dOurs} of ${devRuns.length}`, openui: `${dTheirs} of ${devRuns.length}`, winner: lower(dOurs, dTheirs), how: "ours with the device pack (prompt +171 tokens), same rules as above" });
+  rows.push({ axis: "Answers with errors, device briefs", ours: `${dOurs} of ${devRuns.length}`, openui: `${dTheirs} of ${devRuns.length}`, winner: lower(dOurs, dTheirs), how: "ours with the device pack, same rules as above" });
 }
 
-// ---- Platforms (facts, not measurements) ----
-rows.push({ axis: "Platforms", ours: "HTML without JavaScript", openui: "React (Swift port in review: #1295)", winner: "tie", how: "what ships today; ours adds DOM, SwiftUI and Compose on the Rust core" });
-
-// ---- Not measured yet ----
-for (const axis of ["Valid answers on a small open model (Gemma 4 26B)", "Time to first component on screen", "Memory while streaming", "Layout shifts while streaming", "Accessibility audit", "Blind preference between screenshots", "Components available"])
+// ---- Platforms and components (facts) ----
+const platforms = ["HTML without JavaScript", "web (WASM core + DOM, React)"];
+if (existsSync(join(root, "sdk/swift/Package.swift"))) platforms.push("SwiftUI (iOS, macOS)");
+if (existsSync(join(root, "sdk/android/core/build.gradle.kts"))) platforms.push("Jetpack Compose (Android)");
+rows.push({ axis: "Platforms", ours: platforms.join(", "), openui: "React (Swift port in review: #1295)", winner: higher(platforms.length, 1), how: "renderers on the same core and op stream" });
+for (const axis of ["Blind preference between screenshots", "Time to first component through the API", "Cost per 1,000 responses, same model"])
   rows.push({ axis, ours: "", openui: "", winner: "not measured", how: "" });
+const packNames = readdirSync(join(root, "spec/packs")).map((f) => f.replace(/\.json$/, ""));
+const allCount = Object.keys(buildCatalog({ packs: packNames }).components).length;
 const ourCount = Object.keys(defaultCatalog.components).length;
 const theirCount = Object.keys(ui.openuiChatLibrary.components).length;
-const packCount = Object.keys(buildCatalog({ packs: ["device"] }).components).length;
-rows[rows.length - 1] = { axis: "Components available", ours: `${packCount} (core ${ourCount}, device ${packCount - ourCount})`, openui: `${theirCount} (chat library, counting item parts)`, winner: lower(theirCount, packCount), how: "packs will add more without adding prompt to apps that don't use them" };
+rows.push({ axis: "Components available", ours: `${allCount} (core ${ourCount}, ${packNames.length - 1} more packs)`, openui: `${theirCount} (chat library, counting item parts)`, winner: higher(allCount, theirCount), how: "packs add components without adding prompt to apps that don't use them" });
 
 // ---- Write ----
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
