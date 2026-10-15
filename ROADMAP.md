@@ -40,9 +40,9 @@ A step is done when its "Done when" holds and `node bench/scoreboard.ts`
 shows no axis got worse. A prompt or catalog change needs a fresh model run
 before its numbers count. Release is gated on the scoreboard (J1).
 
-Estimates are focused working weeks: about 27 in all, so roughly 6 months at
-full time (release around April 2027) or 8 at 30 hours a week (around June
-2027).
+Estimates are focused working weeks: about 32 in all with phase Q (added on
+2026-10-15, 5 weeks before the API), so roughly 7 months at full time
+(release around May 2027) or 9 at 30 hours a week (around July 2027).
 
 ## Phases at a glance
 
@@ -54,7 +54,8 @@ full time (release around April 2027) or 8 at 30 hours a week (around June
 | D | iOS (SwiftUI) | 3 | B | All core and device components native; ahead in the in-app bench |
 | E | Android (Compose) | 3 | B | All core and device components native; frame and memory bench |
 | F | Component packs and custom components | 4, alongside C to E | A | More components than OpenUI; every pack gated |
-| G | The API | 4 | B, K4 signed before charging | 99.5% for 2 weeks; under 50 ms p95 overhead |
+| Q | Quality and interaction | 5 | A to F | Preferred over OpenUI in blind tests; layout defects at or below OpenUI's; interactive charts, quizzes and real images on every platform; AG-UI streams render |
+| G | The API | 4 | B, Q, K4 signed before charging | 99.5% for 2 weeks; under 50 ms p95 overhead |
 | H | Developer experience | 3 | C, G | New developer has UI on screen in under 15 minutes |
 | I | Private beta | 4 | D, G, H | 5 partners weekly; no P0 open for 2 weeks |
 | J | Release gates and launch | 2 | I | Every scoreboard axis ahead or tied |
@@ -157,11 +158,39 @@ all four platforms with screenshots reviewed.
 Exit: more distinct components than OpenUI's chat library (counted the same
 way for both) and every pack gated.
 
+## Phase Q: quality and interaction (5 weeks, before G)
+
+Phases A to F made the format correct, fast and native. They didn't make
+the answers look as good as OpenUI's or as ChatGPT's newer interactive
+responses: rich cards squeezed four to a row, IDs breaking mid-token, dense
+cards, static charts with no tooltips, almost no images, and no quiz or
+flashcard style components. The scoreboard never measured how an answer
+looks, so this phase starts by measuring it and ends when we win on it.
+What we take from ChatGPT comes only from using it as a normal user and
+looking at what it shows.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| Q1 | Quality audit: the 46 benchmark briefs rendered by us and by OpenUI on web, SwiftUI and Compose, plus ChatGPT screenshots of the same briefs captured by using it normally; every visible defect logged by kind (layout, spacing, symmetry, line breaks, density, typography, charts, visuals, interaction) | A ranked defect list with counts per kind and per platform, and a baseline for Q2 and Q10 | 3 days | todo |
+| Q2 | Layout checker run on every rendered answer: overflow, clipped text, words or IDs broken mid-token, cramped cards (inner padding, line length), a lone card on the last row, uneven heights in a row, contrast | "Layout defects per answer" on the scoreboard for all three platforms, ours against OpenUI's | 3 days | todo |
+| Q3 | Layout rules in the core, so every platform gets them: Columns picks columns by content width (rich cards reflow to two or one before they get narrow), balanced last rows, a spacing and density scale, no breaks inside IDs, numbers and short tokens, hyphenation for long words, balanced headings, a readable line length inside cards | No mid-token breaks, clipped text or cramped cards on any brief on any platform; layout defects at or below OpenUI's | 5 days | todo |
+| Q4 | One design token source (type scale, spacing, radius, colour, motion) generated into the CSS, SwiftUI and Compose themes; a deliberate typeface choice per platform; light, dark and mono reviewed | Tokens come from one file; screenshots of every brief reviewed on all three platforms | 3 days | todo |
+| Q5 | Interactive charts on all three platforms: hover and tap tooltips with the exact value, a crosshair on line and area charts, legend toggles, formatted axes, a short draw-in animation, the data as a table for screen readers | Every chart type shows values on hover or tap on web, iOS and Android; 0 axe violations | 5 days | todo |
+| Q6 | Visuals: an Image component the API resolves to real, licensed images (Wikimedia Commons, Openverse or Unsplash) with credit shown, served through our proxy so viewers' details don't leak; an Icon component from one open icon set; map tiles on by default; media layouts (hero image, image beside text) | Image briefs show real, credited images on all three platforms; no answer loads from an unknown host | 5 days | todo |
+| Q7 | Interactive components that keep their own state on the device and report results as actions: Quiz (instant right or wrong with an explanation, a score), Flashcards (flip, mark known), Poll, Checklist with progress, What-if (sliders that recompute stated formulas) | Each gated like a pack (no validity drop on the regular briefs), eight briefs each in both formats, drawn on all three platforms | 6 days | todo |
+| Q8 | Motion and streaming polish: components appear with short, consistent transitions (motion.dev on the web, springs natively), placeholders for components still streaming, no layout shift, reduced motion respected | Layout shift stays at or below today's 0.010; reduced-motion mode tested | 2 days | todo |
+| Q9 | AG-UI (github.com/ag-ui-protocol/ag-ui, MIT) in the SDKs: render an answer arriving as AG-UI text events, send actions back as AG-UI user input, sync quiz and form state through AG-UI state events; the Rust core can emit them | An example agent built on an AG-UI framework (LangGraph or Mastra) streams into the web, SwiftUI and Compose SDKs | 3 days | todo |
+| Q10 | Blind preference test: the same briefs, our answer against OpenUI's and against ChatGPT's screenshots, judged in random order by a vision model and by at least five people who don't know which is which | On the scoreboard (the "Blind preference" row); at least 55% preferred over OpenUI | 3 days | todo |
+
+Exit: preferred over OpenUI in Q10, layout defects at or below OpenUI's on
+every platform, and every chart, image and interactive component working
+on web, iOS and Android.
+
 ## Phase G: the API (4 weeks)
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| G1 | Endpoints: OpenAI-compatible `/v1/chat/completions` returning our format, plus `/v1/ui` streaming ops; catalog per request or per project; output as ops, HTML or text | Integration tests for each output | 3 days | todo |
+| G1 | Endpoints: OpenAI-compatible `/v1/chat/completions` returning our format, plus `/v1/ui` streaming as AG-UI events (the SDKs read them since Q9); catalog per request or per project; output as AG-UI events, ops, HTML or text | Integration tests for each output; an AG-UI client renders the stream unchanged | 3 days | todo |
 | G2 | Server in Rust (axum) using the core natively | Serves the recordings end to end | 2 days | todo |
 | G3 | Model layer under the provider agreement (K4): routing, retries, fallbacks, prompt caching where offered, zero data retention | Survives a provider outage in a test | 3 days | todo |
 | G4 | Repair loop: diagnostics drive a line-level repair call | Repair rate and its latency cost on the scoreboard | 2 days | todo |
@@ -221,7 +250,9 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | Time to first component, through the API | not measured (needs G) | ahead of Thesys's API |
 | Layout shifts while streaming | ahead (0.010 vs 0.914) | zero |
 | Accessibility | ahead (0 vs 610 axe violations) | zero axe violations |
-| Blind preference between screenshots | not measured | at least 50% |
+| Blind preference between screenshots | not measured (Q10) | at least 55% over OpenUI |
+| Layout defects per answer | not measured (Q2) | at or below OpenUI's on every platform |
+| Interactive charts, images, quizzes | none of them | all three on every platform |
 | Platforms | ahead: HTML, web, SwiftUI, Compose (desktop; Android build pending) vs React and a Swift port in review | web, HTML, iOS, Android vs React |
 | Native rendering (SwiftUI) | ahead (1.7 s vs 23.5 s main thread; 0 vs 1 crash) | ahead |
 | Device features | ahead | ahead |
@@ -251,10 +282,11 @@ Weeks   1-2   A format freeze               K1 name, K2 company, K4 provider tal
         6-8   C web + F packs               K6 legal
         9-11  D iOS + F packs
        12-14  E Android + F packs
-       15-18  G API                         K4 signed
-       19-21  H docs, dashboard, SDKs
-       22-25  I private beta (fixes, last packs)
-       26-27  J gates and launch
+       15-19  Q quality and interaction
+       20-23  G API                         K4 signed
+       24-26  H docs, dashboard, SDKs
+       27-30  I private beta (fixes, last packs)
+       31-32  J gates and launch
 ```
 
 Cut line if time runs short: ship web, HTML and iOS, with Android as an early
