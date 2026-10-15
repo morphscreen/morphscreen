@@ -716,6 +716,9 @@ struct CarouselView: View {
 
 struct CodeFileView: View {
     let node: UINode
+    /// The block's width, so highlighted lines span it inside the sideways scroll.
+    @State private var width: CGFloat = 0
+
     var body: some View {
         let code = node.children.first { $0.type == "code" }
         let lines = plainText(code?.spans ?? []).components(separatedBy: "\n")
@@ -736,7 +739,7 @@ struct CodeFileView: View {
                                 Text(l.isEmpty ? " " : l).foregroundColor(kind == "add" ? Theme.good : kind == "del" ? Theme.bad : kind == "meta" ? Theme.ink3 : Theme.ink)
                             }
                             .padding(.horizontal, 12).padding(.vertical, 1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minWidth: width, alignment: .leading)
                             .background(kind == "add" ? Theme.goodBg : kind == "del" ? Theme.badBg : kind == "hl" ? Theme.warnBg : Color.clear)
                         }
                     }
@@ -744,6 +747,7 @@ struct CodeFileView: View {
                 }
                 .font(.system(.footnote, design: .monospaced))
                 .textSelection(.enabled)
+                .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = g.size.width } })
             }
             .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
             Children(nodes: node.children.filter { $0.type != "code" })
