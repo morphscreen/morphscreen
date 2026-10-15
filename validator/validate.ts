@@ -41,6 +41,11 @@ const SYNONYMS: Record<string, string> = {
   default: "neutral",
   column: "bar",
   columns: "bar",
+  grouped: "bar",
+  // Step statuses written as tones.
+  done: "success",
+  current: "info",
+  todo: "neutral",
   doughnut: "donut",
   "horizontal-bar": "horizontal",
   horizontalbar: "horizontal",
@@ -398,7 +403,8 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
       return count;
     case "text":
       // A label that is only emoji shows as nothing: emoji never reach the screen.
-      if (!stripEmoji(text).trim() && !tags.length && !n.attrs.label) errs.push({ cls: "required-field", detail: `${n.name} label` });
+      // A label attribute stands in for the text only where the component has one (Button).
+      if (!stripEmoji(text).trim() && !tags.length && !(spec.attrs.label && n.attrs.label)) errs.push({ cls: "required-field", detail: `${n.name} label` });
       if (tags.length) errs.push({ cls: "placement", detail: `components inside ${n.name}` });
       return count;
     case "table": {

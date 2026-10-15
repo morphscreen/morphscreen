@@ -430,7 +430,12 @@ impl R<'_> {
             }
             "Step" => {
                 let inner = self.list_of(kids, depth);
-                format!("<li class=\"{}\"><strong>{}</strong>{inner}</li>", tone(a("status"), &["done", "current", "todo"], "todo"), title(a("title").unwrap_or("")))
+                format!(
+                    "<li class=\"{}\"><strong>{}</strong>{}{inner}</li>",
+                    tone(a("status"), &["done", "current", "todo"], "todo"),
+                    title(a("title").unwrap_or("")),
+                    if truthy("subtitle") { format!("<small>{}</small>", s("subtitle")) } else { String::new() }
+                )
             }
             "Callout" => {
                 let inner = self.list_of(kids, depth);

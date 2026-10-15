@@ -37,6 +37,11 @@ impl Diag {
 
 /// Values models reach for that mean an allowed one.
 pub const SYNONYMS: &[(&str, &str)] = &[
+    ("grouped", "bar"),
+    // Step statuses written as tones.
+    ("done", "success"),
+    ("current", "info"),
+    ("todo", "neutral"),
     ("error", "danger"),
     ("warn", "warning"),
     ("critical", "danger"),
@@ -327,7 +332,7 @@ pub fn check_inline(cat: &Catalog, spans: &[Span], line: usize, diags: &mut Vec<
                 match resolved.and_then(|r| cat.component(r)) {
                     Some(spec) => {
                         clean_attrs(spec, ty, attrs.clone(), line, diags);
-                        let labelled = attrs.iter().any(|(k, v)| k == "label" && v.as_deref().map_or(false, |l| !l.trim().is_empty()));
+                        let labelled = spec.attr("label").is_some() && attrs.iter().any(|(k, v)| k == "label" && v.as_deref().map_or(false, |l| !l.trim().is_empty()));
                         if spec.content == Content::Text && children.is_empty() && !labelled {
                             diags.push(Diag::error(line, "required-field", format!("{} label", ty)));
                         }

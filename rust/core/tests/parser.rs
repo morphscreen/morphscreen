@@ -36,14 +36,14 @@ fn any_chunking_gives_the_same_tree() {
 fn unknown_attributes_inside_text_are_reported() {
     // A component inside a sentence or table cell is checked like any other
     // (it used to be cleaned before the check, so these passed).
-    assert_eq!(errs("Status: <Badge tone=\"current\">On track</Badge>\n"), ["enum-mismatch:Badge.tone=current"]);
-    assert_eq!(errs("| Task | State |\n|---|---|\n| Ship | <Badge tone=\"todo\">Open</Badge> |\n"), ["enum-mismatch:Badge.tone=todo"]);
+    assert_eq!(errs("Status: <Badge tone=\"sparkly\">On track</Badge>\n"), ["enum-mismatch:Badge.tone=sparkly"]);
+    assert_eq!(errs("| Task | State |\n|---|---|\n| Ship | <Badge tone=\"later\">Open</Badge> |\n"), ["enum-mismatch:Badge.tone=later"]);
     assert_eq!(errs("  <Button variant=\"primary\" style=\"width: 100%\">\n    Join\n  </Button>\n"), ["signature-mismatch:Button.style"]);
 }
 
 #[test]
 fn inline_errors_are_reported_once_however_the_text_arrives() {
-    let text = "Status: <Badge tone=\"current\">On track</Badge> and <Badge tone=\"bogus\">x</Badge>\n";
+    let text = "Status: <Badge tone=\"sparkly\">On track</Badge> and <Badge tone=\"bogus\">x</Badge>\n";
     let whole = parse(text, usize::MAX, &[]).1.errs;
     assert_eq!(whole.len(), 2);
     for chunk in [1, 5, 13] {
