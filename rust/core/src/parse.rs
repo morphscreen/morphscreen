@@ -86,6 +86,10 @@ pub struct Parser {
     /// Leaves whose spans changed since they were last sent: sent once per
     /// push (or when they close), not once per line.
     dirty: Vec<usize>,
+    /// What's wrong with the components written inside open leaves' text,
+    /// checked on the text as written (attributes are cleaned before they're
+    /// stored), reported when the leaf closes.
+    inline_diags: Vec<(usize, Vec<Diag>)>,
     /// A leaf whose open op is held back: if it also closes before anything
     /// else is sent, it goes out as one `node` op.
     held: Option<usize>,
@@ -143,6 +147,7 @@ impl Parser {
             ended: false,
             last_heading: 0,
             dirty: Vec::new(),
+            inline_diags: Vec::new(),
             held: None,
             scanned: 0,
             reinlined: 0,
@@ -638,13 +643,12 @@ impl Parser {
                             label = t.trim_start().to_string();
                         }
                     }
-                    let spans = inline::parse(&label);
-                    let mut d = Vec::new();
-                    validate::check_inline(&self.cat, &spans, self.nodes[n].line, &mut d);
-                    for x in d {
-                        self.diag(x);
+                    self.set_spans(n, inline::parse(&label));
+                    if let Some(i) = self.inline_diags.iter().position(|(k, _)| *k == n) {
+                        for x in self.inline_diags.swap_remove(i).1 {
+                            self.diag(x);
+                        }
                     }
-                    self.set_spans(n, spans);
                 }
                 Content::Table => self.nodes[n].data = validate::table_data(&raw),
                 Content::List => {
@@ -1049,6 +1053,16 @@ impl Parser {
     }
 
     fn set_spans(&mut self, n: usize, spans: Vec<Span>) {
+        let mut d = Vec::new();
+        validate::check_inline(&self.cat, &spans, self.nodes[n].line, &mut d);
+        match self.inline_diags.iter().position(|(k, _)| *k == n) {
+            Some(i) if d.is_empty() => {
+                self.inline_diags.swap_remove(i);
+            }
+            Some(i) => self.inline_diags[i].1 = d,
+            None if !d.is_empty() => self.inline_diags.push((n, d)),
+            None => {}
+        }
         let spans = normalize(&self.cat, spans);
         if self.nodes[n].spans == spans {
             return;
@@ -1118,12 +1132,10 @@ impl Parser {
         if self.nodes[n].closed {
             return;
         }
-        let spans = self.nodes[n].spans.clone();
-        let line = self.nodes[n].line;
-        let mut d = Vec::new();
-        validate::check_inline(&self.cat, &spans, line, &mut d);
-        for x in d {
-            self.diag(x);
+        if let Some(i) = self.inline_diags.iter().position(|(k, _)| *k == n) {
+            for x in self.inline_diags.swap_remove(i).1 {
+                self.diag(x);
+            }
         }
         self.nodes[n].closed = true;
         self.close_op(n);

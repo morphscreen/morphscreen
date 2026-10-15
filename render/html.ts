@@ -6,6 +6,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultCatalog, type Catalog } from "../spec/catalog.ts";
+import { stripEmoji } from "../spec/text.ts";
+
+export { stripEmoji };
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -855,13 +858,6 @@ function renderNode(n: Node, depth: number): string {
       return facts ? `<section class="group">${facts}${children(n, depth + 1)}</section>` : children(n, depth);
     }
   }
-}
-
-/** Emojis never reach the screen, whatever the model wrote. ©, ® and ™ stay. */
-export function stripEmoji(s: string): string {
-  return s
-    .replace(/(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}(\uFE0F|\u20E3|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}\uFE0F?)* ?/gu, "")
-    .replace(/[\uFE0F\u20E3]/g, "");
 }
 
 export function render(answer: string, opts: { catalog?: Catalog; components?: Record<string, CustomRenderer> } = {}): string {
