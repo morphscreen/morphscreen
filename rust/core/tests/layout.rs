@@ -104,3 +104,9 @@ fn bar_labels_fit_their_column() {
     }
     assert!(h.contains("CS 101<"), "{h}");
 }
+
+#[test]
+fn a_url_part_too_long_for_a_phone_is_left_breakable() {
+    let h = keep_ids("https://images.example.com/photo-1598103442097-8b74394b95c6?w=400&h=300&fit=crop&q=80");
+    assert!(!h.contains("<span class=\"nb\">photo-"), "{h}");
+}

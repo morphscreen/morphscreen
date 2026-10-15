@@ -650,7 +650,7 @@ function keepIds(html: string): string {
             if (tok.length > 32 && /[/;]/.test(tok))
               return tok
                 .split(/(?<=[/;])/)
-                .map((p) => (p.length > 1 && /[\d\-_.]/.test(p) ? `<span class="nb">${p}</span>` : p))
+                .map((p) => (p.length > 1 && p.length <= 32 && /[\d\-_.]/.test(p) ? `<span class="nb">${p}</span>` : p))
                 .join("<wbr>");
             return tok.replace(/[^\u2013\u2014]+[\u2013\u2014]/g, (w) => `<span class="nb">${w}</span>`);
           }),

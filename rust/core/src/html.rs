@@ -65,7 +65,9 @@ pub fn keep_ids(t: &str) -> String {
                             o.push_str("<wbr>");
                         }
                         first = false;
-                        if part.chars().count() > 1 && part.chars().any(|c| c.is_ascii_digit() || matches!(c, '-' | '_' | '.')) {
+                        // A part kept whole must still fit a phone; longer ones break as they must.
+                        let n = part.chars().count();
+                        if n > 1 && n <= 32 && part.chars().any(|c| c.is_ascii_digit() || matches!(c, '-' | '_' | '.')) {
                             o.push_str("<span class=\"nb\">");
                             o.push_str(&esc(part));
                             o.push_str("</span>");
