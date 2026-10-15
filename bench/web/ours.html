@@ -8,7 +8,7 @@ const core = await loadCore("/sdk/web/dist/houndui.wasm");
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 // Streams `text` in chunks; with delay 0 it measures CPU time (layout forced
 // after every chunk), with a delay it measures what a reader sees.
-window.run = async (text, { chunk = 32, delay = 0, packs = [] } = {}) => {
+window.run = async (text, { chunk = 32, delay = 0, packs = [], media, imageHosts } = {}) => {
   const el = document.getElementById("answer");
   el.textContent = "";
   window.gc?.();
@@ -20,7 +20,7 @@ window.run = async (text, { chunk = 32, delay = 0, packs = [] } = {}) => {
   const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { cls += e.value; window.shifts.push({ v: +e.value.toFixed(4), at: Math.round(e.startTime - t0), src: (e.sources ?? []).map((s) => `${desc(s.node)} dy=${Math.round(s.currentRect.y - s.previousRect.y)} dx=${Math.round(s.currentRect.x - s.previousRect.x)}`) }); } });
   po.observe({ type: "layout-shift" });
   let first = null, busy = 0;
-  const a = createAnswer(el, { core, packs });
+  const a = createAnswer(el, { core, packs, media, imageHosts });
   for (let i = 0; i < text.length; i += chunk) {
     const s = performance.now();
     a.push(text.slice(i, i + chunk));

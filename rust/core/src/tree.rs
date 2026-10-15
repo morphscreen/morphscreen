@@ -12,7 +12,7 @@ pub enum Data {
     /// FollowUps: one entry per list item.
     List { items: Vec<Vec<Span>> },
     /// Gallery: the images, in order.
-    Images { images: Vec<(String, String)> },
+    Images { images: Vec<Image> },
     /// A Markdown table: which columns are all numbers (aligned right).
     Align(Vec<bool>),
     /// What the core works out for a renderer: a Math formula as Unicode
@@ -20,6 +20,16 @@ pub enum Data {
     Lines(Vec<String>),
     /// Columns: the most cells a row holds and the narrowest a cell may get (crate::layout).
     Layout { per: usize, min: usize },
+}
+
+/// A Markdown image: where it loads from, what it shows, and its credit
+/// line (the title, parsed; empty when there is none). `find` as the source
+/// asks the API for a photo of what the alt text names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Image {
+    pub src: String,
+    pub alt: String,
+    pub credit: Vec<Span>,
 }
 
 #[derive(Clone, Debug)]
@@ -128,11 +138,15 @@ pub fn write_spans(out: &mut String, spans: &[Span]) {
                 write_spans(out, c);
                 out.push('}');
             }
-            Span::Img { src, alt } => {
+            Span::Img { src, alt, credit } => {
                 out.push_str("{\"t\":\"img\",\"src\":");
                 write_str(out, src);
                 out.push_str(",\"alt\":");
                 write_str(out, alt);
+                if !credit.is_empty() {
+                    out.push_str(",\"credit\":");
+                    write_spans(out, credit);
+                }
                 out.push('}');
             }
             Span::Br => out.push_str("{\"t\":\"br\"}"),
@@ -188,14 +202,18 @@ pub fn write_data(out: &mut String, d: &Data) {
         }
         Data::Images { images } => {
             out.push_str("{\"images\":[");
-            for (i, (src, alt)) in images.iter().enumerate() {
+            for (i, im) in images.iter().enumerate() {
                 if i > 0 {
                     out.push(',');
                 }
                 out.push_str("{\"src\":");
-                write_str(out, src);
+                write_str(out, &im.src);
                 out.push_str(",\"alt\":");
-                write_str(out, alt);
+                write_str(out, &im.alt);
+                if !im.credit.is_empty() {
+                    out.push_str(",\"credit\":");
+                    write_spans(out, &im.credit);
+                }
                 out.push('}');
             }
             out.push_str("]}");

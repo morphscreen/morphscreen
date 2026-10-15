@@ -539,8 +539,9 @@ impl R<'_> {
             }
             "Carousel" => {
                 let mut o = format!("<figure class=\"carousel\">{}<div tabindex=\"0\">", caption(a("title")));
-                for (src, alt) in crate::validate::images_in(&raw) {
-                    o.push_str(&format!("<img src=\"{}\" alt=\"{}\" loading=\"lazy\" referrerpolicy=\"no-referrer\">", esc(&src), esc(&alt)));
+                for im in crate::validate::images_in(&raw) {
+                    let img = self.image(&im.src, &im.alt, &im.credit);
+                    o.push_str(&img);
                 }
                 o + "</div></figure>"
             }

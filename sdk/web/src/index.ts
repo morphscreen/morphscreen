@@ -11,9 +11,11 @@ import { Renderer, type RenderOptions } from "./dom";
 
 export { loadCore, Core, Session } from "./core";
 export { enhanceCharts } from "./charts";
+export { allowedImage } from "./media";
 export type { Attrs, Op, Pack, Span } from "./core";
 export type { Action, FieldValue } from "./actions";
 export type { Mount, RenderOptions } from "./dom";
+export type { MediaOptions } from "./media";
 
 export interface AnswerOptions extends RenderOptions {
   core: Core;

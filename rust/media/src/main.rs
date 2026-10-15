@@ -1,0 +1,98 @@
+//! hmedia: the media service on its own, until the API serves it.
+//!
+//!   hmedia serve [--addr 127.0.0.1:8790] [--origin URL]
+//!   hmedia rewrite [--origin URL] --out DIR FILE...   fill the photo requests in answers
+//!   hmedia find "Belém Tower"                         the photo a request gets, as JSON
+//!
+//! HOUNDUI_MEDIA_KEY (base64url, 32+ bytes) signs media URLs; without it a
+//! key is made once in ~/.config/houndui/media.key. HOUNDUI_MEDIA_CACHE is
+//! where files are kept (~/.cache/houndui/media), HOUNDUI_TILES the tile
+//! server ({z}/{x}/{y}), HOUNDUI_TRUST_PROXY=1 behind Caddy.
+
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
+use base64::Engine;
+use houndui_media::{serve, Media};
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+}
+
+fn key() -> Vec<u8> {
+    if let Ok(k) = std::env::var("HOUNDUI_MEDIA_KEY") {
+        return B64.decode(k.trim()).expect("HOUNDUI_MEDIA_KEY: base64url");
+    }
+    let path = home().join(".config/houndui/media.key");
+    if let Ok(k) = std::fs::read_to_string(&path) {
+        return B64.decode(k.trim()).expect("media.key: base64url");
+    }
+    let mut k = [0u8; 32];
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut k)).expect("random key");
+    std::fs::create_dir_all(path.parent().unwrap()).expect("config dir");
+    std::fs::write(&path, B64.encode(k)).expect("write media.key");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    k.to_vec()
+}
+
+fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
+    let i = args.iter().position(|a| a == name)?;
+    args.remove(i);
+    (i < args.len()).then(|| args.remove(i))
+}
+
+#[tokio::main]
+async fn main() {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let cmd = if args.is_empty() { String::new() } else { args.remove(0) };
+    let addr = flag(&mut args, "--addr").unwrap_or_else(|| "127.0.0.1:8790".into());
+    let origin = flag(&mut args, "--origin").unwrap_or_else(|| format!("http://{addr}"));
+    let cache = std::env::var("HOUNDUI_MEDIA_CACHE").map(PathBuf::from).unwrap_or_else(|_| home().join(".cache/houndui/media"));
+    let media = Arc::new(Media::new(&key(), &origin, cache));
+    match cmd.as_str() {
+        "serve" => {
+            let cfg = serve::Config {
+                tiles: std::env::var("HOUNDUI_TILES").unwrap_or_else(|_| "https://tile.openstreetmap.org/{z}/{x}/{y}.png".into()),
+                trust_proxy: std::env::var("HOUNDUI_TRUST_PROXY").is_ok_and(|v| v == "1"),
+            };
+            let app = serve::router(media, cfg);
+            let l = tokio::net::TcpListener::bind(&addr).await.expect("bind");
+            eprintln!("media on {origin}");
+            axum::serve(l, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.expect("serve");
+        }
+        "rewrite" => {
+            let out = PathBuf::from(flag(&mut args, "--out").expect("--out DIR"));
+            std::fs::create_dir_all(&out).expect("out dir");
+            let (mut asked, mut found) = (0, 0);
+            for f in &args {
+                let text = std::fs::read_to_string(f).expect("read");
+                let (new, r) = media.rewrite(&text).await;
+                asked += r.asked;
+                found += r.found;
+                let name = PathBuf::from(f).file_name().unwrap().to_owned();
+                std::fs::write(out.join(&name), new).expect("write");
+                println!("{}\t{} of {}{}", name.to_string_lossy(), r.found, r.asked, if r.errors.is_empty() { String::new() } else { format!("\t{}", r.errors.join("; ")) });
+            }
+            println!("total\t{found} of {asked}");
+        }
+        "find" => {
+            let alt = args.join(" ");
+            match media.find(&alt).await {
+                Ok(p) => println!("{}", serde_json::to_string_pretty(&p).unwrap()),
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        _ => {
+            eprintln!("hmedia serve | rewrite --out DIR FILE... | find TEXT");
+            std::process::exit(2);
+        }
+    }
+}

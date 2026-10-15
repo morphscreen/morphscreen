@@ -8,7 +8,7 @@ export type Span =
   | { t: "code"; v: string }
   | { t: "strong" | "em" | "s" | "u" | "small" | "sub" | "sup" | "mark" | "kbd"; c: Span[] }
   | { t: "link"; href: string; c: Span[] }
-  | { t: "img"; src: string; alt: string }
+  | { t: "img"; src: string; alt: string; credit?: Span[] }
   | { t: "br" }
   | { t: "el"; type: string; attrs: Attrs; c: Span[] };
 

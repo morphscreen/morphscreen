@@ -168,26 +168,18 @@ pub fn clean_attrs(spec: &Component, written: &str, attrs: Attrs, line: usize, d
 }
 
 /// Images in Markdown text, as `![alt](src)`.
-pub fn images_in(text: &str) -> Vec<(String, String)> {
+pub fn images_in(text: &str) -> Vec<crate::tree::Image> {
     let mut out = Vec::new();
     let mut i = 0;
     while let Some(p) = text[i..].find("![") {
         let at = i + p;
-        if let Some(close) = text[at + 2..].find(']') {
-            let alt_end = at + 2 + close;
-            if text[alt_end..].starts_with("](") {
-                let us = alt_end + 2;
-                if let Some(pe) = text[us..].find(')') {
-                    let url: String = text[us..us + pe].split_whitespace().next().unwrap_or("").to_string();
-                    if !url.is_empty() {
-                        out.push((url, text[at + 2..alt_end].to_string()));
-                    }
-                    i = us + pe + 1;
-                    continue;
-                }
+        match crate::inline::image_at(text, at) {
+            Some((src, alt, credit, end)) => {
+                out.push(crate::tree::Image { src, alt, credit });
+                i = end;
             }
+            None => i = at + 2,
         }
-        i = at + 2;
     }
     out
 }

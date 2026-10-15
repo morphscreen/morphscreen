@@ -19,6 +19,49 @@ use libm::{cos, floor, log10, pow, sin};
 mod packs;
 pub use packs::{embed_url, when};
 
+/// The words beside a gallery image as its caption: without the space and
+/// dash that set them off ("– 1,240 units").
+fn caption_spans(mut v: Vec<Span>) -> Vec<Span> {
+    let dash = |t: &str| t.trim_start().trim_start_matches(['-', '\u{2013}', '\u{2014}', ':', '|']).trim_start().to_string();
+    if let Some(Span::Text(t)) = v.first_mut() {
+        *t = dash(t);
+    }
+    v.retain(|s| !matches!(s, Span::Text(t) if t.is_empty()));
+    // "**Name** – detail": the name on its own line, the dash gone.
+    if matches!(v.first(), Some(Span::Fmt("strong", _))) {
+        if let Some(Span::Text(t)) = v.get_mut(1) {
+            *t = dash(t);
+        }
+    }
+    if let Some(Span::Text(t)) = v.last_mut() {
+        *t = t.trim_end().to_string();
+    }
+    v.retain(|s| !matches!(s, Span::Text(t) if t.is_empty()));
+    v
+}
+
+/// An image, or for one the API was asked to find and didn't (`find` is
+/// still its source), its description in a tile: nothing loads for it.
+fn picture(src: &str, alt: &str, sizes: &str) -> String {
+    if src == "find" {
+        return format!("<span class=\"img-missing\" role=\"img\" aria-label=\"{}\">{}</span>", esc(alt), keep_ids(alt));
+    }
+    // A photo from our media proxy comes in several widths: a phone or a
+    // gallery tile loads a small one.
+    let set = if src.contains("/v1/media/images/") && !src.contains('?') {
+        let s = esc(src);
+        format!(" srcset=\"{s}?w=500 500w, {s}?w=960 960w, {s} 1280w\" sizes=\"{sizes}\"")
+    } else {
+        String::new()
+    };
+    format!("<img src=\"{}\"{set} alt=\"{}\" loading=\"lazy\" referrerpolicy=\"no-referrer\">", esc(src), esc(alt))
+}
+
+/// How wide a photo shows, for the browser to pick a file: across the
+/// answer, a gallery tile (three across, two on a phone), a carousel slide.
+pub(crate) const WIDE: &str = "(max-width: 800px) 100vw, 760px";
+pub(crate) const GALLERY: &str = "(max-width: 520px) 50vw, 260px";
+
 pub fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -224,6 +267,26 @@ impl R<'_> {
 
     // ---------- inline ----------
 
+    /// An image, with its credit under it. A photo the API was asked to find
+    /// and didn't (`find` is still the source) shows its description in a
+    /// tile; nothing loads for it.
+    fn image(&mut self, src: &str, alt: &str, credit: &[Span]) -> String {
+        let img = picture(src, alt, WIDE);
+        if credit.is_empty() || src == "find" {
+            return img;
+        }
+        let c = self.credit(credit);
+        format!("<span class=\"pic\">{img}{c}</span>")
+    }
+
+    /// An image's credit line (empty when it has none).
+    fn credit(&mut self, credit: &[Span]) -> String {
+        if credit.is_empty() {
+            return String::new();
+        }
+        format!("<small class=\"credit\">{}</small>", self.spans(credit))
+    }
+
     fn spans(&mut self, spans: &[Span]) -> String {
         let mut o = String::new();
         for s in spans {
@@ -248,7 +311,10 @@ impl R<'_> {
                     let inner = self.spans(c);
                     o.push_str(&format!("<a href=\"{}\">{}</a>", esc(h), inner));
                 }
-                Span::Img { src, alt } => o.push_str(&format!("<img src=\"{}\" alt=\"{}\" loading=\"lazy\">", esc(src), esc(alt))),
+                Span::Img { src, alt, credit } => {
+                    let img = self.image(src, alt, credit);
+                    o.push_str(&img);
+                }
                 Span::Br => o.push_str("<br>"),
                 Span::El { ty, attrs, children } => {
                     let node = Node {
@@ -583,18 +649,36 @@ impl R<'_> {
                 )
             }
             "Gallery" => {
+                // One item a line: its image, then the words after it on that
+                // line as its caption ("![Sword](...) **Sword** – 1,240 units").
+                // Lines without an image follow the grid as text.
                 let raw = self.text_of(n);
-                let mut inner = self.markdown(&raw, depth);
+                let mut items = String::new();
+                let mut text = String::new();
+                for line in raw.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                    let spans = crate::inline::parse(line);
+                    if !spans.iter().any(|s| matches!(s, Span::Img { .. })) {
+                        text.push_str(line);
+                        text.push('\n');
+                        continue;
+                    }
+                    let (pics, words): (Vec<Span>, Vec<Span>) = spans.into_iter().partition(|s| matches!(s, Span::Img { .. }));
+                    let caption = self.spans(&caption_spans(words));
+                    let last = pics.len() - 1;
+                    for (k, p) in pics.iter().enumerate() {
+                        let Span::Img { src, alt, credit } = p else { continue };
+                        let credit = if src == "find" { String::new() } else { self.credit(credit) };
+                        let cap = if k == last { caption.as_str() } else { "" };
+                        let cap = if cap.is_empty() { String::new() } else { format!("<span>{cap}</span>") };
+                        let below = if cap.is_empty() && credit.is_empty() { String::new() } else { format!("<figcaption>{cap}{credit}</figcaption>") };
+                        items.push_str(&format!("<figure>{}{below}</figure>", picture(src, alt, GALLERY)));
+                    }
+                }
                 // Components written inside (people as Avatars, say) show as
                 // items too, rather than vanishing.
-                let items = self.list_of(kids, depth);
-                if !items.is_empty() {
-                    if !inner.is_empty() {
-                        inner.push('\n');
-                    }
-                    inner.push_str(&items);
-                }
-                format!("<div class=\"gallery\">{inner}</div>")
+                items.push_str(&self.list_of(kids, depth));
+                let after = if text.trim().is_empty() { String::new() } else { self.markdown(&text, depth) };
+                format!("<div class=\"gallery\">{items}</div>{after}")
             }
             "Chart" => match &n.data {
                 // A chart drawn for a wide column, scaled down on a phone, has

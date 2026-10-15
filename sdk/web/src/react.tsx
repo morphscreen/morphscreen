@@ -21,6 +21,10 @@ export interface AnswerProps {
   components?: Record<string, ComponentType<CustomProps>>;
   onAction?: (a: Action) => void;
   maplibre?: unknown;
+  /** The API's media origin: photos it found and map tiles load from there. */
+  media?: string;
+  /** The app's own image hosts; images from anywhere else show their description. */
+  imageHosts?: string[];
   className?: string;
 }
 
@@ -49,6 +53,8 @@ export function Answer(props: AnswerProps) {
       custom: props.custom,
       components: mounts,
       maplibre: props.maplibre,
+      media: props.media,
+      imageHosts: props.imageHosts,
       onAction: (a) => onAction.current?.(a),
     });
     return () => {
@@ -56,7 +62,7 @@ export function Answer(props: AnswerProps) {
       handle.current = null;
     };
     // The answer starts over when the catalog changes.
-  }, [props.core, key]);
+  }, [props.core, key, props.media, (props.imageHosts ?? []).join(",")]);
 
   useEffect(() => {
     const h = handle.current;

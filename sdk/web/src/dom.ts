@@ -9,11 +9,12 @@ import { keepIds } from "./text";
 import type { Attrs, Op, Session, Span } from "./core";
 import { enhance } from "./device";
 import { serialize, type Action } from "./actions";
+import { allowedImage, guardImages, imageTile, type MediaOptions } from "./media";
 
 /** Mounts an app's own component into `el`; may return a cleanup. */
 export type Mount = (el: HTMLElement, props: { attrs: Attrs; html: string; text: string }) => void | (() => void);
 
-export interface RenderOptions {
+export interface RenderOptions extends MediaOptions {
   /** Called when the user asks (a Button, a follow-up) or submits a form. */
   onAction?: (a: Action) => void;
   /** The app's own components, by name. */
@@ -64,12 +65,7 @@ function fallbackImages(root: HTMLElement) {
         const s = document.createElement("span");
         s.textContent = name.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
         img.replaceWith(s);
-      } else {
-        const tile = document.createElement("span");
-        tile.className = "img-missing";
-        tile.innerHTML = keepIds(img.alt || "Image");
-        img.replaceWith(tile);
-      }
+      } else (img.closest(".pic") ?? img).replaceWith(imageTile(img.alt));
     };
     if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) fail();
     else img.addEventListener("error", fail, { once: true });
@@ -87,7 +83,7 @@ const str = (v: string | true | undefined) => (typeof v === "string" ? v : "");
 const parentOf = (id: string) => (id.includes(".") ? id.slice(0, id.lastIndexOf(".")) : "");
 
 /** Spans while a block is still streaming (the core's HTML replaces them when it closes). */
-function spans(target: HTMLElement, raw: Span[] | string) {
+function spans(target: HTMLElement, raw: Span[] | string, media: MediaOptions) {
   const list: Span[] = typeof raw === "string" ? [{ t: "text", v: raw }] : raw;
   target.textContent = "";
   const add = (parent: Node, s: Span) => {
@@ -102,7 +98,12 @@ function spans(target: HTMLElement, raw: Span[] | string) {
         parent.appendChild(h("br"));
         break;
       case "img": {
+        if (!allowedImage(s.src, media)) {
+          parent.appendChild(imageTile(s.alt));
+          break;
+        }
         const i = h("img");
+        i.referrerPolicy = "no-referrer";
         i.src = s.src;
         i.alt = s.alt;
         parent.appendChild(i);
@@ -362,7 +363,7 @@ export class Renderer {
     const e = this.entries.get(id);
     if (!e) return;
     const target = e.type === "code" ? (e.own!.firstElementChild as HTMLElement) : e.own!;
-    if (target) spans(target, list);
+    if (target) spans(target, list, this.opts);
   }
 
   private close(id: string, data: any) {
@@ -410,6 +411,7 @@ export class Renderer {
     const el = fromHtml(html);
     if (!el || !e.own) return;
     if (e.type === "cell" && e.own.classList.contains("num")) el.classList.add("num");
+    guardImages(el, this.opts);
     el.dataset.huiType = e.type;
     el.dataset.huiId = e.id;
     e.own.replaceWith(el);
@@ -425,6 +427,7 @@ export class Renderer {
     const el = fromHtml(this.session.nodeHtml(e.id));
     if (!el || !e.own) return;
     if (!el.classList.contains("cols")) {
+      guardImages(el, this.opts);
       // Buttons side by side: a row of actions, swapped whole.
       (e.placeholder ?? e.own).replaceWith(el);
       e.own = el;

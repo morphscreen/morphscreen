@@ -16,7 +16,9 @@ pub enum Span {
     Fmt(&'static str, Vec<Span>),
     Code(String),
     Link(String, Vec<Span>),
-    Img { src: String, alt: String },
+    /// `credit` is the image's Markdown title, parsed: who made it and its
+    /// license, with links (the API writes it when it finds a photo).
+    Img { src: String, alt: String, credit: Vec<Span> },
     Br,
     /// A component inside a sentence or a table cell.
     El { ty: String, attrs: Attrs, children: Vec<Span> },
@@ -284,10 +286,10 @@ impl Inline<'_> {
                     }
                 }
                 '!' if b.get(i + 1) == Some(&b'[') => {
-                    if let Some((alt, url, end)) = link_at(s, i + 1, to) {
+                    if let Some((alt, url, title, end)) = link_at(s, i + 1, to) {
                         flush(&mut out, &mut text);
                         if safe_url(&url, true) {
-                            out.push(Span::Img { src: url, alt: alt.to_string() });
+                            out.push(Span::Img { src: url, alt: alt.to_string(), credit: credit(title.as_deref()) });
                         } else {
                             out.push(Span::Text(dashes(alt)));
                         }
@@ -296,7 +298,7 @@ impl Inline<'_> {
                     }
                 }
                 '[' => {
-                    if let Some((label, url, end)) = link_at(s, i, to) {
+                    if let Some((label, url, _, end)) = link_at(s, i, to) {
                         if !label.is_empty() {
                             flush(&mut out, &mut text);
                             let ls = i + 1;
@@ -430,20 +432,101 @@ fn fmt_span(fmt: &'static str, inner: Vec<Span>) -> Span {
     }
 }
 
-/// `[label](url "title")` at `i` (which holds '['): (label, url, end).
-fn link_at(s: &str, i: usize, to: usize) -> Option<(&str, String, usize)> {
+/// `[label](url "title")` at `i` (which holds '['): (label, url, title, end).
+fn link_at(s: &str, i: usize, to: usize) -> Option<(&str, String, Option<String>, usize)> {
     let close = s[i + 1..to].find(']')? + i + 1;
     let label = &s[i + 1..close];
     if !s[close..to].starts_with("](") {
         return None;
     }
     let us = close + 2;
-    let ue = s[us..to].find(|c: char| c == ')' || c.is_whitespace()).map(|p| us + p).unwrap_or(to);
+    // The address runs to a space or an unbalanced ")": balanced parentheses
+    // are part of it (Mercury_(planet)), as CommonMark reads them.
+    let mut ue = to;
+    let mut depth = 0usize;
+    for (k, c) in s[us..to].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            ')' => {
+                ue = us + k;
+                break;
+            }
+            c if c.is_whitespace() => {
+                ue = us + k;
+                break;
+            }
+            _ => {}
+        }
+    }
     if ue == us {
         return None;
     }
+    let url = s[us..ue].to_string();
+    // A quoted title may hold anything, ")" included (a credit's links do);
+    // \" is a quote inside it.
+    let ts = ue + (s[ue..to].len() - s[ue..to].trim_start().len());
+    if s[ts..to].starts_with('"') {
+        if let Some((title, te)) = quoted(s, ts, to) {
+            let rest = &s[te..to];
+            if rest.trim_start().starts_with(')') {
+                return Some((label, url, Some(title), te + (rest.len() - rest.trim_start().len()) + 1));
+            }
+        }
+    }
     let end = s[ue..to].find(')')? + ue + 1;
-    Some((label, s[us..ue].to_string(), end))
+    Some((label, url, None, end))
+}
+
+/// The text of a "..." at `i` (which holds '"'), with \" and \\ unescaped,
+/// and the index just past the closing quote.
+fn quoted(s: &str, i: usize, to: usize) -> Option<(String, usize)> {
+    let mut out = String::new();
+    let mut it = s[i + 1..to].char_indices();
+    while let Some((k, c)) = it.next() {
+        match c {
+            '\\' => match it.next() {
+                Some((_, n @ ('"' | '\\'))) => out.push(n),
+                Some((_, n)) => {
+                    out.push('\\');
+                    out.push(n);
+                }
+                None => return None,
+            },
+            '"' => return Some((out, i + 1 + k + 1)),
+            _ => out.push(c),
+        }
+    }
+    None
+}
+
+/// An image's credit line: its title as inline text, without images or
+/// components (a credit is words and links).
+fn credit(title: Option<&str>) -> Vec<Span> {
+    fn keep(v: Vec<Span>) -> Vec<Span> {
+        v.into_iter()
+            .filter_map(|s| match s {
+                Span::Img { .. } | Span::El { .. } => None,
+                Span::Fmt(f, c) => Some(Span::Fmt(f, keep(c))),
+                Span::Link(h, c) => Some(Span::Link(h, keep(c))),
+                s => Some(s),
+            })
+            .collect()
+    }
+    match title.map(str::trim) {
+        Some(t) if !t.is_empty() => keep(parse(t)),
+        _ => Vec::new(),
+    }
+}
+
+/// An image at `i` (which holds '!'): its source, alt text, credit and end,
+/// read as the inline parser reads it (a Gallery's images, say).
+pub fn image_at(s: &str, i: usize) -> Option<(String, String, Vec<Span>, usize)> {
+    if !s[i..].starts_with("![") {
+        return None;
+    }
+    let (alt, url, title, end) = link_at(s, i + 1, s.len())?;
+    Some((url, alt.to_string(), credit(title.as_deref()), end))
 }
 
 /// Trims whitespace at the edges of a component's label.

@@ -41,6 +41,24 @@ CommonMark plus GFM tables, limited to: ATX headings (`#` to `######`),
 paragraphs, emphasis and strong, inline code, links, images, unordered and
 ordered lists, block quotes, fenced code, thematic breaks and tables.
 
+Images:
+
+- `![what it shows](find)` asks for a photo. The API finds a licensed one
+  (Wikimedia Commons, Openverse) for what the alt text names and rewrites
+  the image before the answer reaches the app. People and the answer's own
+  made-up things (an app's dashboard, a listing's rooms) get none. A request
+  nothing answers keeps `find`, and renderers show its description in a
+  tile.
+- An image's title is its credit line, as inline Markdown with links:
+  `![Belém Tower](https://.../v1/media/images/<token> "[Author](page), [CC BY-SA 4.0](license), via Wikimedia Commons")`.
+  Renderers show it under the image.
+- Renderers load images only from the API's media origin and the hosts the
+  app allows. Any other address, model-written URLs included, shows the
+  description (an avatar its initials): loading it would tell that host who
+  is reading, and a URL can carry what the page holds.
+- Link and image addresses may hold balanced parentheses
+  (`https://en.wikipedia.org/wiki/Mercury_(planet)`), as in CommonMark.
+
 Raw HTML is never rendered as HTML, but models write some anyway (`<strong>`
 and `<br>` in about one answer in ten), so it is read as formatting:
 
@@ -88,7 +106,7 @@ component they mean and reported as a note, never taught in the prompt.
 | `any` | Markdown and components |
 | `text` | inline text (a label) |
 | `table` | a Markdown table: first column labels, other columns series; the separator row may be left out |
-| `images` | Markdown images |
+| `images` | Markdown images, one item a line; words after an image on its line are its caption |
 | `list` | a Markdown list |
 | `only:<Tag>` | only those components (`Tabs` holds `Tab`s) |
 | `none` | nothing (void) |
@@ -211,7 +229,8 @@ nodes only ever arrive after the ones before them.
 - `table` (Chart, Map): `{"columns": [...], "rows": [[...], ...]}`, cells as
   the model wrote them (renderers parse numbers for charts).
 - `list` (FollowUps): `{"items": [spans, ...]}`.
-- `images` (Gallery): `{"images": [{"src": "...", "alt": "..."}]}`.
+- `images` (Gallery): `{"images": [{"src": "...", "alt": "...", "credit": [spans]}]}`
+  (`credit` only when the image has one).
 
 ### Spans
 
@@ -223,7 +242,7 @@ Inline content is an array of spans:
 | `{"t": "strong" \| "em" \| "s" \| "u" \| "small" \| "sub" \| "sup" \| "mark" \| "kbd", "c": [spans]}` | formatting |
 | `{"t": "code", "v": "..."}` | inline code |
 | `{"t": "link", "href": "...", "c": [spans]}` | link |
-| `{"t": "img", "src": "...", "alt": "..."}` | inline image |
+| `{"t": "img", "src": "...", "alt": "...", "credit": [spans]}` | inline image; `credit` is its title, parsed, when it has one |
 | `{"t": "br"}` | line break |
 | `{"t": "el", "type": "Badge", "attrs": {...}, "c": [spans]}` | a component inside a sentence or a table cell |
 
