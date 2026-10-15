@@ -614,9 +614,16 @@ impl R<'_> {
                         o.push_str(&format!("<div class=\"{class}\">{}</div>", self.chart(n, columns, rows)));
                     }
                     self.chart_width = saved;
-                    o + "</div>"
+                    o + &chart_table(n, columns, rows) + "</div>"
                 }
-                Some(Data::Table { columns, rows }) => self.chart(n, columns, rows),
+                Some(Data::Table { columns, rows }) => {
+                    let fig = self.chart(n, columns, rows);
+                    let table = chart_table(n, columns, rows);
+                    match fig.strip_suffix("</figure>") {
+                        Some(f) => format!("{f}{table}</figure>"),
+                        None => fig,
+                    }
+                }
                 _ => String::new(),
             },
             "FollowUps" => {
@@ -956,6 +963,8 @@ impl R<'_> {
         };
         let pi = core::f64::consts::PI;
         let mut svg = String::new();
+        // The plot's scale, for the web SDK's hover and tap (tooltips, crosshair).
+        let mut scale = String::new();
         if round_ {
             let r = w.min(h) / 2.0 - 8.0;
             let (cx, cy) = (w / 2.0, h / 2.0);
@@ -971,12 +980,13 @@ impl R<'_> {
                     format!("M{},{}L{}A{},{} 0 {large} 1 {}Z", num_str(cx), num_str(cy), p(r, a0), num_str(r), num_str(r), p(r, a1))
                 };
                 a0 = a1;
-                svg.push_str(&format!("<path class=\"slice {}\" d=\"{d}\"/>", cls(k)));
+                svg.push_str(&format!("<path class=\"slice {}\" data-i=\"{k}\" d=\"{d}\"/>", cls(k)));
             }
         } else if ty == "radar" {
             let (cx, cy) = (w / 2.0, h / 2.0);
             let r = w.min(h) / 2.0 - 28.0;
             let nlab = if labels.is_empty() { 1.0 } else { labels.len() as f64 };
+            scale = format!(" data-n=\"{}\"", labels.len());
             let max = series.iter().flat_map(|s| s.1.iter()).copied().filter(|v| v.is_finite()).fold(1.0f64, f64::max);
             let pt = |k: usize, v: f64| {
                 let ang = -pi / 2.0 + (2.0 * pi * k as f64) / nlab;
@@ -1030,6 +1040,16 @@ impl R<'_> {
             let pw = w - l - rr;
             let ph = h - t - b;
             let span = if hi - lo == 0.0 { 1.0 } else { hi - lo };
+            scale = format!(
+                " data-l=\"{}\" data-t=\"{}\" data-pw=\"{}\" data-ph=\"{}\" data-lo=\"{}\" data-hi=\"{}\" data-n=\"{}\"",
+                num_str(l),
+                num_str(t),
+                f1(pw),
+                f1(ph),
+                num_str(lo),
+                num_str(hi),
+                labels.len()
+            );
             if horizontal {
                 let x = |v: f64| l + ((v - lo) / span) * pw;
                 let bh = ph / (labels.len().max(1) as f64);
@@ -1049,7 +1069,7 @@ impl R<'_> {
                     for (j, s) in series.iter().enumerate() {
                         let v = if s.1[i].is_finite() { s.1[i] } else { 0.0 };
                         svg.push_str(&format!(
-                            "<rect class=\"{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\"/>",
+                            "<rect class=\"{}\" data-i=\"{i}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\"/>",
                             cls(j),
                             f1(x(v.min(0.0))),
                             f1(top + j as f64 * hh),
@@ -1127,7 +1147,8 @@ impl R<'_> {
                                 f1(y(lo))
                             ));
                         }
-                        svg.push_str(&format!("<path class=\"line {}\" d=\"{d}\"/>", cls(j)));
+                        // pathLength 1: the theme draws the line in with a dash offset.
+                        svg.push_str(&format!("<path class=\"line {}\" pathLength=\"1\" d=\"{d}\"/>", cls(j)));
                     }
                 } else {
                     for i in 0..labels.len() {
@@ -1144,7 +1165,7 @@ impl R<'_> {
                             }
                             let xx = if stacked { start } else { start + j as f64 * wd };
                             svg.push_str(&format!(
-                                "<rect class=\"{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\"/>",
+                                "<rect class=\"{}\" data-i=\"{i}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\"/>",
                                 cls(j),
                                 f1(xx),
                                 f1(y(from.max(to))),
@@ -1162,7 +1183,7 @@ impl R<'_> {
         }
         .as_str());
         format!(
-            "<figure class=\"chart{}\">{caption}<svg viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{label}\">{svg}</svg>{legend}</figure>",
+            "<figure class=\"chart{}\">{caption}<svg viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{label}\" data-kind=\"{ty}\"{scale}>{svg}</svg>{legend}</figure>",
             if side { " side" } else { "" },
             num_str(w),
             num_str(h)
@@ -1367,6 +1388,32 @@ fn tick_fmt(ticks: &[f64]) -> Vec<String> {
         }
     }
     ticks.iter().map(|&t| fmt_tick(t, 4)).collect()
+}
+
+/// A chart's data as a table, hidden on screen: what a screen reader reads, and
+/// where the web SDK's tooltips take each value as the answer wrote it.
+fn chart_table(n: &Node, head: &[String], rows: &[Vec<String>]) -> String {
+    let mut o = String::from("<table class=\"sr chart-data\">");
+    if let Some(t) = n.attr("title").filter(|t| !t.is_empty()) {
+        o.push_str(&format!("<caption>{}</caption>", esc(t)));
+    }
+    o.push_str("<thead><tr>");
+    for h in head {
+        o.push_str(&format!("<th scope=\"col\">{}</th>", esc(h)));
+    }
+    o.push_str("</tr></thead><tbody>");
+    for r in rows {
+        o.push_str("<tr>");
+        for (k, c) in r.iter().enumerate() {
+            if k == 0 {
+                o.push_str(&format!("<th scope=\"row\">{}</th>", esc(c)));
+            } else {
+                o.push_str(&format!("<td>{}</td>", esc(c)));
+            }
+        }
+        o.push_str("</tr>");
+    }
+    o + "</tbody></table>"
 }
 
 /// Round axis ticks: 0 and 4 nice steps up to at least the max.

@@ -40,6 +40,9 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? "
 async function render(side, text, width, opts, shot) {
   const page = await browser.newPage();
   await page.setViewport({ width, height: 900 });
+  // Charts draw in; full-page screenshots resize the page and restart that, so
+  // the audit sees them still (the layout is the same either way).
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   // Nothing loads from outside: the same for both, and what a privacy-respecting app would do by default.
   await page.setRequestInterception(true);
   page.on("request", (r) => (r.url().startsWith(base) || r.url().startsWith("data:") ? r.continue() : r.abort()));

@@ -340,6 +340,39 @@ td .avatar { gap: var(--s2); }
 td .avatar > span, td .avatar > img { width: 28px; height: 28px; font-size: .72em; }
 td .avatar small { font-size: .85em; }
 
+/* ---------- Charts that respond (the web SDK adds hover, tap and legend toggles) ---------- */
+.chart { position: relative; }
+.chart .hover { pointer-events: none; }
+.chart .hover .cross { stroke: var(--ink-3); stroke-width: 1; }
+.chart .hover .dot { stroke: var(--surface); stroke-width: 2; }
+.chart .hover .band { fill: var(--ink); opacity: .06; }
+.chart path.slice.on { stroke: var(--ink); }
+.chart-tip { position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none; min-width: 120px; max-width: 240px; padding: var(--s2) var(--s3); background: var(--ink); color: var(--surface); border-radius: var(--r); font-size: .82em; line-height: 1.45; opacity: 0; transform: translateY(2px); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.chart-tip.on { opacity: 1; transform: none; }
+.chart-tip strong { display: block; font-weight: 600; margin-bottom: 2px; }
+.chart-tip div { display: grid; grid-template-columns: 8px 1fr auto; gap: var(--s2); align-items: center; }
+.chart-tip i { width: 8px; height: 8px; border-radius: 2px; }
+.chart-tip i.s1 { background: var(--c1); } .chart-tip i.s2 { background: var(--c2); } .chart-tip i.s3 { background: var(--c3); } .chart-tip i.s4 { background: var(--c4); }
+.chart-tip i.s5 { background: var(--c5); } .chart-tip i.s6 { background: var(--c6); } .chart-tip i.s7 { background: var(--c7); } .chart-tip i.s8 { background: var(--c8); }
+.chart-tip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.chart .legend button { all: unset; display: flex; align-items: center; gap: 6px; cursor: pointer; border-radius: var(--r-sm); }
+.chart .legend button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chart .legend button[aria-pressed="false"] { color: var(--ink-3); text-decoration: line-through; }
+.chart .legend button[aria-pressed="false"] i { opacity: .3; }
+.chart.off-s1 svg .s1, .chart.off-s2 svg .s2, .chart.off-s3 svg .s3, .chart.off-s4 svg .s4,
+.chart.off-s5 svg .s5, .chart.off-s6 svg .s6, .chart.off-s7 svg .s7, .chart.off-s8 svg .s8 { opacity: .08; }
+/* Lines draw in, bars grow, slices and areas fade in: once, short, and not at all with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .chart path.line { stroke-dasharray: 1; animation: hui-draw calc(var(--dur-slow) * 2.5) var(--ease) both; }
+  .chart rect[data-i] { transform-box: fill-box; transform-origin: 50% 100%; animation: hui-grow calc(var(--dur-slow) * 1.8) var(--ease) both; }
+  .chart svg[data-kind="horizontal"] rect[data-i] { transform-origin: 0 50%; animation-name: hui-grow-x; }
+  .chart path.slice, .chart path.fill, .chart polygon.radar, .chart svg > circle { animation: hui-fade calc(var(--dur-slow) * 1.8) var(--ease) both; }
+}
+@keyframes hui-draw { from { stroke-dashoffset: 1; } }
+@keyframes hui-grow { from { transform: scaleY(0); } }
+@keyframes hui-grow-x { from { transform: scaleX(0); } }
+@keyframes hui-fade { from { opacity: 0; } }
+
 /* ---------- A row of stats ----------
    Numbers shrink to fit their tile instead of overflowing it. When any label
    in a row wraps, every label in that row reserves two lines, so the values

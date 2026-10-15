@@ -4,6 +4,7 @@
 // the page ends up identical to the server-rendered HTML. Finished nodes are
 // never touched again.
 
+import { enhanceCharts } from "./charts";
 import { keepIds } from "./text";
 import type { Attrs, Op, Session, Span } from "./core";
 import { enhance } from "./device";
@@ -414,6 +415,7 @@ export class Renderer {
     e.own.replaceWith(el);
     e.own = el;
     fallbackImages(el);
+    if (el.matches("figure.chart, .chart-fit") || el.querySelector("figure.chart")) this.cleanups.push(enhanceCharts(el));
     const off = enhance(el, e.type, e.attrs, data, this.opts);
     if (off) this.cleanups.push(off);
   }

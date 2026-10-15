@@ -10,6 +10,7 @@ import { Core, type Op, type Pack } from "./core";
 import { Renderer, type RenderOptions } from "./dom";
 
 export { loadCore, Core, Session } from "./core";
+export { enhanceCharts } from "./charts";
 export type { Attrs, Op, Pack, Span } from "./core";
 export type { Action, FieldValue } from "./actions";
 export type { Mount, RenderOptions } from "./dom";
