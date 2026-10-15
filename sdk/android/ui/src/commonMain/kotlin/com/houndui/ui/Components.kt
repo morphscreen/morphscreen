@@ -178,7 +178,7 @@ internal fun StepsView(node: UINode) {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Txt(step.attr("title") ?: "", Type.body.copy(fontWeight = if (status == "todo") FontWeight.Normal else FontWeight.SemiBold, color = if (status == "todo") c.ink2 else c.ink))
-                    step.attr("subtitle")?.let { Txt(it, Type.footnote.copy(color = c.ink3)) }
+                    step.attr("subtitle")?.takeIf { it.isNotBlank() }?.let { Txt(it, Type.footnote.copy(color = c.ink3)) }
                     CompositionLocalProvider(LocalHoundColors provides c.copy(ink = c.ink3)) { Children(step.children, spacing = 6.dp) }
                 }
             }

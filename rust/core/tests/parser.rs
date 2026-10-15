@@ -170,3 +170,61 @@ fn dates_with_odd_characters_dont_panic() {
         assert!(!html.is_empty(), "{text}");
     }
 }
+
+fn verdict_of(text: &str, packs: &[&str], custom: &[&str]) -> Verdict {
+    let mut p = Parser::new(Catalog::build(packs, custom).unwrap());
+    p.push(text);
+    p.finish(false);
+    p.verdict(false, 0, false)
+}
+
+#[test]
+fn synonyms_coerce_with_a_note() {
+    let v = verdict_of("Status: <Badge tone=\"current\">On track</Badge>\n<Chart type=\"grouped\">\n| A | B |\n|---|---|\n| x | 1 |\n</Chart>\n", &[], &[]);
+    assert!(v.complete, "{:?}", v.errs);
+    assert!(v.notes.iter().any(|n| n.contains("Badge.tone=current")), "{:?}", v.notes);
+    assert!(v.notes.iter().any(|n| n.contains("Chart.type=grouped")), "{:?}", v.notes);
+    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
+    p.push("<Badge tone=\"current\">On track</Badge>\n");
+    p.finish(false);
+    assert!(houndui_core::html::render(&p).contains("badge info"));
+}
+
+#[test]
+fn synonyms_only_for_their_own_attribute() {
+    // A customer's "level" enum isn't a tone: "current" stays an error there.
+    let pack = r#"{"name":"logs","version":"1.0.0","components":{"Log":{"about":"a log line","attrs":{"level":["debug","info","error"]},"content":"text"}}}"#;
+    let v = verdict_of("<Log level=\"current\">Started</Log>\n", &[], &[pack]);
+    assert!(v.errs.iter().any(|(c, d)| c == "enum-mismatch" && d == "Log.level=current"), "{:?}", v.errs);
+}
+
+#[test]
+fn step_subtitle_and_default_status() {
+    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
+    p.push("<Steps>\n<Step title=\"Pack\" subtitle=\"Monday\">Boxes.</Step>\n<Step title=\"Ship\" subtitle=\"\">Van.</Step>\n</Steps>\n");
+    p.finish(false);
+    let html = houndui_core::html::render(&p);
+    assert!(html.contains("<strong>Pack</strong><small>Monday</small>"), "{html}");
+    assert!(html.contains("<li class=\"todo\"><strong>Ship</strong><p>"), "an empty subtitle draws nothing: {html}");
+    assert!(houndui_core::prompt::system_prompt(&Catalog::build(&[], &[]).unwrap()).contains("status=todo|done|current"));
+}
+
+#[test]
+fn a_label_attribute_counts_only_where_the_component_has_one() {
+    // Share has no label attribute: its text is required.
+    let v = verdict_of("<Share label=\"Send\" />\n", &["device"], &[]);
+    assert!(v.errs.iter().any(|(c, d)| c == "required-field" && d == "Share label"), "{:?}", v.errs);
+    assert!(v.errs.iter().any(|(c, d)| c == "signature-mismatch" && d == "Share.label"), "{:?}", v.errs);
+    // Button has one: a non-blank label stands in, a blank or bare one doesn't, inline or as a block.
+    for (text, ok) in [
+        ("<Button label=\"Go\"></Button>\n", true),
+        ("Click <Button label=\"Go\"></Button>\n", true),
+        ("<Button label=\"  \"></Button>\n", false),
+        ("Click <Button label=\"  \"></Button>\n", false),
+        ("<Button label></Button>\n", false),
+        ("Click <Button label></Button>\n", false),
+    ] {
+        let v = verdict_of(text, &[], &[]);
+        assert_eq!(v.errs.iter().all(|(c, _)| c != "required-field"), ok, "{text:?}: {:?}", v.errs);
+    }
+}

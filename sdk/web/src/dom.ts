@@ -235,6 +235,7 @@ export class Renderer {
       case "Step": {
         const li = h("li", str(attrs.status) || "todo");
         li.appendChild(h("strong", undefined, str(attrs.title)));
+        if (str(attrs.subtitle).trim()) li.appendChild(h("small", undefined, str(attrs.subtitle)));
         e.el = e.own = li;
         break;
       }
