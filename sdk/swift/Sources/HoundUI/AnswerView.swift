@@ -1,0 +1,263 @@
+// AnswerView: the answer, natively. Containers lay out their children as the
+// ops arrive; each node redraws only when it changes.
+
+import SwiftUI
+
+/// What the app gets when the user acts (spec/format.md, "Actions").
+public enum Action: Sendable {
+    case ask(text: String, node: String)
+    case submit(node: String, form: String, button: String, fields: [String: FieldValue])
+}
+
+public enum FieldValue: Sendable, Equatable {
+    case text(String)
+    case number(Double)
+    case bool(Bool)
+    case list([String])
+    case files([URL])
+    case photos([Data])
+    case location(lat: Double, lng: Double, accuracy: Double)
+}
+
+/// An app's own component: its attributes and the text the model put inside.
+public struct CustomProps {
+    public let attrs: Attrs
+    public let text: String
+    public let node: UINode
+}
+
+public typealias CustomView = (CustomProps) -> AnyView
+
+struct ActionKey: EnvironmentKey {
+    static let defaultValue: (Action) -> Void = { _ in }
+}
+
+struct CustomKey: EnvironmentKey {
+    static let defaultValue: [String: CustomView] = [:]
+}
+
+struct InTileKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var houndAction: (Action) -> Void {
+        get { self[ActionKey.self] }
+        set { self[ActionKey.self] = newValue }
+    }
+    var houndCustom: [String: CustomView] {
+        get { self[CustomKey.self] }
+        set { self[CustomKey.self] = newValue }
+    }
+    /// Inside a Columns cell: sections become tiles, stats lose their own tile.
+    var houndInTile: Bool {
+        get { self[InTileKey.self] }
+        set { self[InTileKey.self] = newValue }
+    }
+}
+
+public struct AnswerView: View {
+    let answer: Answer
+    let components: [String: CustomView]
+    let onAction: (Action) -> Void
+
+    public init(_ answer: Answer, components: [String: CustomView] = [:], onAction: @escaping (Action) -> Void = { _ in }) {
+        self.answer = answer
+        self.components = components
+        self.onAction = onAction
+    }
+
+    public var body: some View {
+        Children(nodes: answer.root.children)
+            .environment(\.houndAction, onAction)
+            .environment(\.houndCustom, components)
+            .foregroundColor(Theme.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A node's children, with consecutive Buttons in one row.
+struct Children: View {
+    let nodes: [UINode]
+    var spacing: CGFloat = 16
+
+    private var groups: [[UINode]] {
+        var out: [[UINode]] = []
+        for n in nodes {
+            if n.type == "Button", let last = out.last, last.first?.type == "Button" {
+                out[out.count - 1].append(n)
+            } else {
+                out.append([n])
+            }
+        }
+        return out
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(groups, id: \.first!.id) { g in
+                if g.first!.type == "Button" {
+                    FlowLayout { ForEach(g) { NodeView(node: $0) } }
+                } else {
+                    NodeView(node: g[0])
+                }
+            }
+        }
+    }
+}
+
+struct NodeView: View {
+    let node: UINode
+    @Environment(\.houndCustom) private var custom
+
+    var body: some View {
+        switch node.type {
+        case "p": Paragraph(node: node)
+        case "h": Heading(node: node)
+        case "ul", "ol": ListBlock(node: node)
+        case "table": TableBlock(node: node)
+        case "code": CodeBlock(node: node)
+        case "quote": inlineText(node.spans).italic().foregroundColor(Theme.ink2).padding(.leading, 16)
+        case "hr": Divider()
+        case "group": Children(nodes: node.children)
+        case "Card": CardView(node: node)
+        case "Columns": ColumnsView(node: node)
+        case "Tabs": TabsView(node: node)
+        case "Tab": Children(nodes: node.children)
+        case "Details": DetailsView(node: node)
+        case "Steps": StepsView(node: node)
+        case "Callout": CalloutView(node: node)
+        case "Stat": StatView(node: node)
+        case "Badge": BadgeView(node: node)
+        case "Progress": ProgressBlock(node: node)
+        case "Avatar": AvatarView(name: node.attr("name") ?? "", subtitle: node.attr("subtitle"), src: node.attr("src"))
+        case "Gallery": GalleryView(node: node)
+        case "Chart": ChartView(node: node)
+        case "FollowUps": FollowUpsView(node: node)
+        case "Form": FormView(node: node)
+        case "Input", "TextArea", "Select", "Date", "Slider", "Checkboxes", "Radio", "Switch": FieldView(node: node)
+        case "Button": ButtonView(node: node)
+        case "Map": MapBlock(node: node)
+        case "Camera", "Scan", "Location", "File": DeviceField(node: node)
+        default:
+            if let make = custom[node.type] {
+                make(CustomProps(attrs: node.attrs, text: plainText(node.spans), node: node))
+            } else {
+                Facts(node: node)
+            }
+        }
+    }
+}
+
+// MARK: - Markdown blocks
+
+struct Paragraph: View {
+    let node: UINode
+    @Environment(\.houndAction) private var act
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let ask = askTarget(node.spans) {
+                Button { act(.ask(text: ask, node: node.id)) } label: { inlineText(node.spans).multilineTextAlignment(.leading) }
+                    .buttonStyle(.plain)
+            } else {
+                inlineText(node.spans).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(inlineImages(node.spans), id: \.self) { src in
+                AsyncImage(url: URL(string: src)) { $0.resizable().scaledToFit() } placeholder: { Theme.tile.frame(height: 120) }
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+            }
+        }
+    }
+}
+
+struct Heading: View {
+    let node: UINode
+    var body: some View {
+        let level = Int(node.attr("level") ?? "1") ?? 1
+        let font: Font = switch level {
+        case 1: .title.weight(.semibold)
+        case 2: .title2.weight(.semibold)
+        case 3: .title3.weight(.semibold)
+        default: .headline
+        }
+        inlineText(node.spans).font(font).padding(.top, 4)
+    }
+}
+
+struct ListBlock: View {
+    let node: UINode
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(node.children.enumerated()), id: \.element.id) { k, li in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    switch li.attr("task") {
+                    case "done": Image(systemName: "checkmark.square.fill").foregroundColor(Theme.ink)
+                    case "open": Image(systemName: "square").foregroundColor(Theme.ink3)
+                    default: Text(node.type == "ol" ? "\(k + 1)." : "•").foregroundColor(Theme.ink3)
+                    }
+                    inlineText(li.spans)
+                        .strikethrough(li.attr("task") == "done")
+                        .foregroundColor(li.attr("task") == "done" ? Theme.ink3 : Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+struct TableBlock: View {
+    let node: UINode
+    var body: some View {
+        let align: [Bool] = if case let .align(a) = node.data { a } else { [] }
+        ScrollView(.horizontal, showsIndicators: false) {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                ForEach(Array(node.children.enumerated()), id: \.element.id) { r, row in
+                    GridRow {
+                        ForEach(Array(row.children.enumerated()), id: \.element.id) { k, cell in
+                            inlineText(cell.spans, base: .callout)
+                                .font(r == 0 ? .footnote : .callout)
+                                .foregroundColor(r == 0 ? Theme.ink3 : Theme.ink)
+                                .gridColumnAlignment(k < align.count && align[k] ? .trailing : .leading)
+                        }
+                    }
+                    if r == 0 { Divider().gridCellUnsizedAxes(.horizontal) }
+                }
+            }
+            .monospacedDigit()
+        }
+    }
+}
+
+struct CodeBlock: View {
+    let node: UINode
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Text(plainText(node.spans)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled).padding(12)
+        }
+        .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
+    }
+}
+
+/// A component with no view here: its attributes as a list, then its content.
+struct Facts: View {
+    let node: UINode
+    var body: some View {
+        let listed = node.attrs.compactMap { k, v in v.string.map { (k, $0) } }.filter { !$0.1.isEmpty }.sorted { $0.0 < $1.0 }
+        VStack(alignment: .leading, spacing: 8) {
+            if !listed.isEmpty {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                    ForEach(listed, id: \.0) { k, v in
+                        GridRow {
+                            Text(k).foregroundColor(Theme.ink3)
+                            Text(v)
+                        }
+                    }
+                }
+                .font(.callout)
+            }
+            if !node.spans.isEmpty { inlineText(node.spans) }
+            Children(nodes: node.children)
+        }
+    }
+}

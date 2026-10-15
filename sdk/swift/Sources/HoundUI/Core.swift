@@ -1,0 +1,159 @@
+// The core through its C ABI: a Session reads one answer and returns the ops.
+
+import Foundation
+import HoundCore
+
+public enum Attr: Equatable, Sendable {
+    case string(String)
+    case flag
+
+    public var string: String? {
+        if case let .string(s) = self { return s }
+        return nil
+    }
+}
+
+public typealias Attrs = [String: Attr]
+
+/// Inline content, as the core sends it (spec/format.md, "Spans").
+public indirect enum Span: Equatable, Sendable {
+    case text(String)
+    case code(String)
+    case format(String, [Span])
+    case link(String, [Span])
+    case image(src: String, alt: String)
+    case lineBreak
+    case element(type: String, attrs: Attrs, children: [Span])
+}
+
+/// What a component's content parsed to (a chart's table, follow-ups, images),
+/// or a table's numeric columns.
+public enum NodeData: Equatable, Sendable {
+    case table(columns: [String], rows: [[String]])
+    case list([[Span]])
+    case images([GalleryImage])
+    case align([Bool])
+}
+
+public struct GalleryImage: Equatable, Sendable {
+    public let src: String
+    public let alt: String
+}
+
+public enum Op: Sendable {
+    case open(id: String, type: String, attrs: Attrs)
+    case spans(id: String, spans: [Span])
+    case close(id: String, data: NodeData?)
+    case node(id: String, type: String, attrs: Attrs, spans: [Span]?, data: NodeData?)
+    case diag(line: Int, cls: String, detail: String, error: Bool)
+    case end(complete: Bool, truncated: Bool)
+}
+
+func decodeData(_ v: Any?) -> NodeData? {
+    guard let d = v as? [String: Any] else { return nil }
+    if let cols = d["columns"] as? [String], let rows = d["rows"] as? [[String]] { return .table(columns: cols, rows: rows) }
+    if let items = d["items"] as? [Any] { return .list(items.map(decodeSpans)) }
+    if let images = d["images"] as? [[String: Any]] { return .images(images.map { GalleryImage(src: $0["src"] as? String ?? "", alt: $0["alt"] as? String ?? "") }) }
+    if let align = d["align"] as? [String] { return .align(align.map { $0 == "right" }) }
+    return nil
+}
+
+public struct CoreError: Error, CustomStringConvertible {
+    public let description: String
+}
+
+private func takeString(_ p: UnsafeMutablePointer<CChar>?) -> String {
+    guard let p else { return "" }
+    defer { hui_string_free(p) }
+    return String(cString: p)
+}
+
+private func lastError() -> String { takeString(hui_last_error()) }
+
+func decodeAttrs(_ v: Any?) -> Attrs {
+    guard let d = v as? [String: Any] else { return [:] }
+    var out: Attrs = [:]
+    for (k, x) in d {
+        if let s = x as? String { out[k] = .string(s) } else { out[k] = .flag }
+    }
+    return out
+}
+
+func decodeSpans(_ v: Any?) -> [Span] {
+    if let s = v as? String { return [.text(s)] }
+    guard let list = v as? [[String: Any]] else { return [] }
+    return list.compactMap { s in
+        let t = s["t"] as? String ?? ""
+        switch t {
+        case "text": return .text(s["v"] as? String ?? "")
+        case "code": return .code(s["v"] as? String ?? "")
+        case "br": return .lineBreak
+        case "img": return .image(src: s["src"] as? String ?? "", alt: s["alt"] as? String ?? "")
+        case "link": return .link(s["href"] as? String ?? "", decodeSpans(s["c"]))
+        case "el": return .element(type: s["type"] as? String ?? "", attrs: decodeAttrs(s["attrs"]), children: decodeSpans(s["c"]))
+        default: return .format(t, decodeSpans(s["c"]))
+        }
+    }
+}
+
+func decodeOps(_ text: String) -> [Op] {
+    var ops: [Op] = []
+    for line in text.split(separator: "\n") where !line.isEmpty {
+        guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let kind = o["op"] as? String else { continue }
+        let id = o["id"] as? String ?? ""
+        switch kind {
+        case "open": ops.append(.open(id: id, type: o["type"] as? String ?? "", attrs: decodeAttrs(o["attrs"])))
+        case "spans": ops.append(.spans(id: id, spans: decodeSpans(o["spans"])))
+        case "close": ops.append(.close(id: id, data: decodeData(o["data"])))
+        case "node":
+            ops.append(.node(id: id, type: o["type"] as? String ?? "", attrs: decodeAttrs(o["attrs"]), spans: o["spans"].map(decodeSpans), data: decodeData(o["data"])))
+        case "diag": ops.append(.diag(line: o["line"] as? Int ?? 0, cls: o["cls"] as? String ?? "", detail: o["detail"] as? String ?? "", error: (o["severity"] as? String) == "error"))
+        case "end": ops.append(.end(complete: o["complete"] as? Bool ?? false, truncated: o["truncated"] as? Bool ?? false))
+        default: break
+        }
+    }
+    return ops
+}
+
+/// One answer being read by the core.
+public final class Session {
+    private let handle: OpaquePointer
+
+    /// `packs`: beyond core, like ["device"]. `custom`: the app's own packs (pack JSON).
+    public init(packs: [String] = [], custom: [String] = []) throws {
+        let customJSON = custom.isEmpty ? nil : "[" + custom.joined(separator: ",") + "]"
+        guard let h = packs.joined(separator: ",").withCString({ p in
+            customJSON.map { c in c.withCString { hui_parser_new(p, $0) } } ?? hui_parser_new(p, nil)
+        }) else { throw CoreError(description: lastError()) }
+        handle = h
+    }
+
+    deinit { hui_parser_free(handle) }
+
+    /// Feeds the next chunk of the model's text; returns the ops it produced.
+    public func push(_ text: String) -> [Op] {
+        var t = text
+        t.withUTF8 { buf in hui_parser_push(handle, buf.baseAddress, buf.count) }
+        return decodeOps(takeString(hui_parser_take_ops(handle)))
+    }
+
+    /// The answer is over; returns the last ops (ending with `end`).
+    public func finish(truncated: Bool = false) -> [Op] {
+        hui_parser_finish(handle, truncated)
+        return decodeOps(takeString(hui_parser_take_ops(handle)))
+    }
+
+    /// The finished answer as HTML (what a server would send).
+    public var html: String { takeString(hui_parser_html(handle)) }
+
+    /// The finished tree as JSON (for tests).
+    public var treeJSON: String { takeString(hui_parser_tree(handle)) }
+}
+
+/// The system prompt for a catalog (servers usually build it; it's here too).
+public func systemPrompt(packs: [String] = [], custom: [String] = []) throws -> String {
+    let customJSON = custom.isEmpty ? nil : "[" + custom.joined(separator: ",") + "]"
+    let p = packs.joined(separator: ",").withCString { pp in customJSON.map { c in c.withCString { hui_prompt(pp, $0) } } ?? hui_prompt(pp, nil) }
+    guard p != nil else { throw CoreError(description: lastError()) }
+    return takeString(p)
+}

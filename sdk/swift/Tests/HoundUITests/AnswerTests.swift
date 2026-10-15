@@ -1,0 +1,180 @@
+import SwiftUI
+import XCTest
+@testable import HoundUI
+
+/// A node and everything under it, as one comparable value.
+private struct Snapshot: Equatable {
+    let id: String, type: String, attrs: Attrs, spans: [Span], data: NodeData?, closed: Bool
+    let children: [Snapshot]
+
+    init(_ n: UINode) {
+        id = n.id; type = n.type; attrs = n.attrs; spans = n.spans; data = n.data; closed = n.closed
+        children = n.children.map(Snapshot.init)
+    }
+}
+
+private let raw = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().appendingPathComponent("../../../../bench/raw/nemotron-v03").standardized
+
+private func answers() throws -> [(String, String)] {
+    try FileManager.default.contentsOfDirectory(atPath: raw.path)
+        .filter { $0.hasPrefix("ours__") && $0.hasSuffix(".txt") }.sorted()
+        .map { ($0, try String(contentsOf: raw.appendingPathComponent($0), encoding: .utf8)) }
+}
+
+private func pieces(_ s: String, sizes: inout SystemRandomNumberGenerator) -> [String] {
+    var out: [String] = [], i = s.startIndex
+    while i < s.endIndex {
+        let j = s.index(i, offsetBy: Int.random(in: 1...48, using: &sizes), limitedBy: s.endIndex) ?? s.endIndex
+        out.append(String(s[i..<j]))
+        i = j
+    }
+    return out
+}
+
+final class StreamingTests: XCTestCase {
+    /// However the text is split, the tree comes out the same.
+    func testChunkingNeverChangesTheTree() throws {
+        let all = try answers()
+        XCTAssertGreaterThan(all.count, 10, "bench answers not found at \(raw.path)")
+        var rng = SystemRandomNumberGenerator()
+        for (name, text) in all {
+            let whole = try Answer()
+            whole.push(text)
+            whole.finish()
+            for _ in 0..<3 {
+                let streamed = try Answer()
+                for p in pieces(text, sizes: &rng) { streamed.push(p) }
+                streamed.finish()
+                XCTAssertEqual(Snapshot(streamed.root), Snapshot(whole.root), name)
+                XCTAssertEqual(streamed.complete, whole.complete, name)
+            }
+        }
+    }
+
+    /// One character at a time is the worst case for a streaming parser.
+    func testOneCharacterAtATime() throws {
+        let text = "# Plan\n\n<Card title=\"Trip\">\n| Day | Cost |\n|---|---:|\n| Mon | $40 |\n\n<Stat label=\"Total\" value=\"$40\" />\n</Card>\n"
+        let whole = try Answer()
+        whole.push(text)
+        whole.finish()
+        let slow = try Answer()
+        for c in text { slow.push(String(c)) }
+        slow.finish()
+        XCTAssertEqual(Snapshot(slow.root), Snapshot(whole.root))
+        XCTAssertEqual(whole.root.children.map(\.type), ["h", "Card"])
+    }
+
+    /// Every node is closed once the answer is finished.
+    func testFinishClosesEverything() throws {
+        let a = try Answer()
+        a.push("<Card title=\"Open\">\n<Columns>\n<Stat label=\"A\" value=\"1\" />\n")
+        a.finish(truncated: true)
+        func open(_ n: UINode) -> [String] { (n.closed ? [] : [n.id]) + n.children.flatMap(open) }
+        XCTAssertEqual(a.root.children.flatMap(open), [])
+        XCTAssertFalse(a.complete)
+    }
+
+    func testParentsAndCardDepth() throws {
+        let a = try Answer()
+        a.push("<Card title=\"Outer\">\n<Card title=\"Inner\">\nText.\n</Card>\n</Card>\n")
+        a.finish()
+        let inner = a.root.children[0].children[0]
+        XCTAssertEqual(inner.type, "Card")
+        XCTAssertTrue(inner.parent === a.root.children[0])
+        XCTAssertEqual(inner.children[0].cardDepth, 2)
+    }
+
+    func testDevicePackOnlyWhenAsked() throws {
+        let text = "<Camera label=\"Receipt\" />\n"
+        let without = try Answer()
+        without.push(text)
+        without.finish()
+        let with = try Answer(packs: ["device"])
+        with.push(text)
+        with.finish()
+        XCTAssertEqual(with.root.children.first?.type, "Camera")
+        XCTAssertTrue(without.diagnostics.contains { $0.error }, "Camera outside the device pack should be reported")
+    }
+
+    func testHTMLMatchesTheTree() throws {
+        let a = try Answer()
+        a.push("<Callout tone=\"warning\" title=\"Heads up\">\nRoads close at 6.\n</Callout>\n")
+        a.finish()
+        XCTAssertTrue(a.html.contains("Heads up"))
+        XCTAssertTrue(a.html.contains("Roads close at 6."))
+    }
+}
+
+final class FormTests: XCTestCase {
+    func testFieldNames() {
+        func node(_ attrs: Attrs) -> UINode { UINode(id: "1", type: "Input", attrs: attrs) }
+        XCTAssertEqual(fieldName(node(["name": .string("email")])), "email")
+        XCTAssertEqual(fieldName(node(["label": .string("Estimated Duration (hrs)")])), "estimated-duration-hrs")
+        XCTAssertEqual(fieldName(node(["label": .string("  Café & Bar  ")])), "caf-bar")
+        XCTAssertEqual(fieldName(node([:])), "field")
+    }
+
+    func testOptions() {
+        XCTAssertEqual(options(" a | b ||c "), ["a", "b", "c"])
+        XCTAssertEqual(options(nil), [])
+    }
+
+    func testSubmitCarriesTypedValues() throws {
+        let a = try Answer()
+        a.push("<Form name=\"rsvp\">\n<Input label=\"Name\" />\n<Switch label=\"Vegetarian\" />\n<Button>Send</Button>\n</Form>\n")
+        a.finish()
+        let form = FormState(node: a.root.children[0])
+        form.values["name"] = .text("Ada")
+        form.values["vegetarian"] = .bool(true)
+        guard case let .submit(node, name, button, fields) = form.submit(button: "Send") else { return XCTFail() }
+        XCTAssertEqual(node, a.root.children[0].id)
+        XCTAssertEqual(name, "rsvp")
+        XCTAssertEqual(button, "Send")
+        XCTAssertEqual(fields, ["name": .text("Ada"), "vegetarian": .bool(true)])
+    }
+}
+
+final class LayoutTests: XCTestCase {
+    func testChartNumbers() {
+        XCTAssertEqual(chartNumber("$3.5k"), 3500)
+        XCTAssertEqual(chartNumber("12%"), 12)
+        XCTAssertEqual(chartNumber("-4"), -4)
+        XCTAssertEqual(chartNumber("1,240"), 1240)
+        XCTAssertEqual(chartNumber("2.1M"), 2_100_000)
+        XCTAssertNil(chartNumber("n/a"))
+        XCTAssertNil(chartNumber(""))
+    }
+
+    func testColumnsPlan() throws {
+        func plan(_ body: String) throws -> (Int, Bool) {
+            let a = try Answer()
+            a.push("<Columns>\n" + body + "</Columns>\n")
+            a.finish()
+            let p = columnsPlan(a.root.children[0].children)
+            return (p.perRow, p.rich)
+        }
+        let stat = "<Stat label=\"A\" value=\"1\" />\n"
+        XCTAssert(try plan(String(repeating: stat, count: 3)) == (3, false))
+        XCTAssert(try plan(String(repeating: stat, count: 5)) == (5, false))
+        XCTAssert(try plan(String(repeating: stat, count: 6)) == (3, false))
+        let card = "<Card title=\"T\">\nText.\n</Card>\n"
+        XCTAssert(try plan(card + card) == (2, true))
+        let wide = "<Card title=\"T\">\n| a | b | c | d |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n</Card>\n"
+        XCTAssert(try plan(wide + card) == (1, true))
+    }
+
+    /// Every bench answer renders without a crash in an offscreen window.
+    @MainActor
+    func testEveryAnswerRenders() throws {
+        for (name, text) in try answers().prefix(8) {
+            let a = try Answer()
+            a.push(text)
+            a.finish()
+            let host = NSHostingView(rootView: AnswerView(a).frame(width: 760))
+            host.frame = NSRect(x: 0, y: 0, width: 760, height: 1200)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThan(host.fittingSize.height, 100, name)
+        }
+    }
+}

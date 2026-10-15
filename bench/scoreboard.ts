@@ -171,6 +171,17 @@ if (existsSync(web)) {
   rows.push({ axis: "Browser page equals the server HTML", ours: `${w.filter((r) => r.ours.same).length} of ${w.length}`, openui: "no server HTML", winner: "ours", how: "the same answer rendered on a server needs no JavaScript and looks the same" });
 }
 
+// ---- Natively: sdk/swift against OpenUI's Swift port (bench/native/run.mjs) ----
+const nat = join(here, "native/results-nemotron-v03.json");
+if (existsSync(nat)) {
+  const { summary: s, rows: nr } = JSON.parse(readFileSync(nat, "utf8"));
+  const how = `macOS on Apple silicon (no iPhone or simulator here), offscreen SwiftUI window, ${s.answers} answers, 32-character chunks, layout after every chunk`;
+  rows.push({ axis: "Main-thread time to stream and render, SwiftUI", ours: `${s.warmMs.ours.toFixed(0)} ms`, openui: `${s.warmMs.openui.toFixed(0)} ms`, winner: lower(s.warmMs.ours, s.warmMs.openui), how: `${how}; the ${s.bothRendered} answers both rendered, warm pass` });
+  rows.push({ axis: "Memory added by an answer, SwiftUI", ours: `${s.medianPeakMB.ours} MB`, openui: `${s.medianPeakMB.openui} MB`, winner: lower(s.medianPeakMB.ours, s.medianPeakMB.openui), how: `${how}; median peak process footprint over the starting footprint` });
+  const crashed = nr.filter((r: any) => r.openui?.error).map((r: any) => r.brief);
+  rows.push({ axis: "Crashes while streaming, SwiftUI", ours: `${s.crashes.ours} of ${s.answers}`, openui: `${s.crashes.openui} of ${s.answers}`, winner: lower(s.crashes.ours, s.crashes.openui), how: `each answer in its own process; OpenUI traps inside Swift Charts on ${crashed.join(", ") || "none"}` });
+}
+
 // ---- Device features: our device briefs, with the device pack on ----
 const devRaw = join(here, "raw", "nemotron-device");
 if (existsSync(devRaw)) {
