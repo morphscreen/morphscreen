@@ -83,14 +83,14 @@ pub fn refuse(q: &str) -> Option<&'static str> {
     None
 }
 
-/// Whether to ask Wikidata if it names a person: two to four words, each
-/// capitalised ("Emily Chen", "Belém Tower"; not "Living room").
+/// Whether to ask Wikidata if it names a person: one to four words, each
+/// capitalised ("Zendaya", "Emily Chen", "Belém Tower"; not "Living room").
 pub fn could_be_a_name(q: &str) -> bool {
     let ws: Vec<&str> = q.split_whitespace().collect();
-    (2..=4).contains(&ws.len()) && ws.iter().all(|w| w.chars().next().is_some_and(char::is_uppercase) && w.chars().all(|c| c.is_alphabetic() || c == '-' || c == '\'' || c == '.'))
+    (1..=4).contains(&ws.len()) && ws.iter().all(|w| w.chars().next().is_some_and(char::is_uppercase) && w.chars().all(|c| c.is_alphabetic() || c == '-' || c == '\'' || c == '.'))
 }
 
-/// How well a photo answers the request (higher is better; under 0.5 is no).
+/// How well a photo answers the request (higher is better; under PASS is no).
 ///
 /// Mostly: how much of the request its title and description cover, names
 /// counting double ("Belém" matters more than "on the Tagus"). Then how much
@@ -102,17 +102,8 @@ pub fn score(q: &str, p: &Photo) -> f64 {
         return 0.0;
     }
     let content = |w: &String| w.len() >= 3 && !STOP.contains(&w.as_str());
-    // A name: capitalised, and not just the first word of a sentence.
-    let qw: Vec<(String, f64)> = q
-        .split_whitespace()
-        .enumerate()
-        .flat_map(|(k, raw)| {
-            let name = k > 0 && raw.chars().next().is_some_and(char::is_uppercase);
-            words(raw).into_iter().map(move |w| (w, if name { 2.0 } else { 1.0 }))
-        })
-        .filter(|(w, _)| content(w))
-        .collect();
-    if qw.is_empty() {
+    let (subject, rest) = subject(q);
+    if subject.is_empty() && rest.is_empty() {
         return 0.0;
     }
     let title = format!(" {} ", words(&p.title).join(" "));
@@ -122,12 +113,21 @@ pub fn score(q: &str, p: &Photo) -> f64 {
         let stem: String = w.chars().take(w.chars().count().saturating_sub(1)).collect();
         hay.contains(&format!(" {w} ")) || (w.chars().count() > 4 && hay.contains(&format!(" {stem}")))
     };
-    let total: f64 = qw.iter().map(|(_, k)| k).sum();
-    let recall = qw.iter().filter(|(w, _)| hit(&all, w)).map(|(_, k)| k).sum::<f64>() / total;
+    // The subject counts double, the rest of a long description little: "a
+    // red panda's face showing distinctive markings" is a red panda first.
+    let got = subject.iter().filter(|w| hit(&all, w)).count() as f64 * 2.0 + rest.iter().filter(|w| hit(&all, w)).count() as f64;
+    let recall = (got / (subject.len() as f64 * 2.0 + rest.len().min(2) as f64)).min(1.0);
     let tw: Vec<String> = words(&p.title).into_iter().filter(|w| content(w) && !w.chars().all(|c| c.is_ascii_digit())).collect();
     let ql = format!(" {} ", words(q).join(" "));
     let precision = if tw.is_empty() { 0.0 } else { tw.iter().filter(|w| hit(&ql, w)).count() as f64 / tw.len() as f64 };
     let mut s = recall + 0.4 * precision;
+    // What it shows is in its title: part of the subject, or failing one some word of
+    // the request. A match only in the description or categories is often
+    // something else (a pelican "near the red pandas").
+    let named = if subject.is_empty() { rest.iter().any(|w| hit(&title, w)) } else { subject.iter().any(|w| hit(&title, w)) };
+    if !named {
+        s -= 0.6;
+    }
     let aspect = p.width as f64 / p.height.max(1) as f64;
     if !(0.6..=2.2).contains(&aspect) {
         s -= 0.4;
@@ -150,9 +150,44 @@ pub fn score(q: &str, p: &Photo) -> f64 {
     s - p.rank as f64 * 0.01
 }
 
+/// Participles that end a subject ("sitting" in "Red panda sitting on a
+/// branch"); a listed word, since living, building, painting and spring end
+/// in -ing too.
+const DOING: &[&str] = &["sitting", "standing", "climbing", "sleeping", "showing", "overlooking", "winding", "looking", "running", "walking", "flying", "eating", "swimming", "hanging", "lying", "resting", "playing", "reflecting", "reflected", "featuring", "including", "holding", "wearing", "leading", "facing", "covered", "surrounded", "seen", "taken", "served", "topped", "filled", "made", "arranged", "curled", "wrapped", "perched", "lit", "set"];
+
+/// Words that say what kind of picture, not what's in it ("Map showing...",
+/// "Close-up of...").
+const KINDS: &[&str] = &["map", "diagram", "illustration", "chart", "photo", "photograph", "picture", "image", "view", "close", "closeup", "detail", "aerial", "panorama", "panoramic"];
+
+/// The request's subject (its first three words, up to the first preposition or
+/// participle, after any kind-of-picture words: "red panda" in "Close-up of a
+/// red panda's face"), and the rest of its words.
+pub fn subject(q: &str) -> (Vec<String>, Vec<String>) {
+    let ws: Vec<String> = words(q);
+    let mut k = 0;
+    while k < ws.len() && (KINDS.contains(&ws[k].as_str()) || STOP.contains(&ws[k].as_str()) || DOING.contains(&ws[k].as_str())) {
+        k += 1;
+    }
+    let content = |w: &String| w.len() >= 3 && !STOP.contains(&w.as_str()) && w != "s";
+    let mut subject = Vec::new();
+    let mut i = k;
+    while i < ws.len() && subject.len() < 3 && !STOP.contains(&ws[i].as_str()) && !DOING.contains(&ws[i].as_str()) && ws[i] != "s" {
+        if content(&ws[i]) {
+            subject.push(ws[i].clone());
+        }
+        i += 1;
+    }
+    let rest = ws.iter().enumerate().filter(|(j, w)| (*j < k || *j >= i) && content(w) && !KINDS.contains(&w.as_str())).map(|(_, w)| w.clone()).collect();
+    (subject, rest)
+}
+
+/// The score a photo needs: most of the request, in its title.
+const PASS: f64 = 0.7;
+
 /// The best photo among the candidates, if one is good enough.
 pub fn best(q: &str, mut found: Vec<Photo>) -> Option<(f64, Photo)> {
-    found.retain(|p| !(p.creator == "Unknown author" && p.license.starts_with("CC BY")));
+    // CC BY needs an author to credit.
+    found.retain(|p| !(p.creator.to_lowercase().starts_with("unknown") && p.license.starts_with("CC BY")));
     let mut scored: Vec<(f64, Photo)> = found.into_iter().map(|p| (score(q, &p), p)).collect();
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     if std::env::var("HMEDIA_DEBUG").is_ok() {
@@ -160,7 +195,7 @@ pub fn best(q: &str, mut found: Vec<Photo>) -> Option<(f64, Photo)> {
             eprintln!("  {s:.2}  {} | {} | {}x{}", p.source, p.title.chars().take(70).collect::<String>(), p.width, p.height);
         }
     }
-    scored.into_iter().find(|(s, _)| *s >= 0.5)
+    scored.into_iter().find(|(s, _)| *s >= PASS)
 }
 
 /// Searches Commons with the whole request and with its subject (its first
@@ -172,8 +207,20 @@ pub async fn find(http: &reqwest::Client, alt: &str) -> Result<Option<Photo>, St
     if refuse(&q).is_some() {
         return Ok(None);
     }
-    if could_be_a_name(&q) && search::is_person(http, &q).await.unwrap_or(true) {
-        return Ok(None);
+    // Something that reads like a name gets a photo only when it's a known
+    // thing: a fictional designer must never get a stranger's face.
+    if could_be_a_name(&q) {
+        let ok = match search::kind_of(http, &q).await {
+            Ok(search::Kind::Thing) => true,
+            Ok(search::Kind::Person) | Err(_) => false,
+            Ok(search::Kind::Unknown) => {
+                let first = q.split_whitespace().next().unwrap_or("");
+                matches!(search::is_given_name(http, first).await, Ok(false))
+            }
+        };
+        if !ok {
+            return Ok(None);
+        }
     }
     let drawings = words(&q).iter().any(|w| w == "diagram" || w == "illustration");
     let ws: Vec<&str> = q.split_whitespace().collect();
@@ -228,14 +275,19 @@ mod tests {
             assert!(refuse(&query(alt)).is_none(), "{alt}");
         }
         assert_eq!(query("Step 2: Add eggs and vanilla"), "Add eggs and vanilla");
-        assert!(could_be_a_name("Emily Chen") && could_be_a_name("Belém Tower") && !could_be_a_name("Living room"));
+        assert_eq!(subject("Close-up of a red panda's face showing its markings").0, ["red", "panda"]);
+        assert_eq!(subject("Map showing red panda range in the Himalayas").0, ["red", "panda", "range"]);
+        assert_eq!(subject("Belém Tower on the Tagus").0, ["belem", "tower"]);
+        assert_eq!(subject("Sunny living room with large windows").0, ["sunny", "living", "room"]);
+        assert!(could_be_a_name("Emily Chen") && could_be_a_name("Belém Tower") && could_be_a_name("Zendaya") && !could_be_a_name("Living room"));
     }
 
     #[test]
     fn a_photo_has_to_match() {
-        assert!(score("Belém Tower", &photo("Torre de Belém Lisboa Belém Tower", 1280, 900)) >= 0.5);
-        assert!(score("Chicken parmesan", &photo("Mmm... Chicken Parmesan dinner", 1024, 678)) >= 0.5);
-        assert!(score("Chicken parmesan", &photo("Sunset over the bay", 1024, 678)) < 0.5);
+        assert!(score("Belém Tower", &photo("Torre de Belém Lisboa Belém Tower", 1280, 900)) >= PASS);
+        assert!(score("Chicken parmesan", &photo("Mmm... Chicken Parmesan dinner", 1024, 678)) >= PASS);
+        assert!(score("Chicken parmesan", &photo("Sunset over the bay", 1024, 678)) < PASS);
+        assert!(score("Red panda sitting on a tree branch", &photo("Pelican sitting on a tree branch", 1280, 900)) < PASS);
         // Too small, too thin, or a map when a photo was asked for.
         assert_eq!(score("Belém Tower", &photo("Belém Tower", 320, 200)), 0.0);
         assert!(score("Belém Tower", &photo("Belém Tower map", 1280, 900)) < score("Belém Tower", &photo("Belém Tower", 1280, 900)));

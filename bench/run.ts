@@ -16,6 +16,7 @@ import { promptHash, systemPrompt as oursPrompt } from "../prompt/prompt.ts";
 import { buildCatalog } from "../spec/catalog.ts";
 import { DEVICE_BRIEFS } from "./briefs/device.ts";
 import { PACK_BRIEFS } from "./briefs/packs.ts";
+import { VISUAL_BRIEFS } from "./briefs/visual.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, ".vendor");
@@ -40,13 +41,15 @@ const CONCURRENCY = Number(process.env.BENCH_CONCURRENCY) || 6;
 const ONLY = process.env.BENCH_ONLY?.split(",").map((s) => s.trim());
 // BENCH_PACKS=device adds packs to our catalog; BENCH_BRIEFS=device runs our
 // own device briefs instead of generative-ui-bench's (or both: bench,device);
-// BENCH_BRIEFS=pack:data runs a pack's eight briefs (bench/briefs/packs.ts).
+// BENCH_BRIEFS=pack:data runs a pack's eight briefs (bench/briefs/packs.ts),
+// BENCH_BRIEFS=visual the photo briefs (bench/briefs/visual.ts).
 const PACKS = process.env.BENCH_PACKS?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
 const SOURCES = (process.env.BENCH_BRIEFS ?? "bench").split(",").map((s) => s.trim());
 type Brief = { name: string; reqs: number; prompt: string };
 const ALL: Brief[] = [
   ...(SOURCES.includes("bench") ? SCENARIOS : []),
   ...(SOURCES.includes("device") ? DEVICE_BRIEFS : []),
+  ...(SOURCES.includes("visual") ? VISUAL_BRIEFS : []),
   ...SOURCES.filter((s) => s.startsWith("pack:")).flatMap((s) => PACK_BRIEFS[s.slice(5)] ?? []),
 ];
 const BRIEFS: Brief[] = ONLY ? ALL.filter((s) => ONLY.includes(s.name)) : ALL;
