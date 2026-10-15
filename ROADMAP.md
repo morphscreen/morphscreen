@@ -73,7 +73,7 @@ Close the correctness gap before the format is frozen into Rust.
 |---|---|---|---|---|
 | A1 | Stop the stray `</Card>` (our most common error): find the pattern in the raws, try a prompt rule and an example change | The winner cuts stray closes on a fresh run with no other axis worse | 2 days | done: V2 prompt, no wrapper Card; stray closes gone on a fresh run (core v0.4) |
 | A2 | Rerun the DeepSeek pilot's blank answers with reasoning off | Blanks at or below OpenUI's; if so, reasoning off becomes the API default for that model | 1 day | blocked: needs paid OpenRouter credit (the $40 is spent) |
-| A3 | Full generative-ui-bench run: 46 briefs x 4, both formats, DeepSeek V4 Flash and Nemotron (needs model credit; the first pilot cost about $40) | Raws committed, scored, on the scoreboard | 1 day | done with Nemotron 3 Ultra (46 x 4, core v0.5): 81.5% vs 81.0%, 25 vs 26 briefs valid every time; DeepSeek needs credit (A2) |
+| A3 | Full generative-ui-bench run: 46 briefs x 4, both formats, DeepSeek V4 Flash and Nemotron (needs model credit; the first pilot cost about $40) | Raws committed, scored, on the scoreboard | 1 day | done with Nemotron 3 Ultra (46 x 4, core v0.6): 89.7% vs 81.0%, 32 vs 26 briefs valid every time (v0.5 was 81.5%, 25 vs 26); DeepSeek needs credit (A2) |
 | A4 | Small-model baseline: Gemma 4 26B or the closest available, both formats (published numbers put OpenUI Lang between 30% and 50% valid there) | Measured and on the scoreboard | 1 day | done with Nemotron 3 Nano 30B-A3B (Gemma's free endpoint was rate-limited): 70.7% vs 31.5%, 0 vs 4 blank |
 | A5 | Action protocol v1: what a client sends back on form submit or button press (values, files as uploads, location as coordinates) and how that becomes the next model turn | Spec section written, with example exchanges | 1 day | done: spec/format.md, "Actions" |
 | A6 | Streaming op protocol v1: open, text, close, diag as JSON lines over SSE; finished nodes never change; ids by position | Spec section written; the TypeScript reference emits it | 1 day | done: spec/format.md, "Op stream" (the Rust core emits it; TypeScript reference for verdicts) |
@@ -210,7 +210,7 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | Axis | Today (2026-10-15) | Target at release |
 |---|---|---|
 | System prompt tokens | ahead (1,121 vs 14,041 for the chat library, 5,017 for the benchmark's) | ahead |
-| Validity, full benchmark, Nemotron 3 Ultra | ahead (81.5% vs 81.0%); briefs valid every time behind (25 vs 26 of 46) | ahead |
+| Validity, full benchmark, Nemotron 3 Ultra | ahead (89.7% vs 81.0% on core v0.6; briefs valid every time 32 vs 26 of 46) | ahead |
 | Validity, full benchmark, DeepSeek V4 Flash | behind (91.9% vs 94.4%, v0.1 prompt; rerun needs credit) | ahead |
 | Validity, small open model | ahead (70.7% vs 31.5%, Nemotron 3 Nano 30B-A3B) | ahead |
 | Blank answers | even on Nemotron (0 vs 0), ahead on the small model (0 vs 4), behind on the DeepSeek pilot (6 vs 3) | at most equal |

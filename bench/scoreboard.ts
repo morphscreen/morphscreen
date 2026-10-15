@@ -73,8 +73,8 @@ function benchRows(label: string, model: string, note: string) {
   const mean = (rs: Result[]) => Math.round(rs.reduce((a, r) => a + r.textTokens, 0) / rs.length);
   rows.push({ axis: `Answer tokens, ${model} (mean)`, ours: n(mean(o)), openui: n(mean(t)), winner: lower(mean(o), mean(t)), how: "o200k on the answer text" });
 }
-const latest = existsSync(join(here, "results/nemotron-full-v05.json")) ? "nemotron-full-v05" : "nemotron-full-v04";
-benchRows(latest, "Nemotron 3 Ultra, 46 briefs x 4", `generative-ui-bench rules; ours prompt ${latest.slice(-3)}, OpenUI's benchmark prompt`);
+const latest = ["nemotron-full-v06", "nemotron-full-v05", "nemotron-full-v04"].find((l) => existsSync(join(here, `results/${l}.json`)))!;
+benchRows(latest, "Nemotron 3 Ultra, 46 briefs x 4", `generative-ui-bench rules; ours prompt ${latest.slice(-3)}, OpenUI's benchmark prompt (its answers from the v05 run; its prompt didn't change)`);
 const small = existsSync(join(here, "results/nano30-v05.json")) ? "nano30-v05" : "nano30-v04";
 benchRows(small, "small model (Nemotron 3 Nano 30B-A3B), 46 x 2", "the closest free model to Gemma 4 26B (Gemma's free endpoint was rate-limited upstream)");
 benchRows("deepseekflash", "DeepSeek V4 Flash pilot", "our v0.1 prompt, from before the credit ran out; a rerun needs paid credit");
