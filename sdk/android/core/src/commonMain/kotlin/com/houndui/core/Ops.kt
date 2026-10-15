@@ -39,6 +39,8 @@ sealed interface NodeData {
     data class Items(val items: List<List<Span>>) : NodeData
     data class Images(val images: List<GalleryImage>) : NodeData
     data class Align(val right: List<Boolean>) : NodeData
+    /** Worked out by the core: a Math formula as Unicode, a QR code's rows ("1" dark). */
+    data class Lines(val lines: List<String>) : NodeData
 }
 
 sealed interface Op {
@@ -89,6 +91,7 @@ internal fun decodeData(v: JsonElement?): NodeData? {
         return NodeData.Images(imgs.mapNotNull { (it as? JsonObject)?.let { o -> GalleryImage(o.s("src"), o.s("alt")) } })
     }
     (d["align"] as? JsonArray)?.let { a -> return NodeData.Align(a.map { it.str() == "right" }) }
+    (d["lines"] as? JsonArray)?.let { a -> return NodeData.Lines(a.map { it.str() ?: "" }) }
     return null
 }
 

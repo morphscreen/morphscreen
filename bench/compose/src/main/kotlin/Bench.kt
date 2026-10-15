@@ -41,7 +41,7 @@ private fun content(answer: Answer): @androidx.compose.runtime.Composable () -> 
 class Run(val ms: Double, val answer: Answer, val scene: ImageComposeScene)
 
 fun stream(text: String): Run {
-    val answer = Answer(listOf("device"))
+    val answer = Answer(listOf("data", "commerce", "scheduling", "media", "docs", "inputs", "device"))
     val scene = ImageComposeScene(WIDTH_DP * 2, 2400, density, content = content(answer))
     var ms = 0.0
     var t = 0L

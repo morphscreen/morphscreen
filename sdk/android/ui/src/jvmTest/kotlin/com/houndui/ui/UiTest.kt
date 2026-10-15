@@ -39,6 +39,44 @@ class UiTest {
         }
     }
 
+    /** Every pack component streams in and lays out; Math and QR arrive worked out by the core. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun everyPackComponentRenders() {
+        val text = File(System.getProperty("houndui.raw")).resolve("../../test/fixtures/packs-all.md").readText()
+        val packs = listOf("data", "commerce", "scheduling", "media", "docs", "inputs", "device")
+        val a = Answer(packs)
+        val scene = ImageComposeScene(1520, 1600, Density(2f)) { AnswerView(a, Modifier.width(760.dp)) }
+        text.chunked(40).forEach { a.push(it); scene.render() }
+        a.finish()
+        scene.render()
+        assertTrue(a.complete)
+        assertTrue(scene.calculateContentSize().height > 4000)
+        fun all(n: com.houndui.core.UINode): List<com.houndui.core.UINode> = listOf(n) + n.children.flatMap(::all)
+        val nodes = all(a.root)
+        assertEquals(PACK_COMPONENTS, nodes.map { it.type }.filter { it in PACK_COMPONENTS }.toSet())
+        val math = nodes.first { it.type == "Math" }.data as com.houndui.core.NodeData.Lines
+        assertEquals("Eₖ = 1/2 m v²", math.lines[0])
+        val qr = nodes.first { it.type == "QR" }.data as com.houndui.core.NodeData.Lines
+        assertTrue(qr.lines.size >= 21 && qr.lines.all { it.length == qr.lines.size })
+        scene.close()
+        a.close()
+    }
+
+    @Test
+    fun packHelpers() {
+        assertEquals("20 Oct 2026, 18:00", readableWhen("2026-10-20T18:00"))
+        assertEquals("next week", readableWhen("next week"))
+        assertEquals("2021" to "First customers", timelineParts("2021: First customers"))
+        assertEquals("" to "No date here", timelineParts("No date here"))
+        assertEquals(1_792_022_400_000, parseWhenMillis("2026-10-15T00:00"))
+        assertEquals("YouTube", embedHost("https://www.youtube.com/watch?v=x"))
+        assertEquals(null, embedHost("https://evil.example/x"))
+        val t = treeEntries(listOf(listOf("src/", "main.rs"), listOf("src/", "lib.rs"), listOf("Cargo.toml")))
+        assertEquals(listOf("src/", "main.rs", "lib.rs", "Cargo.toml"), t.map { it.name })
+        assertEquals(listOf(true, false, false, false), t.map { it.folder })
+    }
+
     @Test
     fun columnsPlanMatchesTheHtml() {
         fun plan(body: String) = columnsPlan(answer("<Columns>\n$body</Columns>\n").root.children[0].children)

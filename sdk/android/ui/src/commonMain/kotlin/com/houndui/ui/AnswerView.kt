@@ -60,6 +60,8 @@ sealed interface FieldValue {
     /** Files and photos as URIs (content:// on Android, file:// on desktop). */
     data class Files(val uris: List<String>) : FieldValue
     data class Location(val lat: Double, val lng: Double, val accuracy: Double) : FieldValue
+    /** A drawing (a signature) as PNG bytes. */
+    class Image(val png: ByteArray) : FieldValue
 }
 
 /** An app's own component: its attributes and the text the model put inside. */
@@ -100,6 +102,9 @@ fun AnswerView(
     }
 }
 
+/** Components that sit in a row of buttons. */
+internal val BUTTONS = setOf("Button", "AddToCalendar", "Share")
+
 /** A node's children, with consecutive Buttons in one row. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -107,9 +112,9 @@ internal fun Children(nodes: List<UINode>, spacing: Dp = 16.dp, modifier: Modifi
     Column(modifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
         var i = 0
         while (i < nodes.size) {
-            if (nodes[i].type == "Button") {
+            if (nodes[i].type in BUTTONS) {
                 var j = i
-                while (j < nodes.size && nodes[j].type == "Button") j++
+                while (j < nodes.size && nodes[j].type in BUTTONS) j++
                 val run = nodes.subList(i, j)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (b in run) androidx.compose.runtime.key(b.id) { NodeView(b) }
@@ -153,6 +158,7 @@ internal fun NodeView(node: UINode) {
         "Button" -> ButtonView(node)
         "Map" -> MapBlock(node)
         "Camera", "Scan", "Location", "File" -> DeviceField(node)
+        in PACK_COMPONENTS -> PackView(node)
         else -> {
             val make = LocalCustom.current[node.type]
             if (make != null) make(CustomProps(node.attrs, plainText(node.spans), node)) else Facts(node)

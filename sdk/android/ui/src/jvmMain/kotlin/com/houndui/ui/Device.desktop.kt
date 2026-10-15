@@ -72,7 +72,7 @@ internal actual fun DeviceField(node: UINode) {
 }
 
 /** The system file dialog, filtered by the field's accept list. */
-private fun pick(accept: List<String>, multiple: Boolean): List<File> {
+internal fun pick(accept: List<String>, multiple: Boolean): List<File> {
     val d = FileDialog(null as Frame?, "Choose", FileDialog.LOAD)
     d.isMultipleMode = multiple
     val exts = accept.flatMap {
