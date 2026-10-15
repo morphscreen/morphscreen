@@ -207,24 +207,27 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | J4 | API v1 and SDK 1.0 with a deprecation policy | Tagged and published | 1 day | todo |
 | J5 | Launch posts in your voice: Show HN, Product Hunt, X, LinkedIn, and the communities where AI app developers are | Posted | 2 days | todo |
 
-| Axis | Today | Target at release |
+| Axis | Today (2026-10-15) | Target at release |
 |---|---|---|
-| System prompt tokens | ahead (1,048 vs 14,041) | ahead |
-| Validity, full benchmark, DeepSeek V4 Flash | behind (91.9% vs 94.4%, old prompt) | ahead |
-| Validity, small open model | not measured | ahead |
-| Blank answers | behind (6 vs 3) | at most equal |
-| Answer tokens | ahead (about half) | ahead |
-| Download to show an answer | ahead (5 KB vs 787 KB) | ahead |
-| Parse and streaming cost | ahead (prototype) | at least 5x faster (Rust) |
-| Memory while streaming | not measured | ahead |
-| Time to first component, through the API | not measured | ahead of Thesys's API |
-| Layout shifts while streaming | not measured | zero |
-| Accessibility | not measured | zero axe violations |
+| System prompt tokens | ahead (1,121 vs 14,041 for the chat library, 5,017 for the benchmark's) | ahead |
+| Validity, full benchmark, Nemotron 3 Ultra | ahead (81.5% vs 81.0%); briefs valid every time behind (25 vs 26 of 46) | ahead |
+| Validity, full benchmark, DeepSeek V4 Flash | behind (91.9% vs 94.4%, v0.1 prompt; rerun needs credit) | ahead |
+| Validity, small open model | ahead (70.7% vs 31.5%, Nemotron 3 Nano 30B-A3B) | ahead |
+| Blank answers | even on Nemotron (0 vs 0), ahead on the small model (0 vs 4), behind on the DeepSeek pilot (6 vs 3) | at most equal |
+| Answer tokens | ahead | ahead |
+| Download to show an answer | ahead (about 158 KB brotli with the WASM core vs 787 KB) | ahead |
+| Parse and streaming cost | ahead: streaming all briefs 9.1 ms vs 1,190 ms (130x); a finished answer parsed whole only 5.2 vs 5.8 ms (WASM) | at least 5x faster (Rust) |
+| Memory while streaming | ahead (18x vs 52x the answer's size) | ahead |
+| Time to first component, through the API | not measured (needs G) | ahead of Thesys's API |
+| Layout shifts while streaming | ahead (0.010 vs 0.914) | zero |
+| Accessibility | ahead (0 vs 610 axe violations) | zero axe violations |
 | Blind preference between screenshots | not measured | at least 50% |
-| Platforms | even today | web, HTML, iOS, Android vs React |
-| Device features | ahead (26 of 26 vs 0) | ahead |
-| Components | behind (30 vs 84) | ahead, counted the same way |
-| Cost per 1,000 responses, same model | not measured | ahead |
+| Platforms | ahead: HTML, web, SwiftUI, Compose (desktop; Android build pending) vs React and a Swift port in review | web, HTML, iOS, Android vs React |
+| Native rendering (SwiftUI) | ahead (1.7 s vs 23.5 s main thread; 0 vs 1 crash) | ahead |
+| Device features | ahead | ahead |
+| Components | ahead counted the same way (66 vs 63 standalone; 68 vs 84 with parts) | ahead, counted the same way |
+| Pack briefs | ahead so far (93.3% vs 78.3% valid; runs still finishing) | ahead |
+| Cost per 1,000 responses, same model | not measured (needs G and K4) | ahead |
 
 ## Phase K: business and legal (alongside, from week 1)
 
