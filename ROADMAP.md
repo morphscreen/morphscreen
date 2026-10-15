@@ -145,7 +145,7 @@ all four platforms with screenshots reviewed.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| F1 | data pack: KeyValue, Timeline, Gauge, Heatmap, Funnel, Sparkline, Tree | Gated and on all platforms | 3 days | done: 7 components; HTML, SwiftUI, Compose (Android build waits on E1); gate and briefs on the scoreboard |
+| F1 | data pack: KeyValue, Timeline, Gauge, Heatmap, Funnel, Sparkline, Tree | Gated and on all platforms | 3 days | done: 7 components; HTML, SwiftUI, Compose (Android build waits on E1). Gate with all 7 packs: validity holds (88.0% vs 87.0% without packs, same repeats) but 60 of 92 regular answers used a pack component unasked, so "none unasked" fails as written; packs are opt-in per app, so the rule may be too strict (your call) |
 | F2 | commerce pack: Product, Plan, Cart, Rating, Compare, Price | Gated and on all platforms | 3 days | done: 6 components; HTML, SwiftUI, Compose (Android build waits on E1) |
 | F3 | scheduling pack: Calendar, Event, TimeSlots, Agenda, Countdown | Gated and on all platforms | 3 days | done: 5 components; HTML, SwiftUI, Compose (Android build waits on E1) |
 | F4 | media pack: Video, Audio, Embed (allow-listed hosts only), Carousel | Gated and on all platforms | 2 days | done: 4 components; embeds load only on request |
@@ -226,7 +226,7 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | Native rendering (SwiftUI) | ahead (1.7 s vs 23.5 s main thread; 0 vs 1 crash) | ahead |
 | Device features | ahead | ahead |
 | Components | ahead counted the same way (66 vs 63 standalone; 68 vs 84 with parts) | ahead, counted the same way |
-| Pack briefs | ahead so far (93.3% vs 78.3% valid; runs still finishing) | ahead |
+| Pack briefs | ahead (92.9% vs 80.4% valid, 112 answers; 65,875 vs 124,582 answer tokens) | ahead |
 | Cost per 1,000 responses, same model | not measured (needs G and K4) | ahead |
 
 ## Phase K: business and legal (alongside, from week 1)
