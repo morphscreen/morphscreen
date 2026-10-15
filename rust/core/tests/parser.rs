@@ -239,3 +239,10 @@ fn code_is_kept_as_written_fenced_or_not() {
     // Streamed a character at a time it's the same.
     assert_eq!(parse("<Code file=\"app.tsx\">\nconst a = <Card title=\"x\" />;\nfn f() -> Promise<void> {}\n</Code>\n", 1, &["docs"]).0, plain.0);
 }
+
+#[test]
+fn a_quote_escaped_json_style_belongs_to_the_value() {
+    let (tree, v) = parse("<Radio label=\"Size\" options=\"Small (10\\\") | Large (14\\\")\" />\n", usize::MAX, &[]);
+    assert!(v.complete, "{:?}", v.errs);
+    assert!(tree.contains(r#""options":"Small (10\") | Large (14\")""#), "{tree}");
+}

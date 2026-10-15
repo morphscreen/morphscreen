@@ -191,9 +191,11 @@ function readOpenTag(
     while (i < src.length && src[i] === " ") i++;
     const q = src[i];
     if (q === '"' || q === "'") {
-      const end = src.indexOf(q, i + 1);
-      if (end < 0) return null;
-      attrs[key[0]] = src.slice(i + 1, end);
+      // A quote escaped JSON-style (12\" for inches) belongs to the value.
+      let end = i + 1;
+      while (end < src.length && !(src[end] === q && src[end - 1] !== "\\")) end++;
+      if (end >= src.length) return null;
+      attrs[key[0]] = src.slice(i + 1, end).replaceAll(`\\${q}`, q);
       i = end + 1;
     } else if (q === "{") {
       // JSX-style {value}: accepted and unwrapped.

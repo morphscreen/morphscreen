@@ -101,13 +101,18 @@ pub fn read_open_tag(src: &str, start: usize) -> TagRead {
         }
         let Some(&q) = b.get(i) else { return TagRead::Incomplete };
         if q == b'"' || q == b'\'' {
-            match src[i + 1..].find(q as char) {
-                None => return TagRead::Incomplete,
-                Some(p) => {
-                    set(&mut attrs, &key, Some(src[i + 1..i + 1 + p].to_string()));
-                    i = i + 1 + p + 1;
-                }
+            // A quote escaped JSON-style (12\" for inches) belongs to the value.
+            let mut j = i + 1;
+            while j < b.len() && !(b[j] == q && b[j - 1] != b'\\') {
+                j += 1;
             }
+            if j >= b.len() {
+                return TagRead::Incomplete;
+            }
+            let raw = &src[i + 1..j];
+            let v = if q == b'"' { raw.replace("\\\"", "\"") } else { raw.replace("\\'", "'") };
+            set(&mut attrs, &key, Some(v));
+            i = j + 1;
         } else if q == b'{' {
             match src[i + 1..].find('}') {
                 None => return TagRead::Incomplete,
