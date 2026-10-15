@@ -15,6 +15,7 @@ export type Tokens = {
   space: Record<string, number | string>;
   radius: Record<string, number | string>;
   motion: { fast: number; base: number; slow: number; ease: number[] };
+  heat: Record<"light" | "dark" | "mono", number>;
   color: Record<"light" | "dark" | "mono", Record<string, string | string[]>>;
 };
 
@@ -30,9 +31,10 @@ const header = (c: string) => `${c} Generated from spec/tokens.json by \`node sp
 
 function css(): string {
   const t = tokens;
-  const vars = (p: Record<string, string | string[]>) => [
+  const vars = (p: Record<string, string | string[]>, name: "light" | "dark" | "mono") => [
     ...colorKeys.map((k) => `--${kebab(k)}: ${p[k]};`),
     ...(p.series as string[]).map((c, i) => `--c${i + 1}: ${c};`),
+    `--heat-max: ${Math.round(t.heat[name] * 100)}%;`,
   ];
   const block = (sel: string, lines: string[], indent = "") => `${indent}${sel} {\n${lines.map((l) => `${indent}  ${l}`).join("\n")}\n${indent}}\n`;
   const base = [
@@ -43,21 +45,21 @@ function css(): string {
     ...steps().map(([k, s]) => `--t-${k}: ${s.size}px; --lh-${k}: ${s.line}px;`),
     `--dur-fast: ${t.motion.fast}ms; --dur: ${t.motion.base}ms; --dur-slow: ${t.motion.slow}ms;`,
     `--ease: cubic-bezier(${t.motion.ease.join(", ")});`,
-    ...vars(t.color.light),
+    ...vars(t.color.light, "light"),
   ];
   return (
     header("/*").replace("\n", " */\n") +
     block(":root", base) +
-    `@media (prefers-color-scheme: dark) {\n${block(':root:not([data-theme="light"]):not([data-theme="mono"])', vars(t.color.dark), "  ")}}\n` +
-    block(':root[data-theme="dark"]', vars(t.color.dark)) +
-    block(':root[data-theme="mono"]', vars(t.color.mono))
+    `@media (prefers-color-scheme: dark) {\n${block(':root:not([data-theme="light"]):not([data-theme="mono"])', vars(t.color.dark, "dark"), "  ")}}\n` +
+    block(':root[data-theme="dark"]', vars(t.color.dark, "dark")) +
+    block(':root[data-theme="mono"]', vars(t.color.mono, "mono"))
   );
 }
 
 function swift(): string {
   const t = tokens;
-  const palette = (name: string, p: Record<string, string | string[]>) =>
-    `    static let ${name} = Palette(\n${colorKeys.map((k) => `        ${k}: 0x${hex(p[k] as string)},`).join("\n")}\n        series: [${(p.series as string[]).map((c) => `0x${hex(c)}`).join(", ")}]\n    )`;
+  const palette = (name: "light" | "dark" | "mono", p: Record<string, string | string[]>) =>
+    `    static let ${name} = Palette(\n${colorKeys.map((k) => `        ${k}: 0x${hex(p[k] as string)},`).join("\n")}\n        series: [${(p.series as string[]).map((c) => `0x${hex(c)}`).join(", ")}],\n        heatMax: ${t.heat[name]}\n    )`;
   return `${header("//")}
 import SwiftUI
 
@@ -65,6 +67,8 @@ enum Tokens {
     struct Palette {
 ${colorKeys.map((k) => `        let ${k}: UInt32`).join("\n")}
         let series: [UInt32]
+        /// The strongest tint a heatmap cell gets, so its text stays readable.
+        let heatMax: Double
     }
 
 ${palette("light", t.color.light)}
@@ -92,8 +96,8 @@ ${steps().map(([k, s]) => `        static let ${k}: Font = ${s.apple === "footno
 
 function kotlin(): string {
   const t = tokens;
-  const palette = (name: string, p: Record<string, string | string[]>) =>
-    `    val ${name} = Palette(\n${colorKeys.map((k) => `        ${k} = 0xFF${hex(p[k] as string)},`).join("\n")}\n        series = listOf(${(p.series as string[]).map((c) => `0xFF${hex(c)}`).join(", ")}),\n    )`;
+  const palette = (name: "light" | "dark" | "mono", p: Record<string, string | string[]>) =>
+    `    val ${name} = Palette(\n${colorKeys.map((k) => `        ${k} = 0xFF${hex(p[k] as string)},`).join("\n")}\n        series = listOf(${(p.series as string[]).map((c) => `0xFF${hex(c)}`).join(", ")}),\n        heatMax = ${t.heat[name]}f,\n    )`;
   return `${header("//")}
 package com.houndui.ui
 
@@ -107,6 +111,8 @@ internal object Tokens {
     class Palette(
 ${colorKeys.map((k) => `        val ${k}: Long,`).join("\n")}
         val series: List<Long>,
+        /** The strongest tint a heatmap cell gets, so its text stays readable. */
+        val heatMax: Float,
     )
 
 ${palette("light", t.color.light)}

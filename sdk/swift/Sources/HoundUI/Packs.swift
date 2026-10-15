@@ -203,6 +203,10 @@ struct Arc: Shape {
 
 struct HeatmapView: View {
     let node: UINode
+    @Environment(\.colorScheme) private var scheme
+    /// The strongest tint a cell gets in this palette, so its text stays readable.
+    private var heatMax: Double { Theme.monochrome ? Tokens.mono.heatMax : scheme == .dark ? Tokens.dark.heatMax : Tokens.light.heatMax }
+
     var body: some View {
         let (cols, rows) = tableData(node)
         let values = rows.flatMap { $0.dropFirst().compactMap(chartNumber) }
@@ -223,7 +227,7 @@ struct HeatmapView: View {
                                     .foregroundColor(Theme.ink)
                                     .frame(minWidth: 52, minHeight: 30)
                                     // Capped so the ink stays readable on the darkest cell.
-                                    .background(Theme.series[0].opacity(0.06 + f * 0.59))
+                                    .background(Theme.series[0].opacity(0.06 + f * (heatMax - 0.06)))
                             }
                         }
                     }

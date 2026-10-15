@@ -30,6 +30,8 @@ data class HoundColors(
     val infoBg: Color,
     /** Chart series, in order. */
     val series: List<Color>,
+    /** The strongest tint a heatmap cell gets, so its text stays readable. */
+    val heatMax: Float = 0.65f,
 ) {
     /** (foreground, background) for a tone. */
     fun tone(t: String?): Pair<Color, Color> = when (t) {
@@ -48,6 +50,7 @@ data class HoundColors(
             good = Color(p.good), goodBg = Color(p.goodBg), warn = Color(p.warn), warnBg = Color(p.warnBg),
             bad = Color(p.bad), badBg = Color(p.badBg), info = Color(p.info), infoBg = Color(p.infoBg),
             series = p.series.map { Color(it) },
+            heatMax = p.heatMax,
         )
 
         // spec/tokens.json's palettes (Tokens.kt, generated).

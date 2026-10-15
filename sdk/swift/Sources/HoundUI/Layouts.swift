@@ -12,9 +12,10 @@ struct ColumnsLayout: Layout {
     var minWidth: CGFloat
     var spacing: CGFloat = 12
 
-    private func rows(count: Int, width: CGFloat) -> [Range<Int>] {
+    func rows(count: Int, width: CGFloat) -> [Range<Int>] {
         var per = max(1, perRow)
-        if minWidth > 0 { per = min(per, max(1, Int((width + spacing) / (minWidth + spacing)))) }
+        // SwiftUI can offer an infinite width (when it asks for the ideal size): no limit then.
+        if minWidth > 0, width.isFinite { per = min(per, max(1, Int((width + spacing) / (minWidth + spacing)))) }
         let rowCount = Int((Double(count) / Double(per)).rounded(.up))
         guard rowCount > 0 else { return [] }
         var out: [Range<Int>] = []
@@ -28,7 +29,7 @@ struct ColumnsLayout: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 700
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 700
         var height: CGFloat = 0
         for (k, row) in rows(count: subviews.count, width: width).enumerated() {
             let w = (width - spacing * CGFloat(row.count - 1)) / CGFloat(row.count)

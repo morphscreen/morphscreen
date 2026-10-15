@@ -125,6 +125,14 @@ final class FormTests: XCTestCase {
         XCTAssertEqual(parseInline("plain"), [.text("plain")])
     }
 
+    func testColumnsSurviveAnInfiniteWidth() {
+        // SwiftUI offers an infinite width when it asks for an ideal size; that used to trap.
+        let layout = ColumnsLayout(perRow: 3, minWidth: 200)
+        XCTAssertEqual(layout.rows(count: 6, width: .infinity), [0..<3, 3..<6])
+        XCTAssertEqual(layout.rows(count: 6, width: 500), [0..<2, 2..<4, 4..<6])
+        XCTAssertEqual(layout.rows(count: 6, width: 390).count, 6)
+    }
+
     func testIDsAndDashesKeepTogether() {
         let j = "\u{2060}"
         XCTAssertEqual(keepIDs("Order WO-2025 shipped"), "Order WO-\(j)2025 shipped")

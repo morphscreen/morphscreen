@@ -33,6 +33,10 @@ for (const name of ["light", "dark", "mono"] as const) {
     for (const fg of ["ink", "ink2", "ink3"]) for (const bg of [...grounds, ...tones.map((t) => `${t}Bg`)]) check(fg, bg);
     // A tone's color as text: on its own tint (badges) and on plain surfaces (a stat's change).
     for (const t of tones) for (const bg of [`${t}Bg`, ...grounds]) check(t, bg);
+    // The strongest heatmap cell: the first series color mixed into the surface.
+    const mix = (a: string, b: string, t: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, "0")).join("");
+    const heat = mix((tokens.color[name].series as string[])[0], p.surface, tokens.heat[name]);
+    if (contrast(p.ink, heat) < 4.5) fails.push(`ink on the strongest heatmap cell: ${contrast(p.ink, heat).toFixed(2)}`);
     assert.deepEqual(fails, []);
   });
 }

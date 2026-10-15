@@ -22,6 +22,8 @@ enum Tokens {
         let info: UInt32
         let infoBg: UInt32
         let series: [UInt32]
+        /// The strongest tint a heatmap cell gets, so its text stays readable.
+        let heatMax: Double
     }
 
     static let light = Palette(
@@ -42,7 +44,8 @@ enum Tokens {
         badBg: 0xFBE8E6,
         info: 0x2F5BD3,
         infoBg: 0xEAF0FC,
-        series: [0x2F5BD3, 0x1E9E8F, 0xD08A1E, 0xB54A7A, 0x6B6FD4, 0x7B8794, 0x5F8F2E, 0xC25A35]
+        series: [0x2F5BD3, 0x1E9E8F, 0xD08A1E, 0xB54A7A, 0x6B6FD4, 0x7B8794, 0x5F8F2E, 0xC25A35],
+        heatMax: 0.65
     )
     static let dark = Palette(
         page: 0x101113,
@@ -62,7 +65,8 @@ enum Tokens {
         badBg: 0x2C1716,
         info: 0x8AA6FF,
         infoBg: 0x172035,
-        series: [0x7D9CFF, 0x4FC7B8, 0xE6AC4F, 0xE07FAC, 0xA3A6F5, 0x9AA4AE, 0x9BCB68, 0xEC8B66]
+        series: [0x7D9CFF, 0x4FC7B8, 0xE6AC4F, 0xE07FAC, 0xA3A6F5, 0x9AA4AE, 0x9BCB68, 0xEC8B66],
+        heatMax: 0.55
     )
     static let mono = Palette(
         page: 0xFAFAF9,
@@ -82,7 +86,8 @@ enum Tokens {
         badBg: 0xECEBE8,
         info: 0x4A4E55,
         infoBg: 0xF4F4F2,
-        series: [0x18191B, 0x6B6E73, 0xA3A6AA, 0xC9CBCE, 0x3F4246, 0x8A8D91, 0x55585C, 0xB4B6B9]
+        series: [0x18191B, 0x6B6E73, 0xA3A6AA, 0xC9CBCE, 0x3F4246, 0x8A8D91, 0x55585C, 0xB4B6B9],
+        heatMax: 0.5
     )
 
     // Spacing scale and corners, in points.

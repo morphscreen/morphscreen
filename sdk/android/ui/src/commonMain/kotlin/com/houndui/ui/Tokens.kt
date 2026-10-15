@@ -28,6 +28,8 @@ internal object Tokens {
         val info: Long,
         val infoBg: Long,
         val series: List<Long>,
+        /** The strongest tint a heatmap cell gets, so its text stays readable. */
+        val heatMax: Float,
     )
 
     val light = Palette(
@@ -49,6 +51,7 @@ internal object Tokens {
         info = 0xFF2F5BD3,
         infoBg = 0xFFEAF0FC,
         series = listOf(0xFF2F5BD3, 0xFF1E9E8F, 0xFFD08A1E, 0xFFB54A7A, 0xFF6B6FD4, 0xFF7B8794, 0xFF5F8F2E, 0xFFC25A35),
+        heatMax = 0.65f,
     )
     val dark = Palette(
         page = 0xFF101113,
@@ -69,6 +72,7 @@ internal object Tokens {
         info = 0xFF8AA6FF,
         infoBg = 0xFF172035,
         series = listOf(0xFF7D9CFF, 0xFF4FC7B8, 0xFFE6AC4F, 0xFFE07FAC, 0xFFA3A6F5, 0xFF9AA4AE, 0xFF9BCB68, 0xFFEC8B66),
+        heatMax = 0.55f,
     )
     val mono = Palette(
         page = 0xFFFAFAF9,
@@ -89,6 +93,7 @@ internal object Tokens {
         info = 0xFF4A4E55,
         infoBg = 0xFFF4F4F2,
         series = listOf(0xFF18191B, 0xFF6B6E73, 0xFFA3A6AA, 0xFFC9CBCE, 0xFF3F4246, 0xFF8A8D91, 0xFF55585C, 0xFFB4B6B9),
+        heatMax = 0.5f,
     )
 
     // Spacing scale and corners.

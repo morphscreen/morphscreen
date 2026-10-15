@@ -410,7 +410,7 @@ figure > figcaption { font-weight: 600; font-size: .92em; margin-bottom: var(--s
 .gauge small:first-of-type { text-align: left; } .gauge small:last-of-type { text-align: right; }
 .gauge.success { --tone: var(--good); } .gauge.warning { --tone: var(--warn); } .gauge.danger { --tone: var(--bad); } .gauge.info { --tone: var(--info); }
 /* Capped at 65% so the ink stays readable on the darkest cell (4.5:1). */
-.heatmap td { background: color-mix(in srgb, var(--c1) calc(var(--v) * 65%), var(--surface)); text-align: center; font-variant-numeric: tabular-nums; font-size: .85em; }
+.heatmap td { background: color-mix(in srgb, var(--c1) calc(var(--v) * var(--heat-max)), var(--surface)); text-align: center; font-variant-numeric: tabular-nums; font-size: .85em; }
 .heatmap th { font-size: .82em; font-weight: 500; color: var(--ink-3); }
 .funnel ol { list-style: none; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; gap: var(--s2) var(--s3); align-items: center; }
 .funnel li { display: contents; }
