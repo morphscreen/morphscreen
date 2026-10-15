@@ -13,6 +13,9 @@ kotlin { jvmToolchain(21) }
 dependencies {
     implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
+    // For the layout checker (Check.kt): reads the semantics tree and text layout.
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    implementation(compose.uiTest)
 }
 
 application {
@@ -25,3 +28,12 @@ application {
 }
 
 tasks.named<JavaExec>("run") { workingDir = projectDir }
+
+// The layout checker: ./gradlew :bench:layoutCheck --args="../../bench/raw/<label> ..."
+tasks.register<JavaExec>("layoutCheck") {
+    group = "verification"
+    mainClass.set("CheckKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs = application.applicationDefaultJvmArgs.toList()
+    workingDir = projectDir
+}

@@ -90,7 +90,8 @@ func main() throws {
     let file = dir.appendingPathComponent(side == "ours" ? "ours__\(brief).txt" : "openuichat__\(brief).txt")
     let text = try String(contentsOf: file, encoding: .utf8)
     let parts = chunks(text, 32)
-    let width: CGFloat = 760
+    // NATIVE_WIDTH=390 renders at a phone's width (screenshots only; the timings use 760).
+    let width = CGFloat(Double(ProcessInfo.processInfo.environment["NATIVE_WIDTH"] ?? "") ?? 760)
 
     func once() throws -> (ms: Double, host: NSHostingController<AnyView>) {
         if side == "ours" {

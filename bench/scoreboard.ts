@@ -172,6 +172,28 @@ if (existsSync(web)) {
   rows.push({ axis: "Browser page equals the server HTML", ours: `${w.filter((r) => r.ours.same).length} of ${w.length}`, openui: "no server HTML", winner: "ours", how: "the same answer rendered on a server needs no JavaScript and looks the same" });
 }
 
+// ---- How answers look: layout defects, both renderers in Chrome (bench/quality/run.mjs) ----
+const quality = join(here, "quality/results.json");
+if (existsSync(quality)) {
+  const { summary: q } = JSON.parse(readFileSync(quality, "utf8"));
+  for (const [width, place] of [["390", "phone"], ["760", "chat column"]]) {
+    const s = q[width];
+    if (!s) continue;
+    const top = (side: string) => Object.entries(s[side].by as Record<string, number>).filter(([k, v]) => k !== "contrast" && v).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v}`).join(", ");
+    rows.push({ axis: `Layout defects per answer, ${place} (${width} px)`, ours: `${s.ours.layoutPerAnswer} (${s.ours.cleanLayout} of ${s.answers} clean)`, openui: `${s.openui.layoutPerAnswer} (${s.openui.cleanLayout} of ${s.answers} clean)`, winner: lower(s.ours.layoutPerAnswer, s.openui.layoutPerAnswer), how: `${s.answers} answer pairs, same briefs, bench/quality/check.js on the finished answer: overflow, clipped or broken words and IDs, tiny or cramped text, stranded words, lone or uneven cards; most common, ours: ${top("ours") || "none"}; OpenUI: ${top("openui") || "none"}` });
+  }
+  const s = q["390"] ?? q["760"];
+  rows.push({ axis: "Answers with low-contrast text", ours: `${s.ours.contrastAnswers} of ${s.answers}`, openui: `${s.openui.contrastAnswers} of ${s.answers}`, winner: lower(s.ours.contrastAnswers, s.openui.contrastAnswers), how: "axe-core's color-contrast rule on the same renders, light theme" });
+}
+
+// Compose: the same defects read from the semantics tree (bench/compose/src/main/kotlin/Check.kt).
+const composeQuality = join(here, "quality/compose-results.json");
+if (existsSync(composeQuality)) {
+  const { summary: q } = JSON.parse(readFileSync(composeQuality, "utf8"));
+  const parts = ["390", "760"].filter((w) => q[w]).map((w) => `${q[w].ours.layoutPerAnswer} at ${w} dp (${q[w].ours.cleanLayout} of ${q[w].answers} clean)`);
+  rows.push({ axis: "Layout defects per answer, Compose", ours: parts.join(", "), openui: "no Compose renderer", winner: "ours", how: "desktop Compose on the JVM, the answers in the web rows, checked from the semantics tree and each text's layout; chart labels are drawn on a canvas and not checked" });
+}
+
 // ---- Natively: sdk/swift against OpenUI's Swift port (bench/native/run.mjs) ----
 const nat = join(here, "native/results-nemotron-v03.json");
 if (existsSync(nat)) {
