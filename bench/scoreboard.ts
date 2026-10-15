@@ -15,6 +15,7 @@ import { buildCatalog, defaultCatalog } from "../spec/catalog.ts";
 import { DEVICE_BRIEFS } from "./briefs/device.ts";
 import { promptHash, systemPrompt } from "../prompt/prompt.ts";
 import { evaluate } from "../validator/validate.ts";
+import { PACK_BRIEFS } from "./briefs/packs.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -210,6 +211,63 @@ if (existsSync(devRaw)) {
   rows.push({ axis: "Answers with errors, device briefs", ours: `${dOurs} of ${devRuns.length}`, openui: `${dTheirs} of ${devRuns.length}`, winner: lower(dOurs, dTheirs), how: "ours with the device pack, same rules as above" });
 }
 
+// ---- Component packs: eight briefs per pack, each run with its pack ----
+const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs", "device"];
+{
+  let asked = 0, used = 0, total = 0, oValid = 0, tValid = 0, oTok = 0, tTok = 0;
+  const per: string[] = [];
+  for (const p of packNamesAll) {
+    const dir = join(here, "raw", `packs-${p}`);
+    if (!existsSync(dir)) continue;
+    const cat = buildCatalog({ packs: [p] });
+    const briefs = new Map(PACK_BRIEFS[p].map((b) => [b.name, b.needs]));
+    const pairs = readdirSync(dir).map((f) => f.match(/^ours__(.+__r\d+)\.txt$/)?.[1]).filter((b): b is string => !!b && existsSync(join(dir, `openuichat__${b}.txt`))).sort();
+    let pv = 0;
+    for (const b of pairs) {
+      const o = readFileSync(join(dir, `ours__${b}.txt`), "utf8");
+      const t = readFileSync(join(dir, `openuichat__${b}.txt`), "utf8");
+      const ok = evaluate(o, { catalog: cat }).complete;
+      oValid += +ok;
+      pv += +ok;
+      tValid += +(theirErrors(t) === 0);
+      oTok += tokens(o);
+      tTok += tokens(t);
+      for (const c of briefs.get(b.split("__")[0]) ?? []) {
+        asked++;
+        if (new RegExp(`<${c}\\b`).test(o)) used++;
+      }
+    }
+    total += pairs.length;
+    if (pairs.length) per.push(`${p} ${pv}/${pairs.length}`);
+  }
+  if (total) {
+    rows.push({ axis: `Valid answers, pack briefs (${total} answers, 7 packs)`, ours: pct(oValid, total), openui: pct(tValid, total), winner: higher(oValid / total, tValid / total), how: `Nemotron 3 Ultra, each pack's eight briefs x 2, ours with that pack, OpenUI with its chat library; ours by pack: ${per.join(", ")}; the pack component each brief calls for was used ${used} of ${asked} times` });
+    rows.push({ axis: "Answer tokens, pack briefs (total)", ours: n(oTok), openui: n(tTok), winner: lower(oTok, tTok), how: "o200k on the answer text, same runs" });
+  }
+}
+// The gate: every pack in the prompt must not make the regular briefs worse.
+{
+  const gate = results("gate-allpacks");
+  const base = results(latest);
+  if (gate && base) {
+    const g = gate.filter((r) => r.fmt === "ours");
+    const keys = new Set(g.map(key));
+    const b = base.filter((r) => r.fmt === "ours" && keys.has(key(r)));
+    const t = base.filter((r) => r.fmt === "openui" && keys.has(key(r)));
+    const gv = share(g, (r) => r.complete) / g.length;
+    const gateRaw = join(here, "raw", "gate-allpacks");
+    const packComponents = Object.keys(buildCatalog({ packs: packNamesAll }).components).filter((c) => !defaultCatalog.components[c]);
+    const unasked = readdirSync(gateRaw).filter((f) => f.startsWith("ours__")).filter((f) => packComponents.some((c) => new RegExp(`<${c}\\b`).test(readFileSync(join(gateRaw, f), "utf8")))).length;
+    rows.push({
+      axis: `Valid answers with every pack in the prompt, ${g.length} regular answers`,
+      ours: `${pct(share(g, (r) => r.complete), g.length)} (${pct(share(b, (r) => r.complete), b.length)} without packs)`,
+      openui: pct(share(t, (r) => r.complete), t.length),
+      winner: higher(gv, share(t, (r) => r.complete) / t.length),
+      how: `generative-ui-bench briefs, the same repeats; ${unasked} of ${g.length} answers used a pack component (they can, the briefs don't need one); prompt ${n(tokens(systemPrompt(buildCatalog({ packs: packNamesAll }))))} tokens with every pack`,
+    });
+  }
+}
+
 // ---- Platforms and components (facts) ----
 const platforms = ["HTML without JavaScript", "web (WASM core + DOM, React)"];
 if (existsSync(join(root, "sdk/swift/Package.swift"))) platforms.push("SwiftUI (iOS, macOS)");
@@ -219,10 +277,24 @@ rows.push({ axis: "Platforms", ours: platforms.join(", "), openui: "React (Swift
 for (const axis of ["Blind preference between screenshots", "Time to first component through the API", "Cost per 1,000 responses, same model"])
   rows.push({ axis, ours: "", openui: "", winner: "not measured", how: "" });
 const packNames = readdirSync(join(root, "spec/packs")).map((f) => f.replace(/\.json$/, ""));
-const allCount = Object.keys(buildCatalog({ packs: packNames }).components).length;
+const allCat = buildCatalog({ packs: packNames });
+const allCount = Object.keys(allCat.components).length;
 const ourCount = Object.keys(defaultCatalog.components).length;
-const theirCount = Object.keys(ui.openuiChatLibrary.components).length;
-rows.push({ axis: "Components available", ours: `${allCount} (core ${ourCount}, ${packNames.length - 1} more packs)`, openui: `${theirCount} (chat library, counting item parts)`, winner: higher(allCount, theirCount), how: "packs add components without adding prompt to apps that don't use them" });
+const theirNames = Object.keys(ui.openuiChatLibrary.components);
+const theirCount = theirNames.length;
+// Counted the same way: a part that only lives inside another component isn't one of its own.
+// Ours: anything with a parent or named in another's "only:" content (Tab, Step).
+// OpenUI's: its item parts (…Item, Col, Point, Series, ScatterSeries, Slice).
+const onlyIn = new Set(Object.values(allCat.components).map((c) => (c.content.startsWith("only:") ? c.content.slice(5) : "")).filter(Boolean));
+const ourParts = Object.entries(allCat.components).filter(([k, c]) => c.parent || onlyIn.has(k)).length;
+const theirParts = theirNames.filter((k) => k.endsWith("Item") || ["Col", "Point", "Series", "ScatterSeries", "Slice"].includes(k)).length;
+rows.push({
+  axis: "Components available, standalone",
+  ours: `${allCount - ourParts} (${allCount} with parts; core ${ourCount}, ${packNames.length - 1} more packs)`,
+  openui: `${theirCount - theirParts} (${theirCount} with parts)`,
+  winner: higher(allCount - ourParts, theirCount - theirParts),
+  how: `parts that only live inside another component left out on both sides (ours: ${ourParts}, like Tab and Step; OpenUI's chat library: ${theirParts} item parts like SelectItem, TabItem, Series); packs add components without adding prompt to apps that don't use them`,
+});
 
 // ---- Write ----
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();

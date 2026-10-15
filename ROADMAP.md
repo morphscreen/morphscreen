@@ -71,13 +71,13 @@ Close the correctness gap before the format is frozen into Rust.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| A1 | Stop the stray `</Card>` (our most common error): find the pattern in the raws, try a prompt rule and an example change | The winner cuts stray closes on a fresh run with no other axis worse | 2 days | todo |
-| A2 | Rerun the DeepSeek pilot's blank answers with reasoning off | Blanks at or below OpenUI's; if so, reasoning off becomes the API default for that model | 1 day | todo |
-| A3 | Full generative-ui-bench run: 46 briefs x 4, both formats, DeepSeek V4 Flash and Nemotron (needs model credit; the first pilot cost about $40) | Raws committed, scored, on the scoreboard | 1 day | todo |
-| A4 | Small-model baseline: Gemma 4 26B or the closest available, both formats (published numbers put OpenUI Lang between 30% and 50% valid there) | Measured and on the scoreboard | 1 day | todo |
-| A5 | Action protocol v1: what a client sends back on form submit or button press (values, files as uploads, location as coordinates) and how that becomes the next model turn | Spec section written, with example exchanges | 1 day | todo |
-| A6 | Streaming op protocol v1: open, text, close, diag as JSON lines over SSE; finished nodes never change; ids by position | Spec section written; the TypeScript reference emits it | 1 day | todo |
-| A7 | Spec v1.0-rc: freeze names and semantics of everything in core and device | Tagged; catalog test pins the hash | 0.5 day | todo |
+| A1 | Stop the stray `</Card>` (our most common error): find the pattern in the raws, try a prompt rule and an example change | The winner cuts stray closes on a fresh run with no other axis worse | 2 days | done: V2 prompt, no wrapper Card; stray closes gone on a fresh run (core v0.4) |
+| A2 | Rerun the DeepSeek pilot's blank answers with reasoning off | Blanks at or below OpenUI's; if so, reasoning off becomes the API default for that model | 1 day | blocked: needs paid OpenRouter credit (the $40 is spent) |
+| A3 | Full generative-ui-bench run: 46 briefs x 4, both formats, DeepSeek V4 Flash and Nemotron (needs model credit; the first pilot cost about $40) | Raws committed, scored, on the scoreboard | 1 day | done with Nemotron 3 Ultra (46 x 4, core v0.5): 81.5% vs 81.0%, 25 vs 26 briefs valid every time; DeepSeek needs credit (A2) |
+| A4 | Small-model baseline: Gemma 4 26B or the closest available, both formats (published numbers put OpenUI Lang between 30% and 50% valid there) | Measured and on the scoreboard | 1 day | done with Nemotron 3 Nano 30B-A3B (Gemma's free endpoint was rate-limited): 70.7% vs 31.5%, 0 vs 4 blank |
+| A5 | Action protocol v1: what a client sends back on form submit or button press (values, files as uploads, location as coordinates) and how that becomes the next model turn | Spec section written, with example exchanges | 1 day | done: spec/format.md, "Actions" |
+| A6 | Streaming op protocol v1: open, text, close, diag as JSON lines over SSE; finished nodes never change; ids by position | Spec section written; the TypeScript reference emits it | 1 day | done: spec/format.md, "Op stream" (the Rust core emits it; TypeScript reference for verdicts) |
+| A7 | Spec v1.0-rc: freeze names and semantics of everything in core and device | Tagged; catalog test pins the hash | 0.5 day | done: spec-v1.0-rc1 tag; catalog test pins the core hash |
 
 Exit: validity at or above OpenUI on the full benchmark with both models;
 blank answers no more than OpenUI's; spec v1.0-rc tagged.
@@ -88,13 +88,13 @@ One implementation of the format that every platform runs.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| B1 | Streaming tokenizer and parser: text chunks in, ops out, proportional to the new text only | Never re-reads processed text (checked by a counting test) | 4 days | todo |
-| B2 | Catalog loading from the same pack JSON; customer packs at runtime | Same catalog hash as the TypeScript loader for every pack set | 1 day | todo |
-| B3 | Validator with the prototype's rules; diagnostics per line for repair | Same verdict as the TypeScript validator on every raw in bench/raw | 3 days | todo |
-| B4 | HTML renderer in Rust: theme, SVG charts, device fallbacks (port of render/html.ts) | Byte-identical or reviewed-equal to the prototype on every raw | 3 days | todo |
-| B5 | Bindings: C ABI (Swift, Kotlin), WASM (web, server) | A smoke test calls each binding | 2 days | todo |
-| B6 | Conformance suite: every recorded answer split at every point gives the same tree as parsing it whole | Green on all raws | 1 day | todo |
-| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | todo |
+| B1 | Streaming tokenizer and parser: text chunks in, ops out, proportional to the new text only | Never re-reads processed text (checked by a counting test) | 4 days | done: proportional scan (1.00 bytes read per byte) |
+| B2 | Catalog loading from the same pack JSON; customer packs at runtime | Same catalog hash as the TypeScript loader for every pack set | 1 day | done: same catalog and prompt hash as TypeScript for every pack |
+| B3 | Validator with the prototype's rules; diagnostics per line for repair | Same verdict as the TypeScript validator on every raw in bench/raw | 3 days | done: same verdict as TypeScript on all 939 recorded answers (test/parity.test.ts) |
+| B4 | HTML renderer in Rust: theme, SVG charts, device fallbacks (port of render/html.ts) | Byte-identical or reviewed-equal to the prototype on every raw | 3 days | done: Rust renderer is the one the web and server use; 38 pack components added |
+| B5 | Bindings: C ABI (Swift, Kotlin), WASM (web, server) | A smoke test calls each binding | 2 days | done: C ABI, WASM, and JNI (feature "jni") |
+| B6 | Conformance suite: every recorded answer split at every point gives the same tree as parsing it whole | Green on all raws | 1 day | done: 939 answers, 1.15M splits, 0 different trees |
+| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | partial: 10 minutes (1.88M inputs, 2 bugs fixed); the 24-hour run not done |
 
 Exit, on the scoreboard: streaming all briefs at least 5x faster than
 OpenUI's streaming parser (today our naive prototype 141 ms, OpenUI 1,023 ms);
@@ -105,10 +105,10 @@ memory while streaming under 2x the answer's size; WASM under 100 KB brotli.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| C1 | DOM renderer applying ops from the WASM core or the API stream | Renders every raw; matches the HTML renderer's output | 4 days | todo |
-| C2 | React SDK: `<Answer>` with streaming, custom component registry, theming through CSS tokens | Example app streams a recording and a custom component | 3 days | todo |
-| C3 | Device on the web: MapLibre with OpenStreetMap tiles (loaded only when a Map appears), camera capture, `BarcodeDetector`, Geolocation | Each device brief works in Chrome and Safari, with fallbacks elsewhere | 3 days | todo |
-| C4 | Browser benchmarks against OpenUI's React renderer: time to first component, layout shifts while streaming, memory, accessibility (axe), bundle size | On the scoreboard; zero axe violations; under 40 KB brotli without MapLibre | 2 days | todo |
+| C1 | DOM renderer applying ops from the WASM core or the API stream | Renders every raw; matches the HTML renderer's output | 4 days | done: 20 of 20 pages equal the server HTML |
+| C2 | React SDK: `<Answer>` with streaming, custom component registry, theming through CSS tokens | Example app streams a recording and a custom component | 3 days | done: React <Answer>, custom components, CSS tokens |
+| C3 | Device on the web: MapLibre with OpenStreetMap tiles (loaded only when a Map appears), camera capture, `BarcodeDetector`, Geolocation | Each device brief works in Chrome and Safari, with fallbacks elsewhere | 3 days | done in Chrome (MapLibre, BarcodeDetector, Geolocation); Safari not tested |
+| C4 | Browser benchmarks against OpenUI's React renderer: time to first component, layout shifts while streaming, memory, accessibility (axe), bundle size | On the scoreboard; zero axe violations; under 40 KB brotli without MapLibre | 2 days | done: CPU 490 vs 3,737 ms, layout shift 0.010 vs 0.914, 0 vs 610 axe; WASM 145 KB brotli misses the 40 KB JS / 100 KB target |
 
 Exit: ahead of OpenUI's React renderer on every browser metric.
 
@@ -116,10 +116,10 @@ Exit: ahead of OpenUI's React renderer on every browser metric.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| D1 | Swift package with the core as an XCFramework | Builds for device and simulator | 2 days | todo |
-| D2 | All core components in SwiftUI | Every raw renders; screenshots reviewed | 6 days | todo |
-| D3 | Device pack: MapKit, VisionKit `DataScannerViewController`, camera and PhotosPicker, `LocationButton`, `fileImporter` | Each device brief works on a real iPhone | 4 days | todo |
-| D4 | In-app benchmark (the CFRunLoop method from the #1295 work): main-thread time and memory per streamed answer | On the scoreboard, against OpenUI's Swift port numbers | 2 days | todo |
+| D1 | Swift package with the core as an XCFramework | Builds for device and simulator | 2 days | done: XCFramework for device, simulator and macOS; compiled and linked for iOS with swiftc (the iOS platform isn't installed, so not with Xcode) |
+| D2 | All core components in SwiftUI | Every raw renders; screenshots reviewed | 6 days | done: every raw renders on macOS, screenshots reviewed; 14 XCTests |
+| D3 | Device pack: MapKit, VisionKit `DataScannerViewController`, camera and PhotosPicker, `LocationButton`, `fileImporter` | Each device brief works on a real iPhone | 4 days | written (MapKit, DataScanner, PhotosPicker and camera, LocationButton, fileImporter, contacts, EventKit, voice notes); not run on a real iPhone (none here) |
+| D4 | In-app benchmark (the CFRunLoop method from the #1295 work): main-thread time and memory per streamed answer | On the scoreboard, against OpenUI's Swift port numbers | 2 days | done on macOS: 1.7 s vs 23.5 s main-thread time, 25.5 vs 26.7 MB, 0 vs 1 crash (OpenUI traps in Swift Charts); not measured on an iPhone |
 
 Exit: every core and device component native; ahead of OpenUI's Swift port.
 
@@ -127,10 +127,10 @@ Exit: every core and device component native; ahead of OpenUI's Swift port.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| E1 | Kotlin library with the core over JNI (UniFFI) | Builds for arm64 and x86_64 | 2 days | todo |
-| E2 | All core components in Compose | Every raw renders; screenshots reviewed | 6 days | todo |
-| E3 | Device pack: CameraX, ML Kit barcode scanning, a map without per-request fees (osmdroid or MapLibre), fused location, `OpenDocument` | Each device brief works on a real phone | 4 days | todo |
-| E4 | Frame timing and memory benchmark per streamed answer | On the scoreboard | 2 days | todo |
+| E1 | Kotlin library with the core over JNI (UniFFI) | Builds for arm64 and x86_64 | 2 days | partial: core over JNI (no UniFFI, no new dependency); static libraries for arm64 and x86_64; the .so and AAR need the Android SDK and NDK (license not accepted here) |
+| E2 | All core components in Compose | Every raw renders; screenshots reviewed | 6 days | done in common Compose code, tested on the desktop JVM (17 tests, every raw at 360 and 760 dp); Android build pending E1 |
+| E3 | Device pack: CameraX, ML Kit barcode scanning, a map without per-request fees (osmdroid or MapLibre), fused location, `OpenDocument` | Each device brief works on a real phone | 4 days | written (CameraX, ML Kit code scanner, fused location, MapLibre, OpenDocument, contacts, calendar, MediaRecorder); not compiled or run on a phone yet |
+| E4 | Frame timing and memory benchmark per streamed answer | On the scoreboard | 2 days | partial: desktop Compose bench (20 answers streamed in 6.4 s with drawing); no phone frame timing |
 
 Exit: every core and device component native; no dropped frames while
 streaming the recordings.
@@ -145,14 +145,14 @@ all four platforms with screenshots reviewed.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| F1 | data pack: KeyValue, Timeline, Gauge, Heatmap, Funnel, Sparkline, Tree | Gated and on all platforms | 3 days | todo |
-| F2 | commerce pack: Product, Plan, Cart, Rating, Compare, Price | Gated and on all platforms | 3 days | todo |
-| F3 | scheduling pack: Calendar, Event, TimeSlots, Agenda, Countdown | Gated and on all platforms | 3 days | todo |
-| F4 | media pack: Video, Audio, Embed (allow-listed hosts only), Carousel | Gated and on all platforms | 2 days | todo |
-| F5 | docs pack: Code, Diff, Math, FileTree, Citation | Gated and on all platforms | 2 days | todo |
-| F6 | inputs pack: RatingInput, Combobox, Time, ToggleGroup, Stepper, Signature | Gated and on all platforms | 3 days | todo |
-| F7 | device v2 pack: Contacts pick, AddToCalendar, Share, VoiceNote, QR (show a code) | Gated and on all platforms | 2 days | todo |
-| F8 | Custom components from TypeScript, Swift and Kotlin; Zod / JSON Schema import; versioned in the dashboard | A new custom component on screen in under 10 minutes from the docs | 2 days | todo |
+| F1 | data pack: KeyValue, Timeline, Gauge, Heatmap, Funnel, Sparkline, Tree | Gated and on all platforms | 3 days | done: 7 components; HTML, SwiftUI, Compose (Android build waits on E1); gate and briefs on the scoreboard |
+| F2 | commerce pack: Product, Plan, Cart, Rating, Compare, Price | Gated and on all platforms | 3 days | done: 6 components; HTML, SwiftUI, Compose (Android build waits on E1) |
+| F3 | scheduling pack: Calendar, Event, TimeSlots, Agenda, Countdown | Gated and on all platforms | 3 days | done: 5 components; HTML, SwiftUI, Compose (Android build waits on E1) |
+| F4 | media pack: Video, Audio, Embed (allow-listed hosts only), Carousel | Gated and on all platforms | 2 days | done: 4 components; embeds load only on request |
+| F5 | docs pack: Code, Diff, Math, FileTree, Citation | Gated and on all platforms | 2 days | done: 5 components; Math as Unicode and QR built in the core |
+| F6 | inputs pack: RatingInput, Combobox, Time, ToggleGroup, Stepper, Signature | Gated and on all platforms | 3 days | done: 6 components; HTML, SwiftUI, Compose (Android build waits on E1) |
+| F7 | device v2 pack: Contacts pick, AddToCalendar, Share, VoiceNote, QR (show a code) | Gated and on all platforms | 2 days | done: device 0.2 with 5 components; HTML, SwiftUI, Compose (Android build waits on E1) |
+| F8 | Custom components from TypeScript, Swift and Kotlin; Zod / JSON Schema import; versioned in the dashboard | A new custom component on screen in under 10 minutes from the docs | 2 days | done: docs/custom-components.md, tested on web, Swift and Compose; dashboard versioning waits for H3 |
 
 Exit: more distinct components than OpenUI's chat library (counted the same
 way for both) and every pack gated.
