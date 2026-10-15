@@ -125,6 +125,20 @@ final class FormTests: XCTestCase {
         XCTAssertEqual(parseInline("plain"), [.text("plain")])
     }
 
+    func testChartSelectionPicksTheRightMark() {
+        // Angles are running totals: 0...5400 is the first slice, then 2100 more, then 1500.
+        XCTAssertEqual(pieSlice(at: 100, values: [5400, 2100, 1500]), 0)
+        XCTAssertEqual(pieSlice(at: 6000, values: [5400, 2100, 1500]), 1)
+        XCTAssertEqual(pieSlice(at: 8999, values: [5400, 2100, 1500]), 2)
+        XCTAssertNil(pieSlice(at: 9500, values: [5400, 2100, 1500]))
+        // Four spokes in a 200 x 200 radar: up, right, down, left.
+        let size = CGSize(width: 200, height: 200)
+        XCTAssertEqual(radarSpoke(at: CGPoint(x: 100, y: 20), in: size, count: 4), 0)
+        XCTAssertEqual(radarSpoke(at: CGPoint(x: 180, y: 100), in: size, count: 4), 1)
+        XCTAssertEqual(radarSpoke(at: CGPoint(x: 100, y: 180), in: size, count: 4), 2)
+        XCTAssertEqual(radarSpoke(at: CGPoint(x: 20, y: 100), in: size, count: 4), 3)
+    }
+
     func testColumnsSurviveAnInfiniteWidth() {
         // SwiftUI offers an infinite width when it asks for an ideal size; that used to trap.
         let layout = ColumnsLayout(perRow: 3, minWidth: 200)
