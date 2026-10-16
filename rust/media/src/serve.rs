@@ -2,6 +2,7 @@
 //!
 //!   GET /v1/media/images/{token}      a photo we resolved (the token is signed)
 //!   GET /v1/media/tiles/{z}/{x}/{y}.png  a map tile
+//!   GET /v1/media/health              "ok"
 //!
 //! Each file is fetched upstream once and kept on disk. Only signed URLs to
 //! known image hosts are fetched, only images are passed on, and each
@@ -62,7 +63,11 @@ struct App {
 
 pub fn router(media: Arc<Media>, cfg: Config) -> Router {
     let app = Arc::new(App { media, cfg, limits: Mutex::new(HashMap::new()) });
-    Router::new().route("/v1/media/images/{token}", get(image)).route("/v1/media/tiles/{z}/{x}/{y}", get(tile)).with_state(app)
+    Router::new()
+        .route("/v1/media/images/{token}", get(image))
+        .route("/v1/media/tiles/{z}/{x}/{y}", get(tile))
+        .route("/v1/media/health", get(|| async { (StatusCode::OK, [(header::CACHE_CONTROL, "no-store")], "ok") }))
+        .with_state(app)
 }
 
 fn status(code: StatusCode) -> Response {
@@ -129,6 +134,12 @@ async fn cached(app: &App, path: std::path::PathBuf, url: &str, keep: u64) -> Re
         let fresh = meta.modified().ok().and_then(|m| m.elapsed().ok()).is_some_and(|age| age.as_secs() < keep);
         if fresh {
             if let Ok(b) = tokio::fs::read(&path).await {
+                // A photo read again stays in the cache (prune keeps the recently used).
+                if keep == u64::MAX {
+                    if let Ok(f) = std::fs::File::options().write(true).open(&path) {
+                        let _ = f.set_modified(std::time::SystemTime::now());
+                    }
+                }
                 return Ok(b);
             }
         }
@@ -186,5 +197,91 @@ async fn tile(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<Socket
     match cached(&app, path, &url, 7 * 86400).await {
         Ok(b) => file(b, 86400),
         Err(code) => status(code),
+    }
+}
+
+/// Keeps the cache in bounds: photo lookups past their keep, tiles over a
+/// week old, photos unused for 60 days, then the least recently used photos
+/// until they fit in `max_bytes`. Run now and then (hmedia serve does, every
+/// six hours).
+pub fn prune(cache: &std::path::Path, max_bytes: u64) -> (usize, u64) {
+    use std::time::{Duration, SystemTime};
+    let now = SystemTime::now();
+    let age = |m: &std::fs::Metadata| m.modified().ok().and_then(|t| now.duration_since(t).ok()).unwrap_or(Duration::ZERO);
+    let mut removed = (0usize, 0u64);
+    let mut gone = |p: &std::path::Path, size: u64| {
+        if std::fs::remove_file(p).is_ok() {
+            removed.0 += 1;
+            removed.1 += size;
+        }
+    };
+    fn walk(dir: &std::path::Path, out: &mut Vec<(std::path::PathBuf, std::fs::Metadata)>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            match e.metadata() {
+                Ok(m) if m.is_dir() => walk(&p, out),
+                Ok(m) => out.push((p, m)),
+                Err(_) => {}
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&cache.join("found"), &mut files);
+    for (p, m) in files.drain(..) {
+        if age(&m) > Duration::from_secs(30 * 86400) {
+            gone(&p, m.len());
+        }
+    }
+    walk(&cache.join("tiles"), &mut files);
+    for (p, m) in files.drain(..) {
+        if age(&m) > Duration::from_secs(7 * 86400) {
+            gone(&p, m.len());
+        }
+    }
+    walk(&cache.join("images"), &mut files);
+    let mut kept = Vec::new();
+    for (p, m) in files.drain(..) {
+        if age(&m) > Duration::from_secs(60 * 86400) {
+            gone(&p, m.len());
+        } else {
+            kept.push((p, m));
+        }
+    }
+    // Oldest first, until what's left fits.
+    kept.sort_by_key(|(_, m)| m.modified().ok());
+    let mut total: u64 = kept.iter().map(|(_, m)| m.len()).sum();
+    for (p, m) in kept {
+        if total <= max_bytes {
+            break;
+        }
+        total -= m.len();
+        gone(&p, m.len());
+    }
+    removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prune;
+
+    #[test]
+    fn prune_keeps_recent_photos_within_the_cap() {
+        let dir = std::env::temp_dir().join(format!("hmedia-prune-{}", std::process::id()));
+        let img = dir.join("images");
+        std::fs::create_dir_all(&img).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        for (name, t) in [("a", Some(old)), ("b", None), ("c", None)] {
+            let p = img.join(name);
+            std::fs::write(&p, vec![0u8; 100]).unwrap();
+            if let Some(t) = t {
+                std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+            }
+        }
+        // 300 bytes, room for 200: the least recently used goes.
+        let (n, bytes) = prune(&dir, 200);
+        assert_eq!((n, bytes), (1, 100));
+        assert!(!img.join("a").exists() && img.join("b").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

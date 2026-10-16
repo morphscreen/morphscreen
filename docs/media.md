@@ -94,13 +94,26 @@ hmedia find "Belém Tower"               the photo a request gets, as JSON
   Smaller widths come from Commons' and Flickr's own sizes.
 - `GET /v1/media/tiles/{z}/{x}/{y}.png`: a map tile.
 
-Files are fetched once and kept on disk; only images (checked by their first
-bytes) are passed on; every reader's address is rate limited (behind Caddy,
-set `HOUNDUI_TRUST_PROXY=1`). Environment: `HOUNDUI_MEDIA_KEY` (base64url,
-32 bytes or more; made once in `~/.config/houndui/media.key` if unset),
-`HOUNDUI_MEDIA_CACHE`, `HOUNDUI_TILES` (the tile server).
+- `GET /v1/media/health`: `ok`.
 
-Before production: Openverse allows 200 searches a day without credentials,
-and OpenStreetMap's tile servers don't allow heavy use by apps. Both need a
-registered client or another provider (tiles from a commercial provider or
-our own); the proxy hides which from the SDKs.
+Files are fetched once and kept on disk, within bounds: photos unused for 60
+days, tiles over a week old and lookups past their keep are dropped, then
+the least recently used photos until they fit `HOUNDUI_MEDIA_CACHE_MAX`
+(2 GB). Only images (checked by their first bytes) are passed on, and every
+reader's address is rate limited (behind Caddy, set `HOUNDUI_TRUST_PROXY=1`).
+Environment: `HOUNDUI_MEDIA_KEY` (base64url, 32 bytes or more; made once in
+`~/.config/houndui/media.key` if unset), `HOUNDUI_MEDIA_CACHE`,
+`HOUNDUI_MEDIA_CACHE_MAX`, `HOUNDUI_TILES` (the tile server).
+
+It runs at https://media.houndcode.com: a static binary
+(`cargo zigbuild --release -p houndui-media --target x86_64-unknown-linux-musl`)
+as `houndui-media.service` on the VPS, a hardened systemd unit with a
+dynamic user, behind Caddy. Its key is in `/etc/houndui/media.env`; the API
+(Phase G) runs the resolver in the same process with the same key, and
+until then `hmedia rewrite` on the box (as the service's user) fills
+answers for demos.
+
+Still to set before real traffic: Openverse allows 200 searches a day
+without credentials, and OpenStreetMap's tile servers don't allow heavy
+use by apps. Both need a registered client or another provider (tiles from
+a commercial provider or our own); the proxy hides which from the SDKs.

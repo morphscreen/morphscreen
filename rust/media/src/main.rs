@@ -6,8 +6,9 @@
 //!
 //! HOUNDUI_MEDIA_KEY (base64url, 32+ bytes) signs media URLs; without it a
 //! key is made once in ~/.config/houndui/media.key. HOUNDUI_MEDIA_CACHE is
-//! where files are kept (~/.cache/houndui/media), HOUNDUI_TILES the tile
-//! server ({z}/{x}/{y}), HOUNDUI_TRUST_PROXY=1 behind Caddy.
+//! where files are kept (~/.cache/houndui/media) and HOUNDUI_MEDIA_CACHE_MAX
+//! how many bytes of photos (2 GB), HOUNDUI_TILES the tile server
+//! ({z}/{x}/{y}), HOUNDUI_TRUST_PROXY=1 behind Caddy.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
@@ -60,6 +61,20 @@ async fn main() {
                 tiles: std::env::var("HOUNDUI_TILES").unwrap_or_else(|_| "https://tile.openstreetmap.org/{z}/{x}/{y}.png".into()),
                 trust_proxy: std::env::var("HOUNDUI_TRUST_PROXY").is_ok_and(|v| v == "1"),
             };
+            // Keep the cache in bounds (HOUNDUI_MEDIA_CACHE_MAX bytes of photos, 2 GB by default).
+            let max = std::env::var("HOUNDUI_MEDIA_CACHE_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(2u64 << 30);
+            let dir = media.cache.clone();
+            tokio::spawn(async move {
+                loop {
+                    let d = dir.clone();
+                    if let Ok((n, bytes)) = tokio::task::spawn_blocking(move || serve::prune(&d, max)).await {
+                        if n > 0 {
+                            eprintln!("pruned {n} files, {bytes} bytes");
+                        }
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+                }
+            });
             let app = serve::router(media, cfg);
             let l = tokio::net::TcpListener::bind(&addr).await.expect("bind");
             eprintln!("media on {origin}");
