@@ -34,7 +34,7 @@ import com.houndui.ui.MediaPolicy
 import java.io.File
 import java.util.Locale
 
-private val PACKS = listOf("data", "commerce", "scheduling", "media", "docs", "inputs", "device")
+private val PACKS = listOf("data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive")
 private val WIDTHS = listOf(390, 760)
 
 data class Defect(val kind: String, val at: String, val detail: String)

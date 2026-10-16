@@ -31,7 +31,9 @@ await page.goto(`http://127.0.0.1:${server.address().port}/bench/web/ours.html`)
 await page.waitForFunction("window.ready === true");
 // The bench page reports actions on window.actions.
 await page.evaluate(() => (window.actions = []));
-await page.evaluate((t) => window.run(t, { chunk: 48, packs: ["interactive"] }), readFileSync(join(repo, "test/fixtures/interactive.md"), "utf8"));
+// A plain Card after the pack, to check the pack's styles stay inside it.
+const plain = '\n\n<Card title="Plain card">\nA paragraph in an ordinary Card.\n</Card>\n';
+await page.evaluate((t) => window.run(t, { chunk: 48, packs: ["interactive"] }), readFileSync(join(repo, "test/fixtures/interactive.md"), "utf8") + plain);
 const actions = () => page.evaluate(() => window.actions);
 
 // Quiz: the wrong choice on the first, the right one on the second.
@@ -75,6 +77,14 @@ const totals = await page.evaluate(() => [...document.querySelectorAll(".whatif 
 want(totals.join() === "$90.00,$10.00", `results ${totals.join()}`);
 const shown = await page.evaluate(() => document.querySelectorAll(".whatif .range output")[1]?.textContent);
 want(shown === "5", `slider shows ${shown}`);
+
+// Flashcards center their backs; an ordinary Card's paragraphs stay as they are.
+const para = await page.evaluate(() => {
+  const p = [...document.querySelectorAll("section.card p")].find((x) => x.textContent.includes("ordinary Card"));
+  const s = p && getComputedStyle(p);
+  return s ? `${s.textAlign} ${s.paddingLeft}` : "missing";
+});
+want(para === "start 0px", `plain Card paragraph is ${para}`);
 
 await page.addScriptTag({ content: axeSource });
 const axe = await page.evaluate(async () => (await window.axe.run(document.querySelector("#answer"))).violations.map((v) => `${v.id}: ${v.nodes.length}`));

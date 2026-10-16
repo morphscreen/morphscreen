@@ -103,7 +103,7 @@ func main() throws {
     func once() throws -> (ms: Double, host: NSHostingController<AnyView>) {
         if side == "ours" {
             // Every pack is on: briefs that use none of them are unaffected.
-            let answer = try Answer(packs: ["data", "commerce", "scheduling", "media", "docs", "inputs", "device"])
+            let answer = try Answer(packs: ["data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive"])
             return stream(parts, width: width, makeView: { _ in AnyView(AnswerView(answer, media: media).padding(24)) }, push: { answer.push(parts[$0]) }, finish: { answer.finish() })
         }
         var prefix = ""

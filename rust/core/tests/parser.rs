@@ -93,7 +93,7 @@ fn emoji_never_reach_the_tree() {
     assert!(!tree.contains('\u{1F680}') && !tree.contains('\u{2705}'));
 }
 
-const ALL_PACKS: &[&str] = &["data", "commerce", "scheduling", "media", "docs", "inputs", "device"];
+const ALL_PACKS: &[&str] = &["data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive"];
 
 #[test]
 fn every_pack_component_in_one_answer() {
