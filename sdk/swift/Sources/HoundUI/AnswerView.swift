@@ -110,16 +110,23 @@ struct Children: View {
         return out
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(groups, id: \.first!.id) { g in
-                if ["Button", "AddToCalendar", "Share"].contains(g.first!.type) {
-                    FlowLayout { ForEach(g) { NodeView(node: $0) } }
-                } else {
-                    NodeView(node: g[0])
+                Group {
+                    if ["Button", "AddToCalendar", "Share"].contains(g.first!.type) {
+                        FlowLayout { ForEach(g) { NodeView(node: $0) } }
+                    } else {
+                        NodeView(node: g[0])
+                    }
                 }
+                // Each block arrives the same way: it fades in and rises 4 points.
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 4)))
             }
         }
+        .animation(reduceMotion ? nil : .snappy(duration: Tokens.base), value: nodes.count)
     }
 }
 

@@ -30,15 +30,18 @@ function token(tok: string): string {
 /** Escaped HTML for `text`, split and joined on ASCII whitespace as the core does. */
 export const keepIds = (text: string) => text.split(/([ \t\n\r\f]+)/).map((part, i) => (i % 2 ? part : part ? token(part) : "")).join("");
 
+/** The core's dashes: a dash between words never starts a line. */
+const dashes = (s: string) => s.replace(/ ([-–—]) /g, "\u00a0$1 ");
+
 /**
  * A heading's or label's text with its last two words held together in an
- * inline block (the core's pair_at): no word alone on its last line.
+ * inline block (the core's pair_at and title): no word alone on its last line.
  */
 export function withPair(s: string): string {
   const t = s.trimEnd();
-  if (t.split(/\s+/).filter(Boolean).length < 3) return esc(s);
+  if (t.split(/\s+/).filter(Boolean).length < 3) return esc(dashes(s));
   const last = t.lastIndexOf(" ");
   const start = t.slice(0, last).trimEnd().lastIndexOf(" ") + 1;
-  if (start <= 0 || len(t.slice(start)) > 30) return esc(s);
-  return `${esc(s.slice(0, start))}<span class="pair">${esc(s.slice(start))}</span>`;
+  if (start <= 0 || len(t.slice(start)) > 30) return esc(dashes(s));
+  return `${esc(dashes(s.slice(0, start)))}<span class="pair">${esc(dashes(s.slice(start)))}</span>`;
 }

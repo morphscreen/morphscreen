@@ -136,8 +136,10 @@ tbody tr:last-child td { border-bottom: 0; }
 /* ---------- Badge ---------- */
 /* Inline blocks, not flex: in a flex box every bold word or kept-together ID becomes
    its own item, and the spaces around it disappear. */
-.badge { display: inline-block; max-width: 100%; padding: 2px 7px; font-size: .75rem; font-weight: 550; line-height: 16px; border-radius: var(--r-sm); vertical-align: 1px; background: var(--tile); color: var(--ink-2); }
-.badge::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; vertical-align: 1px; border-radius: 50%; background: currentColor; }
+/* The dot sits in the badge's padding, so it never wraps away from the first word. */
+.badge { position: relative; display: inline-block; max-width: 100%; padding: 2px 7px 2px 18px; font-size: .75rem; font-weight: 550; line-height: 16px; border-radius: var(--r-sm); vertical-align: 1px; background: var(--tile); color: var(--ink-2); }
+.badge::before { content: ""; position: absolute; left: 7px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge.neutral { padding-left: 7px; }
 .badge.neutral::before { display: none; }
 .badge.success { background: var(--good-bg); color: var(--good); }
 .badge.warning { background: var(--warn-bg); color: var(--warn); }
@@ -438,6 +440,56 @@ td .avatar small { font-size: .85em; }
 .cols.streaming > .cell { flex-basis: 150px; }
 .pending { min-height: 44px; background: var(--tile); border-radius: var(--r); }
 figure.pending { min-height: 200px; }
+/* While a component streams, its placeholder holds about the room it will take
+   (the median height of each type in the bench answers at 760 px), so the page
+   barely moves when it's drawn. */
+.pending[data-type="Progress"] { min-height: 37px; }
+.pending[data-type="Avatar"] { min-height: 46px; }
+.pending[data-type="Combobox"], .pending[data-type="Input"], .pending[data-type="Select"], .pending[data-type="Stepper"] { min-height: 67px; }
+.pending[data-type="Price"] { min-height: 68px; }
+.pending[data-type="Countdown"] { min-height: 72px; }
+.pending[data-type="FollowUps"] { min-height: 78px; }
+.pending[data-type="RatingInput"] { min-height: 80px; }
+.pending[data-type="Embed"] { min-height: 82px; }
+.pending[data-type="Stat"] { min-height: 83px; }
+.pending[data-type="Math"] { min-height: 84px; }
+.pending[data-type="Sparkline"] { min-height: 93px; }
+.pending[data-type="Audio"] { min-height: 95px; }
+.pending[data-type="Contact"], .pending[data-type="Date"], .pending[data-type="Time"] { min-height: 96px; }
+.pending[data-type="TimeSlots"] { min-height: 99px; }
+.pending[data-type="VoiceNote"] { min-height: 107px; }
+.pending[data-type="Radio"] { min-height: 108px; }
+.pending[data-type="Agenda"] { min-height: 114px; }
+.pending[data-type="Location"] { min-height: 130px; }
+.pending[data-type="TextArea"] { min-height: 145px; }
+.pending[data-type="Citation"] { min-height: 146px; }
+.pending[data-type="KeyValue"] { min-height: 151px; }
+.pending[data-type="Gauge"] { min-height: 173px; }
+.pending[data-type="Checklist"] { min-height: 180px; }
+.pending[data-type="Event"] { min-height: 188px; }
+.pending[data-type="Poll"] { min-height: 200px; }
+.pending[data-type="Checkboxes"] { min-height: 201px; }
+.pending[data-type="Funnel"] { min-height: 213px; }
+figure.pending[data-type="Chart"] { min-height: 296px; }
+.pending[data-type="Plan"] { min-height: 228px; }
+.pending[data-type="Flashcards"] { min-height: 230px; }
+.pending[data-type="Compare"] { min-height: 235px; }
+.pending[data-type="Signature"] { min-height: 276px; }
+.pending[data-type="QR"] { min-height: 285px; }
+.pending[data-type="WhatIf"] { min-height: 300px; }
+.pending[data-type="Gallery"] { min-height: 335px; }
+.pending[data-type="Cart"] { min-height: 345px; }
+.pending[data-type="Heatmap"] { min-height: 355px; }
+.pending[data-type="Tree"] { min-height: 359px; }
+.pending[data-type="Calendar"] { min-height: 391px; }
+.pending[data-type="Video"] { min-height: 403px; }
+.pending[data-type="Timeline"] { min-height: 408px; }
+.pending[data-type="Quiz"] { min-height: 420px; }
+.pending[data-type="Product"] { min-height: 438px; }
+.pending[data-type="Carousel"] { min-height: 489px; }
+.pending[data-type="Code"] { min-height: 535px; }
+.pending[data-type="Diff"] { min-height: 595px; }
+.pending[data-type="FileTree"] { min-height: 630px; }
 .cols-pending { min-height: 88px; }
 .maplive { height: 320px; border-radius: var(--r); overflow: hidden; }
 .maplive .pin { width: 22px; height: 22px; border-radius: 50%; background: var(--c1); color: var(--surface); font: 600 11px var(--font); display: grid; place-items: center; border: 2px solid var(--surface); }
@@ -665,7 +717,7 @@ h1, h2, h3, h4, strong, figcaption, legend, th, .stat .label, summary, .field > 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Tables keep cells readable and scroll sideways rather than squeezing words into slivers. */
 .table table { min-width: 100%; }
-td:not(.num) { min-width: 12ch; }
+td.wide { min-width: 12ch; }
 /* A table too wide for a phone scrolls rather than crushing every column:
    short cells keep to one line, long ones wrap at a readable width. */
 .table { container-type: inline-size; }

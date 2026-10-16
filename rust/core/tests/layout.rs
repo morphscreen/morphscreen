@@ -64,9 +64,11 @@ fn a_dash_between_words_never_starts_a_line() {
 
 #[test]
 fn long_table_cells_are_marked_to_wrap() {
+    // Each cell is sized by its own text, so nothing changes width when the table closes.
     let long = "Gearbox vibration alarm on the main extruder";
-    let h = html(&format!("| WO | Description | Hours |\n|---|---|---|\n| WO-1 | {long} | 12 |\n| WO-2 | Belt | 3 |\n"), &[]);
-    assert!(h.contains(&format!("<td class=\"long\">{long}</td>")), "{h}");
+    let h = html(&format!("| WO | Description | Hours |\n|---|---|---|\n| WO-1 | {long} | 12 |\n| WO-2 | Belt replacement | 3 |\n| WO-3 | Belt | 1 |\n"), &[]);
+    assert!(h.contains(&format!("<td class=\"wide long\">{long}</td>")), "{h}");
+    assert!(h.contains("<td class=\"wide\">Belt replacement</td>"), "{h}");
     assert!(h.contains("<td>Belt</td>"), "{h}");
     assert!(h.contains("<td class=\"num\">12</td>"), "{h}");
 }

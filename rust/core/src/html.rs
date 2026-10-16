@@ -183,6 +183,26 @@ fn pair_spans(spans: &[Span]) -> Vec<Span> {
 
 /// A table cell longer than this wraps on a phone; shorter ones stay on one line.
 const LONG_CELL: usize = 32;
+/// A cell longer than this keeps a readable width (12ch) in a crowded table.
+const WIDE_CELL: usize = 12;
+
+/// A cell's classes: num for a column of numbers, and for a body cell its
+/// size from its own length only, so the web renderer can set it while the
+/// cell streams and the table never re-flows when it closes: wide (a readable
+/// minimum width) and long (wraps on a phone).
+fn cell_class(num: bool, body: bool, spans: &[Span]) -> &'static str {
+    let mut text = String::new();
+    crate::inline::plain(spans, &mut text);
+    let n = if body { text.chars().count() } else { 0 };
+    match (num, n) {
+        (false, n) if n > LONG_CELL => " class=\"wide long\"",
+        (false, n) if n > WIDE_CELL => " class=\"wide\"",
+        (false, _) => "",
+        (true, n) if n > LONG_CELL => " class=\"num wide long\"",
+        (true, n) if n > WIDE_CELL => " class=\"num wide\"",
+        (true, _) => " class=\"num\"",
+    }
+}
 
 /// The width a chart is shown at, so its 12px text stays 12px.
 const CONTENT_WIDTH: f64 = 700.0;
@@ -459,11 +479,18 @@ impl R<'_> {
                 };
                 format!("<li{class}>{}</li>", self.spans(&n.spans))
             }
-            // A cell alone (its column's alignment is the table's, set when it closes).
+            // A cell alone, in its column's alignment so far (the parser keeps
+            // it as rows arrive; a header takes it when the table closes).
             "cell" => {
-                let head = self.nodes[n.parent].has("head");
+                let row = &self.nodes[n.parent];
+                let head = row.has("head");
                 let tag = if head { "th" } else { "td" };
-                format!("<{tag}>{}</{tag}>", self.spans(&n.spans))
+                let num = !head
+                    && match &self.nodes[row.parent].data {
+                        Some(Data::Align(a)) => row.children.iter().position(|&c| c == i).and_then(|k| a.get(k).copied()).unwrap_or(false),
+                        _ => false,
+                    };
+                format!("<{tag}{}>{}</{tag}>", cell_class(num, !head, &n.spans), self.spans(&n.spans))
             }
             "table" => {
                 let align = match &n.data {
@@ -481,9 +508,7 @@ impl R<'_> {
                         let inner = self.spans(&self.nodes[cell].spans);
                         let tag = if ri == 0 { "th" } else { "td" };
                         // On a phone short cells keep to one line; long ones wrap (theme.css).
-                        let mut text = String::new();
-                        crate::inline::plain(&self.nodes[cell].spans, &mut text);
-                        let class = if num(k) { " class=\"num\"" } else if ri > 0 && text.chars().count() > LONG_CELL { " class=\"long\"" } else { "" };
+                        let class = cell_class(num(k), ri > 0, &self.nodes[cell].spans);
                         tr.push_str(&format!("<{tag}{class}>{inner}</{tag}>"));
                     }
                     tr.push_str("</tr>");

@@ -143,7 +143,7 @@ internal fun Children(nodes: List<UINode>, spacing: Dp = 16.dp, modifier: Modifi
                 }
                 i = j
             } else {
-                androidx.compose.runtime.key(nodes[i].id) { NodeView(nodes[i]) }
+                androidx.compose.runtime.key(nodes[i].id) { Box(Modifier.appear()) { NodeView(nodes[i]) } }
                 i++
             }
         }
@@ -410,3 +410,17 @@ internal fun ImagePlaceholder(alt: String, modifier: Modifier) {
 /** Phosphor's image icon (regular), as the core sends icons. */
 internal const val PICTURE_ICON = "M216 40l-176 0c-9 0-16 7-16 16l0 144c0 9 7 16 16 16l176 0c9 0 16-7 16-16l0-144c0-9-7-16-16-16zM216 56l0 103-26-26c-3-3-7-5-11-5-5 0-9 2-12 5l-20 20-44-44c-6-7-16-7-22 0l-41 40 0-93zM40 172l52-52 80 80-132 0zM216 200l-21 0-36-36 20-20 37 37 0 19zM144 100c0-7 5-12 12-12 7 0 12 5 12 12 0 7-5 12-12 12-7 0-12-5-12-12z"
 
+/**
+ * How a block arrives (roadmap Q8): it fades in and rises 4 dp over the
+ * tokens' base duration, drawn in its final place (alpha and translation
+ * only, so nothing around it moves). Android scales or skips it with the
+ * system's animation setting.
+ */
+@Composable
+internal fun Modifier.appear(): Modifier {
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        a.animateTo(1f, androidx.compose.animation.core.tween(Tokens.BASE, easing = androidx.compose.animation.core.CubicBezierEasing(Tokens.ease[0], Tokens.ease[1], Tokens.ease[2], Tokens.ease[3])))
+    }
+    return this.then(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 4.dp.toPx() })
+}

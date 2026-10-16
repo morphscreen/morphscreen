@@ -6,6 +6,7 @@
 
 import { enhanceCharts } from "./charts";
 import { keepIds, withPair } from "./text";
+import { fadeIn, rise } from "./motion";
 import type { Attrs, Op, Session, Span } from "./core";
 import { enhance } from "./device";
 import { serialize, type Action } from "./actions";
@@ -225,6 +226,8 @@ export class Renderer {
           s.appendChild(head);
         }
         e.el = e.own = s;
+        // A top-level section rises into place as it opens.
+        if (cards === 0) queueMicrotask(() => rise(s));
         break;
       }
       case "Columns": {
@@ -256,7 +259,8 @@ export class Renderer {
         input.name = name;
         input.id = `${name}-${k}`;
         if (k === 0) input.setAttribute("checked", "");
-        const label = h("label", undefined, str(attrs.title) || `Tab ${k + 1}`);
+        const label = h("label");
+        label.innerHTML = str(attrs.title) ? withPair(str(attrs.title)) : `Tab ${k + 1}`;
         label.htmlFor = input.id;
         const list = tabs.querySelector(":scope > .tablist")!;
         const panels = tabs.querySelector(":scope > .panels")!;
@@ -271,7 +275,7 @@ export class Renderer {
       case "Details": {
         const d = h("details");
         if (attrs.open === true || attrs.open === "true") d.setAttribute("open", "");
-        d.appendChild(h("summary", undefined, str(attrs.title)));
+        d.appendChild(h("summary")).innerHTML = withPair(str(attrs.title));
         e.el = e.own = d;
         break;
       }
@@ -280,14 +284,14 @@ export class Renderer {
         break;
       case "Step": {
         const li = h("li", str(attrs.status) || "todo");
-        li.appendChild(h("strong", undefined, str(attrs.title)));
+        li.appendChild(h("strong")).innerHTML = withPair(str(attrs.title));
         if (str(attrs.subtitle).trim()) li.appendChild(h("small")).innerHTML = keepIds(str(attrs.subtitle));
         e.el = e.own = li;
         break;
       }
       case "Callout": {
         const a = h("aside", `callout ${str(attrs.tone) || "info"}`);
-        if (str(attrs.title)) a.appendChild(h("strong", undefined, str(attrs.title)));
+        if (str(attrs.title)) a.appendChild(h("strong")).innerHTML = withPair(str(attrs.title));
         e.el = e.own = a;
         break;
       }
@@ -334,6 +338,9 @@ export class Renderer {
       case "table": {
         const wrap = h("div", "table");
         wrap.tabIndex = 0;
+        // Shown with its first body row: a header alone takes column widths
+        // the rows then change.
+        wrap.hidden = true;
         const t = h("table");
         t.appendChild(h("thead"));
         t.appendChild(h("tbody"));
@@ -346,6 +353,7 @@ export class Renderer {
         const table = parent.own!.querySelector("table")!;
         const tr = h("tr");
         (attrs.head ? table.tHead! : table.tBodies[0]).appendChild(tr);
+        if (!attrs.head) parent.own!.hidden = false;
         e.el = e.own = tr;
         this.entries.set(id, e);
         return;
@@ -379,6 +387,13 @@ export class Renderer {
     if (!e) return;
     const target = e.type === "code" ? (e.own!.firstElementChild as HTMLElement) : e.own!;
     if (target) spans(target, list, this.opts);
+    // A body cell takes its size classes as its text arrives (the core's cell_class),
+    // so nothing re-flows when the cell or its table closes.
+    if (e.type === "cell" && target?.tagName === "TD") {
+      const n = [...(target.textContent ?? "")].length;
+      target.classList.toggle("wide", n > 12);
+      target.classList.toggle("long", n > 32);
+    }
   }
 
   private close(id: string, data: any) {
@@ -395,14 +410,16 @@ export class Renderer {
         }
     }
     if (e.type === "table") {
-      (data?.align as string[] | undefined)?.forEach((a, k) => {
-        if (a !== "right") return;
-        e.own!.querySelectorAll(`tr > :nth-child(${k + 1})`).forEach((c) => c.classList.add("num"));
-      });
-      // As the core marks them: on a phone, cells longer than this wrap and the rest keep to one line.
-      e.own!.querySelectorAll("tbody td:not(.num)").forEach((c) => {
-        if ([...(c.textContent ?? "")].length > 32) c.classList.add("long");
-      });
+      e.own!.hidden = false;
+      // Body cells came with their column's alignment so far; the final one
+      // also covers the header and any column a later row changed.
+      const align = (data?.align as string[] | undefined) ?? [];
+      e.own!.querySelectorAll("tr").forEach((tr) =>
+        [...tr.children].forEach((c, k) => {
+          c.classList.toggle("num", align[k] === "right");
+          if (!c.classList.length) c.removeAttribute("class");
+        }),
+      );
       return;
     }
     if (CONTAINERS.has(e.type) || e.type === "ul" || e.type === "ol" || e.type === "row" || e.type === "hr") return;
@@ -429,8 +446,11 @@ export class Renderer {
     guardImages(el, this.opts);
     el.dataset.huiType = e.type;
     el.dataset.huiId = e.id;
+    const wasPending = e.own.classList.contains("pending");
     e.own.replaceWith(el);
     e.own = el;
+    // A component that waited behind a placeholder fades in where it stood.
+    if (wasPending) fadeIn(el);
     fallbackImages(el);
     if (el.matches("figure.chart, .chart-fit") || el.querySelector("figure.chart")) this.cleanups.push(enhanceCharts(el));
     const off = enhance(el, e.type, e.attrs, data, this.opts);

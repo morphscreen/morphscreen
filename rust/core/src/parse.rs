@@ -892,6 +892,19 @@ impl Parser {
             }
             return;
         }
+        // A body row updates its columns' alignment before its cells are drawn,
+        // so each cell is drawn as its column stands and a column rarely
+        // changes when the table closes (only data sent on close reaches the SDKs).
+        if seen > 0 {
+            let align = match &mut self.blocks_of(c).cur {
+                Cur::Table { head, body, .. } => {
+                    body.push(cells.clone());
+                    column_align(*head, body)
+                }
+                _ => Vec::new(),
+            };
+            self.nodes[table].data = Some(Data::Align(align));
+        }
         let attrs = if seen == 0 { vec![("head".to_string(), None)] } else { Vec::new() };
         let row = self.add_node(table, "row", "row", attrs, false);
         for cell in &cells {
@@ -900,11 +913,9 @@ impl Parser {
             self.close_block(cn);
         }
         self.close_block(row);
-        if let Cur::Table { rows, head, body, .. } = &mut self.blocks_of(c).cur {
+        if let Cur::Table { rows, head, .. } = &mut self.blocks_of(c).cur {
             if seen == 0 {
                 *head = cells.len();
-            } else {
-                body.push(cells);
             }
             *rows += 1;
         }
@@ -922,8 +933,7 @@ impl Parser {
                 self.close_block(node);
             }
             Cur::Table { node, head, body, .. } => {
-                let align = (0..head).map(|k| !body.is_empty() && body.iter().all(|r| table_num(r.get(k).map(|s| s.as_str()).unwrap_or("")))).collect();
-                self.nodes[node].data = Some(Data::Align(align));
+                self.nodes[node].data = Some(Data::Align(column_align(head, &body)));
                 self.close_block(node);
             }
         }
@@ -1353,6 +1363,11 @@ fn task_attrs(task: Option<bool>) -> Attrs {
 }
 
 /// A table cell that's a number (right-aligned): render/html.ts's rule.
+/// Which columns hold numbers: every body cell in them does.
+fn column_align(head: usize, body: &[Vec<String>]) -> Vec<bool> {
+    (0..head).map(|k| !body.is_empty() && body.iter().all(|r| table_num(r.get(k).map(|s| s.as_str()).unwrap_or("")))).collect()
+}
+
 fn table_num(s: &str) -> bool {
     let t = s.trim();
     let cs: Vec<char> = t.chars().collect();

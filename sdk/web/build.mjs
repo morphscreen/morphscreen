@@ -1,6 +1,8 @@
 // Builds dist/: the SDK (ESM), the React component, the WASM core and the
 // stylesheet. Tools live outside the repo (TOOLS, default ~/.cache/houndui-web)
-// so node_modules never lands in a synced folder.
+// so node_modules never lands in a synced folder:
+//   npm i --prefix ~/.cache/houndui-web esbuild typescript motion react react-dom @types/react @types/react-dom
+//   (the tests also use puppeteer-core, axe-core and maplibre-gl)
 //   node sdk/web/build.mjs
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";

@@ -54,7 +54,9 @@ const axe = (selector) => async (page) => {
 };
 
 // Our page in the browser against the server HTML, compared as DOM trees
-// (attribute order and whitespace between tags don't matter).
+// (attribute order and whitespace between tags don't matter). What the SDK
+// adds (data-hui-added) is left out and what it wraps (data-hui-wrap, a
+// legend item's toggle button) is unwrapped.
 const parity = async (page) => ({
   same: await page.evaluate(() => {
     const clean = (html) => {
@@ -64,6 +66,11 @@ const parity = async (page) => ({
         for (const c of [...n.childNodes]) {
           if (c.nodeType === 3 && !c.textContent.trim()) c.remove();
           else if (c.nodeType === 1 && c.dataset.huiAdded) c.remove();
+          else if (c.nodeType === 1 && c.dataset.huiWrap) {
+            const kids = [...c.childNodes];
+            c.replaceWith(...kids);
+            walk({ childNodes: kids });
+          }
           else if (c.nodeType === 1) {
             for (const a of [...c.attributes]) if (a.name.startsWith("data-") || (c.matches(".tabs > input, .tabs > .tablist > label") && ["name", "id", "for"].includes(a.name))) c.removeAttribute(a.name);
             walk(c);
@@ -93,7 +100,12 @@ for (const f of files) {
   const ours = readFileSync(join(raw, f), "utf8");
   const theirs = readFileSync(theirFile, "utf8");
   const packs = packsOf.get(f.replace(/\.txt$/, "")) ?? [];
-  const o = await measure(`${base}/bench/web/ours.html`, ours, { chunk: 32, packs }, async (p) => ({ ...(await parity(p)), ...(await axe("#answer")(p)) }));
+  // The finished page: after the arrival fades (Q8) end, as a reader sees it.
+  const settled = (p) => p.evaluate(async () => {
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  const o = await measure(`${base}/bench/web/ours.html`, ours, { chunk: 32, packs }, async (p) => (await settled(p), { ...(await parity(p)), ...(await axe("#answer")(p)) }));
   const t = await measure(`${base}/bench/web/openui.html`, theirs, { chunk: 32 }, axe("#root"));
   const os = await measure(`${base}/bench/web/ours.html`, ours, { chunk: 32, delay: 30, packs });
   const ts = await measure(`${base}/bench/web/openui.html`, theirs, { chunk: 32, delay: 30 });
