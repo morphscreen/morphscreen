@@ -1,0 +1,106 @@
+# Photos, icons and maps
+
+Answers can show real photos, icons and maps. None of it loads from a host
+the app didn't choose.
+
+## Photos
+
+The model asks for a photo of a real place, dish, animal, plant or artwork
+by describing it:
+
+```markdown
+![Belém Tower on the Tagus](find)
+```
+
+Before the answer reaches the app, the media service finds a licensed photo
+for it on Wikimedia Commons (or Openverse, for everyday things) and rewrites
+the image to our proxy, with the credit as its title:
+
+```markdown
+![Belém Tower on the Tagus](https://api.example.com/v1/media/images/<token> "[Felipegtx](https://commons.wikimedia.org/wiki/File:...), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia Commons")
+```
+
+Every renderer shows the credit under the photo. Some requests get no photo
+on purpose, and keep `find`, which renderers show as the description in a
+tile:
+
+- people, and names that read like a person's (Wikidata decides: a tower or
+  a plant is fine, a person or a name it doesn't know is not);
+- the answer's own made-up things: an app's dashboard, a portfolio's
+  projects, "Customer 9";
+- anything no candidate matches well enough. A wrong photo is worse than
+  none.
+
+Licenses: public domain, CC0, CC BY and CC BY-SA only (nothing
+non-commercial or no-derivatives). Photos with personality-rights or
+trademark restrictions on Commons are skipped.
+
+## Where images may load from
+
+Each SDK loads images only from the API's media origin and the hosts the app
+lists. Any other address, including a URL the model wrote, never loads: it
+shows its description (an avatar its initials). Loading it would tell that
+host who is reading, and a URL can carry what the page holds out to anyone.
+
+```ts
+// web
+createAnswer(el, { core, media: "https://api.example.com", imageHosts: ["cdn.shop.example"] });
+<Answer core={core} media="https://api.example.com" imageHosts={["cdn.shop.example"]} />
+```
+
+```swift
+// SwiftUI
+AnswerView(answer, media: MediaPolicy(origin: URL(string: "https://api.example.com"), hosts: ["cdn.shop.example"]))
+```
+
+```kotlin
+// Compose
+AnswerView(answer, media = MediaPolicy(origin = "https://api.example.com", hosts = listOf("cdn.shop.example")))
+```
+
+On Compose the SDK loads allowed images itself; an app that passes its own
+loader (Coil, say) still only gets the URLs the policy allows.
+
+## Icons
+
+Stat and Button take an `icon`: a Phosphor name (229 of the regular weight).
+The core accepts the names models write from other sets too (`location`,
+`MapPin`, `settings-outline`, `trending_up`) and sends the path with the
+node, so the SDKs draw it without an icon font or a table of their own. An
+unknown name, or an icon on a component that takes none, shows nothing and
+never fails the answer.
+
+## Maps
+
+The core draws a Map's places in Web Mercator at the zoom that fits them.
+With a media origin, the web SDK lays OpenStreetMap tiles from our proxy
+under the pins, with OpenStreetMap's credit; MapLibre (on the web when the
+app passes it, and Android's built-in map) reads its tiles through the
+proxy too. On iOS the map is MapKit's.
+
+## The media service
+
+`rust/media` (`hmedia`) is the service until the API serves it:
+
+```
+hmedia serve [--addr 127.0.0.1:8790] [--origin https://api.example.com]
+hmedia rewrite --out DIR FILE...        fill the photo requests in answers
+hmedia find "Belém Tower"               the photo a request gets, as JSON
+```
+
+- `GET /v1/media/images/{token}[?w=330|500|960]`: a photo it resolved. The
+  token is the upstream address signed with HMAC-SHA256, so the proxy only
+  ever fetches what it found itself, and only from the sources' file hosts.
+  Smaller widths come from Commons' and Flickr's own sizes.
+- `GET /v1/media/tiles/{z}/{x}/{y}.png`: a map tile.
+
+Files are fetched once and kept on disk; only images (checked by their first
+bytes) are passed on; every reader's address is rate limited (behind Caddy,
+set `HOUNDUI_TRUST_PROXY=1`). Environment: `HOUNDUI_MEDIA_KEY` (base64url,
+32 bytes or more; made once in `~/.config/houndui/media.key` if unset),
+`HOUNDUI_MEDIA_CACHE`, `HOUNDUI_TILES` (the tile server).
+
+Before production: Openverse allows 200 searches a day without credentials,
+and OpenStreetMap's tile servers don't allow heavy use by apps. Both need a
+registered client or another provider (tiles from a commercial provider or
+our own); the proxy hides which from the SDKs.
