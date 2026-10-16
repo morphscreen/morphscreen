@@ -1492,9 +1492,11 @@ fn tick_fmt(ticks: &[f64]) -> Vec<String> {
 }
 
 /// A chart's data as a table, hidden on screen: what a screen reader reads, and
-/// where the web SDK's tooltips take each value as the answer wrote it.
+/// where the web SDK's tooltips take each value as the answer wrote it. The
+/// hiding is on a box around it: a table keeps its own width whatever it's
+/// given, so hidden itself it widened the page on a phone.
 fn chart_table(n: &Node, head: &[String], rows: &[Vec<String>]) -> String {
-    let mut o = String::from("<table class=\"sr chart-data\">");
+    let mut o = String::from("<div class=\"sr\"><table class=\"chart-data\">");
     if let Some(t) = n.attr("title").filter(|t| !t.is_empty()) {
         o.push_str(&format!("<caption>{}</caption>", esc(t)));
     }
@@ -1514,7 +1516,7 @@ fn chart_table(n: &Node, head: &[String], rows: &[Vec<String>]) -> String {
         }
         o.push_str("</tr>");
     }
-    o + "</tbody></table>"
+    o + "</tbody></table></div>"
 }
 
 /// Round axis ticks: 0 and 4 nice steps up to at least the max.

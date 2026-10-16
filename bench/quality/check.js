@@ -35,7 +35,8 @@ window.layoutCheck = (root) => {
   // Code, fields and drawings, and anything set in a monospace face (a file name over a diff).
   const inCode = (e) => !!e.closest("pre, code, kbd, textarea, input, select, svg, canvas") || /mono/i.test(cs(e).fontFamily);
   const rootRect = root.getBoundingClientRect();
-  const els = [...root.querySelectorAll("*")].filter(shown);
+  // Visually hidden text (a chart's data table for screen readers) isn't on screen.
+  const els = [...root.querySelectorAll("*")].filter((e) => shown(e) && !e.closest(".sr"));
 
   // Page scrolls sideways.
   const vw = document.documentElement.clientWidth;

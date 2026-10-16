@@ -120,3 +120,12 @@ fn pack_cells_parse_like_content() {
 fn email_addresses_stay_whole() {
     assert_eq!(keep_ids("write to maria.santos@rentals.com today"), "write to <span class=\"nb\">maria.santos@rentals.com</span> today");
 }
+
+#[test]
+fn a_charts_data_table_is_hidden_in_a_box() {
+    // A table keeps its own width whatever it's given: hidden itself, it
+    // widened the page on a phone. The box around it is what's hidden.
+    let h = html("<Chart type=\"bar\" title=\"Latency\">\n| Endpoint | p99 |\n|---|---|\n| /api/v1/orders/search | 412 |\n</Chart>\n", &[]);
+    assert!(h.contains("<div class=\"sr\"><table class=\"chart-data\"><caption>Latency</caption>"), "{h}");
+    assert!(!h.contains("<table class=\"sr"), "{h}");
+}
