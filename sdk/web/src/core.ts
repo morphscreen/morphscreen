@@ -14,11 +14,11 @@ export type Span =
 
 export type Op =
   /** The parent is the id up to its last dot ("" for the root). */
-  | { op: "open"; id: string; type: string; attrs?: Attrs }
+  | { op: "open"; id: string; type: string; attrs?: Attrs; icon?: string }
   | { op: "spans"; id: string; spans: Span[] | string }
   | { op: "close"; id: string; data?: any }
   /** A leaf that opened and finished within one chunk: open, spans and close in one. */
-  | { op: "node"; id: string; type: string; attrs?: Attrs; spans?: Span[] | string; data?: any }
+  | { op: "node"; id: string; type: string; attrs?: Attrs; spans?: Span[] | string; data?: any; icon?: string }
   | { op: "diag"; line: number; cls: string; detail: string; severity: "error" | "note" }
   | { op: "end"; complete: boolean; truncated: boolean };
 

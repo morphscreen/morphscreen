@@ -79,13 +79,47 @@ internal fun CardView(node: UINode) {
             val subtitle = node.attr("subtitle")
             if (title != null || subtitle != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (title != null) Txt(title, if (nested || inTile) Type.headline else Type.title2, Modifier.semantics { heading() })
+                    if (title != null) {
+                        val icon = node.icon
+                        if (icon == null) {
+                            Txt(title, if (nested || inTile) Type.headline else Type.title2, Modifier.semantics { heading() })
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.s2)) {
+                                IconView(icon, if (nested || inTile) 17.dp else 21.dp, c.ink3)
+                                Txt(title, if (nested || inTile) Type.headline else Type.title2, Modifier.weight(1f, fill = false).semantics { heading() })
+                            }
+                        }
+                    }
                     if (subtitle != null) Txt(subtitle, Type.callout.copy(color = c.ink3))
                 }
             }
-            Children(node.children)
+            val photo = if (!nested && !inTile) leadPhoto(node) else null
+            if (photo == null) {
+                Children(node.children)
+            } else {
+                // A photo first and only text after it: beside the text when there's room.
+                androidx.compose.foundation.layout.BoxWithConstraints {
+                    if (maxWidth >= 560.dp) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s5)) {
+                            Box(Modifier.width(260.dp)) { Photo(photo.src, photo.alt, photo.credit, width = 500) }
+                            Children(node.children.drop(1), modifier = Modifier.weight(1f))
+                        }
+                    } else {
+                        Children(node.children)
+                    }
+                }
+            }
         }
     }
+}
+
+/** A card's leading photo: it opens with a paragraph that is only a photo and holds nothing but text after it. */
+internal fun leadPhoto(node: UINode): Span.Image? {
+    val first = node.children.firstOrNull() ?: return null
+    if (first.type != "p" || node.children.size < 2) return null
+    val images = inlineImages(first.spans)
+    if (images.size != 1 || images[0].src == "find" || plainText(first.spans.filter { it !is Span.Image }).isNotBlank()) return null
+    return if (node.children.drop(1).all { it.type in setOf("p", "ul", "ol", "quote", "h") }) images[0] else null
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -243,7 +277,8 @@ internal fun StatView(node: UINode) {
     Column(Modifier.fillMaxWidth().then(frame), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (tone != null && change.isEmpty()) Box(Modifier.size(6.dp).background(c.tone(tone).first, CircleShape))
-            Txt(node.attr("label") ?: "", Type.footnote.copy(color = c.ink2))
+            node.icon?.let { IconView(it, 14.dp, c.ink3) }
+            Txt(node.attr("label") ?: "", Type.footnote.copy(color = c.ink2), Modifier.weight(1f, fill = false))
         }
         Txt(node.attr("value") ?: "", Type.title2.copy(fontFeatureSettings = "tnum"), maxLines = 2)
         if (change.isNotEmpty()) Txt(change, Type.caption.copy(fontWeight = FontWeight.SemiBold, color = changeColor))
@@ -398,6 +433,15 @@ internal fun ButtonView(node: UINode) {
             .padding(horizontal = if (size == "small") 10.dp else if (size == "large") 20.dp else 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Txt(label, style.copy(color = if (disabled) style.color.copy(alpha = 0.4f) else style.color, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+        val color = if (disabled) style.color.copy(alpha = 0.4f) else style.color
+        val icon = node.icon
+        if (icon == null) {
+            Txt(label, style.copy(color = color, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconView(icon, if (size == "small") 13.dp else 15.dp, color)
+                Txt(label, style.copy(color = color, textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.weight(1f, fill = false))
+            }
+        }
     }
 }

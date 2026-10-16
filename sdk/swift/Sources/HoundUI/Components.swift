@@ -12,11 +12,29 @@ struct CardView: View {
         VStack(alignment: .leading, spacing: Tokens.s3) {
             if node.attr("title") != nil || node.attr("subtitle") != nil {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let t = node.attr("title") { Text(t).font(nested || inTile ? .headline : .title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }
+                    if let t = node.attr("title") {
+                        HStack(alignment: .firstTextBaseline, spacing: Tokens.s2) {
+                            if let icon = node.icon { IconView(path: icon, size: nested || inTile ? 17 : 21).foregroundColor(Theme.ink3).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 } }
+                            Text(t).font(nested || inTile ? .headline : .title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     if let s = node.attr("subtitle") { Text(keepIDs(s)).font(.subheadline).foregroundColor(Theme.ink3).fixedSize(horizontal: false, vertical: true) }
                 }
             }
-            Children(nodes: node.children)
+            if !nested && !inTile, let photo = leadPhoto(node) {
+                // A photo first and only text after it: beside the text when there's room.
+                let rest = Array(node.children.dropFirst())
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: Tokens.s5) {
+                        Photo(src: photo.src, alt: photo.alt, credit: photo.credit, width: 500).frame(width: 260)
+                        Children(nodes: rest).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(minWidth: 560, idealWidth: 560, maxWidth: .infinity)
+                    Children(nodes: node.children)
+                }
+            } else {
+                Children(nodes: node.children)
+            }
         }
         .environment(\.houndInTile, false)
         // In a Columns row the tile fills the row's height, so tiles side by side match.
@@ -31,6 +49,17 @@ struct CardView: View {
             }
         }
     }
+}
+
+/// A card's leading photo, when the card opens with a paragraph that is only
+/// a photo and holds nothing but text after it.
+func leadPhoto(_ node: UINode) -> GalleryImage? {
+    guard let first = node.children.first, first.type == "p", node.children.count > 1 else { return nil }
+    let images = inlineImages(first.spans)
+    let words = plainText(first.spans.filter { if case .image = $0 { false } else { true } }).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard images.count == 1, words.isEmpty, images[0].src != "find" else { return nil }
+    let text: Set<String> = ["p", "ul", "ol", "quote", "h"]
+    return node.children.dropFirst().allSatisfy { text.contains($0.type) } ? images[0] : nil
 }
 
 struct ColumnsView: View {
@@ -157,6 +186,7 @@ struct StatView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 if let tone, change.isEmpty { Circle().fill(Theme.tone(tone).0).frame(width: 6, height: 6) }
+                if let icon = node.icon { IconView(path: icon, size: 14).foregroundColor(Theme.ink3) }
                 Text(node.attr("label") ?? "").font(.footnote).foregroundColor(Theme.ink2)
             }
             Text(node.attr("value") ?? "").font(.title2.weight(.semibold)).monospacedDigit().minimumScaleFactor(0.6).lineLimit(2)
@@ -328,7 +358,10 @@ struct ButtonView: View {
                 act(.ask(text: plainText(node.spans), node: node.id))
             }
         } label: {
-            label
+            HStack(spacing: 6) {
+                if let icon = node.icon { IconView(path: icon, size: size == "small" ? 13 : 15) }
+                label
+            }
                 .font(size == "small" ? .footnote.weight(.semibold) : size == "large" ? .body.weight(.semibold) : .subheadline.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

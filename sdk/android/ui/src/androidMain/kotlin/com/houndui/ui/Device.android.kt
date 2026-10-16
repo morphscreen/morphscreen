@@ -1,4 +1,4 @@
-// The device pack on Android: MapLibre with OpenStreetMap tiles (places
+// The device pack on Android: MapLibre with OpenStreetMap tiles through the media origin (places
 // geocoded on the device), CameraX capture and the photo picker, ML Kit's code
 // scanner (Google Play services shows the camera, no permission needed), the
 // fused location provider, and the document picker.
@@ -77,8 +77,12 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import java.io.File
 
-/** OpenStreetMap's raster tiles, the same as the web SDK. */
-private const val OSM_STYLE = """{"version":8,"sources":{"osm":{"type":"raster","tiles":["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],"tileSize":256,"attribution":"© OpenStreetMap contributors"}},"layers":[{"id":"osm","type":"raster","source":"osm"}]}"""
+/**
+ * OpenStreetMap's raster tiles through the API's media origin, the same as
+ * the web SDK: the reader's phone only talks to us.
+ */
+private fun tileStyle(origin: String) =
+    """{"version":8,"sources":{"osm":{"type":"raster","tiles":["${origin.trimEnd('/')}/v1/media/tiles/{z}/{x}/{y}.png"],"tileSize":256,"attribution":"© OpenStreetMap contributors"}},"layers":[{"id":"osm","type":"raster","source":"osm"}]}"""
 
 @Composable
 internal actual fun MapBlock(node: UINode) {
@@ -105,7 +109,9 @@ internal actual fun MapBlock(node: UINode) {
     val pins = list.filter { it.lat != null && it.lng != null }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         node.attr("title")?.let { Txt(it, Type.callout.copy(fontWeight = FontWeight.SemiBold)) }
-        if (pins.isNotEmpty()) PlacesMap(pins, node.flag("route"), Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(Radius)))
+        // The map needs the media origin for its tiles; without one the places are a list.
+        val origin = LocalMedia.current.origin
+        if (pins.isNotEmpty() && origin != null) PlacesMap(pins, node.flag("route"), Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(Radius)), origin)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (p in list) {
                 Column(Modifier.clickable(role = Role.Button) { uri.openUri(mapLink(p)) }) {
@@ -118,7 +124,7 @@ internal actual fun MapBlock(node: UINode) {
 }
 
 @Composable
-private fun PlacesMap(pins: List<Place>, route: Boolean, modifier: Modifier) {
+private fun PlacesMap(pins: List<Place>, route: Boolean, modifier: Modifier, origin: String) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val accent = colors.series[0]
@@ -144,7 +150,7 @@ private fun PlacesMap(pins: List<Place>, route: Boolean, modifier: Modifier) {
     }
     AndroidView({ map }, modifier) { view ->
         view.getMapAsync { m ->
-            m.setStyle(Style.Builder().fromJson(OSM_STYLE)) { style ->
+            m.setStyle(Style.Builder().fromJson(tileStyle(origin))) { style ->
                 val points = pins.map { Feature.fromGeometry(Point.fromLngLat(it.lng!!, it.lat!!)) }
                 style.removeLayer("places")
                 style.removeSource("places")

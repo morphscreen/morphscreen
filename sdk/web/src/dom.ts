@@ -80,6 +80,17 @@ function fromHtml(html: string): HTMLElement | null {
 
 const str = (v: string | true | undefined) => (typeof v === "string" ? v : "");
 
+/** An icon (its path on Phosphor's 256-unit grid, from the core), as the core's HTML draws it. */
+function iconSvg(path: string): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("viewBox", "0 0 256 256");
+  svg.setAttribute("aria-hidden", "true");
+  const p = svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+  p.setAttribute("d", path);
+  return svg;
+}
+
 const parentOf = (id: string) => (id.includes(".") ? id.slice(0, id.lastIndexOf(".")) : "");
 
 /** Spans while a block is still streaming (the core's HTML replaces them when it closes). */
@@ -149,11 +160,11 @@ export class Renderer {
 
   apply(ops: Op[]) {
     for (const op of ops) {
-      if (op.op === "open") this.open(op.id, parentOf(op.id), op.type, op.attrs ?? {});
+      if (op.op === "open") this.open(op.id, parentOf(op.id), op.type, op.attrs ?? {}, op.icon);
       else if (op.op === "spans") this.spans(op.id, op.spans);
       else if (op.op === "close") this.close(op.id, op.data);
       else if (op.op === "node") {
-        this.open(op.id, parentOf(op.id), op.type, op.attrs ?? {});
+        this.open(op.id, parentOf(op.id), op.type, op.attrs ?? {}, op.icon);
         if (op.spans !== undefined) this.spans(op.id, op.spans);
         this.close(op.id, op.data);
       }
@@ -167,7 +178,7 @@ export class Renderer {
     this.cleanups = [];
   }
 
-  private open(id: string, parentId: string, type: string, attrs: Attrs) {
+  private open(id: string, parentId: string, type: string, attrs: Attrs, icon?: string) {
     const parent = this.entries.get(parentId)!;
     const cards = parent.cards + (parent.type === "Card" ? 1 : 0);
     const e: Entry = { id, type, attrs, parent, el: null!, own: null, cards, leaf: false };
@@ -205,7 +216,10 @@ export class Renderer {
         const t = str(attrs.title), sub = str(attrs.subtitle);
         if (t || sub) {
           const head = h("header");
-          if (t) head.appendChild(h(cards > 0 ? "h3" : "h2", undefined, t));
+          if (t) {
+            const ht = head.appendChild(h(cards > 0 ? "h3" : "h2", undefined, t));
+            if (icon) ht.prepend(iconSvg(icon));
+          }
           if (sub) head.appendChild(h("p")).innerHTML = keepIds(sub);
           s.appendChild(head);
         }

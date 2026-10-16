@@ -16,6 +16,8 @@ class UINode internal constructor(
     val type: String,
     val attrs: Attrs,
     val parent: UINode?,
+    /** Its icon as path data, when it has one. */
+    val icon: String? = null,
 ) {
     val children: List<UINode> get() = _children
     internal val _children = mutableStateListOf<UINode>()
@@ -78,11 +80,11 @@ class Answer(packs: List<String> = emptyList(), custom: List<String> = emptyList
 
     internal fun apply(ops: List<Op>) {
         for (op in ops) when (op) {
-            is Op.Open -> open(op.id, op.type, op.attrs)
+            is Op.Open -> open(op.id, op.type, op.attrs, op.icon)
             is Op.Spans -> index[op.id]?.spans = op.spans
             is Op.Close -> close(op.id, op.data)
             is Op.Node -> {
-                open(op.id, op.type, op.attrs)
+                open(op.id, op.type, op.attrs, op.icon)
                 op.spans?.let { index[op.id]?.spans = it }
                 close(op.id, op.data)
             }
@@ -91,10 +93,10 @@ class Answer(packs: List<String> = emptyList(), custom: List<String> = emptyList
         }
     }
 
-    private fun open(id: String, type: String, attrs: Attrs) {
+    private fun open(id: String, type: String, attrs: Attrs, icon: String?) {
         val parentId = id.substringBeforeLast('.', "")
         val parent = index[parentId] ?: return
-        val n = UINode(id, type, attrs, parent)
+        val n = UINode(id, type, attrs, parent, icon)
         index[id] = n
         parent._children += n
     }

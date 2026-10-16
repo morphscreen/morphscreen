@@ -16,10 +16,18 @@ function button(text: string): HTMLButtonElement {
   return b;
 }
 
-export function enhance(el: HTMLElement, type: string, attrs: Attrs, data: any, opts: { maplibre?: unknown }): (() => void) | void {
+export function enhance(el: HTMLElement, type: string, attrs: Attrs, data: any, opts: { maplibre?: unknown; media?: string }): (() => void) | void {
   switch (type) {
     case "Map":
-      return liveMap(el, attrs, data, opts.maplibre);
+      if (!opts.maplibre) {
+        const offTiles = tiles(el, opts.media);
+        const offPins = pinSize(el);
+        return () => {
+          offTiles?.();
+          offPins?.();
+        };
+      }
+      return liveMap(el, attrs, data, opts.maplibre, opts.media);
     case "Scan":
       return scanner(el, attrs);
     case "Location":
@@ -162,8 +170,77 @@ function contact(label: HTMLElement) {
   input.after(b);
 }
 
-/** Places with coordinates on a MapLibre map with OpenStreetMap tiles. */
-function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown): (() => void) | void {
+/** Map tiles through the API's media origin: readers' details stay with us. */
+const tileUrl = (media: string) => `${media.replace(/\/$/, "")}/v1/media/tiles/{z}/{x}/{y}.png`;
+
+/**
+ * The core's map (pins on Web Mercator at a whole zoom, data-z/ox/oy on the
+ * SVG) with the map itself under the pins: the tiles that cover it, from
+ * the media origin, and OpenStreetMap's credit. Without a media origin the
+ * pins stay on a plain tile color.
+ */
+function tiles(fig: HTMLElement, media?: string) {
+  const svg = fig.querySelector<SVGSVGElement>("svg[data-z]");
+  if (!media || !svg) return;
+  const z = Number(svg.dataset.z), ox = Number(svg.dataset.ox), oy = Number(svg.dataset.oy);
+  const { width: w, height: h } = svg.viewBox.baseVal;
+  if (![z, ox, oy, w, h].every(Number.isFinite)) return;
+  const n = 2 ** z;
+  const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  g.setAttribute("class", "tiles");
+  for (let ty = Math.floor(oy / 256); ty * 256 < oy + h; ty++) {
+    for (let tx = Math.floor(ox / 256); tx * 256 < ox + w; tx++) {
+      if (ty < 0 || ty >= n) continue;
+      const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
+      const url = tileUrl(media).replace("{z}", String(z)).replace("{x}", String(((tx % n) + n) % n)).replace("{y}", String(ty));
+      img.setAttribute("href", url);
+      img.setAttribute("x", (tx * 256 - ox).toFixed(1));
+      img.setAttribute("y", (ty * 256 - oy).toFixed(1));
+      img.setAttribute("width", "256.5");
+      img.setAttribute("height", "256.5");
+      g.appendChild(img);
+    }
+  }
+  svg.prepend(g);
+  const credit = document.createElement("small");
+  credit.className = "credit";
+  credit.dataset.huiAdded = "1";
+  credit.innerHTML = 'Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors';
+  svg.after(credit);
+  return () => {
+    g.remove();
+    credit.remove();
+  };
+}
+
+/**
+ * Pins and their numbers the same size on screen at any width: the map is
+ * drawn for a chat column and scaled down on a phone, which would shrink
+ * them with it.
+ */
+function pinSize(fig: HTMLElement) {
+  const svg = fig.querySelector<SVGSVGElement>("svg[viewBox]");
+  if (!svg) return;
+  const fit = () => {
+    const k = svg.viewBox.baseVal.width / (svg.clientWidth || svg.viewBox.baseVal.width);
+    if (!Number.isFinite(k) || k <= 0) return;
+    svg.querySelectorAll("circle.pin").forEach((c) => c.setAttribute("r", (11 * k).toFixed(1)));
+    svg.querySelectorAll<SVGTextElement>("text").forEach((t) => {
+      t.style.fontSize = `${11 * k}px`;
+      const cy = Number(t.previousElementSibling?.getAttribute("cy"));
+      if (Number.isFinite(cy)) t.setAttribute("y", (cy + 4 * k).toFixed(1));
+    });
+    const route = svg.querySelector<SVGPathElement>(".route");
+    if (route) route.style.strokeWidth = String(2 * k);
+  };
+  fit();
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+  ro?.observe(svg);
+  return () => ro?.disconnect();
+}
+
+/** Places with coordinates on a MapLibre map, with tiles from the media origin (or OpenStreetMap's, when the app gives no origin). */
+function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, media?: string): (() => void) | void {
   if (!maplibre || !data?.columns) return;
   const head: string[] = data.columns.map((c: string) => c.toLowerCase());
   const col = (re: RegExp) => head.findIndex((h, k) => k > 0 && re.test(h));
@@ -188,7 +265,7 @@ function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown): 
       container: box,
       style: {
         version: 8,
-        sources: { osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" } },
+        sources: { osm: { type: "raster", tiles: [media ? tileUrl(media) : "https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" } },
         layers: [{ id: "osm", type: "raster", source: "osm" }],
       },
       center: [pts[0].lng, pts[0].lat],

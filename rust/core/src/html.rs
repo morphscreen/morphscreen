@@ -19,6 +19,15 @@ use libm::{cos, floor, log10, pow, sin};
 mod packs;
 pub use packs::{embed_url, when};
 
+/// A node's icon as inline SVG (Phosphor's 256-unit grid), or nothing.
+fn icon_svg(n: &Node) -> String {
+    let name = n.attrs.iter().find(|(k, _)| k == "icon").and_then(|(_, v)| v.as_deref());
+    match name.and_then(crate::icon::find) {
+        Some((_, path)) => format!("<svg class=\"icon\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"{path}\"/></svg>"),
+        None => String::new(),
+    }
+}
+
 /// An image, or for one the API was asked to find and didn't (`find` is
 /// still its source), its description in a tile: nothing loads for it.
 fn picture(src: &str, alt: &str, sizes: &str) -> String {
@@ -502,7 +511,7 @@ impl R<'_> {
                 let header = if truthy("title") || truthy("subtitle") {
                     format!(
                         "<header>{}{}</header>",
-                        if truthy("title") { format!("<h{h}>{}</h{h}>", title(a("title").unwrap())) } else { String::new() },
+                        if truthy("title") { format!("<h{h}>{}{}</h{h}>", icon_svg(n), title(a("title").unwrap())) } else { String::new() },
                         if truthy("subtitle") { format!("<p>{}</p>", sub()) } else { String::new() }
                     )
                 } else {
@@ -581,8 +590,9 @@ impl R<'_> {
                     String::new()
                 };
                 format!(
-                    "<div class=\"stat{}\"><span class=\"label\">{}</span><span class=\"value\">{}</span><span class=\"change {dir}\">{}</span><span class=\"note\">{}</span></div>",
+                    "<div class=\"stat{}\"><span class=\"label\">{}{}</span><span class=\"value\">{}</span><span class=\"change {dir}\">{}</span><span class=\"note\">{}</span></div>",
                     if !t.is_empty() && ch.is_empty() { format!(" {t}") } else { String::new() },
+                    icon_svg(n),
                     s("label"),
                     s("value"),
                     keep_ids(&ch),
@@ -828,7 +838,7 @@ impl R<'_> {
             "Button" => {
                 let size = tone(a("size"), &["small", "large"], "");
                 let variant = format!("{}{}", tone(a("variant"), &["primary", "secondary", "tertiary", "danger"], "primary"), if size.is_empty() { String::new() } else { format!(" {size}") });
-                let label = self.spans(&n.spans);
+                let label = format!("{}{}", icon_svg(n), self.spans(&n.spans));
                 if n.flag("disabled") && n.has("disabled") {
                     format!("<button class=\"btn {variant}\" disabled>{label}</button>")
                 } else if truthy("href") {
@@ -1299,16 +1309,44 @@ impl R<'_> {
             let w = self.chart_width;
             let h = round(w * 0.5);
             let pad = 28.0;
-            let k = cos((pinned.iter().map(|(_, p)| p.lat).sum::<f64>() / pinned.len() as f64) * (core::f64::consts::PI / 180.0));
-            let xs: Vec<f64> = pinned.iter().map(|(_, p)| p.lng * k).collect();
-            let ys: Vec<f64> = pinned.iter().map(|(_, p)| -p.lat).collect();
-            let (x0, x1) = (xs.iter().copied().fold(f64::INFINITY, f64::min), xs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
-            let (y0, y1) = (ys.iter().copied().fold(f64::INFINITY, f64::min), ys.iter().copied().fold(f64::NEG_INFINITY, f64::max));
-            let sx = if x1 - x0 == 0.0 { 1.0 } else { x1 - x0 };
-            let sy = if y1 - y0 == 0.0 { 1.0 } else { y1 - y0 };
-            let scale = ((w - 2.0 * pad) / sx).min((h - 2.0 * pad) / sy);
-            let px = |p: &Place| (w / 2.0 + (p.lng * k - (x0 + x1) / 2.0) * scale, h / 2.0 + (-p.lat - (y0 + y1) / 2.0) * scale);
-            svg.push_str(&format!("<svg viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\">", num_str(w), num_str(h), esc(n.attr("title").unwrap_or("Map"))));
+            // Web Mercator at the largest zoom (16 at most) that fits every
+            // pin, one unit a pixel of that zoom: map tiles (256 units each)
+            // can then sit exactly under the pins. data-z, data-ox and
+            // data-oy say where: the zoom and the world pixel at the top left.
+            let pi = core::f64::consts::PI;
+            let world = |p: &Place, z: f64| {
+                let size = 256.0 * libm::pow(2.0, z);
+                let lat = p.lat.clamp(-85.05, 85.05) * pi / 180.0;
+                ((p.lng + 180.0) / 360.0 * size, (1.0 - libm::log(libm::tan(lat) + 1.0 / cos(lat)) / pi) / 2.0 * size)
+            };
+            let bounds = |z: f64| {
+                let pts: Vec<(f64, f64)> = pinned.iter().map(|(_, p)| world(p, z)).collect();
+                let fold = |f: fn(f64, f64) -> f64, init: f64, k: usize| pts.iter().map(|q| if k == 0 { q.0 } else { q.1 }).fold(init, f);
+                (fold(f64::min, f64::INFINITY, 0), fold(f64::max, f64::NEG_INFINITY, 0), fold(f64::min, f64::INFINITY, 1), fold(f64::max, f64::NEG_INFINITY, 1))
+            };
+            let mut z = 16.0;
+            while z > 1.0 {
+                let (x0, x1, y0, y1) = bounds(z);
+                if x1 - x0 <= w - 2.0 * pad && y1 - y0 <= h - 2.0 * pad {
+                    break;
+                }
+                z -= 1.0;
+            }
+            let (x0, x1, y0, y1) = bounds(z);
+            let (ox, oy) = ((x0 + x1) / 2.0 - w / 2.0, (y0 + y1) / 2.0 - h / 2.0);
+            let px = |p: &Place| {
+                let (x, y) = world(p, z);
+                (x - ox, y - oy)
+            };
+            svg.push_str(&format!(
+                "<svg viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" data-z=\"{}\" data-ox=\"{}\" data-oy=\"{}\">",
+                num_str(w),
+                num_str(h),
+                esc(n.attr("title").unwrap_or("Map")),
+                num_str(z),
+                f1(ox),
+                f1(oy)
+            ));
             if n.flag("route") && n.has("route") && pinned.len() > 1 {
                 let d: Vec<String> = pinned.iter().enumerate().map(|(j, (_, p))| {
                     let (x, y) = px(p);

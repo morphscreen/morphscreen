@@ -1157,6 +1157,11 @@ impl Parser {
             let attrs = self.nodes[idx].attrs.clone();
             write_attrs(&mut self.ops, &attrs);
         }
+        // Its icon's path, so a renderer draws it without a table of its own.
+        if let Some(path) = self.nodes[idx].attrs.iter().find(|(k, _)| k == "icon").and_then(|(_, v)| v.as_deref()).and_then(crate::icon::find).map(|x| x.1) {
+            self.ops.push_str(",\"icon\":");
+            crate::json::write_str(&mut self.ops, path);
+        }
     }
 
     fn close_block(&mut self, n: usize) {

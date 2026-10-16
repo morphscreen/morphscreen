@@ -51,7 +51,7 @@ export type Catalog = {
 };
 
 const NAME = /^[A-Z][A-Za-z0-9]*$/;
-const SCALARS = new Set(["string", "number", "boolean", "url", "list"]);
+const SCALARS = new Set(["string", "number", "boolean", "url", "list", "icon"]);
 const CONTENT = new Set(["any", "text", "table", "images", "list", "code", "none"]);
 const TONES = ["neutral", "info", "success", "warning", "danger"];
 

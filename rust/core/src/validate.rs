@@ -153,6 +153,14 @@ pub fn clean_attrs(spec: &Component, written: &str, attrs: Attrs, line: usize, d
                     diags.push(Diag::error(line, "unsafe-url", format!("{}.{}", written, key)));
                 }
             }
+            AttrType::Icon => {
+                // The set's own name for it; a name it doesn't know shows no icon.
+                let v = value.unwrap_or_default();
+                match crate::icon::find(&v) {
+                    Some((name, _)) => out.push((key, Some(name.to_string()))),
+                    None => diags.push(Diag { line, cls: "note", detail: format!("no icon {}.{}={}", written, key, v), severity: Severity::Note, strict: None }),
+                }
+            }
             AttrType::Str => {
                 let v = value.unwrap_or_default();
                 out.push((key.clone(), Some(if key == "title" || key == "subtitle" { dashes(&v) } else { v })));

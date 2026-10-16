@@ -51,3 +51,44 @@ fn a_gallery_is_one_item_a_line_with_its_caption() {
     // Words on a line without an image follow the grid.
     assert!(h.contains("</div><p>Totals are for May.</p>"), "{h}");
 }
+
+fn html_with(text: &str, packs: &[&str]) -> String {
+    let mut p = Parser::new(Catalog::build(packs, &[]).unwrap());
+    p.push(text);
+    p.finish(false);
+    render(&p)
+}
+
+#[test]
+fn icons_resolve_and_draw_from_the_core() {
+    let text = "<Card title=\"Getting there\" icon=\"plane\">\nFly in.\n</Card>\n\n<Stat label=\"Users\" value=\"12\" icon=\"Users\" />\n\n<Card title=\"Odd\" icon=\"unicorn-sparkles\">\nNone.\n</Card>\n";
+    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
+    p.push(text);
+    p.finish(false);
+    let ops = p.take_ops();
+    // The canonical name in the attributes, the path beside them.
+    assert!(ops.contains("\"attrs\":{\"title\":\"Getting there\",\"icon\":\"airplane\"},\"icon\":\"M"), "{ops}");
+    let h = render(&p);
+    assert!(h.contains("<h2><svg class=\"icon\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"M"), "{h}");
+    assert!(h.contains("<span class=\"label\"><svg class=\"icon\""), "{h}");
+    // A name the set doesn't have: no icon, a note, never an error.
+    assert!(h.contains("<h2>Odd</h2>"), "{h}");
+    let v = p.verdict(false, 0, false);
+    assert!(v.errs.is_empty(), "{:?}", v.errs);
+}
+
+#[test]
+fn a_map_is_web_mercator_with_its_tile_frame() {
+    let h = html_with("<Map title=\"Belém\">\n| Place | Lat | Lng |\n|---|---|---|\n| Tower | 38.6916 | -9.2160 |\n| MAAT | 38.6957 | -9.1942 |\n</Map>\n", &["device"]);
+    // Zoom 15 fits both; the frame's top left in world pixels at that zoom.
+    assert!(h.contains("data-z=\"15\" data-ox=\""), "{h}");
+    let num = |k: &str| -> f64 { h.split(&format!("{k}=\"")).nth(1).unwrap().split('"').next().unwrap().parse().unwrap() };
+    let (ox, oy) = (num("data-ox"), num("data-oy"));
+    // The tower's world pixel at zoom 15, less the frame's corner, is its pin.
+    let s = 256.0 * 2f64.powi(15);
+    let lat = 38.6916f64.to_radians();
+    let (wx, wy) = ((-9.2160 + 180.0) / 360.0 * s, (1.0 - (lat.tan() + 1.0 / lat.cos()).ln() / std::f64::consts::PI) / 2.0 * s);
+    let cx = num("cx");
+    let cy = num("cy");
+    assert!((cx - (wx - ox)).abs() < 0.2 && (cy - (wy - oy)).abs() < 0.2, "pin at {cx},{cy}, expected {},{}", wx - ox, wy - oy);
+}

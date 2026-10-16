@@ -59,7 +59,16 @@ li.task.done::before { background: var(--ink); border-color: var(--ink); }
 img { max-width: 100%; height: auto; border-radius: var(--r); display: block; }
 
 /* ---------- Card and sections ---------- */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s5); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s5); display: flow-root; }
+/* A card that opens with a photo and holds only text after it: on a wide
+   screen the photo sits beside the text, which runs on under it if long. */
+@media (min-width: 640px) {
+  .answer > .card:not(:has(> :is(.table, table, .cols, figure, form, .gallery, .tabs, .steps, .group, pre, .actions, div))) > header + p:has(> .pic:only-child) {
+    float: left; width: 42%; margin: var(--s5) var(--s5) var(--s2) 0;
+  }
+  .answer > .card:not(:has(> :is(.table, table, .cols, figure, form, .gallery, .tabs, .steps, .group, pre, .actions, div))) > header + p:has(> .pic:only-child) + * { margin-top: var(--s5); }
+  .answer > .card > header + p:has(> .pic:only-child) > .pic img { max-height: 320px; }
+}
 .card > header h2 { font-size: var(--t-title2); }
 .card > header p, .group > header p { color: var(--ink-3); font-size: .9em; margin-top: 2px; }
 .card > header + * { margin-top: var(--s5); }
@@ -90,6 +99,10 @@ img { max-width: 100%; height: auto; border-radius: var(--r); display: block; }
 .cell > .group > header + * { margin-top: var(--s3); }
 
 /* ---------- Stat ---------- */
+/* Icons (Phosphor, regular): the text's color and size, a quieter ink in headings. */
+.icon { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; vertical-align: -0.2em; margin-inline-end: .4em; }
+h2 > .icon, h3 > .icon, .stat .label > .icon { color: var(--ink-3); }
+.btn > .icon { width: 1.1em; height: 1.1em; margin-inline-end: .35em; }
 .stat { display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s4); background: var(--tile); border-radius: var(--r); }
 .stat .label { color: var(--ink-2); font-size: .82em; }
 .stat .value { font-size: 1.7rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -239,6 +252,12 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 550; marg
 .map svg { display: block; width: 100%; height: auto; background: var(--tile); border-radius: var(--r); }
 .map figcaption { font-weight: 600; font-size: .92em; margin-bottom: var(--s3); }
 .map .route { fill: none; stroke: var(--c1); stroke-width: 2; stroke-dasharray: 5 4; }
+/* Map tiles under the pins, a little muted so the pins and route lead. */
+.map .tiles { opacity: .85; }
+:root[data-theme="dark"] .map .tiles { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="mono"]) .map .tiles { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); } }
+:root[data-theme="mono"] .map .tiles { filter: grayscale(1); }
+.map svg + .credit { margin-top: var(--s1); }
 .map .pin { fill: var(--c1); stroke: var(--surface); stroke-width: 2; }
 .map svg text { fill: var(--surface); font: 600 11px var(--font); }
 .places { margin-top: var(--s3); padding-left: 1.6em; }

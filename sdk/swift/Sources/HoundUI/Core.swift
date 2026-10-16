@@ -49,10 +49,11 @@ public struct GalleryImage: Equatable, Sendable {
 }
 
 public enum Op: Sendable {
-    case open(id: String, type: String, attrs: Attrs)
+    /// `icon` is the node's icon as path data (Phosphor's 256-unit grid), when it has one.
+    case open(id: String, type: String, attrs: Attrs, icon: String? = nil)
     case spans(id: String, spans: [Span])
     case close(id: String, data: NodeData?)
-    case node(id: String, type: String, attrs: Attrs, spans: [Span]?, data: NodeData?)
+    case node(id: String, type: String, attrs: Attrs, spans: [Span]?, data: NodeData?, icon: String? = nil)
     case diag(line: Int, cls: String, detail: String, error: Bool)
     case end(complete: Bool, truncated: Bool)
 }
@@ -112,11 +113,11 @@ func decodeOps(_ text: String) -> [Op] {
         guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let kind = o["op"] as? String else { continue }
         let id = o["id"] as? String ?? ""
         switch kind {
-        case "open": ops.append(.open(id: id, type: o["type"] as? String ?? "", attrs: decodeAttrs(o["attrs"])))
+        case "open": ops.append(.open(id: id, type: o["type"] as? String ?? "", attrs: decodeAttrs(o["attrs"]), icon: o["icon"] as? String))
         case "spans": ops.append(.spans(id: id, spans: decodeSpans(o["spans"])))
         case "close": ops.append(.close(id: id, data: decodeData(o["data"])))
         case "node":
-            ops.append(.node(id: id, type: o["type"] as? String ?? "", attrs: decodeAttrs(o["attrs"]), spans: o["spans"].map(decodeSpans), data: decodeData(o["data"])))
+            ops.append(.node(id: id, type: o["type"] as? String ?? "", attrs: decodeAttrs(o["attrs"]), spans: o["spans"].map(decodeSpans), data: decodeData(o["data"]), icon: o["icon"] as? String))
         case "diag": ops.append(.diag(line: o["line"] as? Int ?? 0, cls: o["cls"] as? String ?? "", detail: o["detail"] as? String ?? "", error: (o["severity"] as? String) == "error"))
         case "end": ops.append(.end(complete: o["complete"] as? Bool ?? false, truncated: o["truncated"] as? Bool ?? false))
         default: break

@@ -48,11 +48,12 @@ sealed interface NodeData {
 }
 
 sealed interface Op {
-    data class Open(val id: String, val type: String, val attrs: Attrs) : Op
+    /** [icon] is the node's icon as path data (Phosphor's 256-unit grid), when it has one. */
+    data class Open(val id: String, val type: String, val attrs: Attrs, val icon: String? = null) : Op
     data class Spans(val id: String, val spans: List<Span>) : Op
     data class Close(val id: String, val data: NodeData?) : Op
     /** A leaf that opened and closed within one push. */
-    data class Node(val id: String, val type: String, val attrs: Attrs, val spans: List<Span>?, val data: NodeData?) : Op
+    data class Node(val id: String, val type: String, val attrs: Attrs, val spans: List<Span>?, val data: NodeData?, val icon: String? = null) : Op
     data class Diag(val line: Int, val cls: String, val detail: String, val error: Boolean) : Op
     data class End(val complete: Boolean, val truncated: Boolean) : Op
 }
@@ -117,10 +118,10 @@ fun decodeOps(text: String): List<Op> {
         val o = runCatching { json.parseToJsonElement(line) }.getOrNull() as? JsonObject ?: continue
         val id = o.s("id")
         when (o.s("op")) {
-            "open" -> ops += Op.Open(id, o.s("type"), decodeAttrs(o["attrs"]))
+            "open" -> ops += Op.Open(id, o.s("type"), decodeAttrs(o["attrs"]), o["icon"]?.str())
             "spans" -> ops += Op.Spans(id, decodeSpans(o["spans"]))
             "close" -> ops += Op.Close(id, decodeData(o["data"]))
-            "node" -> ops += Op.Node(id, o.s("type"), decodeAttrs(o["attrs"]), o["spans"]?.let(::decodeSpans), decodeData(o["data"]))
+            "node" -> ops += Op.Node(id, o.s("type"), decodeAttrs(o["attrs"]), o["spans"]?.let(::decodeSpans), decodeData(o["data"]), o["icon"]?.str())
             "diag" -> ops += Op.Diag((o["line"] as? JsonPrimitive)?.intOrNull ?: 0, o.s("cls"), o.s("detail"), o.s("severity") == "error")
             "end" -> ops += Op.End((o["complete"] as? JsonPrimitive)?.booleanOrNull ?: false, (o["truncated"] as? JsonPrimitive)?.booleanOrNull ?: false)
         }

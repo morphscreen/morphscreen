@@ -15,6 +15,8 @@ pub enum AttrType {
     Bool,
     Url,
     List,
+    /// An icon's name (crate::icon).
+    Icon,
     Enum(Vec<String>),
 }
 
@@ -166,6 +168,7 @@ fn component(name: &str, v: &Value, origin: &str, errors: &mut Vec<String>) -> O
                 "boolean" => AttrType::Bool,
                 "url" => AttrType::Url,
                 "list" => AttrType::List,
+                "icon" => AttrType::Icon,
                 other => {
                     errors.push(format!("{}.{}: unknown type \"{}\"", at, attr, other));
                     ok = false;

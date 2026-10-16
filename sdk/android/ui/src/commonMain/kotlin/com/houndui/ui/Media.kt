@@ -23,7 +23,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -103,5 +111,14 @@ internal fun Photo(src: String, alt: String, credit: List<Span> = emptyList(), a
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
         LocalImage.current(sized ?: src, alt, Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(Radius)).semantics { contentDescription = alt })
         if (sized != null && credit.isNotEmpty()) Txt(inlineText(credit), Type.caption.copy(color = colors.ink3))
+    }
+}
+
+/** An icon from the core: its path (Phosphor's 256-unit grid) filled in [color] at [size]. */
+@Composable
+internal fun IconView(path: String, size: Dp, color: Color) {
+    val p = remember(path) { PathParser().parsePathString(path).toPath() }
+    Canvas(Modifier.size(size).clearAndSetSemantics {}) {
+        scale(this.size.minDimension / 256f, pivot = Offset.Zero) { drawPath(p, color) }
     }
 }

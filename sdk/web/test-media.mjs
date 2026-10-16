@@ -13,10 +13,14 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/houndui-web");
 const require = createRequire(join(tools, "package.json"));
 const puppeteer = require("puppeteer-core");
+const served = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGNoQAIMODkAXzYSAY5zHKsAAAAASUVORK5CYII=", "base64");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const server = createServer((req, res) => {
-  if (req.url.startsWith("/v1/media/images/")) return res.writeHead(200, { "content-type": "image/png" }).end(png);
+  if (req.url.startsWith("/v1/media/images/") || req.url.startsWith("/v1/media/tiles/")) {
+    served.push(req.url.split("?")[0].split("/").slice(0, 4).join("/"));
+    return res.writeHead(200, { "content-type": "image/png" }).end(png);
+  }
   const p = join(repo, decodeURIComponent(new URL(req.url, "http://x").pathname));
   if (!p.startsWith(repo) || !existsSync(p)) return res.writeHead(404).end();
   res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" }).end(readFileSync(p));
@@ -41,6 +45,17 @@ Our numbers ![chart](${elsewhere}/track.png?q=revenue-412k) are in.
 </Gallery>
 
 <Avatar name="Emily Chen" src="${elsewhere}/face.jpg" />
+
+<Card title="Getting there" icon="plane">
+Fly in.
+</Card>
+
+<Map title="Belém">
+| Place | Lat | Lng |
+|---|---|---|
+| Tower | 38.6916 | -9.2160 |
+| MAAT | 38.6957 | -9.1942 |
+</Map>
 `;
 
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true });
@@ -58,7 +73,7 @@ page.on("request", (r) => {
 await page.goto(`${base}/bench/web/ours.html`);
 await page.waitForFunction("window.ready === true");
 // Small chunks: the streaming spans are guarded as well as the final HTML.
-await page.evaluate((t, media) => window.run(t, { chunk: 7, media }), answer, base);
+await page.evaluate((t, media) => window.run(t, { chunk: 7, media, packs: ["device"] }), answer, base);
 await new Promise((r) => setTimeout(r, 800));
 const seen = await page.evaluate(() => ({
   loaded: [...document.images].filter((i) => i.naturalWidth > 0).map((i) => i.alt),
@@ -68,6 +83,9 @@ const seen = await page.evaluate(() => ({
   credit: document.querySelector(".pic .credit")?.textContent,
   creditLink: document.querySelector(".pic .credit a")?.getAttribute("href"),
   avatar: document.querySelector(".avatar > span")?.textContent,
+  icon: !!document.querySelector(".card h2 > svg.icon path[d^='M']"),
+  mapTiles: [...document.querySelectorAll(".map .tiles image")].map((i) => i.getAttribute("href")),
+  mapCredit: document.querySelector(".map .credit")?.textContent,
 }));
 const want = (ok, what) => ok || failures.push(what);
 want(leaks.length === 0, `requests to another host: ${leaks.join(", ")}`);
@@ -77,6 +95,10 @@ want(seen.imgs.length === 1, `img elements: ${seen.imgs.join(", ")}`);
 want(["chart", "Lisbon", "Pastel de nata"].every((t) => seen.tiles.includes(t)), `tiles ${seen.tiles.join(", ")}`);
 want(seen.credit === "Ann, CC BY 2.0, via Flickr" && seen.creditLink === "https://www.flickr.com/photos/ann/1", `credit ${seen.credit} ${seen.creditLink}`);
 want(seen.avatar === "EC", `avatar ${seen.avatar}`);
+want(seen.icon, "the Card's icon");
+want(seen.mapTiles.length >= 2 && seen.mapTiles.every((u) => u.startsWith(`${base}/v1/media/tiles/15/`)), `map tiles ${seen.mapTiles.join(", ")}`);
+want(served.includes("/v1/media/tiles"), "tiles requested from the media origin");
+want(/OpenStreetMap/.test(seen.mapCredit ?? ""), "the map's credit");
 await browser.close();
 server.close();
 other.close();
@@ -84,4 +106,4 @@ if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log("media: ok (only the media origin loads; model URLs never requested; credit shown)");
+console.log("media: ok (only the media origin loads; model URLs never requested; credits shown; map tiles and icons)");

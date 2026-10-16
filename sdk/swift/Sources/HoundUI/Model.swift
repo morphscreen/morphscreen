@@ -9,16 +9,19 @@ public final class UINode: Identifiable {
     public let id: String
     public let type: String
     public let attrs: Attrs
+    /// Its icon as path data, when it has one.
+    public let icon: String?
     public internal(set) var children: [UINode] = []
     public internal(set) var spans: [Span] = []
     public internal(set) var data: NodeData?
     public internal(set) var closed = false
     @ObservationIgnored public internal(set) weak var parent: UINode?
 
-    init(id: String, type: String, attrs: Attrs) {
+    init(id: String, type: String, attrs: Attrs, icon: String? = nil) {
         self.id = id
         self.type = type
         self.attrs = attrs
+        self.icon = icon
     }
 
     public func attr(_ k: String) -> String? { attrs[k]?.string }
@@ -71,14 +74,14 @@ public final class Answer {
     func apply(_ ops: [Op]) {
         for op in ops {
             switch op {
-            case let .open(id, type, attrs):
-                open(id, type, attrs)
+            case let .open(id, type, attrs, icon):
+                open(id, type, attrs, icon)
             case let .spans(id, spans):
                 index[id]?.spans = spans
             case let .close(id, data):
                 close(id, data)
-            case let .node(id, type, attrs, spans, data):
-                open(id, type, attrs)
+            case let .node(id, type, attrs, spans, data, icon):
+                open(id, type, attrs, icon)
                 if let spans { index[id]?.spans = spans }
                 close(id, data)
             case let .diag(line, cls, detail, error):
@@ -89,10 +92,10 @@ public final class Answer {
         }
     }
 
-    private func open(_ id: String, _ type: String, _ attrs: Attrs) {
+    private func open(_ id: String, _ type: String, _ attrs: Attrs, _ icon: String?) {
         let parentId = id.lastIndex(of: ".").map { String(id[..<$0]) } ?? ""
         guard let parent = index[parentId] else { return }
-        let n = UINode(id: id, type: type, attrs: attrs)
+        let n = UINode(id: id, type: type, attrs: attrs, icon: icon)
         n.parent = parent
         index[id] = n
         parent.children.append(n)
