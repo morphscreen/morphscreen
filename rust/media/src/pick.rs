@@ -21,6 +21,9 @@ const NOT_PHOTOS: &[&str] = &[
     "release", "prototype", "template", "flow", "platform", "saas", "portal",
 ];
 
+/// Words that say a photo is of people.
+const PEOPLE: &[&str] = &["person", "people", "man", "woman", "men", "women", "portrait", "portraits", "selfie", "face", "faces", "boy", "girl", "child", "children", "family", "friends", "tourist", "tourists", "human", "smile", "smiling", "couple", "bride", "groom", "posing", "me", "myself", "headshot"];
+
 /// Kinds of file that aren't what a photo request means, unless asked for.
 const OFF_KIND: &[&str] = &["map", "flag", "coat of arms", "logo", "diagram", "plan", "drawing", "engraving", "stamp", "coin", "poster", "icon", "chart", "seal", "svg", "illustration", "lithograph", "postcard"];
 
@@ -134,6 +137,12 @@ pub fn score(q: &str, p: &Photo) -> f64 {
     }
     if OFF_KIND.iter().any(|k| (title.contains(&format!(" {k} ")) || all.contains(&format!(" {k}s ")) || all.contains(&format!(" {k}s of ")) || all.contains(&format!(" in {k} "))) && !ql.contains(&format!(" {k} "))) {
         s -= 0.6;
+    }
+    // People in the picture when the request isn't for them: a tourist posing
+    // in front of the temple. Openverse's tags (some from image recognition)
+    // and Commons' categories say so.
+    if PEOPLE.iter().any(|k| all.contains(&format!(" {k} "))) && !PEOPLE.iter().any(|k| ql.contains(&format!(" {k} "))) {
+        s -= 0.8;
     }
     // A diagram translated for another language ("Photosynthesis ko").
     const LANGS: &[&str] = &["ar", "bg", "ca", "cs", "da", "de", "el", "es", "et", "eu", "fa", "fi", "fr", "gl", "he", "hi", "hu", "id", "it", "ja", "ko", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sr", "sv", "ta", "th", "tr", "uk", "vi", "zh"];
@@ -288,6 +297,9 @@ mod tests {
         assert!(score("Chicken parmesan", &photo("Mmm... Chicken Parmesan dinner", 1024, 678)) >= PASS);
         assert!(score("Chicken parmesan", &photo("Sunset over the bay", 1024, 678)) < PASS);
         assert!(score("Red panda sitting on a tree branch", &photo("Pelican sitting on a tree branch", 1280, 900)) < PASS);
+        let mut posing = photo("Kiyomizu-dera", 1024, 768);
+        posing.text = "temple kyoto person man smiling".into();
+        assert!(score("Kiyomizu-dera temple", &posing) < PASS, "a tourist in front of it");
         // Too small, too thin, or a map when a photo was asked for.
         assert_eq!(score("Belém Tower", &photo("Belém Tower", 320, 200)), 0.0);
         assert!(score("Belém Tower", &photo("Belém Tower map", 1280, 900)) < score("Belém Tower", &photo("Belém Tower", 1280, 900)));
