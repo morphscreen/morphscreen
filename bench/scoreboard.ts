@@ -73,7 +73,7 @@ function benchRows(label: string, model: string, note: string) {
   const mean = (rs: Result[]) => Math.round(rs.reduce((a, r) => a + r.textTokens, 0) / rs.length);
   rows.push({ axis: `Answer tokens, ${model} (mean)`, ours: n(mean(o)), openui: n(mean(t)), winner: lower(mean(o), mean(t)), how: "o200k on the answer text" });
 }
-const latest = ["nemotron-full-v06", "nemotron-full-v05", "nemotron-full-v04"].find((l) => existsSync(join(here, `results/${l}.json`)))!;
+const latest = ["nemotron-full-v09", "nemotron-full-v06", "nemotron-full-v05", "nemotron-full-v04"].find((l) => existsSync(join(here, `results/${l}.json`)))!;
 benchRows(latest, "Nemotron 3 Ultra, 46 briefs x 4", `generative-ui-bench rules; ours prompt ${latest.slice(-3)}, OpenUI's benchmark prompt (its answers from the v05 run; its prompt didn't change)`);
 const small = existsSync(join(here, "results/nano30-v05.json")) ? "nano30-v05" : "nano30-v04";
 benchRows(small, "small model (Nemotron 3 Nano 30B-A3B), 46 x 2", "the closest free model to Gemma 4 26B (Gemma's free endpoint was rate-limited upstream)");
@@ -184,6 +184,14 @@ if (existsSync(quality)) {
   }
   const s = q["390"] ?? q["760"];
   rows.push({ axis: "Answers with low-contrast text", ours: `${s.ours.contrastAnswers} of ${s.answers}`, openui: `${s.openui.contrastAnswers} of ${s.answers}`, winner: lower(s.ours.contrastAnswers, s.openui.contrastAnswers), how: "axe-core's color-contrast rule on the same renders, light theme" });
+}
+
+// ---- Privacy: hosts contacted that the app didn't choose (bench/quality/hosts.mjs) ----
+const hostsFile = join(here, "quality/hosts.json");
+if (existsSync(hostsFile)) {
+  const { summary: h } = JSON.parse(readFileSync(hostsFile, "utf8"));
+  const list = (x: { hosts: string[] }) => (x.hosts.length ? `: ${x.hosts.slice(0, 4).join(", ")}${x.hosts.length > 4 ? ", ..." : ""}` : "");
+  rows.push({ axis: "Answers that contact a host the app didn't choose", ours: `${h.ours.answers} of ${h.answers}`, openui: `${h.openui.answers} of ${h.answers} (${h.openui.requests} requests${list(h.openui)}; ${h.openui.partial} while the URL was still arriving)`, winner: lower(h.ours.answers, h.openui.answers), how: "the same answer pairs in Chrome, every request to another host counted; a model-written image URL that loads tells its host who is reading. Ours loads images only from the API's media origin and the app's hosts (photos the API found, credited); none here" });
 }
 
 // Compose: the same defects read from the semantics tree (bench/compose/src/main/kotlin/Check.kt).

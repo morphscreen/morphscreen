@@ -1,4 +1,4 @@
-# Quality audit (Q1 to Q4)
+# Quality audit (Q1 to Q6)
 
 How our answers look next to OpenUI's on the web, SwiftUI and Compose, what
 was wrong, what changed and what's still open. Every number here comes from
@@ -41,10 +41,10 @@ Both are checked by the same final checkers.
 
 | | before | after | OpenUI |
 |---|---|---|---|
-| Defects per answer, 390 px | 2.80 | 0.07 | 0.69 |
-| Defects per answer, 760 px | 1.36 | 0.02 | 0.31 |
-| Clean answers, 390 px | 93 | 167 | 124 |
-| Clean answers, 760 px | 126 | 174 | 146 |
+| Defects per answer, 390 px | 2.80 | 0.05 | 0.69 |
+| Defects per answer, 760 px | 1.36 | 0.01 | 0.31 |
+| Clean answers, 390 px | 93 | 169 | 124 |
+| Clean answers, 760 px | 126 | 176 | 146 |
 | Answers with low-contrast text | 0 | 0 | 177 |
 
 OpenUI fails axe's contrast rule on every answer (2,941 elements at
@@ -65,10 +65,10 @@ OpenUI has no Compose renderer to compare with.
 
 | | ours | OpenUI's Swift port |
 |---|---|---|
-| Defects per answer, 390 pt | 0.07 | 0.11 |
-| Defects per answer, 760 pt | 0.05 | 0.16 |
-| Clean answers, 390 pt | 166 of 177 | 163 of 177 |
-| Clean answers, 760 pt | 169 of 177 | 161 of 176 |
+| Defects per answer, 390 pt | 0.01 | 0.06 |
+| Defects per answer, 760 pt | 0.01 | 0.13 |
+| Clean answers, 390 pt | 176 of 177 | 170 of 177 |
+| Clean answers, 760 pt | 176 of 177 | 166 of 176 |
 | Answers that crashed the renderer | 0 | 1 |
 
 ## Light, dark and mono
@@ -84,15 +84,15 @@ Defects per answer and contrast, ours, in each palette (layout doesn't change wi
 
 | Ours | 390 | 760 | Low-contrast answers |
 |---|---|---|---|
-| Web, light | 0.07 | 0.02 | 0 of 177 |
-| Web, dark | 0.07 | 0.02 | 0 of 177 |
-| Web, mono | 0.07 | 0.02 | 0 of 177 |
+| Web, light | 0.05 | 0.01 | 0 of 177 |
+| Web, dark | 0.05 | 0.01 | 0 of 177 |
+| Web, mono | 0.05 | 0.01 | 0 of 177 |
 | Compose, light | 0.05 | 0.05 | token test |
 | Compose, dark | 0.05 | 0.05 | token test |
 | Compose, mono | 0.05 | 0.05 | token test |
-| SwiftUI, light | 0.07 | 0.05 | token test |
-| SwiftUI, dark | 0.08 | 0.02 | token test |
-| SwiftUI, mono | 0.08 | 0.03 | token test |
+| SwiftUI, light | 0.01 | 0.01 | token test |
+| SwiftUI, dark | 0.01 | 0.01 | token test |
+| SwiftUI, mono | 0.01 | 0.01 | token test |
 
 ## What was wrong, by how often it happened
 
@@ -100,14 +100,14 @@ Web, ours, both widths together, before and after, with OpenUI's for scale:
 
 | Defect | before | after | OpenUI |
 |---|---|---|---|
-| IDs, dates and codes split | 372 | 2 | 37 |
+| IDs, dates and codes split | 372 | 0 | 37 |
 | text under 11 px (mostly chart labels) | 186 | 0 | 0 |
-| runs of under 16 characters a line | 108 | 3 | 12 |
+| runs of under 16 characters a line | 108 | 2 | 12 |
 | one word alone on a heading's last line | 29 | 7 | 0 |
-| words split without a hyphen | 16 | 1 | 2 |
-| the page scrolling sideways | 8 | 0 | 18 |
+| words split without a hyphen | 16 | 0 | 2 |
 | something past the answer's edge | 8 | 0 | 26 |
-| text within 8 px of a card's edge | 5 | 2 | 7 |
+| the page scrolling sideways | 8 | 0 | 18 |
+| text within 8 px of a card's edge | 5 | 0 | 7 |
 | chart labels drawn over each other | 4 | 0 | 0 |
 | text cut off | 0 | 0 | 75 |
 
@@ -176,36 +176,73 @@ platform can.
 
 ## Still open
 
-Web, 15 defects across both widths and 177 answers:
+Web, 9 defects across both widths and 177 answers:
 
-- 7 headings or bold labels that still leave a word alone where balancing
-  can't help (a three-word title at a size where two of its words don't fit
+- 7 headings or bold labels that leave a word alone where balancing can't
+  help (a three-word title at a size where two of its words don't fit
   together on a phone).
-- 5 from one answer whose image link the model closed with ">" instead of
-  ")": the raw link shows as text.
-- 2 cramped captions on missing-image tiles and stat notes, 1 chart sitting
-  6 px from its card's edge.
+- 2 runs of short lines: a stat note and a cast list squeezed into narrow
+  tiles on a phone.
 
-SwiftUI, 20 defects across both widths:
+SwiftUI, 2 defects: a cramped health-alert line in a narrow tile, and one
+JSX snippet in a course answer that SwiftUI cuts off with an ellipsis.
 
-- 12 texts still cut off with an ellipsis: step titles and a few chart and
-  pack labels where a SwiftUI container gives them one line. Next to fix.
-- 4 long codes and URLs split in captions, 2 texts touching the window
-  edge, 2 others.
+Compose, 18 defects, the same as before: long codes, QR payloads and URLs
+in captions (breaking them only at slashes needs invisible break characters,
+which would end up in copied text; the Compose checker also counts a break
+after a slash, which the web one allows) and two cramped key/value captions.
 
-Compose, 18 defects: long URLs, QR payloads and codes in captions (breaking
-them only at slashes needs invisible break characters, which would end up
-in copied text), and two cramped key/value captions.
-
+Found while re-measuring: the screen-reader table each chart has carried
+since Q5 was hidden by a class on the table itself, and a table keeps its
+own width, so on a phone it pushed the page sideways in 6 answers. It now
+sits in a hidden box, and the web checker skips hidden text.
 
 What the checkers can't see, from looking at the screenshots:
 
-- No real images or icons. OpenUI's answers use icons in headers and lists;
-  ours are text and tiles only. Q6.
-- Charts are static. OpenUI's show values on hover; ours don't. Q5.
 - Model slips show as text: an image link closed with ">" instead of ")"
   comes out as raw markup, and a line wrapped in angle brackets
   (`<Total: 1,560 min ...>`) shows as typed.
+
+## Charts that answer (Q5)
+
+Every chart type on web, SwiftUI and Compose shows the values at the
+pointer as the answer wrote them, on hover or tap: a crosshair and a dot per
+series on lines and areas, a band on bars, the slice on pies, the spoke on
+radar. Legend items switch a series off, charts draw in (not with reduced
+motion), and on the web each chart carries its data as a table for screen
+readers. sdk/web/test-charts.mjs hovers every type at both widths and runs
+axe (0 violations); ChartsTest and the Swift tests check what a tap picks.
+
+Found on the way: Compose's y scale stopped at the last tick under the
+highest value, so the tops of bars and lines were drawn past the canvas
+(240 drew at about 207). Fixed, with horizontal-bar labels that wrap instead
+of trailing off and radar labels that no longer sit on the ring.
+
+## Photos, icons and maps (Q6)
+
+The model asks for a photo of a real place, dish, animal, plant or artwork
+with `![what it shows](find)`; the media service finds a licensed one and
+the SDKs show it with its credit (docs/media.md). With the photo line in
+the prompt the model wrote no image URL of its own in 264 answers (the
+media briefs, the visual briefs and a full run of the regular ones); before
+it, the media briefs' 16 answers held 41 invented ones. Validity didn't
+move: 90.2% on the regular briefs with prompt v0.9, 89.7% with v0.6. Of 107
+photo requests in the visual briefs, 98 got
+a photo; the other 9 were invented people (a team page), two range maps
+Commons doesn't have and a holiday rental's own room, which get none on
+purpose. Every photo was checked by eye on a contact sheet.
+
+Loading a model's image URL tells its host who is reading. Rendering the
+177 answer pairs with nothing from outside the page allowed through
+(bench/quality/hosts.mjs), OpenUI's renderer tried other hosts in 33
+answers (121 requests: images.unsplash.com, picsum.photos, img.youtube.com,
+api.qrserver.com and others; 5 of them for a URL still arriving, the host
+cut off). Ours tried none.
+
+Icons: 229 of Phosphor's on Stat and Button. A pilot that let Cards take
+them too put one on 106 of 152 Cards, which reads as a template, so Cards
+don't. Maps get OpenStreetMap tiles through the same proxy, and a card that
+opens with a photo puts it beside the text when there's room.
 
 ## ChatGPT comparison (needs screenshots)
 
