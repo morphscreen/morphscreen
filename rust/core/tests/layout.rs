@@ -63,6 +63,12 @@ fn a_dash_between_words_never_starts_a_line() {
 }
 
 #[test]
+fn titles_keep_ids_whole_like_body_text() {
+    let h = html("<Steps>\n<Step title=\"Separate 14-day cooling-off period\" />\n</Steps>\n", &[]);
+    assert!(h.contains("<strong>Separate <span class=\"nb\">14-day</span> <span class=\"pair\">cooling-off period</span></strong>"), "{h}");
+}
+
+#[test]
 fn long_table_cells_are_marked_to_wrap() {
     // Each cell is sized by its own text, so nothing changes width when the table closes.
     let long = "Gearbox vibration alarm on the main extruder";

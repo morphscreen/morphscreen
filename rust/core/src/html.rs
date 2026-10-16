@@ -147,8 +147,8 @@ pub fn keep_ids(t: &str) -> String {
 
 fn title(s: &str) -> String {
     match pair_at(s) {
-        Some(i) => format!("{}<span class=\"pair\">{}</span>", dashes(&esc(&s[..i])), dashes(&esc(&s[i..]))),
-        None => dashes(&esc(s)),
+        Some(i) => format!("{}<span class=\"pair\">{}</span>", keep_ids(&dashes(&s[..i])), keep_ids(&dashes(&s[i..]))),
+        None => keep_ids(&dashes(s)),
     }
 }
 

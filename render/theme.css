@@ -136,10 +136,12 @@ tbody tr:last-child td { border-bottom: 0; }
 /* ---------- Badge ---------- */
 /* Inline blocks, not flex: in a flex box every bold word or kept-together ID becomes
    its own item, and the spaces around it disappear. */
-/* The dot sits in the badge's padding, so it never wraps away from the first word. */
-.badge { position: relative; display: inline-block; max-width: 100%; padding: 2px 7px 2px 18px; font-size: .75rem; font-weight: 550; line-height: 16px; border-radius: var(--r-sm); vertical-align: 1px; background: var(--tile); color: var(--ink-2); }
+/* The dot sits in the first line's indent, out of the text, so it never wraps
+   away from the first word; lines after the first use the full width. */
+.badge { position: relative; display: inline-block; max-width: 100%; padding: 2px 7px; text-indent: 11px; font-size: .75rem; font-weight: 550; line-height: 16px; border-radius: var(--r-sm); vertical-align: 1px; background: var(--tile); color: var(--ink-2); }
 .badge::before { content: ""; position: absolute; left: 7px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.badge.neutral { padding-left: 7px; }
+.badge > * { text-indent: 0; }
+.badge.neutral { text-indent: 0; }
 .badge.neutral::before { display: none; }
 .badge.success { background: var(--good-bg); color: var(--good); }
 .badge.warning { background: var(--warn-bg); color: var(--warn); }

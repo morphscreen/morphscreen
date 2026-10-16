@@ -35,13 +35,14 @@ const dashes = (s: string) => s.replace(/ ([-–—]) /g, "\u00a0$1 ");
 
 /**
  * A heading's or label's text with its last two words held together in an
- * inline block (the core's pair_at and title): no word alone on its last line.
+ * inline block (the core's pair_at and title): no word alone on its last line,
+ * and IDs, dates and dash joins kept as in body text.
  */
 export function withPair(s: string): string {
   const t = s.trimEnd();
-  if (t.split(/\s+/).filter(Boolean).length < 3) return esc(dashes(s));
+  if (t.split(/\s+/).filter(Boolean).length < 3) return keepIds(dashes(s));
   const last = t.lastIndexOf(" ");
   const start = t.slice(0, last).trimEnd().lastIndexOf(" ") + 1;
-  if (start <= 0 || len(t.slice(start)) > 30) return esc(dashes(s));
-  return `${esc(dashes(s.slice(0, start)))}<span class="pair">${esc(dashes(s.slice(start)))}</span>`;
+  if (start <= 0 || len(t.slice(start)) > 30) return keepIds(dashes(s));
+  return `${keepIds(dashes(s.slice(0, start)))}<span class="pair">${keepIds(dashes(s.slice(start)))}</span>`;
 }
