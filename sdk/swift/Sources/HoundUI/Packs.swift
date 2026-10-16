@@ -120,11 +120,25 @@ struct KeyValueView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             caption(node.attr("title"))
-            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
-                ForEach(Array(tableData(node).rows.enumerated()), id: \.offset) { _, r in
-                    GridRow {
-                        Text(r.first ?? "").foregroundColor(Theme.ink3).fixedSize(horizontal: false, vertical: true)
-                        inlineText(parseInline(r.dropFirst().joined(separator: " · "))).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            // A key column no wider than 170 points (a long key wraps in it rather
+            // than squeezing its value); narrow, each key above its value, as on the web.
+            let rows = tableData(node).rows
+            ViewThatFits(in: .horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                        GridRow {
+                            inlineText(parseInline(r.first ?? "")).foregroundColor(Theme.ink3).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 170, alignment: .leading)
+                            inlineText(parseInline(r.dropFirst().joined(separator: " · "))).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .frame(minWidth: 360, idealWidth: 360, maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                        VStack(alignment: .leading, spacing: 2) {
+                            inlineText(parseInline(r.first ?? "")).foregroundColor(Theme.ink3).fixedSize(horizontal: false, vertical: true)
+                            inlineText(parseInline(r.dropFirst().joined(separator: " · "))).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }

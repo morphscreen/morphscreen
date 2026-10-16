@@ -32,7 +32,8 @@ fn icon_svg(n: &Node) -> String {
 /// still its source), its description in a tile: nothing loads for it.
 fn picture(src: &str, alt: &str, sizes: &str) -> String {
     if src == "find" {
-        return format!("<span class=\"img-missing\" role=\"img\" aria-label=\"{}\">{}</span>", esc(alt), keep_ids(alt));
+        let long = if alt.chars().count() > 32 { " long" } else { "" };
+        return format!("<span class=\"img-missing{long}\" role=\"img\" aria-label=\"{}\">{}</span>", esc(alt), keep_ids(alt));
     }
     // A photo from our media proxy comes in several widths: a phone or a
     // gallery tile loads a small one.
@@ -137,7 +138,47 @@ pub fn keep_ids(t: &str) -> String {
 }
 
 fn title(s: &str) -> String {
-    dashes(&esc(s))
+    match pair_at(s) {
+        Some(i) => format!("{}<span class=\"pair\">{}</span>", dashes(&esc(&s[..i])), dashes(&esc(&s[i..]))),
+        None => dashes(&esc(s)),
+    }
+}
+
+/// Typographers' "widon't": the last two words of a heading or bold label
+/// of three words or more are held together, so its last line is never one
+/// word alone (text-wrap: balance evens lines but can leave one; pretty is
+/// for paragraphs). They go in an inline block: kept together where they
+/// fit, wrapped inside where they don't, and nothing extra to copy.
+/// Where the pair starts in `s`, if it gets one.
+pub fn pair_at(s: &str) -> Option<usize> {
+    let t = s.trim_end();
+    if t.split_whitespace().count() < 3 {
+        return None;
+    }
+    let last = t.rfind(' ')?;
+    let start = t[..last].trim_end().rfind(' ')? + 1;
+    (t[start..].chars().count() <= 30).then_some(start)
+}
+
+/// Spans with their last two words held together (see `pair_at`), when the
+/// pair sits in the last text span.
+fn pair_spans(spans: &[Span]) -> Vec<Span> {
+    let mut all = String::new();
+    crate::inline::plain(spans, &mut all);
+    let mut out = spans.to_vec();
+    if all.split_whitespace().count() < 3 {
+        return out;
+    }
+    if let Some(Span::Text(t)) = out.last().cloned() {
+        if let Some(i) = pair_at(&t) {
+            out.pop();
+            if !t[..i].is_empty() {
+                out.push(Span::Text(t[..i].to_string()));
+            }
+            out.push(Span::Fmt("pair", vec![Span::Text(t[i..].to_string())]));
+        }
+    }
+    out
 }
 
 /// A table cell longer than this wraps on a phone; shorter ones stay on one line.
@@ -285,11 +326,17 @@ impl R<'_> {
                     o.push_str(&esc(t));
                     o.push_str("</code>");
                 }
+                Span::Fmt("pair", c) => {
+                    let inner = self.spans(c);
+                    o.push_str(&format!("<span class=\"pair\">{inner}</span>"));
+                }
                 Span::Fmt(f, c) => {
                     o.push('<');
                     o.push_str(f);
                     o.push('>');
-                    let inner = self.spans(c);
+                    // A bold label holds its last two words together, as headings do.
+                    let c = if *f == "strong" { pair_spans(c) } else { c.clone() };
+                    let inner = self.spans(&c);
                     o.push_str(&inner);
                     o.push_str("</");
                     o.push_str(f);
@@ -380,7 +427,8 @@ impl R<'_> {
             "h" => {
                 // The core already set the level to show (cards around it, no skipped levels).
                 let level = n.attr("level").and_then(|l| l.parse::<usize>().ok()).unwrap_or(1).clamp(1, 6);
-                format!("<h{level}>{}</h{level}>", self.spans(&n.spans))
+                let spans = pair_spans(&n.spans);
+                format!("<h{level}>{}</h{level}>", self.spans(&spans))
             }
             "hr" => "<hr>".to_string(),
             "code" => {

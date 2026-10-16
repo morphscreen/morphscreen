@@ -5,7 +5,7 @@
 // never touched again.
 
 import { enhanceCharts } from "./charts";
-import { keepIds } from "./text";
+import { keepIds, withPair } from "./text";
 import type { Attrs, Op, Session, Span } from "./core";
 import { enhance } from "./device";
 import { serialize, type Action } from "./actions";
@@ -65,7 +65,7 @@ function fallbackImages(root: HTMLElement) {
         const s = document.createElement("span");
         s.textContent = name.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
         img.replaceWith(s);
-      } else (img.closest(".pic") ?? img).replaceWith(imageTile(img.alt));
+      } else (img.closest(".pic") ?? img).replaceWith(imageTile(img.alt, !!img.closest(".product")));
     };
     if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) fail();
     else img.addEventListener("error", fail, { once: true });
@@ -217,7 +217,8 @@ export class Renderer {
         if (t || sub) {
           const head = h("header");
           if (t) {
-            const ht = head.appendChild(h(cards > 0 ? "h3" : "h2", undefined, t));
+            const ht = head.appendChild(h(cards > 0 ? "h3" : "h2"));
+            ht.innerHTML = withPair(t);
             if (icon) ht.prepend(iconSvg(icon));
           }
           if (sub) head.appendChild(h("p")).innerHTML = keepIds(sub);

@@ -240,9 +240,12 @@ struct TableBlock: View {
 struct CodeBlock: View {
     let node: UINode
     var body: some View {
+        // Every line, as written: code scrolls sideways, never wraps, and never
+        // stops at a height its parent proposed (in a Tab it was cut to two lines).
         ScrollView(.horizontal, showsIndicators: false) {
-            Text(plainText(node.spans)).font(.system(.footnote, design: .monospaced)).fixedSize(horizontal: true, vertical: false).textSelection(.enabled).padding(Tokens.s3)
+            Text(plainText(node.spans)).font(.system(.footnote, design: .monospaced)).fixedSize(horizontal: true, vertical: true).textSelection(.enabled).padding(Tokens.s3)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.tile, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
 }

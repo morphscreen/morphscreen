@@ -99,6 +99,9 @@ img { max-width: 100%; height: auto; border-radius: var(--r); display: block; }
 .cell > .group > header + * { margin-top: var(--s3); }
 
 /* ---------- Stat ---------- */
+/* A heading's or label's last two words: together where they fit (no word
+   alone on the last line), wrapped inside where they don't. */
+.pair { display: inline-block; }
 /* Icons (Phosphor, regular): the text's color and size, a quieter ink in headings. */
 .icon { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; vertical-align: -0.2em; margin-inline-end: .4em; }
 h2 > .icon, h3 > .icon, .stat .label > .icon { color: var(--ink-3); }
@@ -652,7 +655,10 @@ h1, h2, h3, h4, strong, figcaption, legend, th, .stat .label, summary, .field > 
   .chart-fit > div.c-lo { display: block; }
 }
 /* A picture that didn't load: its description in a quiet tile of the same size. */
-.img-missing { display: grid; place-items: center; text-align: center; padding: var(--s2); background: var(--tile); color: var(--ink-3); font-size: .8em; border-radius: var(--r); overflow-wrap: break-word; }
+.img-missing { display: grid; place-items: center; text-align: center; padding: var(--s2); background: var(--tile); color: var(--ink-3); font-size: .8em; border-radius: var(--r); overflow-wrap: break-word; text-wrap: balance; }
+/* A long description in a small tile: a size smaller, so it runs two even lines, not three short ones. */
+.img-missing.long { font-size: .75em; }
+.img-missing.icon-only .icon { width: 28px; height: 28px; margin: 0; color: var(--ink-3); }
 .gallery .img-missing, .carousel .img-missing { aspect-ratio: 4 / 3; }
 .carousel .img-missing { flex: 0 0 85%; scroll-snap-align: start; }
 /* Text only screen readers get (a mark's meaning, say). */

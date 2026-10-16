@@ -117,9 +117,25 @@ for i in lines.indices {
 // appear in it with an ellipsis soon after.
 func writtenEllipsis(_ text: String) -> Bool {
     if source.contains(text) { return true }
+    // Text cut off is text too long for its box: two or three characters before
+    // the ellipsis is OCR reading a written one ("// ..." read as "'i...").
+    if text.trimmingCharacters(in: CharacterSet(charactersIn: ".… ")).count < 4 && (source.contains("...") || source.contains("…")) { return true }
     // The last letters before the ellipsis, written with one in the answer ("budget..." read as "buaget...").
     let stem = text.trimmingCharacters(in: CharacterSet(charactersIn: ".…")).suffix(3)
     if stem.count == 3, source.range(of: stem + "...", options: .caseInsensitive) != nil || source.range(of: stem + "…", options: .caseInsensitive) != nil { return true }
+    // OCR garbles the start or the last word now and then ("hotfix..." read as
+    // "hotx..."): the two whole words before the last, followed by an
+    // ellipsis in the answer, say it's the answer's own too.
+    let all = text.split(separator: " ")
+    if all.count >= 3 {
+        let probe = all[(all.count - 3)...(all.count - 2)].joined(separator: " ")
+        var at = source.startIndex
+        while let r = source.range(of: probe, options: .caseInsensitive, range: at..<source.endIndex) {
+            let tail = source[r.upperBound...].prefix(24)
+            if tail.contains("…") || tail.contains("...") { return true }
+            at = r.upperBound
+        }
+    }
     let words = text.split(separator: " ").prefix(2).joined(separator: " ")
     guard !words.isEmpty else { return false }
     var from = source.startIndex

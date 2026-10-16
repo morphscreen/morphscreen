@@ -27,6 +27,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -36,6 +38,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -179,10 +182,11 @@ internal fun NodeView(node: UINode) {
 
 /** Text in our colors; `style` sets size and weight, color defaults to ink. */
 @Composable
-internal fun Txt(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+internal fun Txt(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, raw: Boolean = false) {
     val s = style.merge(TextStyle(color = if (style.color.isSpecified()) style.color else colors.ink))
     // Labels get the inline text's rules too: IDs, times and dates never split.
-    val t = keepIds(text)
+    // Raw text (code and math, which can be selected and copied) keeps exactly its characters.
+    val t = if (raw) text else keepIds(text)
     if (style.lineBreak == LineBreak.Heading && maxLines == Int.MAX_VALUE) BalancedText(AnnotatedString(t), s, modifier)
     else BasicText(t, modifier, s, maxLines = maxLines)
 }
@@ -360,7 +364,7 @@ private class TablePolicy(val cells: List<Int>, val right: List<Boolean>) : Meas
 @Composable
 private fun CodeBlock(node: UINode) {
     Box(Modifier.fillMaxWidth().background(colors.tile, RoundedCornerShape(Radius)).horizontalScroll(rememberScrollState())) {
-        SelectionContainer { Txt(plainText(node.spans), Type.mono, Modifier.padding(Tokens.s3)) }
+        SelectionContainer { Txt(plainText(node.spans), Type.mono, Modifier.padding(Tokens.s3), raw = true) }
     }
 }
 
@@ -382,7 +386,18 @@ private fun Facts(node: UINode) {
 
 @Composable
 internal fun ImagePlaceholder(alt: String, modifier: Modifier) {
-    Box(modifier.background(colors.tile, RoundedCornerShape(Radius)).padding(Tokens.s3), contentAlignment = Alignment.Center) {
-        Txt(alt.ifEmpty { "Image" }, Type.footnote.copy(color = colors.ink3, textAlign = TextAlign.Center))
-    }
+    // As on the web: a long description a size smaller, in even lines, so it
+    // runs two lines in a small tile rather than three short ones.
+    val style = (if (alt.length > 32) Type.caption.copy(fontSize = 11.5.sp) else Type.footnote).copy(color = colors.ink3, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading)
+    // Too small for words (a product's photo beside its name): a picture's
+    // outline, with the description for screen readers.
+    ByWidth(
+        104.dp,
+        modifier.background(colors.tile, RoundedCornerShape(Radius)),
+        narrow = { Box(Modifier.fillMaxSize().semantics { contentDescription = alt.ifEmpty { "Image" } }, contentAlignment = Alignment.Center) { IconView(PICTURE_ICON, 28.dp, colors.ink3) } },
+        wide = { Box(Modifier.fillMaxSize().padding(Tokens.s2), contentAlignment = Alignment.Center) { Txt(alt.ifEmpty { "Image" }, style) } },
+    )
 }
+
+/** Phosphor's image icon (regular), as the core sends icons. */
+internal const val PICTURE_ICON = "M216 40l-176 0c-9 0-16 7-16 16l0 144c0 9 7 16 16 16l176 0c9 0 16-7 16-16l0-144c0-9-7-16-16-16zM216 56l0 103-26-26c-3-3-7-5-11-5-5 0-9 2-12 5l-20 20-44-44c-6-7-16-7-22 0l-41 40 0-93zM40 172l52-52 80 80-132 0zM216 200l-21 0-36-36 20-20 37 37 0 19zM144 100c0-7 5-12 12-12 7 0 12 5 12 12 0 7-5 12-12 12-7 0-12-5-12-12z"

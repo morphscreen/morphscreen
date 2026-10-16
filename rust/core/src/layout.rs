@@ -72,11 +72,20 @@ pub fn columns(nodes: &[Node], items: &[usize]) -> Plan {
         table_cols = table_cols.max(w.table_cols);
     }
     let small = items.iter().all(|&i| !nodes[i].run && SMALL.contains(&nodes[i].ty.as_str()));
+    // A tile's own words (a stat's change or note): a sentence there needs a
+    // wider tile than a number does, or it runs 14 characters a line.
+    let said = items
+        .iter()
+        .flat_map(|&i| nodes[i].attrs.iter())
+        .filter(|(k, _)| matches!(k.as_str(), "change" | "note" | "label" | "subtitle" | "caption"))
+        .map(|(_, v)| v.as_deref().unwrap_or("").chars().count())
+        .max()
+        .unwrap_or(0);
     let (cap, min) = if table_cols >= 4 {
         // A wide table gets the whole row.
         (1, 0)
     } else if small {
-        (if k == 5 { 5 } else { 4 }, 140)
+        (if k == 5 { 5 } else { 4 }, if said > 28 { 200 } else { 140 })
     } else if chart {
         (2, 280)
     } else if longest >= 90 || total >= 220 {

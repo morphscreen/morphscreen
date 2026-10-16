@@ -199,14 +199,38 @@ private fun num(v: Double) = if (v == v.toLong().toDouble()) v.toLong().toString
 @Composable
 private fun KeyValueView(node: UINode) {
     val c = colors
+    val rows = table(node)?.rows ?: emptyList()
+    val keyStyle = Type.callout.copy(color = c.ink3)
+    // One key column for every row, no wider than 40% of the space: a long
+    // key wraps in it rather than squeezing its value. Narrow, each key sits
+    // above its value, as on the web.
+    val widest = labelWidth(rows.map { plainText(parseInline(it.firstOrNull() ?: "")) }, keyStyle)
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Caption(node.attr("title"))
-        for (r in table(node)?.rows ?: emptyList()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Txt(r.firstOrNull() ?: "", Type.callout.copy(color = c.ink3), Modifier.widthIn(min = 96.dp))
-                Txt(cellText(r.drop(1).joinToString(" · ")), Type.callout.copy(fontFeatureSettings = "tnum"))
-            }
-        }
+        val keys = rows.map { cellText(it.firstOrNull() ?: "") }
+        val values = rows.map { cellText(it.drop(1).joinToString(" · ")) }
+        val valueStyle = Type.callout.copy(fontFeatureSettings = "tnum")
+        ByWidth(
+            360.dp,
+            narrow = {
+                Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
+                    for (k in rows.indices) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Txt(keys[k], keyStyle)
+                        Txt(values[k], valueStyle)
+                    }
+                }
+            },
+            wide = {
+                // 168 dp is 40% of the narrowest width this layout is used at.
+                val keyWidth = minOf(maxOf(widest, 96.dp), 168.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
+                    for (k in rows.indices) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Txt(keys[k], keyStyle, Modifier.width(keyWidth))
+                        Txt(values[k], valueStyle, Modifier.weight(1f))
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -801,7 +825,7 @@ private fun CodeFileView(node: UINode) {
                             horizontalArrangement = Arrangement.spacedBy(Tokens.s3),
                         ) {
                             if (!diff) Txt("${k + 1}", Type.mono.copy(color = c.ink3, textAlign = androidx.compose.ui.text.style.TextAlign.End), Modifier.width(24.dp))
-                            Txt(l.ifEmpty { " " }, Type.mono.copy(color = when (kind) { "add" -> c.good; "del" -> c.bad; "meta" -> c.ink3; else -> c.ink }))
+                            Txt(l.ifEmpty { " " }, Type.mono.copy(color = when (kind) { "add" -> c.good; "del" -> c.bad; "meta" -> c.ink3; else -> c.ink }), raw = true)
                         }
                     }
                 }
@@ -821,6 +845,7 @@ private fun MathView(node: UINode) {
                 text,
                 Type.title3.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
                 Modifier.fillMaxWidth().background(c.tile, RoundedCornerShape(Radius)).padding(horizontal = Tokens.s4, vertical = Tokens.s3).semantics { contentDescription = node.attr("tex") ?: text },
+                raw = true,
             )
         }
         node.attr("label")?.let { Txt(it, Type.caption.copy(color = c.ink3)) }

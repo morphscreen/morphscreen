@@ -44,9 +44,10 @@ fun keepIds(text: String): String {
     else buildString { text.forEachIndexed { i, c -> if ((c == '\u2014' || c == '\u2013') && i > 0 && !text[i - 1].isWhitespace()) append('\u2060'); append(c) } }
     if (t.none { it.isDigit() } && '@' !in t && '/' !in t) return t
     return t.split(' ').joinToString(" ") { tok ->
-        // A long URL or path: it may break after a slash, never inside a part
-        // (a zero-width space there; answers aren't selectable text).
-        if (tok.length > 32 && ('/' in tok || ';' in tok)) return@joinToString tok.split('/').joinToString("/\u200B") { part ->
+        // A long URL, path or code (a Wi-Fi QR payload): it may break after a
+        // slash or semicolon, never inside a part, as the core's HTML does (a
+        // zero-width space there; selectable text, code and math, is drawn raw).
+        if (tok.length > 32 && ('/' in tok || ';' in tok)) return@joinToString Regex("(?<=[/;])").split(tok).filter { it.isNotEmpty() }.joinToString("\u200B") { part ->
             if (part.length > 32) part else buildString { for (c in part) { append(c); if (c in "-_.:") append('\u2060') } }
         }
         val core = tok.trim('(', ')', '[', ']', ',', ';', '"', '\'')
@@ -71,7 +72,8 @@ internal fun inlineText(spans: List<Span>): AnnotatedString {
 
 private fun AnnotatedString.Builder.appendSpans(spans: List<Span>, c: HoundColors) {
     for (s in spans) when (s) {
-        is Span.Text -> append(s.text)
+        // Running text gets the same rules as labels: IDs, ranges and times never split.
+        is Span.Text -> append(keepIds(s.text))
         is Span.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.92.em, color = c.ink2, background = c.tile)) { append(keepIds(s.text)) }
         Span.LineBreak -> append('\n')
         // Shown under the text, as a photo or its description.

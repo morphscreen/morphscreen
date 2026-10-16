@@ -67,7 +67,10 @@ private fun textDefects(t: String, r: TextLayoutResult, heading: Boolean, out: M
     for (i in 0 until r.lineCount - 1) {
         val end = r.getLineEnd(i)
         if (end <= 0 || end >= t.length) continue
-        val before = t[end - 1]
+        // The last visible character before the break (break hints are invisible).
+        var b = end - 1
+        while (b > 0 && (t[b] == '\u200B' || t[b] == '\u2060')) b--
+        val before = t[b]
         val next = t[end]
         if (before.isWhitespace() || next.isWhitespace()) continue
         // Code wraps where it must, as in the browser (the web checker skips it too).
@@ -77,8 +80,8 @@ private fun textDefects(t: String, r: TextLayoutResult, heading: Boolean, out: M
         val split = "\"${t.substring(maxOf(0, end - 8), end)}|${t.substring(end, minOf(t.length, end + 8))}\""
         val id = tok.any { it.isDigit() } || (Regex("[A-Z]{2}").containsMatchIn(tok) && before != '-' && before != '/')
         when {
-            // A URL or path may break after its slash.
-            before == '/' -> {}
+            // A URL, path or code may break after its slash or semicolon (where the renderers put break points).
+            before == '/' || before == ';' -> {}
             id -> out += Defect("broken-id", at, split)
             before in "-/–—_." -> {}
             hyphens && tok.all { it.isLetter() || it == '-' } -> {}

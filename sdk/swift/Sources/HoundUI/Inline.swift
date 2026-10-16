@@ -31,12 +31,20 @@ func keepIDs(_ t: String) -> String {
     }
     guard t.contains(where: \.isNumber) || t.contains("@") || t.contains("/") else { return t }
     return t.split(separator: " ", omittingEmptySubsequences: false).map { tok -> String in
-        // A long URL or path: it may break after a slash, never inside a part
-        // (a zero-width space there; answers aren't selectable text).
+        // A long URL, path or code (a Wi-Fi QR payload): it may break after a
+        // slash or semicolon, never inside a part, as the core's HTML does (a
+        // zero-width space there; selectable text, code and math, is drawn raw).
         if tok.count > 32, tok.contains("/") || tok.contains(";") {
-            return tok.split(separator: "/", omittingEmptySubsequences: false).map { part in
-                part.count <= 32 ? String(part).map { c in "-_.:".contains(c) ? "\(c)\u{2060}" : String(c) }.joined() : String(part)
-            }.joined(separator: "/\u{200B}")
+            var parts: [String] = []
+            var cur = ""
+            for c in tok {
+                cur.append(c)
+                if c == "/" || c == ";" { parts.append(cur); cur = "" }
+            }
+            if !cur.isEmpty { parts.append(cur) }
+            return parts.map { part in
+                part.count <= 32 ? part.map { c in "-_.:".contains(c) ? "\(c)\u{2060}" : String(c) }.joined() : part
+            }.joined(separator: "\u{200B}")
         }
         let core = tok.trimmingCharacters(in: CharacterSet(charactersIn: "()[],;\"'"))
         let marks: Set<Character> = ["-", "/", ":", ".", "_", "@", "\u{2013}"]

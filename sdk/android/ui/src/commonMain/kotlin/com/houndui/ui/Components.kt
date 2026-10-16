@@ -98,16 +98,16 @@ internal fun CardView(node: UINode) {
                 Children(node.children)
             } else {
                 // A photo first and only text after it: beside the text when there's room.
-                androidx.compose.foundation.layout.BoxWithConstraints {
-                    if (maxWidth >= 560.dp) {
+                ByWidth(
+                    560.dp,
+                    narrow = { Children(node.children) },
+                    wide = {
                         Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s5)) {
                             Box(Modifier.width(260.dp)) { Photo(photo.src, photo.alt, photo.credit, width = 500) }
                             Children(node.children.drop(1), modifier = Modifier.weight(1f))
                         }
-                    } else {
-                        Children(node.children)
-                    }
-                }
+                    },
+                )
             }
         }
     }

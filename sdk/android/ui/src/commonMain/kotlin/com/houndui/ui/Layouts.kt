@@ -110,3 +110,17 @@ private class ColumnsPolicy(val perRow: Int, val minWidth: Dp, val spacing: Dp) 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
         measurables.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
 }
+
+/**
+ * [wide] where the space is at least [min] wide, [narrow] below it. Unlike
+ * BoxWithConstraints it answers intrinsic measurements (a Columns row asks
+ * them to make its tiles one height). Each content is one element.
+ */
+@Composable
+internal fun ByWidth(min: Dp, modifier: Modifier = Modifier, narrow: @Composable () -> Unit, wide: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(contents = listOf(wide, narrow), modifier = modifier) { (w, n), cs ->
+        val useWide = !cs.hasBoundedWidth || cs.maxWidth >= min.roundToPx()
+        val p = (if (useWide) w else n).first().measure(cs)
+        layout(p.width, p.height) { p.place(0, 0) }
+    }
+}
