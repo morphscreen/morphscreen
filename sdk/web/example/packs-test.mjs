@@ -66,7 +66,7 @@ server.close();
 const result = { missing: before.classes, countdownBefore: before.countdown, countdownAfter: ticked, iframesBeforeClick: before.iframes, iframeAfterClick: iframe, signed, outsideBeforeClick: beforeClick, axe, errors };
 console.log(JSON.stringify(result, null, 1));
 const ok =
-  !before.classes.length && /\dd \dh/.test(ticked ?? "") && before.iframes === 0 && iframe?.startsWith("https://www.youtube-nocookie.com/embed/") &&
+  !before.classes.length && /\d+d \d+h/.test(ticked ?? "") && before.iframes === 0 && iframe?.startsWith("https://www.youtube-nocookie.com/embed/") &&
   before.canvas && signed === "data:image/png;base64," && !beforeClick.length && !axe.length && !errors.length;
 console.log(ok ? "packs: ok" : "packs: FAILED");
 process.exit(ok ? 0 : 1);

@@ -38,6 +38,17 @@ public enum NodeData: Equatable, Sendable {
     case lines([String])
     /// Columns: the most cells a row holds and the narrowest a cell may get (points).
     case layout(per: Int, min: Int)
+    /// A Question's choices and which is right (nil: the answer named none).
+    case choices(items: [[Span]], answer: Int?)
+    /// A Checklist's items.
+    case checks([CheckItem])
+    /// A What-if Result: its formula in postfix tokens and its starting value.
+    case formula(rpn: [String], value: Double?)
+}
+
+public struct CheckItem: Equatable, Sendable {
+    public let done: Bool
+    public let spans: [Span]
 }
 
 public struct GalleryImage: Equatable, Sendable {
@@ -61,6 +72,9 @@ public enum Op: Sendable {
 func decodeData(_ v: Any?) -> NodeData? {
     guard let d = v as? [String: Any] else { return nil }
     if let cols = d["columns"] as? [String], let rows = d["rows"] as? [[String]] { return .table(columns: cols, rows: rows) }
+    if let checks = d["checks"] as? [[String: Any]] { return .checks(checks.map { CheckItem(done: $0["done"] as? Bool ?? false, spans: decodeSpans($0["c"])) }) }
+    if let rpn = d["formula"] as? [String] { return .formula(rpn: rpn, value: d["value"] as? Double) }
+    if let items = d["items"] as? [Any], d.keys.contains("answer") { return .choices(items: items.map(decodeSpans), answer: d["answer"] as? Int) }
     if let items = d["items"] as? [Any] { return .list(items.map(decodeSpans)) }
     if let images = d["images"] as? [[String: Any]] { return .images(images.map { GalleryImage(src: $0["src"] as? String ?? "", alt: $0["alt"] as? String ?? "", credit: decodeSpans($0["credit"]), caption: decodeSpans($0["caption"])) }) }
     if let align = d["align"] as? [String] { return .align(align.map { $0 == "right" }) }

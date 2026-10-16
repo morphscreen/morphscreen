@@ -27,6 +27,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
@@ -60,7 +61,14 @@ import com.houndui.core.UINode
 sealed interface Action {
     data class Ask(val text: String, val node: String) : Action
     data class Submit(val node: String, val form: String, val button: String, val fields: Map<String, FieldValue>) : Action
+    /** A Quiz finished: the score and each answer (right is null where the quiz had no key). */
+    data class Quiz(val node: String, val score: Int, val total: Int, val answers: List<QuizAnswer>) : Action
+    data class Vote(val node: String, val name: String, val choice: String) : Action
+    /** What the reader has done so far (a Checklist's ticks, the cards they know): kept, not a new turn. */
+    data class State(val node: String, val name: String, val value: List<String>) : Action
 }
+
+data class QuizAnswer(val question: String, val choice: String, val right: Boolean?)
 
 sealed interface FieldValue {
     data class Text(val value: String) : FieldValue
@@ -401,3 +409,4 @@ internal fun ImagePlaceholder(alt: String, modifier: Modifier) {
 
 /** Phosphor's image icon (regular), as the core sends icons. */
 internal const val PICTURE_ICON = "M216 40l-176 0c-9 0-16 7-16 16l0 144c0 9 7 16 16 16l176 0c9 0 16-7 16-16l0-144c0-9-7-16-16-16zM216 56l0 103-26-26c-3-3-7-5-11-5-5 0-9 2-12 5l-20 20-44-44c-6-7-16-7-22 0l-41 40 0-93zM40 172l52-52 80 80-132 0zM216 200l-21 0-36-36 20-20 37 37 0 19zM144 100c0-7 5-12 12-12 7 0 12 5 12 12 0 7-5 12-12 12-7 0-12-5-12-12z"
+

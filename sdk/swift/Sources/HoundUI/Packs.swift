@@ -13,7 +13,7 @@ import EventKitUI
 let packComponents: Set<String> = [
     "KeyValue", "Timeline", "Gauge", "Heatmap", "Funnel", "Sparkline", "Tree", "Product", "Plan", "Cart", "Rating", "Compare", "Price", "Calendar", "Event",
     "TimeSlots", "Agenda", "Countdown", "Video", "Audio", "Embed", "Carousel", "Code", "Diff", "Math", "FileTree", "Citation", "RatingInput", "Combobox", "Time",
-    "ToggleGroup", "Stepper", "Signature", "Contact", "AddToCalendar", "Share", "VoiceNote", "QR",
+    "ToggleGroup", "Stepper", "Signature", "Contact", "AddToCalendar", "Share", "VoiceNote", "QR", "Quiz", "Flashcards", "Poll", "Checklist", "WhatIf",
 ]
 
 struct PackView: View {
@@ -48,6 +48,11 @@ struct PackView: View {
         case "AddToCalendar": AddToCalendarButton(node: node)
         case "Share": ShareButton(node: node)
         case "QR": QRView(node: node)
+        case "Quiz": QuizView(node: node)
+        case "Flashcards": FlashcardsView(node: node)
+        case "Poll": PollView(node: node)
+        case "Checklist": ChecklistView(node: node)
+        case "WhatIf": WhatIfView(node: node)
         default: PackField(node: node)
         }
     }

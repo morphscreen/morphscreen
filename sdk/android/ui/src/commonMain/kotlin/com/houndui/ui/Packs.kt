@@ -82,7 +82,7 @@ import kotlin.math.sin
 internal val PACK_COMPONENTS = setOf(
     "KeyValue", "Timeline", "Gauge", "Heatmap", "Funnel", "Sparkline", "Tree", "Product", "Plan", "Cart", "Rating", "Compare", "Price", "Calendar", "Event",
     "TimeSlots", "Agenda", "Countdown", "Video", "Audio", "Embed", "Carousel", "Code", "Diff", "Math", "FileTree", "Citation", "RatingInput", "Combobox", "Time",
-    "ToggleGroup", "Stepper", "Signature", "Contact", "AddToCalendar", "Share", "VoiceNote", "QR",
+    "ToggleGroup", "Stepper", "Signature", "Contact", "AddToCalendar", "Share", "VoiceNote", "QR", "Quiz", "Flashcards", "Poll", "Checklist", "WhatIf",
 )
 
 @Composable
@@ -119,6 +119,11 @@ internal fun PackView(node: UINode) {
             SecondaryButton(plainText(node.spans).ifEmpty { "Share" }) { share(listOfNotNull(node.attr("text"), node.attr("href")).joinToString(" ")) }
         }
         "QR" -> QRView(node)
+        "Quiz" -> QuizView(node)
+        "Flashcards" -> FlashcardsView(node)
+        "Poll" -> PollView(node)
+        "Checklist" -> ChecklistView(node)
+        "WhatIf" -> WhatIfView(node)
         else -> PackField(node)
     }
 }

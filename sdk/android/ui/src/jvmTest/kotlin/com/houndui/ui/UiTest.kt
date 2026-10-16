@@ -44,7 +44,7 @@ class UiTest {
     @Test
     fun everyPackComponentRenders() {
         val text = File(System.getProperty("houndui.raw")).resolve("../../test/fixtures/packs-all.md").readText()
-        val packs = listOf("data", "commerce", "scheduling", "media", "docs", "inputs", "device")
+        val packs = listOf("data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive")
         val a = Answer(packs)
         val scene = ImageComposeScene(1520, 1600, Density(2f)) { AnswerView(a, Modifier.width(760.dp)) }
         text.chunked(40).forEach { a.push(it); scene.render() }

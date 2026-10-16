@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.doubleOrNull
 
 sealed interface Attr {
     data class Str(val value: String) : Attr
@@ -32,6 +33,9 @@ sealed interface Span {
     data class Element(val type: String, val attrs: Attrs, val children: List<Span>) : Span
 }
 
+/** A Checklist item and whether it's done. */
+data class CheckItem(val done: Boolean, val spans: List<Span>)
+
 /** A Gallery's image, its credit, and the words after it on its line. */
 data class GalleryImage(val src: String, val alt: String, val credit: List<Span> = emptyList(), val caption: List<Span> = emptyList())
 
@@ -45,6 +49,12 @@ sealed interface NodeData {
     data class Lines(val lines: List<String>) : NodeData
     /** Columns: the most cells a row holds and the narrowest a cell may get (dp). */
     data class Layout(val per: Int, val min: Int) : NodeData
+    /** A Question's choices and which is right (null: the answer named none). */
+    data class Choices(val items: List<List<Span>>, val answer: Int?) : NodeData
+    /** A Checklist's items. */
+    data class Checks(val items: List<CheckItem>) : NodeData
+    /** A What-if Result: its formula in postfix tokens and its starting value. */
+    data class Formula(val rpn: List<String>, val value: Double?) : NodeData
 }
 
 sealed interface Op {
@@ -91,6 +101,11 @@ internal fun decodeData(v: JsonElement?): NodeData? {
     if (cols != null && rows != null) {
         return NodeData.Table(cols.map { it.str() ?: "" }, rows.map { r -> (r as? JsonArray)?.map { it.str() ?: "" } ?: emptyList() })
     }
+    (d["checks"] as? JsonArray)?.let { cs ->
+        return NodeData.Checks(cs.mapNotNull { (it as? JsonObject)?.let { o -> CheckItem((o["done"] as? JsonPrimitive)?.booleanOrNull ?: false, decodeSpans(o["c"])) } })
+    }
+    (d["formula"] as? JsonArray)?.let { f -> return NodeData.Formula(f.map { it.str() ?: "" }, (d["value"] as? JsonPrimitive)?.doubleOrNull) }
+    if ("answer" in d) (d["items"] as? JsonArray)?.let { items -> return NodeData.Choices(items.map(::decodeSpans), (d["answer"] as? JsonPrimitive)?.intOrNull) }
     (d["items"] as? JsonArray)?.let { items -> return NodeData.Items(items.map(::decodeSpans)) }
     (d["images"] as? JsonArray)?.let { imgs ->
         return NodeData.Images(imgs.mapNotNull { (it as? JsonObject)?.let { o -> GalleryImage(o.s("src"), o.s("alt"), decodeSpans(o["credit"]), decodeSpans(o["caption"])) } })

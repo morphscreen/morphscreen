@@ -7,6 +7,17 @@ import SwiftUI
 public enum Action: Sendable {
     case ask(text: String, node: String)
     case submit(node: String, form: String, button: String, fields: [String: FieldValue])
+    /// A Quiz finished: the score and each answer (right is nil where the quiz had no key).
+    case quiz(node: String, score: Int, total: Int, answers: [QuizAnswer])
+    case vote(node: String, name: String, choice: String)
+    /// What the reader has done so far (a Checklist's ticks, the cards they know): kept, not a new turn.
+    case state(node: String, name: String, value: [String])
+}
+
+public struct QuizAnswer: Sendable, Equatable {
+    public let question: String
+    public let choice: String
+    public let right: Bool?
 }
 
 public enum FieldValue: Sendable, Equatable {

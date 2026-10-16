@@ -82,4 +82,14 @@ export const PACK_BRIEFS: Record<string, Brief[]> = {
     b("dv7-emergency", ["Contact", "Location"], ["the emergency contact, picked from contacts", "the user's current location", "a way to send an alert"], "An emergency setup."),
     b("dv8-interview", ["AddToCalendar", "VoiceNote"], ["the interview's time, place and interviewer", "a way to add it to the calendar", "a way to record practice answers"], "Interview prep."),
   ],
+  interactive: [
+    b("in1-quiz", ["Quiz"], ["five questions on the water cycle, one right answer each", "why each answer is right", "the score at the end"], "A quiz for a year-7 science class."),
+    b("in2-cards", ["Flashcards"], ["ten Spanish words with their English meaning", "a way to flip each card", "how many the learner knows"], "Spanish vocabulary practice."),
+    b("in3-poll", ["Poll"], ["a vote on the date for the team offsite, three options", "the agenda for the day", "who is organising it"], "A team offsite planner."),
+    b("in4-move", ["Checklist"], ["the tasks for moving flat, grouped by week", "which are already done", "progress so far"], "A moving-house checklist."),
+    b("in5-loan", ["WhatIf"], ["sliders for the loan amount, interest rate and years", "the monthly payment", "the total interest paid"], "A mortgage calculator."),
+    b("in6-history", ["Quiz", "Flashcards"], ["key dates of the French Revolution as cards", "a short quiz on them", "a summary of the period"], "A history revision page."),
+    b("in7-budget", ["WhatIf", "Checklist"], ["sliders for income and three spending categories", "what is left each month", "a checklist of money tasks"], "A monthly budget planner."),
+    b("in8-launch", ["Poll", "Checklist"], ["the launch checklist with owners", "a vote on the launch name, three options", "the launch date"], "A product launch page."),
+  ],
 };

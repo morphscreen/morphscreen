@@ -260,3 +260,16 @@ final class MediaTests: XCTestCase {
         XCTAssertNil(local.url("http://127.0.0.1:9999/track.png"), "another port is another host")
     }
 }
+
+final class InteractiveTests: XCTestCase {
+    /// The core's postfix tokens run the same here; results read the same as the web's.
+    func testFormulasAndResults() {
+        let rpn = ["price", "qty", "*", "1", "discount", "100", "/", "-", "*"]
+        let vars = ["price": 20.0, "qty": 5.0, "discount": 10.0]
+        XCTAssertEqual(evaluate(rpn) { vars[$0] }, 90)
+        XCTAssertNil(evaluate(["1", "x", "/"]) { _ in 0 }, "dividing by zero is no number")
+        XCTAssertEqual(resultText(1234.5, unit: "$", decimals: 2), "$1,234.50")
+        XCTAssertEqual(resultText(-12, unit: "%", decimals: nil), "\u{2212}12%")
+        XCTAssertEqual(resultText(3.5, unit: "kg", decimals: 1), "3.5 kg")
+    }
+}
