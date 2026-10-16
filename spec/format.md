@@ -231,6 +231,15 @@ nodes only ever arrive after the ones before them.
 - `list` (FollowUps): `{"items": [spans, ...]}`.
 - `images` (Gallery): `{"images": [{"src": "...", "alt": "...", "credit": [spans]}]}`
   (`credit` only when the image has one).
+- A Question (interactive pack): `{"items": [spans, ...], "answer": index or null}`;
+  the core matches `answer` to a choice by its letter, number or words.
+- A Checklist: `{"checks": [{"done": true or false, "c": [spans]}]}` (`[x]` marks done).
+- A What-if Result: `{"formula": [tokens], "value": number or null}`: the
+  formula in postfix tokens (numbers, the Sliders' names, `+ - * / ^ %`,
+  `neg`, `min`, `max`, `round`, `floor`, `ceil`, `abs`, `sqrt`) and its value
+  at the Sliders' starting values. A Slider's name is its `name`, or its
+  label as one word ("Unit price ($)" is `unit_price`). Renderers run the
+  tokens on a stack as the Sliders move; nothing else runs.
 
 ### Spans
 
@@ -275,6 +284,10 @@ and the API turns it into the model's next turn.
 | Taps a Button with `href` | nothing is sent; the link opens | none |
 | Submits a Form (any Button inside it) | `{"type": "submit", "node": form id, "form": its name, "button": the label, "fields": {...}}` | a user message listing each field's label and value, with photos and files attached |
 | Switches a Tab, opens Details | nothing; local state | none |
+| Answers the last question of a Quiz | `{"type": "quiz", "node": id, "score": n, "total": n, "answers": [{"question", "choice", "right": true, false or null}]}` | a user message with the score and each answer |
+| Votes in a Poll | `{"type": "vote", "node": id, "name": its name, "choice": the option}` | a user message with the vote |
+| Ticks a Checklist item, marks a Flashcard known | `{"type": "state", "node": id, "name": the Checklist's name or "known", "value": what's ticked or known}` | none: the app keeps it (Q9 syncs it as state) |
+| Moves a What-if Slider | nothing; the Results are worked out on the device | none |
 
 `fields` is keyed by each field's `name` (or its label as a slug when it has
 none):

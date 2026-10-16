@@ -843,13 +843,18 @@ impl R<'_> {
             "Slider" => field(
                 a("label").unwrap_or(""),
                 format!(
-                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}><span class=\"range\"><small>{}</small><small>{}</small></span>",
+                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
                     esc(&name),
                     s("min"),
                     s("max"),
                     if truthy("step") { format!(" step=\"{}\"", s("step")) } else { String::new() },
                     if n.has("value") { format!(" value=\"{}\"", s("value")) } else { String::new() },
                     s("min"),
+                    // Where it starts (the browser's own start is halfway).
+                    esc(&n.attr("value").map(str::to_string).unwrap_or_else(|| {
+                        let (lo, hi) = (number(a("min").unwrap_or("0")), number(a("max").unwrap_or("100")));
+                        num_str(if lo.is_finite() && hi.is_finite() { lo + (hi - lo) / 2.0 } else { 0.0 })
+                    })),
                     s("max")
                 ),
                 None,

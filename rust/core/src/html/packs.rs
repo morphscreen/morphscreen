@@ -16,11 +16,53 @@ use alloc::vec::Vec;
 pub const PACK: &[&str] = &[
     "KeyValue", "Timeline", "Gauge", "Heatmap", "Funnel", "Sparkline", "Tree", "Product", "Plan", "Cart", "Rating", "Compare", "Price", "Calendar", "Event",
     "TimeSlots", "Agenda", "Countdown", "Video", "Audio", "Embed", "Carousel", "Code", "Diff", "Math", "FileTree", "Citation", "RatingInput", "Combobox", "Time",
-    "ToggleGroup", "Stepper", "Signature", "Contact", "AddToCalendar", "Share", "VoiceNote", "QR",
+    "ToggleGroup", "Stepper", "Signature", "Contact", "AddToCalendar", "Share", "VoiceNote", "QR", "Quiz", "Question", "Flashcards", "Poll",
+    "Checklist", "WhatIf", "Result",
 ];
+
+/// A node id as part of an HTML name ("3.1" is q3-1).
+fn field_id(id: &str) -> String {
+    alloc::format!("q{}", id.replace('.', "-"))
+}
+
+/// A Result's number as it's shown: its decimals, grouped thousands, and its
+/// unit (a currency sign in front, anything else after).
+pub fn result_text(v: Option<f64>, unit: &str, decimals: Option<usize>) -> String {
+    let Some(v) = v else { return String::from("\u{2014}") };
+    let d = decimals.unwrap_or(if libm::floor(v) == v { 0 } else { 2 }).min(6);
+    let s = crate::jsnum::to_fixed(v.abs(), d);
+    let (int, frac) = s.split_once('.').map_or((s.as_str(), ""), |(a, b)| (a, b));
+    let mut grouped = String::new();
+    for (k, c) in int.chars().enumerate() {
+        if k > 0 && (int.len() - k) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    let num = if frac.is_empty() { grouped } else { alloc::format!("{grouped}.{frac}") };
+    let sign = if v < 0.0 { "\u{2212}" } else { "" };
+    let unit = unit.trim();
+    if unit.is_empty() {
+        alloc::format!("{sign}{num}")
+    } else if ["$", "\u{20ac}", "\u{a3}", "\u{20b9}", "\u{a5}"].contains(&unit) {
+        alloc::format!("{sign}{unit}{num}")
+    } else if unit == "%" {
+        alloc::format!("{sign}{num}%")
+    } else {
+        alloc::format!("{sign}{num} {unit}")
+    }
+}
 
 const TONES: &[&str] = &["neutral", "info", "success", "warning", "danger"];
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// A section's title line (a figcaption belongs to a figure).
+fn title_line(t: Option<&str>) -> String {
+    match t {
+        Some(t) if !t.trim().is_empty() => format!("<p class=\"caption\">{}</p>", keep_ids(&crate::text::dashes(t))),
+        _ => String::new(),
+    }
+}
 
 fn caption(t: Option<&str>) -> String {
     match t {
@@ -536,6 +578,110 @@ impl R<'_> {
                     Some((player, host)) => format!("<figure class=\"embed\" data-player=\"{}\"><a href=\"{}\" rel=\"noopener\"><strong>{label}</strong><small>Play on {host}</small></a></figure>", esc(&player), s("src")),
                     None => format!("<figure class=\"embed\"><a href=\"{}\" rel=\"noopener\"><strong>{label}</strong><small>{}</small></a></figure>", s("src"), keep_ids(a("src").unwrap_or(""))),
                 }
+            }
+            // ---------- interactive ----------
+            // Each works with no script: radio buttons and the answer behind a
+            // disclosure, cards that open, checkboxes. The SDKs add marking,
+            // flipping, progress and live results, and report what the reader did.
+            "Quiz" => {
+                let qs = self.list_of(kids, depth);
+                format!("<section class=\"quiz\">{}<ol class=\"questions\">{qs}</ol><p class=\"score\" hidden></p></section>", title_line(a("title")))
+            }
+            "Question" => {
+                let (items, answer) = match &n.data {
+                    Some(Data::Choices { items, answer }) => (items.clone(), *answer),
+                    _ => (Vec::new(), None),
+                };
+                let group = field_id(&n.id);
+                let mut o = format!("<li class=\"question\"{}><fieldset><legend>{}</legend>", answer.map(|i| format!(" data-answer=\"{i}\"")).unwrap_or_default(), keep_ids(a("text").unwrap_or("")));
+                for (k, it) in items.iter().enumerate() {
+                    let label = self.spans(it);
+                    o.push_str(&format!("<label><input type=\"radio\" name=\"{group}\" value=\"{k}\"> <span>{label}</span></label>"));
+                }
+                o.push_str("</fieldset>");
+                let right = answer.and_then(|i| items.get(i)).map(|it| self.spans(it));
+                if right.is_some() || has("explain") {
+                    let mut why = right.map(|r| format!("<strong>{r}</strong>")).unwrap_or_default();
+                    if has("explain") {
+                        if !why.is_empty() {
+                            why.push_str(" \u{b7} ");
+                        }
+                        why.push_str(&keep_ids(a("explain").unwrap_or("")));
+                    }
+                    o.push_str(&format!("<details class=\"explain\"><summary>Answer</summary><p>{why}</p></details>"));
+                }
+                o + "</li>"
+            }
+            "Flashcards" => {
+                let rows = match &n.data {
+                    Some(Data::Table { rows, .. }) => rows.clone(),
+                    _ => Vec::new(),
+                };
+                let mut o = format!("<section class=\"flashcards\">{}<ol>", title_line(a("title")));
+                for r in rows.iter().filter(|r| !r.is_empty()) {
+                    let front = self.spans(&crate::inline::parse(&r[0]));
+                    let back = self.spans(&crate::inline::parse(&r[1..].join(" \u{b7} ")));
+                    o.push_str(&format!("<li><details class=\"card\"><summary>{front}</summary><p>{back}</p></details></li>"));
+                }
+                o + "</ol></section>"
+            }
+            "Poll" => {
+                let group = format!("poll-{}", esc(&name));
+                let mut o = format!("<fieldset class=\"poll\" data-name=\"{}\"><legend>{}</legend>", esc(&name), keep_ids(a("label").unwrap_or("")));
+                for opt in list(a("options")) {
+                    let opt = opt.trim();
+                    o.push_str(&format!("<label><input type=\"radio\" name=\"{group}\" value=\"{}\"> <span>{}</span></label>", esc(opt), keep_ids(opt)));
+                }
+                o + "</fieldset>"
+            }
+            "Checklist" => {
+                let items = match &n.data {
+                    Some(Data::Checks { items }) => items.clone(),
+                    _ => Vec::new(),
+                };
+                let done = items.iter().filter(|(d, _)| *d).count();
+                let mut o = format!(
+                    "<section class=\"checklist\" data-name=\"{}\">{}<p class=\"progress-line\"><progress max=\"{}\" value=\"{done}\"></progress><span>{done} of {} done</span></p><ul>",
+                    esc(&name),
+                    title_line(a("title")),
+                    items.len(),
+                    items.len()
+                );
+                for (d, it) in &items {
+                    let label = self.spans(it);
+                    o.push_str(&format!("<li><label><input type=\"checkbox\"{}> <span>{label}</span></label></li>", if *d { " checked" } else { "" }));
+                }
+                o + "</ul></section>"
+            }
+            "WhatIf" => {
+                // Each slider's name in the formulas, beside the slider itself.
+                let mut vars = String::new();
+                for &c in kids {
+                    if self.n(c).ty == "Slider" {
+                        if !vars.is_empty() {
+                            vars.push(',');
+                        }
+                        vars.push_str(&format!("\"{}\"", esc(&crate::interactive::slider_name(self.n(c)))));
+                    }
+                }
+                let inner = self.list_of(kids, depth);
+                format!("<section class=\"whatif\" data-vars=\"[{}]\">{}{inner}</section>", vars.replace('"', "&quot;"), title_line(a("title")))
+            }
+            "Result" => {
+                let (rpn, value) = match &n.data {
+                    Some(Data::Formula { rpn, value }) => (rpn.clone(), *value),
+                    _ => (Vec::new(), None),
+                };
+                let tokens: Vec<String> = rpn.iter().map(|t| format!("&quot;{}&quot;", esc(t))).collect();
+                let decimals = a("decimals").and_then(|d| d.trim().parse::<usize>().ok());
+                format!(
+                    "<p class=\"result\" data-formula=\"[{}]\" data-unit=\"{}\"{}><span>{}</span> <output>{}</output></p>",
+                    tokens.join(","),
+                    s("unit"),
+                    decimals.map(|d| format!(" data-decimals=\"{d}\"")).unwrap_or_default(),
+                    keep_ids(a("label").unwrap_or("")),
+                    esc(&result_text(value, a("unit").unwrap_or(""), decimals))
+                )
             }
             "Carousel" => {
                 let mut o = format!("<figure class=\"carousel\">{}<div tabindex=\"0\">", caption(a("title")));

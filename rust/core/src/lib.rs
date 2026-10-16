@@ -16,11 +16,13 @@ extern crate alloc;
 
 pub mod catalog;
 mod emoji;
+pub mod formula;
 pub mod html;
 pub mod icon;
 pub mod icons;
 pub mod jsnum;
 pub mod inline;
+pub mod interactive;
 pub mod json;
 pub mod layout;
 pub mod math;

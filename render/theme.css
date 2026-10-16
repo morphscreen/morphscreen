@@ -675,3 +675,46 @@ td:not(.num) { min-width: 12ch; }
 }
 .calendar td:not(.num), .heatmap td:not(.num) { min-width: 0; }
 .heatmap th, .heatmap td { font-size: max(12px, .85em); }
+
+/* ---------- interactive (Q7): quiz, flashcards, poll, checklist, what-if ---------- */
+.quiz .questions { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s5); }
+:is(.quiz, .flashcards, .checklist, .whatif) > .caption { font-weight: 600; margin-bottom: var(--s3); }
+.question, .whatif .result { max-inline-size: none; }
+.question fieldset, .poll { border: 0; padding: 0; margin-inline: 0; display: grid; gap: var(--s2); min-width: 0; }
+.question fieldset { margin: 0; }
+.question legend, .poll legend { font-weight: 600; padding: 0; margin-bottom: var(--s2); }
+.question label, .poll label { display: flex; align-items: baseline; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
+.question label:hover, .poll label:hover { background: var(--tile); }
+.question input, .poll input, .checklist input { accent-color: var(--ink); margin: 0; flex: none; translate: 0 1px; }
+.question input:disabled + span, .poll input:disabled + span { color: var(--ink); }
+.question label:has(input:disabled), .poll label:has(input:disabled) { cursor: default; }
+.question label.right { background: var(--good-bg); border-color: transparent; }
+.question label.wrong { background: var(--bad-bg); border-color: transparent; }
+.question label.right::after, .question label.wrong::after { margin-inline-start: auto; padding-inline-start: var(--s2); font-size: var(--t-caption); font-weight: 600; white-space: nowrap; }
+.question label.right::after { content: "Right"; color: var(--good); }
+.question label.wrong::after { content: "Your answer"; color: var(--bad); }
+.question .explain { margin-top: var(--s2); border: 0; padding: 0; background: none; }
+.question .explain summary { color: var(--ink-3); font-size: var(--t-footnote); cursor: pointer; width: fit-content; padding: 0; border: 0; font-weight: 500; }
+.question .explain summary::after, .flashcards .card summary::after { content: none; }
+.explain p { color: var(--ink-2); margin-top: var(--s1); }
+.quiz .score { margin-top: var(--s4); font-weight: 600; }
+.progress-line { display: flex; align-items: center; gap: var(--s2); color: var(--ink-3); font-size: var(--t-footnote); margin-bottom: var(--s3); }
+.progress-line progress { flex: 1; max-width: 220px; height: 6px; accent-color: var(--ink); }
+.flashcards ol { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s2); }
+.flashcards .card { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 0; margin: 0; }
+.flashcards .card > summary { list-style: none; cursor: pointer; padding: var(--s4); min-height: 96px; display: grid; place-items: center; text-align: center; font-weight: 600; text-wrap: balance; }
+:is(.flashcards, .quiz, .checklist) li + li { margin-top: 0; }
+.card summary::-webkit-details-marker { display: none; }
+.flashcards .card[open] > summary { min-height: 0; padding-bottom: 0; color: var(--ink-3); font-size: var(--t-footnote); font-weight: 500; }
+.card p { padding: var(--s2) var(--s4) var(--s3); text-align: center; text-wrap: balance; }
+.card.known { background: var(--good-bg); border-color: transparent; }
+.card-actions { display: flex; gap: var(--s2); justify-content: center; padding: 0 var(--s3) var(--s3); }
+.card:not([open]) .card-actions { display: none; }
+.poll-status { color: var(--ink-2); font-size: var(--t-footnote); }
+.checklist ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; }
+.checklist label { display: flex; align-items: baseline; gap: var(--s2); padding: var(--s1) 0; cursor: pointer; }
+.checklist input:checked + span { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-2); }
+.field .range output { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.whatif .result { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.whatif .result + .result { border-top: 0; padding-top: 0; }
+.whatif .result output { font-size: var(--t-title3); font-weight: 600; font-variant-numeric: tabular-nums; }

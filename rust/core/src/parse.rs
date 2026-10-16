@@ -653,6 +653,20 @@ impl Parser {
                     }
                 }
                 Content::Table => self.nodes[n].data = validate::table_data(&raw),
+                Content::List if spec.name == "Question" => {
+                    let raw_items = validate::list_items(&raw);
+                    let answer = crate::interactive::answer_index(self.nodes[n].attr("answer").unwrap_or(""), &raw_items);
+                    if answer.is_none() && !raw_items.is_empty() {
+                        // The quiz can't mark it: a note, and the reader sees the explanation.
+                        self.diag(Diag::note(self.nodes[n].line, String::from("Question.answer names none of its choices"), "signature-mismatch", String::from("Question.answer not a choice")));
+                    }
+                    let items = raw_items.into_iter().map(inline::parse).collect();
+                    self.nodes[n].data = Some(Data::Choices { items, answer });
+                }
+                Content::List if spec.name == "Checklist" => {
+                    let items = validate::list_items(&raw).into_iter().map(crate::interactive::check).collect();
+                    self.nodes[n].data = Some(Data::Checks { items });
+                }
                 Content::List => {
                     let items = validate::list_items(&raw).into_iter().map(inline::parse).collect();
                     self.nodes[n].data = Some(Data::List { items });
@@ -673,6 +687,24 @@ impl Parser {
                     "Math" => {
                         let tex = self.nodes[n].attr("tex").unwrap_or("").to_string();
                         self.nodes[n].data = Some(Data::Lines(alloc::vec![crate::math::to_unicode(&tex)]));
+                    }
+                    "Result" => {
+                        let src = self.nodes[n].attr("value").unwrap_or("").to_string();
+                        match crate::formula::compile(&src) {
+                            Ok(rpn) => {
+                                // Its value at the sliders' starting values, from the What-if around it.
+                                let p = self.nodes[n].parent;
+                                let sliders: Vec<(String, Option<f64>)> = self.nodes[p]
+                                    .children
+                                    .iter()
+                                    .filter(|&&c| self.nodes[c].ty == "Slider")
+                                    .map(|&c| (crate::interactive::slider_name(&self.nodes[c]), crate::interactive::slider_value(&self.nodes[c])))
+                                    .collect();
+                                let value = crate::formula::eval(&rpn, |name| sliders.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).and_then(|(_, v)| *v));
+                                self.nodes[n].data = Some(Data::Formula { rpn, value });
+                            }
+                            Err(why) => self.diag(Diag::error(self.nodes[n].line, "signature-mismatch", alloc::format!("Result.value: {why}"))),
+                        }
                     }
                     "QR" => {
                         let value = self.nodes[n].attr("value").unwrap_or("").to_string();

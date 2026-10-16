@@ -20,6 +20,13 @@ pub enum Data {
     Lines(Vec<String>),
     /// Columns: the most cells a row holds and the narrowest a cell may get (crate::layout).
     Layout { per: usize, min: usize },
+    /// A Question's choices and which one is right (None: the answer named none of them).
+    Choices { items: Vec<Vec<Span>>, answer: Option<usize> },
+    /// A Checklist's items and whether each is done ("[x]").
+    Checks { items: Vec<(bool, Vec<Span>)> },
+    /// A What-if Result: its formula in postfix tokens (crate::formula) and its
+    /// value at the sliders' starting values.
+    Formula { rpn: Vec<String>, value: Option<f64> },
 }
 
 /// A Markdown image: where it loads from, what it shows, and its credit
@@ -201,6 +208,48 @@ pub fn write_data(out: &mut String, d: &Data) {
                 write_spans(out, it);
             }
             out.push_str("]}");
+        }
+        Data::Choices { items, answer } => {
+            out.push_str("{\"items\":[");
+            for (i, it) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_spans(out, it);
+            }
+            out.push_str("],\"answer\":");
+            match answer {
+                Some(a) => write_num(out, *a as f64),
+                None => out.push_str("null"),
+            }
+            out.push('}');
+        }
+        Data::Checks { items } => {
+            out.push_str("{\"checks\":[");
+            for (i, (done, it)) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(if *done { "{\"done\":true,\"c\":" } else { "{\"done\":false,\"c\":" });
+                write_spans(out, it);
+                out.push('}');
+            }
+            out.push_str("]}");
+        }
+        Data::Formula { rpn, value } => {
+            out.push_str("{\"formula\":[");
+            for (i, t) in rpn.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_str(out, t);
+            }
+            out.push_str("],\"value\":");
+            match value {
+                Some(v) => write_num(out, *v),
+                None => out.push_str("null"),
+            }
+            out.push('}');
         }
         Data::Images { images } => {
             out.push_str("{\"images\":[");

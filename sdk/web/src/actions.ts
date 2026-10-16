@@ -5,7 +5,12 @@ export type FieldValue = string | number | boolean | string[] | Upload[] | { lat
 
 export type Action =
   | { type: "ask"; text: string; node: string }
-  | { type: "submit"; node: string; form: string; button: string; fields: Record<string, FieldValue> };
+  | { type: "submit"; node: string; form: string; button: string; fields: Record<string, FieldValue> }
+  /** A Quiz finished: the score, and each answer (right is null where the quiz had no key). */
+  | { type: "quiz"; node: string; score: number; total: number; answers: { question: string; choice: string; right: boolean | null }[] }
+  | { type: "vote"; node: string; name: string; choice: string }
+  /** What the reader has done so far (a Checklist's ticks, the cards they know): kept, not a new turn. */
+  | { type: "state"; node: string; name: string; value: unknown };
 
 /** A form's fields, typed by the component each came from. */
 export function serialize(form: HTMLFormElement, meta: { node: string; form: string; button: string }): Action {

@@ -95,3 +95,29 @@ fn a_map_is_web_mercator_with_its_tile_frame() {
     let cy = num("cy");
     assert!((cx - (wx - ox)).abs() < 0.2 && (cy - (wy - oy)).abs() < 0.2, "pin at {cx},{cy}, expected {},{}", wx - ox, wy - oy);
 }
+
+#[test]
+fn interactive_components_work_without_script() {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures/interactive.md")).unwrap();
+    let h = html_with(&text, &["interactive"]);
+    // A quiz: radio buttons per question, the right one marked for the SDK, the answer behind a disclosure.
+    assert!(h.contains("<li class=\"question\" data-answer=\"1\"><fieldset><legend>What absorbs light in a leaf?</legend>"), "{h}");
+    assert!(h.contains("<details class=\"explain\"><summary>Answer</summary><p><strong>B. Chlorophyll</strong>"), "{h}");
+    // Cards that open, a checklist's progress, results at the sliders' starting values.
+    assert!(h.contains("<details class=\"card\"><summary>Chlorophyll</summary><p>The green pigment that absorbs light</p></details>"), "{h}");
+    assert!(h.contains("<progress max=\"3\" value=\"1\"></progress><span>1 of 3 done</span>"), "{h}");
+    assert!(h.contains("<output>$54.00</output>") && h.contains("<output>$6.00</output>"), "{h}");
+    assert!(h.contains("data-vars=\"[&quot;price&quot;,&quot;qty&quot;,&quot;discount&quot;]\""), "{h}");
+    // A slider shows where it is.
+    assert!(h.contains("<small>5</small><output>20</output><small>100</small>"), "{h}");
+}
+
+#[test]
+fn a_broken_formula_is_an_error_and_a_missing_key_a_note() {
+    let mut p = Parser::new(Catalog::build(&["interactive"], &[]).unwrap());
+    p.push("<WhatIf>\n<Slider label=\"x\" min=\"0\" max=\"9\" />\n<Result label=\"Y\" value=\"x *\" />\n</WhatIf>\n\n<Quiz>\n<Question text=\"Q\" answer=\"Z\">\n- one\n- two\n</Question>\n</Quiz>\n");
+    p.finish(false);
+    let v = p.verdict(false, 0, false);
+    assert_eq!(v.errs.iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["signature-mismatch"], "{:?}", v.errs);
+    assert!(v.notes.iter().any(|n| n.contains("names none of its choices")), "{:?}", v.notes);
+}
