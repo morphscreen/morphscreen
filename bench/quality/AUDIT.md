@@ -1,4 +1,4 @@
-# Quality audit (Q1 to Q6)
+# Quality audit (Q1 to Q8)
 
 How our answers look next to OpenUI's on the web, SwiftUI and Compose, what
 was wrong, what changed and what's still open. Every number here comes from
@@ -34,17 +34,17 @@ a result file in this folder; the scoreboard reads the same files.
 - ChatGPT: not yet. It needs screenshots taken by using ChatGPT normally (see
   the end of this file).
 
-"Before" is f04a600, the commit before this work; "after" is this commit.
-Both are checked by the same final checkers.
+"Before" is f04a600, the commit before this work; "after" is 95a5199
+(17 October 2026). Both are checked by the same final checkers.
 
 ## Web
 
 | | before | after | OpenUI |
 |---|---|---|---|
-| Defects per answer, 390 px | 2.80 | 0.05 | 0.69 |
-| Defects per answer, 760 px | 1.36 | 0.01 | 0.31 |
-| Clean answers, 390 px | 93 | 169 | 124 |
-| Clean answers, 760 px | 126 | 176 | 146 |
+| Defects per answer, 390 px | 2.80 | 0 | 0.69 |
+| Defects per answer, 760 px | 1.36 | 0 | 0.31 |
+| Clean answers, 390 px | 93 | 177 | 124 |
+| Clean answers, 760 px | 126 | 177 | 146 |
 | Answers with low-contrast text | 0 | 0 | 177 |
 
 OpenUI fails axe's contrast rule on every answer (2,941 elements at
@@ -54,10 +54,10 @@ OpenUI fails axe's contrast rule on every answer (2,941 elements at
 
 | | before | after |
 |---|---|---|
-| Defects per answer, 390 dp | 2.84 | 0.05 |
-| Defects per answer, 760 dp | 1.49 | 0.05 |
-| Clean answers, 390 dp | 101 | 170 |
-| Clean answers, 760 dp | 141 | 170 |
+| Defects per answer, 390 dp | 2.84 | 0 |
+| Defects per answer, 760 dp | 1.49 | 0 |
+| Clean answers, 390 dp | 101 | 177 |
+| Clean answers, 760 dp | 141 | 177 |
 
 OpenUI has no Compose renderer to compare with.
 
@@ -65,10 +65,10 @@ OpenUI has no Compose renderer to compare with.
 
 | | ours | OpenUI's Swift port |
 |---|---|---|
-| Defects per answer, 390 pt | 0.01 | 0.06 |
-| Defects per answer, 760 pt | 0.01 | 0.13 |
-| Clean answers, 390 pt | 176 of 177 | 170 of 177 |
-| Clean answers, 760 pt | 176 of 177 | 166 of 176 |
+| Defects per answer, 390 pt | 0 | 0.06 |
+| Defects per answer, 760 pt | 0 | 0.13 |
+| Clean answers, 390 pt | 177 of 177 | 170 of 177 |
+| Clean answers, 760 pt | 177 of 177 | 167 of 177 |
 | Answers that crashed the renderer | 0 | 1 |
 
 ## Light, dark and mono
@@ -84,15 +84,15 @@ Defects per answer and contrast, ours, in each palette (layout doesn't change wi
 
 | Ours | 390 | 760 | Low-contrast answers |
 |---|---|---|---|
-| Web, light | 0.05 | 0.01 | 0 of 177 |
-| Web, dark | 0.05 | 0.01 | 0 of 177 |
-| Web, mono | 0.05 | 0.01 | 0 of 177 |
-| Compose, light | 0.05 | 0.05 | token test |
-| Compose, dark | 0.05 | 0.05 | token test |
-| Compose, mono | 0.05 | 0.05 | token test |
-| SwiftUI, light | 0.01 | 0.01 | token test |
-| SwiftUI, dark | 0.01 | 0.01 | token test |
-| SwiftUI, mono | 0.01 | 0.01 | token test |
+| Web, light | 0 | 0 | 0 of 177 |
+| Web, dark | 0 | 0 | 0 of 177 |
+| Web, mono | 0 | 0 | 0 of 177 |
+| Compose, light | 0 | 0 | token test |
+| Compose, dark | 0 | 0 | token test |
+| Compose, mono | 0 | 0 | token test |
+| SwiftUI, light | 0 | 0 | token test |
+| SwiftUI, dark | 0 | 0 | token test |
+| SwiftUI, mono | 0 | 0 | token test |
 
 ## What was wrong, by how often it happened
 
@@ -176,26 +176,25 @@ platform can.
 
 ## Still open
 
-Web, 9 defects across both widths and 177 answers:
+No layout defect is left on any platform, in any palette, at either width
+(web re-measured on 17 October after the Q7 and Q8 work; SwiftUI and
+Compose on 16 October). What it took past the first round:
 
-- 7 headings or bold labels that leave a word alone where balancing can't
-  help (a three-word title at a size where two of its words don't fit
-  together on a phone).
-- 2 runs of short lines: a stat note and a cast list squeezed into narrow
-  tiles on a phone.
+- Titles and bold labels of three words or more hold their last two words
+  together, and keep IDs and dates whole the way body text does ("14-day"
+  had started breaking at its hyphen once titles were paired).
+- Compose keeps IDs, ranges and long tokens together in running text too,
+  and draws code and math raw so copies stay clean; SwiftUI code blocks in
+  tabs no longer cut off; key/value lists keep one key column.
+- Found while taking screenshots of the interactive pack: four flashcard
+  rules were written for every Card, centering and padding all their
+  paragraphs on the web. Scoped, with a test.
+- A badge's dot sits in its first line's indent, so it never wraps away from
+  its word and a long badge keeps its width.
 
-SwiftUI, 2 defects: a cramped health-alert line in a narrow tile, and one
-JSX snippet in a course answer that SwiftUI cuts off with an ellipsis.
-
-Compose, 18 defects, the same as before: long codes, QR payloads and URLs
-in captions (breaking them only at slashes needs invisible break characters,
-which would end up in copied text; the Compose checker also counts a break
-after a slash, which the web one allows) and two cramped key/value captions.
-
-Found while re-measuring: the screen-reader table each chart has carried
-since Q5 was hidden by a class on the table itself, and a table keeps its
-own width, so on a phone it pushed the page sideways in 6 answers. It now
-sits in a hidden box, and the web checker skips hidden text.
+Since Q8 the benchmark also checks that the page the web SDK builds while
+streaming ends up equal to the core's HTML: 20 of 20 answers, with layout
+shift 0.008 in all (OpenUI 0.915).
 
 What the checkers can't see, from looking at the screenshots:
 
@@ -237,7 +236,14 @@ Loading a model's image URL tells its host who is reading. Rendering the
 (bench/quality/hosts.mjs), OpenUI's renderer tried other hosts in 33
 answers (121 requests: images.unsplash.com, picsum.photos, img.youtube.com,
 api.qrserver.com and others; 5 of them for a URL still arriving, the host
-cut off). Ours tried none.
+cut off). Ours tried none. The core's own HTML, which a server sends, now
+follows the same rule (17 October): before, it kept an address the model
+wrote, such as an avatar from api.dicebear.com.
+
+The media service runs at https://media.houndcode.com (photos, tiles and
+health checked end to end on 16 October). Still to set before real
+traffic: a registered Openverse client and a tile provider that allows an
+API's traffic.
 
 Icons: 229 of Phosphor's on Stat and Button. A pilot that let Cards take
 them too put one on 106 of 152 Cards, which reads as a template, so Cards
