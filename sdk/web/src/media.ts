@@ -66,8 +66,13 @@ export function guardImages(root: ParentNode, o: MediaOptions) {
     const src = img.getAttribute("src") ?? "";
     if (allowedImage(src, o)) continue;
     img.removeAttribute("src");
-    // Its credit goes with it.
-    if (img.parentElement?.tagName === "FIGURE") img.parentElement.querySelector(".credit")?.remove();
+    // Its credit goes with it, and a caption left empty (the core's HTML does the same).
+    if (img.parentElement?.tagName === "FIGURE") {
+      const credit = img.parentElement.querySelector(".credit");
+      const cap = credit?.parentElement;
+      credit?.remove();
+      if (cap?.tagName === "FIGCAPTION" && !cap.childNodes.length) cap.remove();
+    }
     const pic = img.closest(".pic");
     const avatar = img.parentElement?.classList.contains("avatar") ? img.parentElement : null;
     if (avatar) {

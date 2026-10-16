@@ -65,6 +65,13 @@ impl Session {
     pub fn take_ops(&mut self) -> String {
         self.parser.take_ops()
     }
+    /// Pictures in the HTML load only from the media origin and these hosts
+    /// (comma-separated), as in the SDKs; others show what they stood for.
+    pub fn allow_images(&mut self, origin: &str, hosts: &str) {
+        let hosts: Vec<&str> = hosts.split(',').map(str::trim).filter(|h| !h.is_empty()).collect();
+        let origin = Some(origin.trim()).filter(|o| !o.is_empty());
+        self.parser.allow_images(origin, &hosts);
+    }
     pub fn html(&self) -> String {
         html::render(&self.parser)
     }
@@ -178,6 +185,13 @@ mod c {
         match unsafe { p.as_mut() } {
             Some(s) => guard(|| Ok(out(s.take_ops())), std::ptr::null_mut()),
             None => std::ptr::null_mut(),
+        }
+    }
+
+    #[no_mangle]
+    pub extern "C" fn hui_parser_allow_images(p: *mut Session, origin: *const c_char, hosts: *const c_char) {
+        if let Some(s) = unsafe { p.as_mut() } {
+            s.allow_images(&arg(origin), &arg(hosts));
         }
     }
 
@@ -317,6 +331,13 @@ mod wasm {
     #[no_mangle]
     pub extern "C" fn hui_take_ops(p: *mut Session) -> *const u8 {
         out(unsafe { p.as_mut() }.map(|s| s.take_ops()).unwrap_or_default())
+    }
+
+    #[no_mangle]
+    pub extern "C" fn hui_allow_images(p: *mut Session, op: *const u8, ol: usize, hp: *const u8, hl: usize) {
+        if let Some(s) = unsafe { p.as_mut() } {
+            s.allow_images(&arg(op, ol), &arg(hp, hl));
+        }
     }
 
     #[no_mangle]
@@ -467,6 +488,12 @@ mod jni {
             None,
         );
         ops.map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_houndui_core_Native_allowImages(env: Env, _: Obj, h: i64, origin: Obj, hosts: Obj) {
+        let (o, hs) = (text(env, origin), text(env, hosts));
+        guard(|| session(h).map(|s| s.allow_images(&o, &hs)), ());
     }
 
     #[no_mangle]

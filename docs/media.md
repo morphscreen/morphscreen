@@ -61,6 +61,20 @@ AnswerView(answer, media = MediaPolicy(origin = "https://api.example.com", hosts
 On Compose the SDK loads allowed images itself; an app that passes its own
 loader (Coil, say) still only gets the URLs the policy allows.
 
+The core's HTML (a page rendered on a server, or `hcore html`) follows the
+same rule: with no hosts set only data: images load, and a picture from
+anywhere else shows what it stood for, as the SDKs draw it (a tile with its
+description, an avatar's initials, a picture's outline beside a product, a
+video without its poster). The web SDK hands its media origin and hosts to
+the core, so the page and the core's HTML match.
+
+```
+hcore html answer.md --media https://api.example.com --image-hosts cdn.shop.example
+session.allowImages(origin: URL(string: "https://api.example.com"), hosts: ["cdn.shop.example"])   // Swift
+session.allowImages("https://api.example.com", listOf("cdn.shop.example"))                          // Kotlin
+hui_parser_allow_images(p, "https://api.example.com", "cdn.shop.example");                          // C
+```
+
 ## Icons
 
 Stat and Button take an `icon`: a Phosphor name (229 of the regular weight).

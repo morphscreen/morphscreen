@@ -34,6 +34,7 @@ interface Exports {
   hui_push(s: number, p: number, l: number): void;
   hui_finish(s: number, truncated: number): void;
   hui_take_ops(s: number): number;
+  hui_allow_images(s: number, op: number, ol: number, hp: number, hl: number): void;
   hui_html(s: number): number;
   hui_node_html(s: number, p: number, l: number): number;
   hui_tree(s: number): number;
@@ -126,6 +127,11 @@ export class Session {
   finish(truncated = false): Op[] {
     this.core.exports.hui_finish(this.h, truncated ? 1 : 0);
     return this.ops();
+  }
+
+  /** Pictures in the HTML load only from the media origin and these hosts, as on the page. */
+  allowImages(media = "", hosts: string[] = []) {
+    this.core.call([media, hosts.join(",")], (op, ol, hp, hl) => this.core.exports.hui_allow_images(this.h, op, ol, hp, hl));
   }
 
   /** A finished node's HTML, exactly as it appears in the whole page. */

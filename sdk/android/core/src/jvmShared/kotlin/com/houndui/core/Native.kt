@@ -14,6 +14,7 @@ internal object Native {
     @JvmStatic external fun create(packs: ByteArray, custom: ByteArray): Long
     @JvmStatic external fun push(handle: Long, chunk: ByteArray): ByteArray?
     @JvmStatic external fun finish(handle: Long, truncated: Boolean): ByteArray?
+    @JvmStatic external fun allowImages(handle: Long, origin: ByteArray, hosts: ByteArray)
     @JvmStatic external fun html(handle: Long): ByteArray?
     @JvmStatic external fun nodeHtml(handle: Long, id: ByteArray): ByteArray?
     @JvmStatic external fun verdict(handle: Long, truncated: Boolean, reqs: Int, strict: Boolean): ByteArray?
@@ -37,6 +38,8 @@ actual class Session actual constructor(packs: List<String>, custom: List<String
     actual fun push(text: String): List<Op> = decodeOps(Native.text(Native.push(handle, text.encodeToByteArray())))
 
     actual fun finish(truncated: Boolean): List<Op> = decodeOps(Native.text(Native.finish(handle, truncated)))
+
+    actual fun allowImages(origin: String?, hosts: List<String>) = Native.allowImages(handle, (origin ?: "").encodeToByteArray(), hosts.joinToString(",").encodeToByteArray())
 
     actual fun html(): String = Native.text(Native.html(handle))
 

@@ -39,6 +39,8 @@ export interface Answer {
 
 export function createAnswer(el: HTMLElement, opts: AnswerOptions): Answer {
   const session = opts.core.session(opts.packs ?? [], opts.custom ?? []);
+  // The core's HTML follows the page's rule for pictures, so the two match.
+  session.allowImages(opts.media, opts.imageHosts);
   const renderer = new Renderer(el, session, opts);
   const apply = (ops: Op[]) => {
     renderer.apply(ops);

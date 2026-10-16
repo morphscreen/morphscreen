@@ -381,7 +381,16 @@ impl R<'_> {
                 let name = if has("href") { format!("<a href=\"{}\">{}</a>", s("href"), s("name")) } else { s("name") };
                 format!(
                     "<article class=\"product\">{}<div><h4>{name}</h4>{}{}{}{}</div></article>",
-                    if has("image") { format!("<img src=\"{}\" alt=\"{}\" loading=\"lazy\" referrerpolicy=\"no-referrer\">", s("image"), s("name")) } else { String::new() },
+                    match a("image").filter(|v| !v.trim().is_empty()) {
+                        Some(src) if self.images.allows(src) => format!("<img src=\"{}\" alt=\"{}\" loading=\"lazy\" referrerpolicy=\"no-referrer\">", s("image"), s("name")),
+                        // A photo that may not load: a picture's outline beside the name.
+                        Some(_) => format!(
+                            "<span class=\"img-missing icon-only\" role=\"img\" aria-label=\"{}\"><svg class=\"icon\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"{}\"/></svg></span>",
+                            if has("name") { s("name") } else { "Image".into() },
+                            crate::icon::find("image").map_or("", |(_, p)| p)
+                        ),
+                        None => String::new(),
+                    },
                     if has("badge") { format!("<span class=\"badge info\">{}</span>", s("badge")) } else { String::new() },
                     if has("price") { format!("<p class=\"price\"><strong>{}</strong>{}</p>", s("price"), if has("was") { format!("<s>{}</s>", s("was")) } else { String::new() }) } else { String::new() },
                     if has("rating") { stars(number(a("rating").unwrap()), 5.0) } else { String::new() },
@@ -565,7 +574,7 @@ impl R<'_> {
             "Video" => format!(
                 "<figure class=\"video\"><video controls preload=\"none\" src=\"{}\"{}{}></video>{}</figure>",
                 s("src"),
-                if has("poster") { format!(" poster=\"{}\"", s("poster")) } else { String::new() },
+                if has("poster") && self.images.allows(a("poster").unwrap_or("")) { format!(" poster=\"{}\"", s("poster")) } else { String::new() },
                 if has("title") { format!(" aria-label=\"{}\"", s("title")) } else { String::new() },
                 if has("title") || has("caption") { format!("<figcaption>{}{}</figcaption>", if has("title") { format!("<strong>{}</strong>", s("title")) } else { String::new() }, if has("caption") { format!(" {}", s("caption")) } else { String::new() }) } else { String::new() }
             ),

@@ -3,6 +3,8 @@
 //!   hcore ops FILE [--packs a,b] [--chunk N]   the op stream
 //!   hcore tree FILE [--packs a,b]              the finished tree as JSON
 //!   hcore verdict FILE [--reqs N] [--strict]   the validator's verdict
+//!   hcore html FILE [--packs a,b] [--media URL] [--image-hosts a,b]
+//!                                               the page; pictures load only from those
 //!   hcore conformance DIR...                    every split gives the same tree
 
 use houndui_core::{Catalog, Parser};
@@ -104,7 +106,9 @@ fn main() {
         "html" => {
             let file = args.get(2).expect("file");
             let text = fs::read_to_string(file).expect("read");
-            let (_, p) = parse_chunked(&catalog(&args), &text, &[usize::MAX]);
+            let (_, mut p) = parse_chunked(&catalog(&args), &text, &[usize::MAX]);
+            let hosts: Vec<&str> = flag(&args, "--image-hosts").map(|h| h.split(',').collect()).unwrap_or_default();
+            p.allow_images(flag(&args, "--media"), &hosts);
             println!("{}", houndui_core::html::render(&p));
         }
         "htmls" => {

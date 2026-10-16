@@ -99,6 +99,8 @@ pub struct Parser {
     pub scanned: usize,
     /// Characters run through the inline parser while lines were arriving.
     pub reinlined: usize,
+    /// Where the HTML's pictures may load from (none but data: until set).
+    pub images: crate::images::ImagePolicy,
 }
 
 impl Parser {
@@ -151,7 +153,14 @@ impl Parser {
             held: None,
             scanned: 0,
             reinlined: 0,
+            images: Default::default(),
         }
+    }
+
+    /// Lets the HTML load pictures from the API's media origin and the app's
+    /// hosts, as the SDKs do; any other picture shows what it stood for.
+    pub fn allow_images(&mut self, origin: Option<&str>, hosts: &[&str]) {
+        self.images = crate::images::ImagePolicy::new(origin, hosts);
     }
 
     /// Feeds the next chunk of the model's text.

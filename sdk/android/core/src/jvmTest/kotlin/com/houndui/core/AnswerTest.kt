@@ -107,4 +107,16 @@ class AnswerTest {
         s.close()
         s.close()
     }
+
+    @Test
+    fun htmlPicturesLoadOnlyFromAllowedHosts() {
+        val answer = "<Avatar name=\"Sarah Chen\" src=\"https://cdn.example/sarah.png\" />\n"
+        Session().use { s ->
+            s.push(answer)
+            s.finish()
+            assertTrue(s.html().contains("<span>SC</span>"), s.html())
+            s.allowImages("https://api.example.com", listOf("cdn.example"))
+            assertTrue(s.html().contains("<img src=\"https://cdn.example/sarah.png\""), s.html())
+        }
+    }
 }

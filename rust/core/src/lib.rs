@@ -20,6 +20,7 @@ pub mod formula;
 pub mod html;
 pub mod icon;
 pub mod icons;
+pub mod images;
 pub mod jsnum;
 pub mod inline;
 pub mod interactive;

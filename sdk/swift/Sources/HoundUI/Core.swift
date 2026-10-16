@@ -168,6 +168,12 @@ public final class Session {
         return decodeOps(takeString(hui_parser_take_ops(handle)))
     }
 
+    /// Pictures in `html` load only from the media origin and these hosts, as
+    /// in the SDKs; with none set, only data: images do.
+    public func allowImages(origin: URL?, hosts: [String] = []) {
+        hui_parser_allow_images(handle, origin?.absoluteString ?? "", hosts.joined(separator: ","))
+    }
+
     /// The finished answer as HTML (what a server would send).
     public var html: String { takeString(hui_parser_html(handle)) }
 

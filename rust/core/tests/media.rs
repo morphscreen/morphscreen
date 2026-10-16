@@ -34,7 +34,7 @@ fn links_keep_balanced_parentheses() {
 
 #[test]
 fn a_credit_shows_under_its_photo_and_find_loads_nothing() {
-    let h = html("![Tram 28](https://x.example/v1/media/images/t \"Ann, CC BY 2.0, via Flickr\")\n\n![Pastel de nata](find)\n");
+    let h = html_allowing("![Tram 28](https://x.example/v1/media/images/t \"Ann, CC BY 2.0, via Flickr\")\n\n![Pastel de nata](find)\n", &[]);
     assert!(h.contains("<span class=\"pic\"><img src=\"https://x.example/v1/media/images/t\" srcset=\"https://x.example/v1/media/images/t?w=500 500w"), "{h}");
     assert!(h.contains("<small class=\"credit\">Ann, CC BY <span class=\"nb\">2.0,</span> via Flickr</small>"), "{h}");
     assert!(h.contains("referrerpolicy=\"no-referrer\""));
@@ -44,12 +44,46 @@ fn a_credit_shows_under_its_photo_and_find_loads_nothing() {
 
 #[test]
 fn a_gallery_is_one_item_a_line_with_its_caption() {
-    let h = html("<Gallery>\n![Sword](https://a.example/s.png) **Sword** – 1,240 units\n![Shield](find)\nTotals are for May.\n</Gallery>\n");
+    let h = html_allowing("<Gallery>\n![Sword](https://a.example/s.png) **Sword** – 1,240 units\n![Shield](find)\nTotals are for May.\n</Gallery>\n", &[]);
     assert!(h.contains("<div class=\"gallery\"><figure><img src=\"https://a.example/s.png\" alt=\"Sword\""), "{h}");
     assert!(h.contains("<figcaption><span><strong>Sword</strong>1,240 units</span></figcaption></figure>"), "{h}");
     assert!(h.contains("<figure><span class=\"img-missing\""), "{h}");
     // Words on a line without an image follow the grid.
     assert!(h.contains("</div><p>Totals are for May.</p>"), "{h}");
+}
+
+/// The page with pictures allowed from https://x.example (the media origin) and a.example.
+fn html_allowing(text: &str, packs: &[&str]) -> String {
+    let mut p = Parser::new(Catalog::build(packs, &[]).unwrap());
+    p.allow_images(Some("https://x.example"), &["a.example"]);
+    p.push(text);
+    p.finish(false);
+    render(&p)
+}
+
+#[test]
+fn pictures_from_other_hosts_show_what_they_stood_for() {
+    // Nothing set: only data: images load, as in an SDK given no media origin.
+    let text = "![Tram 28](https://x.example/v1/media/images/t \"Ann, CC BY 2.0, via Flickr\")\n\n\
+                <Gallery>\n![Sword](https://a.example/s.png \"Bo, CC0\") **Sword**\n</Gallery>\n\n\
+                <Avatar name=\"Sarah Chen\" src=\"https://api.dicebear.com/7.x/avataaars/svg?seed=Sarah\" />\n\n\
+                <Product name=\"Desk lamp\" image=\"https://shop.example/lamp.jpg\" price=\"$40\" />\n\n\
+                <Video src=\"https://cdn.example/v.mp4\" poster=\"https://cdn.example/p.jpg\" />\n\n\
+                ![Dot](data:image/png;base64,AAAA)\n";
+    let h = html_with(text, &["commerce", "media"]);
+    assert!(!h.contains("<img src=\"http"), "{h}");
+    assert!(h.contains("<span class=\"img-missing\" role=\"img\" aria-label=\"Tram 28\">Tram 28</span>"), "{h}");
+    assert!(!h.contains("Ann, CC BY"), "a credit goes with its photo: {h}");
+    assert!(h.contains("<figure><span class=\"img-missing\" role=\"img\" aria-label=\"Sword\">Sword</span><figcaption><span><strong>Sword</strong></span></figcaption></figure>"), "{h}");
+    assert!(h.contains("<div class=\"avatar\"><span>SC</span>"), "{h}");
+    assert!(h.contains("<span class=\"img-missing icon-only\" role=\"img\" aria-label=\"Desk lamp\"><svg class=\"icon\""), "{h}");
+    assert!(h.contains("<video controls preload=\"none\" src=\"https://cdn.example/v.mp4\">"), "the player stays, its poster goes: {h}");
+    assert!(h.contains("<img src=\"data:image/png;base64,AAAA\""), "{h}");
+    // Allowed, the same answer loads them.
+    let h = html_allowing(text, &["commerce", "media"]);
+    assert!(h.contains("<img src=\"https://x.example/v1/media/images/t\""), "{h}");
+    assert!(h.contains("<img src=\"https://a.example/s.png\""), "{h}");
+    assert!(h.contains("<div class=\"avatar\"><span>SC</span>"), "{h}");
 }
 
 fn html_with(text: &str, packs: &[&str]) -> String {

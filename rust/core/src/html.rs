@@ -4,6 +4,7 @@
 //! styles it.
 
 use crate::catalog::Catalog;
+use crate::images::ImagePolicy;
 use crate::inline::Span;
 use crate::jsnum::{encode_uri_component, fixed_num, num_str, number, round, to_fixed};
 use crate::parse::Parser;
@@ -28,12 +29,19 @@ fn icon_svg(n: &Node) -> String {
     }
 }
 
-/// An image, or for one the API was asked to find and didn't (`find` is
-/// still its source), its description in a tile: nothing loads for it.
-fn picture(src: &str, alt: &str, sizes: &str) -> String {
-    if src == "find" {
-        let long = if alt.chars().count() > 32 { " long" } else { "" };
-        return format!("<span class=\"img-missing{long}\" role=\"img\" aria-label=\"{}\">{}</span>", esc(alt), keep_ids(alt));
+/// What a picture that doesn't load shows: its description in a tile.
+pub(crate) fn image_tile(alt: &str) -> String {
+    let alt = if alt.is_empty() { "Image" } else { alt };
+    let long = if alt.chars().count() > 32 { " long" } else { "" };
+    format!("<span class=\"img-missing{long}\" role=\"img\" aria-label=\"{}\">{}</span>", esc(alt), keep_ids(alt))
+}
+
+/// An image, or a tile with its description when nothing may load for it:
+/// one the API was asked to find and didn't (`find` is still its source),
+/// or one from a host the app didn't allow.
+fn picture(images: &ImagePolicy, src: &str, alt: &str, sizes: &str) -> String {
+    if src == "find" || !images.allows(src) {
+        return image_tile(alt);
     }
     // A photo from our media proxy comes in several widths: a phone or a
     // gallery tile loads a small one.
@@ -208,7 +216,7 @@ fn cell_class(num: bool, body: bool, spans: &[Span]) -> &'static str {
 const CONTENT_WIDTH: f64 = 700.0;
 
 pub fn render(p: &Parser) -> String {
-    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
+    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
     r.children(0, 0)
 }
 
@@ -217,7 +225,7 @@ pub fn render(p: &Parser) -> String {
 /// width, and inside a Form its Buttons submit.
 pub fn render_node(p: &Parser, id: &str) -> Option<String> {
     let i = p.nodes.iter().position(|n| n.id == id)?;
-    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
+    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
     let mut chain = Vec::new();
     let mut a = i;
     while a != 0 {
@@ -264,6 +272,8 @@ struct R<'a> {
     cat: &'a Catalog,
     rc: &'a Rc<Catalog>,
     nodes: &'a [Node],
+    /// Where pictures may load from.
+    images: &'a ImagePolicy,
     tabs: usize,
     chart_width: f64,
     /// Forms the node being rendered is inside.
@@ -316,12 +326,11 @@ impl R<'_> {
 
     // ---------- inline ----------
 
-    /// An image, with its credit under it. A photo the API was asked to find
-    /// and didn't (`find` is still the source) shows its description in a
-    /// tile; nothing loads for it.
+    /// An image, with its credit under it. One that may not load (not found,
+    /// or from a host the app didn't allow) shows its description in a tile.
     fn image(&mut self, src: &str, alt: &str, credit: &[Span]) -> String {
-        let img = picture(src, alt, WIDE);
-        if credit.is_empty() || src == "find" {
+        let img = picture(self.images, src, alt, WIDE);
+        if credit.is_empty() || src == "find" || !self.images.allows(src) {
             return img;
         }
         let c = self.credit(credit);
@@ -705,7 +714,7 @@ impl R<'_> {
                 let initials = js_slice(&initials, 2).to_ascii_uppercase();
                 format!(
                     "<div class=\"avatar\">{}<div><strong>{}</strong>{}</div></div>",
-                    if truthy("src") { format!("<img src=\"{}\" alt=\"\">", s("src")) } else { format!("<span>{}</span>", esc(&initials)) },
+                    if truthy("src") && self.images.allows(a("src").unwrap_or("")) { format!("<img src=\"{}\" alt=\"\">", s("src")) } else { format!("<span>{}</span>", esc(&initials)) },
                     esc(&nm),
                     if truthy("subtitle") { format!("<small>{}</small>", sub()) } else { String::new() }
                 )
@@ -729,11 +738,11 @@ impl R<'_> {
                     let last = pics.len() - 1;
                     for (k, p) in pics.iter().enumerate() {
                         let Span::Img { src, alt, credit } = p else { continue };
-                        let credit = if src == "find" { String::new() } else { self.credit(credit) };
+                        let credit = if src == "find" || !self.images.allows(src) { String::new() } else { self.credit(credit) };
                         let cap = if k == last { caption.as_str() } else { "" };
                         let cap = if cap.is_empty() { String::new() } else { format!("<span>{cap}</span>") };
                         let below = if cap.is_empty() && credit.is_empty() { String::new() } else { format!("<figcaption>{cap}{credit}</figcaption>") };
-                        items.push_str(&format!("<figure>{}{below}</figure>", picture(src, alt, GALLERY)));
+                        items.push_str(&format!("<figure>{}{below}</figure>", picture(self.images, src, alt, GALLERY)));
                     }
                 }
                 // Components written inside (people as Avatars, say) show as
@@ -960,7 +969,7 @@ impl R<'_> {
         let mut p = Parser::shared(self.rc.clone());
         p.push(text);
         p.finish(false);
-        let mut r = R { cat: self.cat, rc: self.rc, nodes: &p.nodes, tabs: self.tabs, chart_width: self.chart_width, form: self.form };
+        let mut r = R { cat: self.cat, rc: self.rc, nodes: &p.nodes, images: self.images, tabs: self.tabs, chart_width: self.chart_width, form: self.form };
         let kids = p.nodes[0].children.clone();
         let html = r.list_of(&kids, depth);
         self.tabs = r.tabs;

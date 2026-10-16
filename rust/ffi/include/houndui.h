@@ -20,6 +20,9 @@ void hui_parser_finish(HuiParser *p, bool truncated);
 /* The ops since the last call, one JSON object per line. */
 char *hui_parser_take_ops(HuiParser *p);
 /* The finished tree as HTML; one finished node (by id) as it appears in it. */
+/* Pictures in the HTML load only from the media origin and these hosts
+   (comma-separated), as in the SDKs; with none set, only data: images do. */
+void hui_parser_allow_images(HuiParser *p, const char *origin, const char *hosts);
 char *hui_parser_html(HuiParser *p);
 char *hui_parser_node_html(HuiParser *p, const char *id);
 /* The finished tree as JSON, and the validator's verdict as JSON. */

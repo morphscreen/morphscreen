@@ -118,6 +118,9 @@ expect class Session(packs: List<String> = emptyList(), custom: List<String> = e
     /** The answer is over; returns the last ops (ending with End). */
     fun finish(truncated: Boolean = false): List<Op>
 
+    /** Pictures in [html] load only from the media origin and these hosts, as in the SDKs; with none, only data: images. */
+    fun allowImages(origin: String?, hosts: List<String> = emptyList())
+
     /** The finished answer as HTML. */
     fun html(): String
 
