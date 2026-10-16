@@ -103,7 +103,9 @@ the least recently used photos until they fit `HOUNDUI_MEDIA_CACHE_MAX`
 reader's address is rate limited (behind Caddy, set `HOUNDUI_TRUST_PROXY=1`).
 Environment: `HOUNDUI_MEDIA_KEY` (base64url, 32 bytes or more; made once in
 `~/.config/houndui/media.key` if unset), `HOUNDUI_MEDIA_CACHE`,
-`HOUNDUI_MEDIA_CACHE_MAX`, `HOUNDUI_TILES` (the tile server).
+`HOUNDUI_MEDIA_CACHE_MAX`, `HOUNDUI_TILES` (the tile server),
+`OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` (a registered Openverse
+client; its token is fetched and renewed by itself).
 
 It runs at https://media.houndcode.com: a static binary
 (`cargo zigbuild --release -p houndui-media --target x86_64-unknown-linux-musl`)

@@ -166,15 +166,42 @@ pub async fn commons(http: &reqwest::Client, query: &str, drawings: bool) -> Res
     Ok(out)
 }
 
+/// A registered client's token (OPENVERSE_CLIENT_ID and _SECRET): many more
+/// searches a day than anonymous use. Tokens last about 12 hours; one is
+/// fetched again a few minutes before it runs out.
+async fn openverse_token(http: &reqwest::Client) -> Option<String> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static TOKEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+    let (id, secret) = (std::env::var("OPENVERSE_CLIENT_ID").ok()?, std::env::var("OPENVERSE_CLIENT_SECRET").ok()?);
+    if let Some((t, until)) = TOKEN.lock().ok()?.clone() {
+        if Instant::now() < until {
+            return Some(t);
+        }
+    }
+    let v: Value = http
+        .post("https://api.openverse.org/v1/auth_tokens/token/")
+        .form(&[("grant_type", "client_credentials"), ("client_id", id.as_str()), ("client_secret", secret.as_str())])
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    let token = v["access_token"].as_str()?.to_string();
+    let life = v["expires_in"].as_u64().unwrap_or(3600).saturating_sub(300).max(60);
+    *TOKEN.lock().ok()? = Some((token.clone(), Instant::now() + Duration::from_secs(life)));
+    Some(token)
+}
+
 /// Openverse search, filtered to licenses that allow commercial use and changes
 /// (we resize).
 pub async fn openverse(http: &reqwest::Client, query: &str) -> Result<Vec<Photo>, String> {
-    let r = http
-        .get("https://api.openverse.org/v1/images/")
-        .query(&[("q", query), ("license_type", "commercial,modification"), ("page_size", "12"), ("mature", "false")])
-        .send()
-        .await
-        .map_err(|e| format!("openverse: {e}"))?;
+    let mut req = http.get("https://api.openverse.org/v1/images/").query(&[("q", query), ("license_type", "commercial,modification"), ("page_size", "12"), ("mature", "false")]);
+    if let Some(t) = openverse_token(http).await {
+        req = req.bearer_auth(t);
+    }
+    let r = req.send().await.map_err(|e| format!("openverse: {e}"))?;
     if !r.status().is_success() {
         return Err(format!("openverse: HTTP {}", r.status()));
     }
