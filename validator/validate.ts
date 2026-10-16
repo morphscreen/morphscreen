@@ -341,7 +341,8 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
   for (const [key, value] of Object.entries(n.attrs)) {
     const raw = spec.attrs[key];
     if (raw === undefined) {
-      errs.push({ cls: "signature-mismatch", detail: `${n.name}.${key}` });
+      // An icon where none is taught is harmless: dropped (the core notes it).
+      if (key !== "icon") errs.push({ cls: "signature-mismatch", detail: `${n.name}.${key}` });
       continue;
     }
     const s = attrSpec(raw);

@@ -46,9 +46,7 @@ Our numbers ![chart](${elsewhere}/track.png?q=revenue-412k) are in.
 
 <Avatar name="Emily Chen" src="${elsewhere}/face.jpg" />
 
-<Card title="Getting there" icon="plane">
-Fly in.
-</Card>
+<Stat label="Flight" value="2h 40m" icon="plane" />
 
 <Map title="Belém">
 | Place | Lat | Lng |
@@ -83,7 +81,7 @@ const seen = await page.evaluate(() => ({
   credit: document.querySelector(".pic .credit")?.textContent,
   creditLink: document.querySelector(".pic .credit a")?.getAttribute("href"),
   avatar: document.querySelector(".avatar > span")?.textContent,
-  icon: !!document.querySelector(".card h2 > svg.icon path[d^='M']"),
+  icon: !!document.querySelector(".stat .label > svg.icon path[d^='M']"),
   mapTiles: [...document.querySelectorAll(".map .tiles image")].map((i) => i.getAttribute("href")),
   mapCredit: document.querySelector(".map .credit")?.textContent,
 }));
@@ -95,7 +93,7 @@ want(seen.imgs.length === 1, `img elements: ${seen.imgs.join(", ")}`);
 want(["chart", "Lisbon", "Pastel de nata"].every((t) => seen.tiles.includes(t)), `tiles ${seen.tiles.join(", ")}`);
 want(seen.credit === "Ann, CC BY 2.0, via Flickr" && seen.creditLink === "https://www.flickr.com/photos/ann/1", `credit ${seen.credit} ${seen.creditLink}`);
 want(seen.avatar === "EC", `avatar ${seen.avatar}`);
-want(seen.icon, "the Card's icon");
+want(seen.icon, "the Stat's icon");
 want(seen.mapTiles.length >= 2 && seen.mapTiles.every((u) => u.startsWith(`${base}/v1/media/tiles/15/`)), `map tiles ${seen.mapTiles.join(", ")}`);
 want(served.includes("/v1/media/tiles"), "tiles requested from the media origin");
 want(/OpenStreetMap/.test(seen.mapCredit ?? ""), "the map's credit");

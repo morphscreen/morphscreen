@@ -96,7 +96,12 @@ pub fn clean_attrs(spec: &Component, written: &str, attrs: Attrs, line: usize, d
     let mut out: Attrs = Vec::new();
     for (key, value) in attrs {
         let Some(a) = spec.attr(&key) else {
-            diags.push(Diag::error(line, "signature-mismatch", format!("{}.{}", written, key)));
+            // An icon where none is taught is harmless: dropped, a note.
+            if key == "icon" {
+                diags.push(Diag { line, cls: "note", detail: format!("no icon on {}", written), severity: Severity::Note, strict: None });
+            } else {
+                diags.push(Diag::error(line, "signature-mismatch", format!("{}.{}", written, key)));
+            }
             continue;
         };
         match &a.ty {

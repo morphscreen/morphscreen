@@ -22,9 +22,9 @@ const acme: Pack = {
 // Pinned so a prompt change is always deliberate: update it together with a
 // benchmark run of the new prompt (v0.2 was 89aaec82c8b7, v0.3 fd3a56d4fef9,
 // v0.4 78bfdcad0955, v0.5 bf7c4304b0e6, v0.6 60b5d1ed5f28; v0.7 c9b9f2d860bb
-// only for the photo pilot, bench/raw/nemotron-visual-v07).
-test("core alone gives the v0.8 prompt", () => {
-  assert.equal(promptHash(), "a7822d38bc32");
+// and v0.8 a7822d38bc32 for the photo and icon pilots in bench/raw).
+test("core alone gives the v0.9 prompt", () => {
+  assert.equal(promptHash(), "4c1462d574bb");
 });
 
 test("a customer's components are taught after core's", () => {

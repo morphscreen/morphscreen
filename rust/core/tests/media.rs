@@ -61,18 +61,21 @@ fn html_with(text: &str, packs: &[&str]) -> String {
 
 #[test]
 fn icons_resolve_and_draw_from_the_core() {
-    let text = "<Card title=\"Getting there\" icon=\"plane\">\nFly in.\n</Card>\n\n<Stat label=\"Users\" value=\"12\" icon=\"Users\" />\n\n<Card title=\"Odd\" icon=\"unicorn-sparkles\">\nNone.\n</Card>\n";
+    let text = "<Stat label=\"Users\" value=\"12\" icon=\"Users\" />\n\n<Button icon=\"location\" ask=\"Map it\">Open the map</Button>\n\n<Stat label=\"Odd\" value=\"1\" icon=\"unicorn-sparkles\" />\n\n<Card title=\"Getting there\" icon=\"plane\">\nFly in.\n</Card>\n";
     let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
     p.push(text);
     p.finish(false);
     let ops = p.take_ops();
     // The canonical name in the attributes, the path beside them.
-    assert!(ops.contains("\"attrs\":{\"title\":\"Getting there\",\"icon\":\"airplane\"},\"icon\":\"M"), "{ops}");
+    assert!(ops.contains("\"icon\":\"users\"},\"icon\":\"M"), "{ops}");
+    assert!(ops.contains("\"attrs\":{\"icon\":\"map-pin\",\"ask\":\"Map it\"},\"icon\":\"M"), "{ops}");
     let h = render(&p);
-    assert!(h.contains("<h2><svg class=\"icon\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"M"), "{h}");
-    assert!(h.contains("<span class=\"label\"><svg class=\"icon\""), "{h}");
-    // A name the set doesn't have: no icon, a note, never an error.
-    assert!(h.contains("<h2>Odd</h2>"), "{h}");
+    assert!(h.contains("<span class=\"label\"><svg class=\"icon\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"M"), "{h}");
+    assert!(h.contains("class=\"btn primary\" href=\"?ask=Map%20it\"><svg class=\"icon\""), "{h}");
+    // A name the set doesn't have, or an icon on a Card (which takes none):
+    // no icon, a note, never an error.
+    assert!(h.contains("<span class=\"label\">Odd</span>"), "{h}");
+    assert!(h.contains("<h2>Getting there</h2>"), "{h}");
     let v = p.verdict(false, 0, false);
     assert!(v.errs.is_empty(), "{:?}", v.errs);
 }
