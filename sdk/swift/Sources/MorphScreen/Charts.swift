@@ -388,9 +388,12 @@ private struct Radar: View {
             let c = CGPoint(x: size.width / 2, y: size.height / 2)
             let r = min(size.width, size.height) / 2 - 28
             let n = max(labels.count, 1)
+            // Typed step by step: mixing CGFloat and Double in one line is too
+            // slow for older Swift compilers to type-check.
             func pt(_ k: Int, _ v: Double) -> CGPoint {
-                let a = -Double.pi / 2 + 2 * Double.pi * Double(k) / Double(n)
-                return CGPoint(x: c.x + r * v / maxV * cos(a), y: c.y + r * v / maxV * sin(a))
+                let a: Double = -Double.pi / 2 + 2 * Double.pi * Double(k) / Double(n)
+                let d: Double = Double(r) * v / maxV
+                return CGPoint(x: Double(c.x) + d * cos(a), y: Double(c.y) + d * sin(a))
             }
             for f in [1.0 / 3, 2.0 / 3, 1] {
                 var p = Path()
