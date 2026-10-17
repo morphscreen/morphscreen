@@ -17,6 +17,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "houndui-android"
+rootProject.name = "morphscreen-android"
 include(":core", ":ui", ":bench")
 project(":bench").projectDir = file("../../bench/compose")

@@ -1,7 +1,7 @@
 // The web SDK: the core (WASM) and a renderer that applies its ops to the
 // page as the model streams.
 //
-//   const core = await loadCore(new URL("./houndui.wasm", import.meta.url));
+//   const core = await loadCore(new URL("./morphscreen.wasm", import.meta.url));
 //   const answer = createAnswer(document.querySelector("#answer"), { core, onAction });
 //   for await (const chunk of stream) answer.push(chunk);
 //   answer.end();

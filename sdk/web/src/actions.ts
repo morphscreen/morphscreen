@@ -15,8 +15,8 @@ export type Action =
 /** A form's fields, typed by the component each came from. */
 export function serialize(form: HTMLFormElement, meta: { node: string; form: string; button: string }): Action {
   const fields: Record<string, FieldValue> = {};
-  for (const wrap of Array.from(form.querySelectorAll<HTMLElement>("[data-hui-type]"))) {
-    const type = wrap.dataset.huiType!;
+  for (const wrap of Array.from(form.querySelectorAll<HTMLElement>("[data-ms-type]"))) {
+    const type = wrap.dataset.msType!;
     const input = wrap.querySelector<HTMLInputElement>("input:not([type=file]), textarea, select");
     const name = (wrap.querySelector("[name]") as HTMLInputElement | null)?.name;
     if (!name) continue;

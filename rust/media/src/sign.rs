@@ -21,7 +21,7 @@ impl Signer {
 
     fn mac(&self, data: &[u8]) -> [u8; 16] {
         let mut m = H::new_from_slice(&self.key).expect("hmac key");
-        m.update(b"houndui-media-v1\0");
+        m.update(b"morphscreen-media-v1\0");
         m.update(data);
         let full = m.finalize().into_bytes();
         let mut out = [0u8; 16];
@@ -40,7 +40,7 @@ impl Signer {
         let url = B64.decode(body).ok()?;
         let sig = B64.decode(sig).ok()?;
         let mut m = H::new_from_slice(&self.key).ok()?;
-        m.update(b"houndui-media-v1\0");
+        m.update(b"morphscreen-media-v1\0");
         m.update(&url);
         m.verify_truncated_left(&sig).ok()?;
         if sig.len() != 16 {

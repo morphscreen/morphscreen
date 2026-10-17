@@ -1,18 +1,18 @@
-//! hmedia: the media service on its own, until the API serves it.
+//! msmedia: the media service on its own, until the API serves it.
 //!
-//!   hmedia serve [--addr 127.0.0.1:8790] [--origin URL]
-//!   hmedia rewrite [--origin URL] --out DIR FILE...   fill the photo requests in answers
-//!   hmedia find "Belém Tower"                         the photo a request gets, as JSON
+//!   msmedia serve [--addr 127.0.0.1:8790] [--origin URL]
+//!   msmedia rewrite [--origin URL] --out DIR FILE...   fill the photo requests in answers
+//!   msmedia find "Belém Tower"                         the photo a request gets, as JSON
 //!
-//! HOUNDUI_MEDIA_KEY (base64url, 32+ bytes) signs media URLs; without it a
-//! key is made once in ~/.config/houndui/media.key. HOUNDUI_MEDIA_CACHE is
-//! where files are kept (~/.cache/houndui/media) and HOUNDUI_MEDIA_CACHE_MAX
-//! how many bytes of photos (2 GB), HOUNDUI_TILES the tile server
-//! ({z}/{x}/{y}), HOUNDUI_TRUST_PROXY=1 behind Caddy.
+//! MORPHSCREEN_MEDIA_KEY (base64url, 32+ bytes) signs media URLs; without it a
+//! key is made once in ~/.config/morphscreen/media.key. MORPHSCREEN_MEDIA_CACHE is
+//! where files are kept (~/.cache/morphscreen/media) and MORPHSCREEN_MEDIA_CACHE_MAX
+//! how many bytes of photos (2 GB), MORPHSCREEN_TILES the tile server
+//! ({z}/{x}/{y}), MORPHSCREEN_TRUST_PROXY=1 behind Caddy.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
-use houndui_media::{serve, Media};
+use morphscreen_media::{serve, Media};
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,10 +22,10 @@ fn home() -> PathBuf {
 }
 
 fn key() -> Vec<u8> {
-    if let Ok(k) = std::env::var("HOUNDUI_MEDIA_KEY") {
-        return B64.decode(k.trim()).expect("HOUNDUI_MEDIA_KEY: base64url");
+    if let Ok(k) = std::env::var("MORPHSCREEN_MEDIA_KEY") {
+        return B64.decode(k.trim()).expect("MORPHSCREEN_MEDIA_KEY: base64url");
     }
-    let path = home().join(".config/houndui/media.key");
+    let path = home().join(".config/morphscreen/media.key");
     if let Ok(k) = std::fs::read_to_string(&path) {
         return B64.decode(k.trim()).expect("media.key: base64url");
     }
@@ -53,16 +53,16 @@ async fn main() {
     let cmd = if args.is_empty() { String::new() } else { args.remove(0) };
     let addr = flag(&mut args, "--addr").unwrap_or_else(|| "127.0.0.1:8790".into());
     let origin = flag(&mut args, "--origin").unwrap_or_else(|| format!("http://{addr}"));
-    let cache = std::env::var("HOUNDUI_MEDIA_CACHE").map(PathBuf::from).unwrap_or_else(|_| home().join(".cache/houndui/media"));
+    let cache = std::env::var("MORPHSCREEN_MEDIA_CACHE").map(PathBuf::from).unwrap_or_else(|_| home().join(".cache/morphscreen/media"));
     let media = Arc::new(Media::new(&key(), &origin, cache));
     match cmd.as_str() {
         "serve" => {
             let cfg = serve::Config {
-                tiles: std::env::var("HOUNDUI_TILES").unwrap_or_else(|_| "https://tile.openstreetmap.org/{z}/{x}/{y}.png".into()),
-                trust_proxy: std::env::var("HOUNDUI_TRUST_PROXY").is_ok_and(|v| v == "1"),
+                tiles: std::env::var("MORPHSCREEN_TILES").unwrap_or_else(|_| "https://tile.openstreetmap.org/{z}/{x}/{y}.png".into()),
+                trust_proxy: std::env::var("MORPHSCREEN_TRUST_PROXY").is_ok_and(|v| v == "1"),
             };
-            // Keep the cache in bounds (HOUNDUI_MEDIA_CACHE_MAX bytes of photos, 2 GB by default).
-            let max = std::env::var("HOUNDUI_MEDIA_CACHE_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(2u64 << 30);
+            // Keep the cache in bounds (MORPHSCREEN_MEDIA_CACHE_MAX bytes of photos, 2 GB by default).
+            let max = std::env::var("MORPHSCREEN_MEDIA_CACHE_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(2u64 << 30);
             let dir = media.cache.clone();
             tokio::spawn(async move {
                 loop {
@@ -106,7 +106,7 @@ async fn main() {
             }
         }
         _ => {
-            eprintln!("hmedia serve | rewrite --out DIR FILE... | find TEXT");
+            eprintln!("msmedia serve | rewrite --out DIR FILE... | find TEXT");
             std::process::exit(2);
         }
     }

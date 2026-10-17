@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../..");
-const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/houndui-web");
+const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
 const require = createRequire(join(tools, "package.json"));
 const puppeteer = require("puppeteer-core");
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -55,7 +55,7 @@ const axe = (selector) => async (page) => {
 
 // Our page in the browser against the server HTML, compared as DOM trees
 // (attribute order and whitespace between tags don't matter). What the SDK
-// adds (data-hui-added) is left out and what it wraps (data-hui-wrap, a
+// adds (data-ms-added) is left out and what it wraps (data-ms-wrap, a
 // legend item's toggle button) is unwrapped.
 const parity = async (page) => ({
   same: await page.evaluate(() => {
@@ -65,8 +65,8 @@ const parity = async (page) => ({
       const walk = (n) => {
         for (const c of [...n.childNodes]) {
           if (c.nodeType === 3 && !c.textContent.trim()) c.remove();
-          else if (c.nodeType === 1 && c.dataset.huiAdded) c.remove();
-          else if (c.nodeType === 1 && c.dataset.huiWrap) {
+          else if (c.nodeType === 1 && c.dataset.msAdded) c.remove();
+          else if (c.nodeType === 1 && c.dataset.msWrap) {
             const kids = [...c.childNodes];
             c.replaceWith(...kids);
             walk({ childNodes: kids });

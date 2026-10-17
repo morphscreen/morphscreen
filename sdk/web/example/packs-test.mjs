@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../../..");
-const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/houndui-web");
+const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
 const require = createRequire(join(tools, "package.json"));
 const puppeteer = require("puppeteer-core");
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");

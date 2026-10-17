@@ -1,4 +1,4 @@
-/* houndUI default theme.
+/* MorphScreen default theme.
 
    Layout rules, applied everywhere:
    1. One spacing scale (--s1 to --s6). Containers space their children; the
@@ -407,15 +407,15 @@ td .avatar small { font-size: .85em; }
 .chart.off-s5 svg .s5, .chart.off-s6 svg .s6, .chart.off-s7 svg .s7, .chart.off-s8 svg .s8 { opacity: .08; }
 /* Lines draw in, bars grow, slices and areas fade in: once, short, and not at all with reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
-  .chart path.line { stroke-dasharray: 1; animation: hui-draw calc(var(--dur-slow) * 2.5) var(--ease) both; }
-  .chart rect[data-i] { transform-box: fill-box; transform-origin: 50% 100%; animation: hui-grow calc(var(--dur-slow) * 1.8) var(--ease) both; }
-  .chart svg[data-kind="horizontal"] rect[data-i] { transform-origin: 0 50%; animation-name: hui-grow-x; }
-  .chart path.slice, .chart path.fill, .chart polygon.radar, .chart svg > circle { animation: hui-fade calc(var(--dur-slow) * 1.8) var(--ease) both; }
+  .chart path.line { stroke-dasharray: 1; animation: ms-draw calc(var(--dur-slow) * 2.5) var(--ease) both; }
+  .chart rect[data-i] { transform-box: fill-box; transform-origin: 50% 100%; animation: ms-grow calc(var(--dur-slow) * 1.8) var(--ease) both; }
+  .chart svg[data-kind="horizontal"] rect[data-i] { transform-origin: 0 50%; animation-name: ms-grow-x; }
+  .chart path.slice, .chart path.fill, .chart polygon.radar, .chart svg > circle { animation: ms-fade calc(var(--dur-slow) * 1.8) var(--ease) both; }
 }
-@keyframes hui-draw { from { stroke-dashoffset: 1; } }
-@keyframes hui-grow { from { transform: scaleY(0); } }
-@keyframes hui-grow-x { from { transform: scaleX(0); } }
-@keyframes hui-fade { from { opacity: 0; } }
+@keyframes ms-draw { from { stroke-dashoffset: 1; } }
+@keyframes ms-grow { from { transform: scaleY(0); } }
+@keyframes ms-grow-x { from { transform: scaleX(0); } }
+@keyframes ms-fade { from { opacity: 0; } }
 
 /* ---------- A row of stats ----------
    Numbers shrink to fit their tile instead of overflowing it. When any label

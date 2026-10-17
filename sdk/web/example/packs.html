@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en" data-theme="light">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Packs</title>
-<link rel="stylesheet" href="../dist/houndui.css"></head>
+<link rel="stylesheet" href="../dist/morphscreen.css"></head>
 <body><main class="answer" id="app"></main>
 <script type="module">
 import { loadCore, createAnswer } from "../dist/index.js";
-const core = await loadCore(new URL("../dist/houndui.wasm", import.meta.url));
+const core = await loadCore(new URL("../dist/morphscreen.wasm", import.meta.url));
 const text = await (await fetch("../../../test/fixtures/packs-all.md")).text();
 window.actions = [];
 const answer = createAnswer(document.getElementById("app"), { core, packs: ["data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive"], onAction: (a) => window.actions.push(a) });

@@ -5,7 +5,7 @@
 use crate::search::Photo;
 use crate::Media;
 use futures::stream::{self, StreamExt};
-use houndui_core::inline::image_at;
+use morphscreen_core::inline::image_at;
 use std::collections::HashMap;
 
 /// The credit, the way Commons asks for it: author, license, where it's from,
@@ -130,7 +130,7 @@ mod tests {
         let (src, alt, credit, end) = image_at(&md, 0).unwrap();
         assert_eq!((src.as_str(), alt.as_str(), end), ("https://x/v1/media/images/t", "Belém Tower", md.len()));
         let mut plain = String::new();
-        houndui_core::inline::plain(&credit, &mut plain);
+        morphscreen_core::inline::plain(&credit, &mut plain);
         assert_eq!(plain, "Jane \"JD\" Doe, CC BY-SA 4.0, via Wikimedia Commons");
     }
 }

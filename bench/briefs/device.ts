@@ -1,5 +1,5 @@
 // Briefs that call for the device: camera, scanning, maps, location and files.
-// Written for houndUI in the style of generative-ui-bench's briefs (numbered
+// Written for MorphScreen in the style of generative-ui-bench's briefs (numbered
 // requirements, one screen), since that benchmark has none of these. needs
 // lists the device components that do what the brief asks for.
 export const DEVICE_BRIEFS = [

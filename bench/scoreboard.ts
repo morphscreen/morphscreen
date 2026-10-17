@@ -105,7 +105,7 @@ if (existsSync(bundle)) {
   const theirsKb = brotli(readFileSync(bundle)) + brotli(readFileSync(join(openuiRepo, "packages/react-ui/dist/styles/index.css")));
   rows.push({ axis: "Download for a server-rendered answer (brotli)", ours: `${(ourCss / 1000).toFixed(1)} KB, no JavaScript`, openui: `${(theirsKb / 1000).toFixed(0)} KB`, winner: lower(ourCss, theirsKb), how: "our HTML needs only the stylesheet; OpenUI always needs its renderer bundle" });
   if (existsSync(join(dist, "index.js"))) {
-    const oursKb = brotli(readFileSync(join(dist, "index.js"))) + brotli(readFileSync(join(dist, "houndui.wasm"))) + ourCss;
+    const oursKb = brotli(readFileSync(join(dist, "index.js"))) + brotli(readFileSync(join(dist, "morphscreen.wasm"))) + ourCss;
     rows.push({ axis: "Download for streaming in the browser (brotli)", ours: `${(oursKb / 1000).toFixed(0)} KB (JS, WASM core, CSS)`, openui: `${(theirsKb / 1000).toFixed(0)} KB`, winner: lower(oursKb, theirsKb), how: "sdk/web/dist against OpenUI's React renderer bundle and stylesheet" });
   }
 }
@@ -122,7 +122,7 @@ function time(f: () => void, runs = 50): number {
   return median(xs);
 }
 const { loadCore } = await import("../sdk/web/src/core.ts");
-const core = existsSync(join(dist, "houndui.wasm")) ? await loadCore(readFileSync(join(dist, "houndui.wasm"))) : null;
+const core = existsSync(join(dist, "morphscreen.wasm")) ? await loadCore(readFileSync(join(dist, "morphscreen.wasm"))) : null;
 const parseTheirs = time(() => theirs.forEach((t) => theirParser.parse(t)));
 const streamers = theirs.map(() => lang.createStreamingParser(schema, ui.openuiChatLibrary.root));
 const streamTheirs = time(() => theirs.forEach((t, k) => {
@@ -145,10 +145,10 @@ if (core) {
   }), 5);
   rows.push({ axis: "Stream all briefs, 32-char chunks", ours: `${streamOurs.toFixed(1)} ms`, openui: `${streamTheirs.toFixed(1)} ms`, winner: lower(streamOurs, streamTheirs), how: "median of 5, same setup; ours reads each byte once" });
 }
-// Memory: the core's peak (hcore bench, native) against what OpenUI's parser keeps.
-const hcore = join(root, "rust/target.nosync/release/hcore");
-if (existsSync(hcore)) {
-  const out = execFileSync(hcore, ["bench", raw], { encoding: "utf8" });
+// Memory: the core's peak (mscore bench, native) against what OpenUI's parser keeps.
+const mscore = join(root, "rust/target.nosync/release/mscore");
+if (existsSync(mscore)) {
+  const out = execFileSync(mscore, ["bench", raw], { encoding: "utf8" });
   const m = out.match(/peak memory median-ish ([\d.]+)x, worst ([\d.]+)x/);
   const theirMem = JSON.parse(execFileSync(process.execPath, ["--expose-gc", join(here, "memory-openui.mjs"), label], { encoding: "utf8" }).trim().split("\n").pop()!);
   if (m) rows.push({ axis: "Memory while parsing, per byte of answer", ours: `${(+m[1]).toFixed(0)}x (worst ${(+m[2]).toFixed(0)}x)`, openui: `${theirMem.median.toFixed(0)}x (worst ${theirMem.max.toFixed(0)}x)`, winner: lower(+m[1], theirMem.median), how: "ours: the core's peak heap (native); OpenUI: what lang-core's streaming parser keeps after the answer (Node, after GC)" });
@@ -373,7 +373,7 @@ ${date}, commit ${commit}${dirty}, prompt ${promptHash()}, catalog ${defaultCata
 
 Ours ahead on ${tally("ours")}, OpenUI ahead on ${tally("OpenUI")}, even on ${tally("tie")}, not measured yet: ${tally("not measured")}.
 
-| Axis | houndUI | OpenUI | Ahead | How |
+| Axis | MorphScreen | OpenUI | Ahead | How |
 |---|---|---|---|---|
 ${rows.map((r) => `| ${cell(r.axis)} | ${cell(r.ours)} | ${cell(r.openui)} | ${r.winner} | ${cell(r.how)} |`).join("\n")}
 `;

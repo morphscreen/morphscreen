@@ -14,7 +14,7 @@ function button(text: string): HTMLButtonElement {
   b.type = "button";
   b.className = "btn secondary small";
   b.textContent = text;
-  b.dataset.huiAdded = "1";
+  b.dataset.msAdded = "1";
   return b;
 }
 
@@ -208,7 +208,7 @@ function tiles(fig: HTMLElement, media?: string) {
   svg.prepend(g);
   const credit = document.createElement("small");
   credit.className = "credit";
-  credit.dataset.huiAdded = "1";
+  credit.dataset.msAdded = "1";
   credit.innerHTML = 'Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors';
   svg.after(credit);
   return () => {
@@ -261,7 +261,7 @@ function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, m
     if (gone) return;
     const box = document.createElement("div");
     box.className = "maplive";
-    box.dataset.huiAdded = "1";
+    box.dataset.msAdded = "1";
     const svg = fig.querySelector("svg");
     if (svg) svg.replaceWith(box);
     else fig.insertBefore(box, fig.querySelector("ol"));
@@ -375,7 +375,7 @@ function previews(wrap: HTMLElement): () => void {
   const urls: string[] = [];
   const box = document.createElement("div");
   box.className = "previews";
-  box.dataset.huiAdded = "1";
+  box.dataset.msAdded = "1";
   wrap.appendChild(box);
   input?.addEventListener("change", () => {
     urls.splice(0).forEach((u) => URL.revokeObjectURL(u));

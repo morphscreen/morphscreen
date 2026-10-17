@@ -1,10 +1,10 @@
 // The core's contract, on small answers: what streaming must never change,
 // and what the validator must catch. The recorded answers get the same checks
-// at scale (hcore conformance, test/parity.test.ts).
+// at scale (mscore conformance, test/parity.test.ts).
 
-use houndui_core::catalog::Catalog;
-use houndui_core::parse::Parser;
-use houndui_core::validate::Verdict;
+use morphscreen_core::catalog::Catalog;
+use morphscreen_core::parse::Parser;
+use morphscreen_core::validate::Verdict;
 
 fn parse(text: &str, chunk: usize, packs: &[&str]) -> (String, Verdict) {
     let mut p = Parser::new(Catalog::build(packs, &[]).unwrap());
@@ -103,7 +103,7 @@ fn every_pack_component_in_one_answer() {
     let mut p = Parser::new(Catalog::build(ALL_PACKS, &[]).unwrap());
     p.push(text);
     p.finish(false);
-    let html = houndui_core::html::render(&p);
+    let html = morphscreen_core::html::render(&p);
     for class in ["class=\"kv\"", "class=\"timeline\"", "class=\"gauge warning\"", "class=\"heatmap\"", "class=\"funnel\"", "class=\"spark\"", "class=\"tree\"", "class=\"product\"", "class=\"plan featured\"", "class=\"cart\"", "class=\"stars\"", "class=\"compare\"", "class=\"price\"", "class=\"calendar\"", "class=\"event info\"", "class=\"field chips\"", "class=\"agenda\"", "class=\"countdown\"", "class=\"video\"", "class=\"audio\"", "class=\"embed\"", "class=\"carousel\"", "class=\"codefile\"", "class=\"diff\"", "class=\"math\"", "class=\"filetree\"", "class=\"citation\"", "class=\"field star-input\"", "<datalist", "type=\"time\"", "class=\"field stepper\"", "class=\"field signature\"", "class=\"field contact\"", "text/calendar", "class=\"btn secondary share\"", "class=\"field voice\"", "class=\"qr\""] {
         assert!(html.contains(class), "no {class} in the HTML");
     }
@@ -114,7 +114,7 @@ fn every_pack_component_in_one_answer() {
 
 #[test]
 fn math_as_unicode() {
-    use houndui_core::math::to_unicode;
+    use morphscreen_core::math::to_unicode;
     assert_eq!(to_unicode("E_k = \\frac{1}{2} m v^2"), "Eₖ = 1/2 m v²");
     assert_eq!(to_unicode("\\sigma = \\sqrt{\\frac{1}{N} \\sum_{i=1}^{N} (x_i - \\mu)^2}"), "σ = √(1/N ∑ᵢ₌₁ᴺ (xᵢ - μ)²)");
     assert_eq!(to_unicode("a \\le b \\cdot c"), "a ≤ b · c");
@@ -127,7 +127,7 @@ fn math_as_unicode() {
 
 #[test]
 fn qr_codes() {
-    use houndui_core::qr::encode;
+    use morphscreen_core::qr::encode;
     let rows = encode("https://example.com").unwrap();
     assert_eq!(rows.len(), 25, "19 bytes fit version 2");
     assert!(rows.iter().all(|r| r.len() == 25));
@@ -145,7 +145,7 @@ fn qr_codes() {
 
 #[test]
 fn embeds_only_from_known_hosts() {
-    use houndui_core::html::embed_url;
+    use morphscreen_core::html::embed_url;
     assert_eq!(embed_url("https://youtu.be/abc_DEF-123").unwrap().0, "https://www.youtube-nocookie.com/embed/abc_DEF-123");
     assert_eq!(embed_url("https://vimeo.com/76979871").unwrap().0, "https://player.vimeo.com/video/76979871");
     assert_eq!(embed_url("https://open.spotify.com/playlist/37i9dQZF1DX5trt9i14X7j").unwrap().0, "https://open.spotify.com/embed/playlist/37i9dQZF1DX5trt9i14X7j");
@@ -166,7 +166,7 @@ fn dates_with_odd_characters_dont_panic() {
         let mut p = Parser::new(Catalog::build(ALL_PACKS, &[]).unwrap());
         p.push(text);
         p.finish(false);
-        let html = houndui_core::html::render(&p);
+        let html = morphscreen_core::html::render(&p);
         assert!(!html.is_empty(), "{text}");
     }
 }
@@ -187,7 +187,7 @@ fn synonyms_coerce_with_a_note() {
     let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
     p.push("<Badge tone=\"current\">On track</Badge>\n");
     p.finish(false);
-    assert!(houndui_core::html::render(&p).contains("badge info"));
+    assert!(morphscreen_core::html::render(&p).contains("badge info"));
 }
 
 #[test]
@@ -203,10 +203,10 @@ fn step_subtitle_and_default_status() {
     let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
     p.push("<Steps>\n<Step title=\"Pack\" subtitle=\"Monday\">Boxes.</Step>\n<Step title=\"Ship\" subtitle=\"\">Van.</Step>\n</Steps>\n");
     p.finish(false);
-    let html = houndui_core::html::render(&p);
+    let html = morphscreen_core::html::render(&p);
     assert!(html.contains("<strong>Pack</strong><small>Monday</small>"), "{html}");
     assert!(html.contains("<li class=\"todo\"><strong>Ship</strong><p>"), "an empty subtitle draws nothing: {html}");
-    assert!(houndui_core::prompt::system_prompt(&Catalog::build(&[], &[]).unwrap()).contains("status=todo|done|current"));
+    assert!(morphscreen_core::prompt::system_prompt(&Catalog::build(&[], &[]).unwrap()).contains("status=todo|done|current"));
 }
 
 #[test]

@@ -55,11 +55,11 @@ function enhance(fig: HTMLElement): (() => void) | null {
   const off = new Set<number>();
 
   // What this adds isn't in the core's HTML; marked so a page can be compared with it.
-  const layer = svgEl("g", { class: "hover", "aria-hidden": "true", "data-hui-added": "1" });
+  const layer = svgEl("g", { class: "hover", "aria-hidden": "true", "data-ms-added": "1" });
   svg.appendChild(layer);
   const tip = document.createElement("div");
   tip.className = "chart-tip";
-  tip.dataset.huiAdded = "1";
+  tip.dataset.msAdded = "1";
   tip.setAttribute("aria-hidden", "true");
   fig.appendChild(tip);
 
@@ -186,7 +186,7 @@ function enhance(fig: HTMLElement): (() => void) | null {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-pressed", "true");
-    button.dataset.huiWrap = "1";
+    button.dataset.msWrap = "1";
     button.append(...li.childNodes);
     li.appendChild(button);
     const flip = () => {

@@ -36,7 +36,7 @@ Already have a Zod or JSON Schema for the props? Convert it on the server:
 
 ```ts
 import { z } from "zod";
-import { fromJsonSchema } from "houndui/spec/catalog";
+import { fromJsonSchema } from "morphscreen/spec/catalog";
 
 const ProductCard = fromJsonSchema("ProductCard", "a product with its price",
   z.toJSONSchema(z.object({ name: z.string(), price: z.string(), stock: z.enum(["in", "low", "out"]).optional() })));
@@ -66,7 +66,7 @@ val prompt = systemPrompt(custom = listOf(shopJson)) // Kotlin
 React:
 
 ```tsx
-import { Answer } from "houndui/react";
+import { Answer } from "morphscreen/react";
 
 function ProductCard({ attrs }: CustomProps) {
   return <div className="product"><strong>{attrs.name}</strong> {attrs.price}</div>;
@@ -115,5 +115,5 @@ locations). A custom component can send its own through the same callback.
 ## Checked
 
 Each platform's tests use a custom pack end to end: `sdk/web/example/test.mjs`
-(React, in Chrome), `sdk/swift/Tests/HoundUITests` (`CustomComponentTests`)
+(React, in Chrome), `sdk/swift/Tests/MorphScreenTests` (`CustomComponentTests`)
 and `sdk/android/ui/src/jvmTest` (`customComponentRenders`).

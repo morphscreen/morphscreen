@@ -143,7 +143,7 @@ In the core, so every platform gets it:
   rules.
 - Code and Diff keep their code exactly as written, fenced or not, and send
   the lines as data (docs pack 0.2; the prompt text is unchanged).
-- The inline parser is exposed (`hui_inline`, JNI `parseInline`) so pack
+- The inline parser is exposed (`ms_inline`, JNI `parseInline`) so pack
   cells on SwiftUI and Compose parse bold, code and links like content.
 - Charts are drawn at up to three widths and the one nearest the space shows;
   horizontal bar charts are as tall as their rows need and wrap long labels.
@@ -240,7 +240,7 @@ cut off). Ours tried none. The core's own HTML, which a server sends, now
 follows the same rule (17 October): before, it kept an address the model
 wrote, such as an avatar from api.dicebear.com.
 
-The media service runs at https://media.houndcode.com (photos, tiles and
+The media service runs at https://media.morphscreen.com (photos, tiles and
 health checked end to end on 16 October). Still to set before real
 traffic: a registered Openverse client and a tile provider that allows an
 API's traffic.

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../..");
-const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/houndui-web");
+const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
 const require = createRequire(join(tools, "package.json"));
 const puppeteer = require("puppeteer-core");
 const labels = ["nemotron-v03", "nemotron-full-v06", ...["data", "commerce", "scheduling", "media", "docs", "inputs", "device"].map((p) => `packs-${p}`)].filter((l) => existsSync(join(repo, "bench/raw", l)));

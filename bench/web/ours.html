@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en" data-theme="light">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/sdk/web/dist/houndui.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/sdk/web/dist/morphscreen.css"></head>
 <body><main id="answer" class="answer"></main>
 <script type="module">
 import { loadCore, createAnswer } from "/sdk/web/dist/index.js";
-const core = await loadCore("/sdk/web/dist/houndui.wasm");
+const core = await loadCore("/sdk/web/dist/morphscreen.wasm");
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 // Streams `text` in chunks; with delay 0 it measures CPU time (layout forced
 // after every chunk), with a delay it measures what a reader sees.
@@ -16,7 +16,7 @@ window.run = async (text, { chunk = 32, delay = 0, packs = [], media, imageHosts
   let cls = 0;
   const t0 = performance.now();
   window.shifts = [];
-  const desc = (n) => n ? `${n.tagName?.toLowerCase()}${n.className ? "." + String(n.className).replace(/ /g, ".") : ""}${n.dataset?.huiType ? "[" + n.dataset.huiType + "]" : ""}` : "?";
+  const desc = (n) => n ? `${n.tagName?.toLowerCase()}${n.className ? "." + String(n.className).replace(/ /g, ".") : ""}${n.dataset?.msType ? "[" + n.dataset.msType + "]" : ""}` : "?";
   const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { cls += e.value; window.shifts.push({ v: +e.value.toFixed(4), at: Math.round(e.startTime - t0), src: (e.sources ?? []).map((s) => `${desc(s.node)} dy=${Math.round(s.currentRect.y - s.previousRect.y)} dx=${Math.round(s.currentRect.x - s.previousRect.x)}`) }); } });
   po.observe({ type: "layout-shift" });
   let first = null, busy = 0;

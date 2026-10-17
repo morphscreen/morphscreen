@@ -1,10 +1,10 @@
 // Images in answers (roadmap Q6): a photo's credit rides in its Markdown
 // title, `find` asks the API for a photo, and a Gallery is one item a line.
 
-use houndui_core::catalog::Catalog;
-use houndui_core::html::render;
-use houndui_core::inline::{image_at, parse, plain, Span};
-use houndui_core::parse::Parser;
+use morphscreen_core::catalog::Catalog;
+use morphscreen_core::html::render;
+use morphscreen_core::inline::{image_at, parse, plain, Span};
+use morphscreen_core::parse::Parser;
 
 fn html(text: &str) -> String {
     let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());

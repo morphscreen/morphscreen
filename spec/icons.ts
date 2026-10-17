@@ -255,7 +255,7 @@ ${aliases.map(([a, n]) => `    (${q(a)}, ${q(n)}),`).join("\n")}
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const dir = process.env.PHOSPHOR ?? join(process.env.HOME ?? "", ".cache/houndui/phosphor-2.1.1/package");
+  const dir = process.env.PHOSPHOR ?? join(process.env.HOME ?? "", ".cache/morphscreen/phosphor-2.1.1/package");
   if (!existsSync(join(dir, "assets/regular"))) {
     console.error("set PHOSPHOR to an unpacked @phosphor-icons/core 2.1.1");
     process.exit(1);

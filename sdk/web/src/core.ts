@@ -27,21 +27,21 @@ export type Pack = { name: string; version: string; components: Record<string, u
 
 interface Exports {
   memory: WebAssembly.Memory;
-  hui_alloc(len: number): number;
-  hui_dealloc(ptr: number, len: number): void;
-  hui_out_len(): number;
-  hui_new(pp: number, pl: number, cp: number, cl: number): number;
-  hui_push(s: number, p: number, l: number): void;
-  hui_finish(s: number, truncated: number): void;
-  hui_take_ops(s: number): number;
-  hui_allow_images(s: number, op: number, ol: number, hp: number, hl: number): void;
-  hui_html(s: number): number;
-  hui_node_html(s: number, p: number, l: number): number;
-  hui_tree(s: number): number;
-  hui_verdict(s: number, truncated: number, reqs: number, strict: number): number;
-  hui_free(s: number): void;
-  hui_prompt(pp: number, pl: number, cp: number, cl: number): number;
-  hui_error(): number;
+  ms_alloc(len: number): number;
+  ms_dealloc(ptr: number, len: number): void;
+  ms_out_len(): number;
+  ms_new(pp: number, pl: number, cp: number, cl: number): number;
+  ms_push(s: number, p: number, l: number): void;
+  ms_finish(s: number, truncated: number): void;
+  ms_take_ops(s: number): number;
+  ms_allow_images(s: number, op: number, ol: number, hp: number, hl: number): void;
+  ms_html(s: number): number;
+  ms_node_html(s: number, p: number, l: number): number;
+  ms_tree(s: number): number;
+  ms_verdict(s: number, truncated: number, reqs: number, strict: number): number;
+  ms_free(s: number): void;
+  ms_prompt(pp: number, pl: number, cp: number, cl: number): number;
+  ms_error(): number;
 }
 
 const enc = new TextEncoder();
@@ -57,13 +57,13 @@ export class Core {
   private put(s: string): [number, number] {
     if (!s) return [0, 0];
     const b = enc.encode(s);
-    const p = this.x.hui_alloc(b.length);
+    const p = this.x.ms_alloc(b.length);
     new Uint8Array(this.x.memory.buffer, p, b.length).set(b);
     return [p, b.length];
   }
 
   private get(p: number): string {
-    return p ? dec.decode(new Uint8Array(this.x.memory.buffer, p, this.x.hui_out_len())) : "";
+    return p ? dec.decode(new Uint8Array(this.x.memory.buffer, p, this.x.ms_out_len())) : "";
   }
 
   /** Runs `f` with strings in WASM memory, freeing them afterwards. */
@@ -72,7 +72,7 @@ export class Core {
     try {
       return f(...parts.flat());
     } finally {
-      for (const [p, l] of parts) if (p) this.x.hui_dealloc(p, l);
+      for (const [p, l] of parts) if (p) this.x.ms_dealloc(p, l);
     }
   }
 
@@ -81,7 +81,7 @@ export class Core {
   }
 
   error(): string {
-    return this.get(this.x.hui_error());
+    return this.get(this.x.ms_error());
   }
 
   get exports(): Exports {
@@ -90,14 +90,14 @@ export class Core {
 
   /** A parser for one answer. Core is always in; `packs` adds others. */
   session(packs: string[] = [], custom: Pack[] = []): Session {
-    const h = this.call([packs.join(","), custom.length ? JSON.stringify(custom) : ""], (pp, pl, cp, cl) => this.x.hui_new(pp, pl, cp, cl));
+    const h = this.call([packs.join(","), custom.length ? JSON.stringify(custom) : ""], (pp, pl, cp, cl) => this.x.ms_new(pp, pl, cp, cl));
     if (!h) throw new Error(this.error());
     return new Session(this, h);
   }
 
   /** The system prompt for this catalog (servers usually build it, but it's here too). */
   prompt(packs: string[] = [], custom: Pack[] = []): string {
-    const p = this.call([packs.join(","), custom.length ? JSON.stringify(custom) : ""], (pp, pl, cp, cl) => this.x.hui_prompt(pp, pl, cp, cl));
+    const p = this.call([packs.join(","), custom.length ? JSON.stringify(custom) : ""], (pp, pl, cp, cl) => this.x.ms_prompt(pp, pl, cp, cl));
     if (!p) throw new Error(this.error());
     return this.get(p);
   }
@@ -112,47 +112,47 @@ export class Session {
   }
 
   private ops(): Op[] {
-    const text = this.core.result(this.core.exports.hui_take_ops(this.h));
+    const text = this.core.result(this.core.exports.ms_take_ops(this.h));
     if (!text) return [];
     return text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as Op);
   }
 
   /** Feeds the next chunk of the model's text; returns the ops it produced. */
   push(text: string): Op[] {
-    this.core.call([text], (p, l) => this.core.exports.hui_push(this.h, p, l));
+    this.core.call([text], (p, l) => this.core.exports.ms_push(this.h, p, l));
     return this.ops();
   }
 
   /** The answer is over; returns the last ops (ending with `end`). */
   finish(truncated = false): Op[] {
-    this.core.exports.hui_finish(this.h, truncated ? 1 : 0);
+    this.core.exports.ms_finish(this.h, truncated ? 1 : 0);
     return this.ops();
   }
 
   /** Pictures in the HTML load only from the media origin and these hosts, as on the page. */
   allowImages(media = "", hosts: string[] = []) {
-    this.core.call([media, hosts.join(",")], (op, ol, hp, hl) => this.core.exports.hui_allow_images(this.h, op, ol, hp, hl));
+    this.core.call([media, hosts.join(",")], (op, ol, hp, hl) => this.core.exports.ms_allow_images(this.h, op, ol, hp, hl));
   }
 
   /** A finished node's HTML, exactly as it appears in the whole page. */
   nodeHtml(id: string): string {
-    return this.core.call([id], (p, l) => this.core.result(this.core.exports.hui_node_html(this.h, p, l)));
+    return this.core.call([id], (p, l) => this.core.result(this.core.exports.ms_node_html(this.h, p, l)));
   }
 
   html(): string {
-    return this.core.result(this.core.exports.hui_html(this.h));
+    return this.core.result(this.core.exports.ms_html(this.h));
   }
 
   tree(): unknown {
-    return JSON.parse(this.core.result(this.core.exports.hui_tree(this.h)));
+    return JSON.parse(this.core.result(this.core.exports.ms_tree(this.h)));
   }
 
   verdict(opts: { truncated?: boolean; reqs?: number; strict?: boolean } = {}): { complete: boolean; n: number; errs: { cls: string; detail: string }[]; notes: string[] } {
-    return JSON.parse(this.core.result(this.core.exports.hui_verdict(this.h, opts.truncated ? 1 : 0, opts.reqs ?? 0, opts.strict ? 1 : 0)));
+    return JSON.parse(this.core.result(this.core.exports.ms_verdict(this.h, opts.truncated ? 1 : 0, opts.reqs ?? 0, opts.strict ? 1 : 0)));
   }
 
   free(): void {
-    if (this.h) this.core.exports.hui_free(this.h);
+    if (this.h) this.core.exports.ms_free(this.h);
     this.h = 0;
   }
 }

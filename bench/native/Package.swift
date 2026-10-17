@@ -21,7 +21,7 @@ let package = Package(
         .executableTarget(name: "nativecheck", swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(
             name: "nativebench",
-            dependencies: [.product(name: "HoundUI", package: "swift"), .product(name: "OpenUISwiftUI", package: "swift-lang")],
+            dependencies: [.product(name: "MorphScreen", package: "swift"), .product(name: "OpenUISwiftUI", package: "swift-lang")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

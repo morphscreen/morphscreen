@@ -61,7 +61,7 @@ AnswerView(answer, media = MediaPolicy(origin = "https://api.example.com", hosts
 On Compose the SDK loads allowed images itself; an app that passes its own
 loader (Coil, say) still only gets the URLs the policy allows.
 
-The core's HTML (a page rendered on a server, or `hcore html`) follows the
+The core's HTML (a page rendered on a server, or `mscore html`) follows the
 same rule: with no hosts set only data: images load, and a picture from
 anywhere else shows what it stood for, as the SDKs draw it (a tile with its
 description, an avatar's initials, a picture's outline beside a product, a
@@ -69,10 +69,10 @@ video without its poster). The web SDK hands its media origin and hosts to
 the core, so the page and the core's HTML match.
 
 ```
-hcore html answer.md --media https://api.example.com --image-hosts cdn.shop.example
+mscore html answer.md --media https://api.example.com --image-hosts cdn.shop.example
 session.allowImages(origin: URL(string: "https://api.example.com"), hosts: ["cdn.shop.example"])   // Swift
 session.allowImages("https://api.example.com", listOf("cdn.shop.example"))                          // Kotlin
-hui_parser_allow_images(p, "https://api.example.com", "cdn.shop.example");                          // C
+ms_parser_allow_images(p, "https://api.example.com", "cdn.shop.example");                          // C
 ```
 
 ## Icons
@@ -94,12 +94,12 @@ proxy too. On iOS the map is MapKit's.
 
 ## The media service
 
-`rust/media` (`hmedia`) is the service until the API serves it:
+`rust/media` (`msmedia`) is the service until the API serves it:
 
 ```
-hmedia serve [--addr 127.0.0.1:8790] [--origin https://api.example.com]
-hmedia rewrite --out DIR FILE...        fill the photo requests in answers
-hmedia find "Belém Tower"               the photo a request gets, as JSON
+msmedia serve [--addr 127.0.0.1:8790] [--origin https://api.example.com]
+msmedia rewrite --out DIR FILE...        fill the photo requests in answers
+msmedia find "Belém Tower"               the photo a request gets, as JSON
 ```
 
 - `GET /v1/media/images/{token}[?w=330|500|960]`: a photo it resolved. The
@@ -112,21 +112,21 @@ hmedia find "Belém Tower"               the photo a request gets, as JSON
 
 Files are fetched once and kept on disk, within bounds: photos unused for 60
 days, tiles over a week old and lookups past their keep are dropped, then
-the least recently used photos until they fit `HOUNDUI_MEDIA_CACHE_MAX`
+the least recently used photos until they fit `MORPHSCREEN_MEDIA_CACHE_MAX`
 (2 GB). Only images (checked by their first bytes) are passed on, and every
-reader's address is rate limited (behind Caddy, set `HOUNDUI_TRUST_PROXY=1`).
-Environment: `HOUNDUI_MEDIA_KEY` (base64url, 32 bytes or more; made once in
-`~/.config/houndui/media.key` if unset), `HOUNDUI_MEDIA_CACHE`,
-`HOUNDUI_MEDIA_CACHE_MAX`, `HOUNDUI_TILES` (the tile server),
+reader's address is rate limited (behind Caddy, set `MORPHSCREEN_TRUST_PROXY=1`).
+Environment: `MORPHSCREEN_MEDIA_KEY` (base64url, 32 bytes or more; made once in
+`~/.config/morphscreen/media.key` if unset), `MORPHSCREEN_MEDIA_CACHE`,
+`MORPHSCREEN_MEDIA_CACHE_MAX`, `MORPHSCREEN_TILES` (the tile server),
 `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` (a registered Openverse
 client; its token is fetched and renewed by itself).
 
-It runs at https://media.houndcode.com: a static binary
-(`cargo zigbuild --release -p houndui-media --target x86_64-unknown-linux-musl`)
-as `houndui-media.service` on the VPS, a hardened systemd unit with a
-dynamic user, behind Caddy. Its key is in `/etc/houndui/media.env`; the API
+It runs at https://media.morphscreen.com: a static binary
+(`cargo zigbuild --release -p morphscreen-media --target x86_64-unknown-linux-musl`)
+as `morphscreen-media.service` on the VPS, a hardened systemd unit with a
+dynamic user, behind Caddy. Its key is in `/etc/morphscreen/media.env`; the API
 (Phase G) runs the resolver in the same process with the same key, and
-until then `hmedia rewrite` on the box (as the service's user) fills
+until then `msmedia rewrite` on the box (as the service's user) fills
 answers for demos.
 
 Still to set before real traffic: Openverse allows 200 searches a day

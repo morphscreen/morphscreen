@@ -1,5 +1,5 @@
 // The Rust core and the TypeScript reference give the same verdict on every
-// recorded answer. Needs the CLI: cargo build --release -p houndui-cli (in rust/).
+// recorded answer. Needs the CLI: cargo build --release -p morphscreen-cli (in rust/).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -9,10 +9,10 @@ import { buildCatalog } from "../spec/catalog.ts";
 import { evaluate } from "../validator/validate.ts";
 
 const root = join(import.meta.dirname, "..");
-const hcore = join(root, "rust/target.nosync/release/hcore");
+const mscore = join(root, "rust/target.nosync/release/mscore");
 const raw = join(root, "bench/raw");
 
-test("Rust and TypeScript verdicts match on every recorded answer", { skip: !existsSync(hcore) && "hcore not built" }, () => {
+test("Rust and TypeScript verdicts match on every recorded answer", { skip: !existsSync(mscore) && "mscore not built" }, () => {
   const dirs = readdirSync(raw).map((d) => join(raw, d)).filter((d) => statSync(d).isDirectory() && readdirSync(d).some((f) => f.startsWith("ours__")));
   // The packs each answer was asked with, from its run's meta.jsonl (as the CLI reads them).
   const packs = new Map<string, string[]>();
@@ -24,7 +24,7 @@ test("Rust and TypeScript verdicts match on every recorded answer", { skip: !exi
       if (m.packs) packs.set(join(d, `${m.id}.txt`), m.packs);
     }
   }
-  const out = execFileSync(hcore, ["verdicts", ...dirs], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const out = execFileSync(mscore, ["verdicts", ...dirs], { encoding: "utf8", maxBuffer: 1 << 28 });
   const diffs: string[] = [];
   let n = 0;
   for (const line of out.split("\n").filter(Boolean)) {

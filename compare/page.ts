@@ -48,7 +48,7 @@ const theirShared = m.shared.openui.css.brotli + m.shared.openui.js.brotli;
 const oursBad = rows.filter((r) => r.ours.errors).length;
 const theirBad = rows.filter((r) => r.openui.errors).length;
 
-const doc = `<Card title="houndUI vs OpenUI" subtitle="Same model (${m.model}), same ${rows.length} briefs from generative-ui-bench, one answer each. Ours on the left, OpenUI on the right.">
+const doc = `<Card title="MorphScreen vs OpenUI" subtitle="Same model (${m.model}), same ${rows.length} briefs from generative-ui-bench, one answer each. Ours on the left, OpenUI on the right.">
 <Columns>
 <Stat label="Answer tokens, all briefs" value="${n(oursTokens)}" change="-${Math.round((1 - oursTokens / theirTokens) * 100)}% vs ${n(theirTokens)}" tone="success" />
 <Stat label="System prompt" value="${m.prompts.oursCurrent ? `${n(m.prompts.ours)} tokens` : "earlier version"}" note="OpenUI chat library: ${n(m.prompts.openui)}" />
@@ -88,6 +88,6 @@ ${briefText.get(r.brief)?.replace(/\s+/g, " ").trim() ?? ""}
 writeFileSync(join(out, "index.md"), doc);
 writeFileSync(
   join(out, "index.html"),
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>houndUI vs OpenUI</title><link rel="stylesheet" href="theme.css"><style>.answer{max-width:1240px}.answer img{border:1px solid var(--line)}td{vertical-align:top}</style></head><body><main class="answer">${render(doc)}</main></body></html>`,
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MorphScreen vs OpenUI</title><link rel="stylesheet" href="theme.css"><style>.answer{max-width:1240px}.answer img{border:1px solid var(--line)}td{vertical-align:top}</style></head><body><main class="answer">${render(doc)}</main></body></html>`,
 );
 console.log(`wrote ${join(out, "index.html")}`);

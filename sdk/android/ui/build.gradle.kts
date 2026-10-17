@@ -28,7 +28,7 @@ kotlin {
     }
 }
 
-android("com.houndui.ui")
+android("com.morphscreen.ui")
 
 kotlin.sourceSets.findByName("androidMain")?.dependencies {
     implementation("androidx.activity:activity-compose:1.11.0")
@@ -42,5 +42,5 @@ kotlin.sourceSets.findByName("androidMain")?.dependencies {
 
 tasks.withType<Test>().configureEach {
     systemProperty("java.library.path", rootDir.resolve("../../rust/target.nosync/release").canonicalPath)
-    systemProperty("houndui.raw", rootDir.resolve("../../bench/raw").canonicalPath)
+    systemProperty("morphscreen.raw", rootDir.resolve("../../bench/raw").canonicalPath)
 }

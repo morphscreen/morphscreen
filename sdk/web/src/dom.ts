@@ -444,8 +444,8 @@ export class Renderer {
     if (!el || !e.own) return;
     if (e.type === "cell" && e.own.classList.contains("num")) el.classList.add("num");
     guardImages(el, this.opts);
-    el.dataset.huiType = e.type;
-    el.dataset.huiId = e.id;
+    el.dataset.msType = e.type;
+    el.dataset.msId = e.id;
     const wasPending = e.own.classList.contains("pending");
     e.own.replaceWith(el);
     e.own = el;
@@ -493,7 +493,7 @@ export class Renderer {
     const a = (ev.target as HTMLElement).closest?.("a[href^='?ask=']") as HTMLAnchorElement | null;
     if (!a || !this.root.contains(a)) return;
     ev.preventDefault();
-    const node = (a.closest("[data-hui-id]") as HTMLElement | null)?.dataset.huiId ?? "";
+    const node = (a.closest("[data-ms-id]") as HTMLElement | null)?.dataset.msId ?? "";
     this.opts.onAction?.({ type: "ask", text: decodeURIComponent(a.getAttribute("href")!.slice(5)), node });
   };
 

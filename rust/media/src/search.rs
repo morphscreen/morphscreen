@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
 
-pub const USER_AGENT: &str = "houndui-media/0.1 (https://houndcode.com)";
+pub const USER_AGENT: &str = "morphscreen-media/0.1 (https://morphscreen.com)";
 
 /// A photo we may show, and what its credit needs.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

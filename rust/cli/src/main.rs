@@ -1,13 +1,13 @@
-//! hcore: run the core over saved answers.
+//! mscore: run the core over saved answers.
 //!
-//!   hcore ops FILE [--packs a,b] [--chunk N]   the op stream
-//!   hcore tree FILE [--packs a,b]              the finished tree as JSON
-//!   hcore verdict FILE [--reqs N] [--strict]   the validator's verdict
-//!   hcore html FILE [--packs a,b] [--media URL] [--image-hosts a,b]
+//!   mscore ops FILE [--packs a,b] [--chunk N]   the op stream
+//!   mscore tree FILE [--packs a,b]              the finished tree as JSON
+//!   mscore verdict FILE [--reqs N] [--strict]   the validator's verdict
+//!   mscore html FILE [--packs a,b] [--media URL] [--image-hosts a,b]
 //!                                               the page; pictures load only from those
-//!   hcore conformance DIR...                    every split gives the same tree
+//!   mscore conformance DIR...                    every split gives the same tree
 
-use houndui_core::{Catalog, Parser};
+use morphscreen_core::{Catalog, Parser};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::{env, fs, path::Path, process::exit};
@@ -98,9 +98,9 @@ fn main() {
         "prompt" => {
             let cat = catalog(&args);
             if args.iter().any(|a| a == "--hash") {
-                println!("{}", houndui_core::prompt::prompt_hash(&cat));
+                println!("{}", morphscreen_core::prompt::prompt_hash(&cat));
             } else {
-                print!("{}", houndui_core::prompt::system_prompt(&cat));
+                print!("{}", morphscreen_core::prompt::system_prompt(&cat));
             }
         }
         "html" => {
@@ -109,7 +109,7 @@ fn main() {
             let (_, mut p) = parse_chunked(&catalog(&args), &text, &[usize::MAX]);
             let hosts: Vec<&str> = flag(&args, "--image-hosts").map(|h| h.split(',').collect()).unwrap_or_default();
             p.allow_images(flag(&args, "--media"), &hosts);
-            println!("{}", houndui_core::html::render(&p));
+            println!("{}", morphscreen_core::html::render(&p));
         }
         "htmls" => {
             // One JSON line per answer with its HTML, for comparing with render/html.ts.
@@ -127,9 +127,9 @@ fn main() {
                     let text = fs::read_to_string(&path).unwrap();
                     let (_, p) = parse_chunked(&cat, &text, &[usize::MAX]);
                     let mut line = String::from("{\"file\":");
-                    houndui_core::json::write_str(&mut line, &path.display().to_string());
+                    morphscreen_core::json::write_str(&mut line, &path.display().to_string());
                     line.push_str(",\"html\":");
-                    houndui_core::json::write_str(&mut line, &houndui_core::html::render(&p));
+                    morphscreen_core::json::write_str(&mut line, &morphscreen_core::html::render(&p));
                     line.push('}');
                     println!("{line}");
                 }
@@ -152,16 +152,16 @@ fn main() {
                     let (_, p) = parse_chunked(&cat, &text, &[usize::MAX]);
                     let v = p.verdict(false, 0, false);
                     let mut line = String::from("{\"file\":");
-                    houndui_core::json::write_str(&mut line, &path.display().to_string());
+                    morphscreen_core::json::write_str(&mut line, &path.display().to_string());
                     line.push_str(&format!(",\"complete\":{},\"n\":{},\"errs\":[", v.complete, v.n));
                     for (i, (c, d)) in v.errs.iter().enumerate() {
                         if i > 0 {
                             line.push(',');
                         }
                         line.push('[');
-                        houndui_core::json::write_str(&mut line, c);
+                        morphscreen_core::json::write_str(&mut line, c);
                         line.push(',');
-                        houndui_core::json::write_str(&mut line, d);
+                        morphscreen_core::json::write_str(&mut line, d);
                         line.push(']');
                     }
                     line.push_str("]}");
@@ -170,7 +170,7 @@ fn main() {
             }
         }
         "bench" => {
-            // hcore bench DIR...: stream every answer in 32-character chunks.
+            // mscore bench DIR...: stream every answer in 32-character chunks.
             // Prints total time (median of 7 runs) and the worst peak memory
             // relative to the answer's size.
             let mut texts: Vec<(String, Vec<String>)> = Vec::new();
@@ -249,16 +249,16 @@ fn main() {
             println!(
                 "answer {} B; Node is {} B; {} nodes ({} B of structs); {} spans; catalog clone {} B; live after parse {} B",
                 text.len(),
-                std::mem::size_of::<houndui_core::tree::Node>(),
+                std::mem::size_of::<morphscreen_core::tree::Node>(),
                 p.nodes.len(),
-                p.nodes.len() * std::mem::size_of::<houndui_core::tree::Node>(),
+                p.nodes.len() * std::mem::size_of::<morphscreen_core::tree::Node>(),
                 spans,
                 catalog_bytes,
                 LIVE.load(Relaxed) - base
             );
         }
         "nodes" => {
-            // hcore nodes DIR...: every closed node's own HTML must appear in
+            // mscore nodes DIR...: every closed node's own HTML must appear in
             // the page's HTML (what the web renderer relies on).
             let (mut checked, mut missing) = (0, 0);
             for dir in args[2..].iter().filter(|d| Path::new(d).is_dir()) {
@@ -270,7 +270,7 @@ fn main() {
                     let packs = packs_for(&e.path());
                     let cat = Catalog::build(&packs.iter().map(|s| s.as_str()).collect::<Vec<_>>(), &[]).unwrap();
                     let (_, p) = parse_chunked(&cat, &fs::read_to_string(e.path()).unwrap(), &[usize::MAX]);
-                    let page = houndui_core::html::render(&p);
+                    let page = morphscreen_core::html::render(&p);
                     for n in p.nodes.iter().skip(1) {
                         // Leaves the web renderer swaps in: components without children and leaf blocks.
                         let leaf = if n.component { n.children.is_empty() && n.ty != "group" } else { matches!(n.ty.as_str(), "p" | "h" | "code" | "quote" | "hr") };
@@ -278,7 +278,7 @@ fn main() {
                             continue;
                         }
                         checked += 1;
-                        let h = houndui_core::html::render_node(&p, &n.id).unwrap_or_default();
+                        let h = morphscreen_core::html::render_node(&p, &n.id).unwrap_or_default();
                         if !h.is_empty() && !page.contains(&h) {
                             missing += 1;
                             if missing <= 5 {
@@ -291,7 +291,7 @@ fn main() {
             println!("{checked} leaf nodes, {missing} whose HTML differs from the page's");
         }
         "parseloop" => {
-            // hcore parseloop DIR SECONDS: parse every answer whole, again and
+            // mscore parseloop DIR SECONDS: parse every answer whole, again and
             // again (for a profiler to sample).
             let secs: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(10);
             let texts: Vec<String> = fs::read_dir(&args[2]).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("ours__")).map(|e| fs::read_to_string(e.path()).unwrap()).collect();
@@ -310,14 +310,14 @@ fn main() {
             println!("{n} rounds, {:.3} ms per round", t0.elapsed().as_secs_f64() * 1000.0 / n as f64);
         }
         "check" => {
-            // hcore check FILE: exits 1 (and says where) if any chunking or
+            // mscore check FILE: exits 1 (and says where) if any chunking or
             // two-way split gives a different tree.
             // The same catalog as the fuzzer (every pack), and the HTML too, since
             // a failure saved by the fuzzer may be a renderer panic.
             let text = fs::read_to_string(args.get(2).expect("file")).expect("read");
             let cat = Catalog::build(&["data", "commerce", "scheduling", "media", "docs", "inputs", "device"], &[]).unwrap();
             let (whole, p) = parse_chunked(&cat, &text, &[usize::MAX]);
-            let _ = houndui_core::html::render(&p);
+            let _ = morphscreen_core::html::render(&p);
             for sizes in [&[1usize][..], &[2], &[3], &[7]] {
                 if parse_chunked(&cat, &text, sizes).0 != whole {
                     println!("differs with chunks {sizes:?}");
@@ -334,7 +334,7 @@ fn main() {
             println!("same");
         }
         "fuzz" => {
-            // hcore fuzz SECONDS DIR...: mutate saved answers; every mutant must
+            // mscore fuzz SECONDS DIR...: mutate saved answers; every mutant must
             // parse without a panic, render, and give the same tree whole and
             // in random chunks. Failing inputs are written to fuzz-failures/.
             let secs: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(60);
@@ -408,7 +408,7 @@ fn main() {
                 let t2 = text.clone();
                 let result = std::panic::catch_unwind(move || {
                     let (whole, p) = parse_chunked(&cat2, &t2, &[usize::MAX]);
-                    let _ = houndui_core::html::render(&p);
+                    let _ = morphscreen_core::html::render(&p);
                     let _ = p.verdict(false, 3, true);
                     let (chunked, _) = parse_chunked(&cat2, &t2, &sizes);
                     whole == chunked
@@ -416,7 +416,7 @@ fn main() {
                 runs += 1;
                 if !matches!(result, Ok(true)) {
                     fails += 1;
-                    // The chunk sizes go in the name: replay with hcore tree FILE --chunk 3,17,8,41.
+                    // The chunk sizes go in the name: replay with mscore tree FILE --chunk 3,17,8,41.
                     let kind = if result.is_err() { "panic" } else { "diff" };
                     fs::write(format!("fuzz-failures/{kind}-{runs}-chunks-{tag}.txt"), &text).ok();
                 }
@@ -480,7 +480,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: hcore ops|tree|verdict FILE | conformance DIR...");
+            eprintln!("usage: mscore ops|tree|verdict FILE | conformance DIR...");
             exit(2);
         }
     }

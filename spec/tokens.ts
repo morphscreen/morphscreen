@@ -99,7 +99,7 @@ function kotlin(): string {
   const palette = (name: "light" | "dark" | "mono", p: Record<string, string | string[]>) =>
     `    val ${name} = Palette(\n${colorKeys.map((k) => `        ${k} = 0xFF${hex(p[k] as string)},`).join("\n")}\n        series = listOf(${(p.series as string[]).map((c) => `0xFF${hex(c)}`).join(", ")}),\n        heatMax = ${t.heat[name]}f,\n    )`;
   return `${header("//")}
-package com.houndui.ui
+package com.morphscreen.ui
 
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -140,8 +140,8 @@ ${steps().map(([k, s]) => `        val ${k} = TextStyle(fontSize = ${s.size}.sp,
 
 export const outputs = () => ({
   [join(root, "render/tokens.css")]: css(),
-  [join(root, "sdk/swift/Sources/HoundUI/Tokens.swift")]: swift(),
-  [join(root, "sdk/android/ui/src/commonMain/kotlin/com/houndui/ui/Tokens.kt")]: kotlin(),
+  [join(root, "sdk/swift/Sources/MorphScreen/Tokens.swift")]: swift(),
+  [join(root, "sdk/android/ui/src/commonMain/kotlin/com/morphscreen/ui/Tokens.kt")]: kotlin(),
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

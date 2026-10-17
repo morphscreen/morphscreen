@@ -1,9 +1,9 @@
 // How answers lay out: the Columns plan and the line-breaking rules the HTML
 // renderer applies (roadmap Q3). bench/quality checks the result in a browser.
 
-use houndui_core::catalog::Catalog;
-use houndui_core::html::{keep_ids, render};
-use houndui_core::parse::Parser;
+use morphscreen_core::catalog::Catalog;
+use morphscreen_core::html::{keep_ids, render};
+use morphscreen_core::parse::Parser;
 
 fn html(text: &str, packs: &[&str]) -> String {
     let mut p = Parser::new(Catalog::build(packs, &[]).unwrap());
@@ -121,7 +121,7 @@ fn a_url_part_too_long_for_a_phone_is_left_breakable() {
 
 #[test]
 fn pack_cells_parse_like_content() {
-    assert_eq!(houndui_core::tree::inline_json("**Keynote** at `9:00`"), r#"[{"t":"strong","c":[{"t":"text","v":"Keynote"}]},{"t":"text","v":" at "},{"t":"code","v":"9:00"}]"#);
+    assert_eq!(morphscreen_core::tree::inline_json("**Keynote** at `9:00`"), r#"[{"t":"strong","c":[{"t":"text","v":"Keynote"}]},{"t":"text","v":" at "},{"t":"code","v":"9:00"}]"#);
 }
 
 #[test]

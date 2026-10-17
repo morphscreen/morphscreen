@@ -78,7 +78,7 @@ function quiz(el: HTMLElement, report: Report) {
           score.textContent = `${n} of ${qs.length} right`;
           score.hidden = false;
         }
-        report({ type: "quiz", node: el.dataset.huiId ?? "", score: n, total: qs.length, answers });
+        report({ type: "quiz", node: el.dataset.msId ?? "", score: n, total: qs.length, answers });
       }
     };
     set?.addEventListener("change", onChange);
@@ -92,7 +92,7 @@ function flashcards(el: HTMLElement, report: Report) {
   const known = new Set<number>();
   const line = document.createElement("p");
   line.className = "progress-line";
-  line.dataset.huiAdded = "1";
+  line.dataset.msAdded = "1";
   const bar = document.createElement("progress");
   bar.max = cards.length;
   const words = document.createElement("span");
@@ -108,7 +108,7 @@ function flashcards(el: HTMLElement, report: Report) {
     // Once turned over, the card asks whether the reader knew it.
     const row = document.createElement("div");
     row.className = "card-actions";
-    row.dataset.huiAdded = "1";
+    row.dataset.msAdded = "1";
     for (const [label, knew] of [["Got it", true], ["Again", false]] as const) {
       const b = document.createElement("button");
       b.type = "button";
@@ -120,7 +120,7 @@ function flashcards(el: HTMLElement, report: Report) {
         card.classList.toggle("known", knew);
         card.open = false;
         show();
-        report({ type: "state", node: el.dataset.huiId ?? "", name: "known", value: [...known].sort((a, b) => a - b).map((i) => text(cards[i].querySelector("summary"))) });
+        report({ type: "state", node: el.dataset.msId ?? "", name: "known", value: [...known].sort((a, b) => a - b).map((i) => text(cards[i].querySelector("summary"))) });
       };
       b.addEventListener("click", on);
       offs.push(() => b.removeEventListener("click", on));
@@ -130,7 +130,7 @@ function flashcards(el: HTMLElement, report: Report) {
   });
   return () => {
     offs.forEach((f) => f());
-    el.querySelectorAll("[data-hui-added]").forEach((x) => x.remove());
+    el.querySelectorAll("[data-ms-added]").forEach((x) => x.remove());
   };
 }
 
@@ -138,7 +138,7 @@ function poll(el: HTMLElement, report: Report) {
   const name = el.dataset.name ?? "";
   const status = document.createElement("p");
   status.className = "poll-status";
-  status.dataset.huiAdded = "1";
+  status.dataset.msAdded = "1";
   status.hidden = true;
   el.appendChild(status);
   const change = document.createElement("button");
@@ -152,7 +152,7 @@ function poll(el: HTMLElement, report: Report) {
     inputs().forEach((x) => (x.disabled = true));
     status.replaceChildren(`You voted for ${text(i.closest("label"))}. `, change);
     status.hidden = false;
-    report({ type: "vote", node: el.dataset.huiId ?? "", name, choice: i.value });
+    report({ type: "vote", node: el.dataset.msId ?? "", name, choice: i.value });
   };
   const onAgain = () => {
     inputs().forEach((x) => (x.disabled = false));
@@ -176,7 +176,7 @@ function checklist(el: HTMLElement, report: Report) {
     const done = all.filter((b) => b.checked);
     if (bar) bar.value = done.length;
     if (words) words.textContent = `${done.length} of ${all.length} done`;
-    report({ type: "state", node: el.dataset.huiId ?? "", name, value: done.map((b) => text(b.closest("label"))) });
+    report({ type: "state", node: el.dataset.msId ?? "", name, value: done.map((b) => text(b.closest("label"))) });
   };
   el.addEventListener("change", onChange);
   return () => el.removeEventListener("change", onChange);

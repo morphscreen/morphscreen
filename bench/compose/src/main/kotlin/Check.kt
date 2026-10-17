@@ -27,10 +27,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
-import com.houndui.core.Answer
-import com.houndui.ui.AnswerView
-import com.houndui.ui.HoundColors
-import com.houndui.ui.MediaPolicy
+import com.morphscreen.core.Answer
+import com.morphscreen.ui.AnswerView
+import com.morphscreen.ui.MorphColors
+import com.morphscreen.ui.MediaPolicy
 import java.io.File
 import java.util.Locale
 
@@ -103,7 +103,7 @@ fun check(text: String, widthDp: Int, shot: String? = null): List<Defect> {
     runDesktopComposeUiTest(width = widthDp, height = 1600) {
         val pad = if (widthDp < 600) 16.dp else 24.dp
         // CHECK_THEME=dark or mono for the theme review.
-        val colors = when (System.getenv("CHECK_THEME")) { "dark" -> HoundColors.Dark; "mono" -> HoundColors.Mono; else -> HoundColors.Light }
+        val colors = when (System.getenv("CHECK_THEME")) { "dark" -> MorphColors.Dark; "mono" -> MorphColors.Mono; else -> MorphColors.Light }
         // CHECK_MEDIA=http://127.0.0.1:8790: photos load from that media origin (and nothing else does).
         val media = System.getenv("CHECK_MEDIA")
         setContent {

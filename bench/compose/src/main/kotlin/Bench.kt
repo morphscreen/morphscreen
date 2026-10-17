@@ -12,9 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.houndui.core.Answer
-import com.houndui.ui.AnswerView
-import com.houndui.ui.HoundColors
+import com.morphscreen.core.Answer
+import com.morphscreen.ui.AnswerView
+import com.morphscreen.ui.MorphColors
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import java.util.Locale
@@ -35,7 +35,7 @@ fun chunks(s: String, n: Int = 32): List<String> {
 }
 
 private fun content(answer: Answer): @androidx.compose.runtime.Composable () -> Unit = {
-    Box(Modifier.width(WIDTH_DP.dp).background(HoundColors.Light.page).padding(24.dp)) { AnswerView(answer, colors = HoundColors.Light) }
+    Box(Modifier.width(WIDTH_DP.dp).background(MorphColors.Light.page).padding(24.dp)) { AnswerView(answer, colors = MorphColors.Light) }
 }
 
 class Run(val ms: Double, val answer: Answer, val scene: ImageComposeScene)

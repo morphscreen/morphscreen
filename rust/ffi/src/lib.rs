@@ -1,9 +1,9 @@
 //! The core for other languages: a C ABI (Swift, Kotlin, servers) and, on
 //! wasm32, exports for JavaScript. Every result is a string the caller frees
 //! (C) or copies out (WASM); errors come back as NULL / 0 with a message from
-//! `hui_last_error`.
+//! `ms_last_error`.
 
-use houndui_core::{html, json, prompt, Catalog, Parser};
+use morphscreen_core::{html, json, prompt, Catalog, Parser};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -145,14 +145,14 @@ mod c {
     /// A new parser for one answer. `packs`: "device,data" (core is always in);
     /// `custom`: a JSON array of the app's own packs, or NULL.
     #[no_mangle]
-    pub extern "C" fn hui_parser_new(packs: *const c_char, custom: *const c_char) -> *mut Session {
+    pub extern "C" fn ms_parser_new(packs: *const c_char, custom: *const c_char) -> *mut Session {
         guard(|| Session::new(arg(packs), arg(custom)).map(|s| Box::into_raw(Box::new(s))), std::ptr::null_mut())
     }
 
     /// Feeds `len` bytes of UTF-8 (a chunk may end mid-character; the rest
     /// waits for the next chunk).
     #[no_mangle]
-    pub extern "C" fn hui_parser_push(p: *mut Session, chunk: *const u8, len: usize) {
+    pub extern "C" fn ms_parser_push(p: *mut Session, chunk: *const u8, len: usize) {
         if p.is_null() || chunk.is_null() {
             return;
         }
@@ -168,7 +168,7 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_finish(p: *mut Session, truncated: bool) {
+    pub extern "C" fn ms_parser_finish(p: *mut Session, truncated: bool) {
         if let Some(s) = unsafe { p.as_mut() } {
             guard(
                 || {
@@ -181,7 +181,7 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_take_ops(p: *mut Session) -> *mut c_char {
+    pub extern "C" fn ms_parser_take_ops(p: *mut Session) -> *mut c_char {
         match unsafe { p.as_mut() } {
             Some(s) => guard(|| Ok(out(s.take_ops())), std::ptr::null_mut()),
             None => std::ptr::null_mut(),
@@ -189,14 +189,14 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_allow_images(p: *mut Session, origin: *const c_char, hosts: *const c_char) {
+    pub extern "C" fn ms_parser_allow_images(p: *mut Session, origin: *const c_char, hosts: *const c_char) {
         if let Some(s) = unsafe { p.as_mut() } {
             s.allow_images(&arg(origin), &arg(hosts));
         }
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_html(p: *mut Session) -> *mut c_char {
+    pub extern "C" fn ms_parser_html(p: *mut Session) -> *mut c_char {
         match unsafe { p.as_ref() } {
             Some(s) => guard(|| Ok(out(s.html())), std::ptr::null_mut()),
             None => std::ptr::null_mut(),
@@ -204,7 +204,7 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_node_html(p: *mut Session, id: *const c_char) -> *mut c_char {
+    pub extern "C" fn ms_parser_node_html(p: *mut Session, id: *const c_char) -> *mut c_char {
         match unsafe { p.as_ref() } {
             Some(s) => guard(|| Ok(out(s.node_html(arg(id)))), std::ptr::null_mut()),
             None => std::ptr::null_mut(),
@@ -212,7 +212,7 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_tree(p: *mut Session) -> *mut c_char {
+    pub extern "C" fn ms_parser_tree(p: *mut Session) -> *mut c_char {
         match unsafe { p.as_ref() } {
             Some(s) => guard(|| Ok(out(s.tree())), std::ptr::null_mut()),
             None => std::ptr::null_mut(),
@@ -220,7 +220,7 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_verdict(p: *mut Session, truncated: bool, reqs: usize, strict: bool) -> *mut c_char {
+    pub extern "C" fn ms_parser_verdict(p: *mut Session, truncated: bool, reqs: usize, strict: bool) -> *mut c_char {
         match unsafe { p.as_ref() } {
             Some(s) => guard(|| Ok(out(s.verdict(truncated, reqs, strict))), std::ptr::null_mut()),
             None => std::ptr::null_mut(),
@@ -228,31 +228,31 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_parser_free(p: *mut Session) {
+    pub extern "C" fn ms_parser_free(p: *mut Session) {
         if !p.is_null() {
             drop(unsafe { Box::from_raw(p) });
         }
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_prompt(packs: *const c_char, custom: *const c_char) -> *mut c_char {
+    pub extern "C" fn ms_prompt(packs: *const c_char, custom: *const c_char) -> *mut c_char {
         guard(|| system_prompt(arg(packs), arg(custom)).map(out), std::ptr::null_mut())
     }
 
     /// Inline text parsed into spans, as JSON (pack cells on native).
     #[no_mangle]
-    pub extern "C" fn hui_inline(text: *const c_char) -> *mut c_char {
-        out(houndui_core::tree::inline_json(arg(text)))
+    pub extern "C" fn ms_inline(text: *const c_char) -> *mut c_char {
+        out(morphscreen_core::tree::inline_json(arg(text)))
     }
 
     /// The message of the last failure on this thread.
     #[no_mangle]
-    pub extern "C" fn hui_last_error() -> *mut c_char {
+    pub extern "C" fn ms_last_error() -> *mut c_char {
         out(LAST_ERROR.with(|l| l.borrow().clone()))
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_string_free(s: *mut c_char) {
+    pub extern "C" fn ms_string_free(s: *mut c_char) {
         if !s.is_null() {
             drop(unsafe { CString::from_raw(s) });
         }
@@ -262,7 +262,7 @@ mod c {
 #[cfg(target_arch = "wasm32")]
 mod wasm {
     //! JavaScript passes strings in by writing UTF-8 into memory from
-    //! `hui_alloc`; results come back as a pointer with `hui_out_len`.
+    //! `ms_alloc`; results come back as a pointer with `ms_out_len`.
     use super::*;
 
     static mut OUT: Vec<u8> = Vec::new();
@@ -283,7 +283,7 @@ mod wasm {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_alloc(len: usize) -> *mut u8 {
+    pub extern "C" fn ms_alloc(len: usize) -> *mut u8 {
         let mut v: Vec<u8> = Vec::with_capacity(len.max(1));
         let p = v.as_mut_ptr();
         std::mem::forget(v);
@@ -291,7 +291,7 @@ mod wasm {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_dealloc(ptr: *mut u8, len: usize) {
+    pub extern "C" fn ms_dealloc(ptr: *mut u8, len: usize) {
         if !ptr.is_null() {
             drop(unsafe { Vec::from_raw_parts(ptr, 0, len.max(1)) });
         }
@@ -299,12 +299,12 @@ mod wasm {
 
     #[no_mangle]
     #[allow(static_mut_refs)]
-    pub extern "C" fn hui_out_len() -> usize {
+    pub extern "C" fn ms_out_len() -> usize {
         unsafe { OUT.len() }
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_new(packs: *const u8, packs_len: usize, custom: *const u8, custom_len: usize) -> *mut Session {
+    pub extern "C" fn ms_new(packs: *const u8, packs_len: usize, custom: *const u8, custom_len: usize) -> *mut Session {
         match Session::new(&arg(packs, packs_len), &arg(custom, custom_len)) {
             Ok(s) => Box::into_raw(Box::new(s)),
             Err(e) => {
@@ -315,60 +315,60 @@ mod wasm {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_push(p: *mut Session, ptr: *const u8, len: usize) {
+    pub extern "C" fn ms_push(p: *mut Session, ptr: *const u8, len: usize) {
         if let Some(s) = unsafe { p.as_mut() } {
             s.push(&arg(ptr, len));
         }
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_finish(p: *mut Session, truncated: u32) {
+    pub extern "C" fn ms_finish(p: *mut Session, truncated: u32) {
         if let Some(s) = unsafe { p.as_mut() } {
             s.finish(truncated != 0);
         }
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_take_ops(p: *mut Session) -> *const u8 {
+    pub extern "C" fn ms_take_ops(p: *mut Session) -> *const u8 {
         out(unsafe { p.as_mut() }.map(|s| s.take_ops()).unwrap_or_default())
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_allow_images(p: *mut Session, op: *const u8, ol: usize, hp: *const u8, hl: usize) {
+    pub extern "C" fn ms_allow_images(p: *mut Session, op: *const u8, ol: usize, hp: *const u8, hl: usize) {
         if let Some(s) = unsafe { p.as_mut() } {
             s.allow_images(&arg(op, ol), &arg(hp, hl));
         }
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_html(p: *mut Session) -> *const u8 {
+    pub extern "C" fn ms_html(p: *mut Session) -> *const u8 {
         out(unsafe { p.as_ref() }.map(|s| s.html()).unwrap_or_default())
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_node_html(p: *mut Session, id: *const u8, id_len: usize) -> *const u8 {
+    pub extern "C" fn ms_node_html(p: *mut Session, id: *const u8, id_len: usize) -> *const u8 {
         out(unsafe { p.as_ref() }.map(|s| s.node_html(&arg(id, id_len))).unwrap_or_default())
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_tree(p: *mut Session) -> *const u8 {
+    pub extern "C" fn ms_tree(p: *mut Session) -> *const u8 {
         out(unsafe { p.as_ref() }.map(|s| s.tree()).unwrap_or_default())
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_verdict(p: *mut Session, truncated: u32, reqs: usize, strict: u32) -> *const u8 {
+    pub extern "C" fn ms_verdict(p: *mut Session, truncated: u32, reqs: usize, strict: u32) -> *const u8 {
         out(unsafe { p.as_ref() }.map(|s| s.verdict(truncated != 0, reqs, strict != 0)).unwrap_or_default())
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_free(p: *mut Session) {
+    pub extern "C" fn ms_free(p: *mut Session) {
         if !p.is_null() {
             drop(unsafe { Box::from_raw(p) });
         }
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_prompt(packs: *const u8, packs_len: usize, custom: *const u8, custom_len: usize) -> *const u8 {
+    pub extern "C" fn ms_prompt(packs: *const u8, packs_len: usize, custom: *const u8, custom_len: usize) -> *const u8 {
         match system_prompt(&arg(packs, packs_len), &arg(custom, custom_len)) {
             Ok(s) => out(s),
             Err(e) => {
@@ -379,12 +379,12 @@ mod wasm {
     }
 
     #[no_mangle]
-    pub extern "C" fn hui_error() -> *const u8 {
+    pub extern "C" fn ms_error() -> *const u8 {
         out(LAST_ERROR.with(|l| l.borrow().clone()))
     }
 }
 
-/// JNI exports for `com.houndui.core.Native` (sdk/android). Text crosses as
+/// JNI exports for `com.morphscreen.core.Native` (sdk/android). Text crosses as
 /// UTF-8 byte arrays both ways: JNI's own strings are "modified UTF-8",
 /// which mangles emoji, and a model's text has them. Errors come back as 0
 /// or null with the message from `lastError`. A session belongs to the
@@ -457,14 +457,14 @@ mod jni {
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_create(env: Env, _: Obj, packs: Obj, custom: Obj) -> i64 {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_create(env: Env, _: Obj, packs: Obj, custom: Obj) -> i64 {
         let (p, c) = (text(env, packs), text(env, custom));
         guard(|| Session::new(&p, &c).map(|s| Box::into_raw(Box::new(s)) as i64), 0)
     }
 
     /// Feeds a chunk and returns the ops it produced.
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_push(env: Env, _: Obj, h: i64, chunk: Obj) -> Obj {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_push(env: Env, _: Obj, h: i64, chunk: Obj) -> Obj {
         let t = text(env, chunk);
         let ops = guard(
             || {
@@ -478,7 +478,7 @@ mod jni {
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_finish(env: Env, _: Obj, h: i64, truncated: u8) -> Obj {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_finish(env: Env, _: Obj, h: i64, truncated: u8) -> Obj {
         let ops = guard(
             || {
                 let s = session(h)?;
@@ -491,47 +491,47 @@ mod jni {
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_allowImages(env: Env, _: Obj, h: i64, origin: Obj, hosts: Obj) {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_allowImages(env: Env, _: Obj, h: i64, origin: Obj, hosts: Obj) {
         let (o, hs) = (text(env, origin), text(env, hosts));
         guard(|| session(h).map(|s| s.allow_images(&o, &hs)), ());
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_html(env: Env, _: Obj, h: i64) -> Obj {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_html(env: Env, _: Obj, h: i64) -> Obj {
         guard(|| session(h).map(|s| Some(s.html())), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_nodeHtml(env: Env, _: Obj, h: i64, id: Obj) -> Obj {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_nodeHtml(env: Env, _: Obj, h: i64, id: Obj) -> Obj {
         let id = text(env, id);
         guard(|| session(h).map(|s| Some(s.node_html(&id))), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_verdict(env: Env, _: Obj, h: i64, truncated: u8, reqs: i32, strict: u8) -> Obj {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_verdict(env: Env, _: Obj, h: i64, truncated: u8, reqs: i32, strict: u8) -> Obj {
         guard(|| session(h).map(|s| Some(s.verdict(truncated != 0, reqs.max(0) as usize, strict != 0))), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_free(_: Env, _: Obj, h: i64) {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_free(_: Env, _: Obj, h: i64) {
         if h != 0 {
             drop(Box::from_raw(h as *mut Session));
         }
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_prompt(env: Env, _: Obj, packs: Obj, custom: Obj) -> Obj {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_prompt(env: Env, _: Obj, packs: Obj, custom: Obj) -> Obj {
         let (p, c) = (text(env, packs), text(env, custom));
         guard(|| system_prompt(&p, &c).map(Some), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_parseInline(env: Env, _: Obj, t: Obj) -> Obj {
-        array(env, &houndui_core::tree::inline_json(&text(env, t)))
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_parseInline(env: Env, _: Obj, t: Obj) -> Obj {
+        array(env, &morphscreen_core::tree::inline_json(&text(env, t)))
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_houndui_core_Native_lastError(env: Env, _: Obj) -> Obj {
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_lastError(env: Env, _: Obj) -> Obj {
         let e = LAST_ERROR.with(|l| l.borrow().clone());
         array(env, &e)
     }

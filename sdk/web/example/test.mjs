@@ -8,7 +8,7 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/houndui-web");
+const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
 const require = createRequire(join(tools, "package.json"));
 const esbuild = require("esbuild");
 const puppeteer = require("puppeteer-core");

@@ -9,7 +9,7 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/houndui-web");
+const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
 const require = createRequire(join(tools, "package.json"));
 const puppeteer = require("puppeteer-core");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };

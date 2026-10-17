@@ -216,9 +216,9 @@ fn ics(n: &Node) -> String {
     let mut lines = alloc::vec![
         String::from("BEGIN:VCALENDAR"),
         String::from("VERSION:2.0"),
-        String::from("PRODID:-//houndui//EN"),
+        String::from("PRODID:-//MorphScreen//EN"),
         String::from("BEGIN:VEVENT"),
-        format!("UID:{}-{}@houndui", start, slug(n.attr("title").unwrap_or("event"))),
+        format!("UID:{}-{}@morphscreen", start, slug(n.attr("title").unwrap_or("event"))),
         format!("DTSTAMP:{}", if date_only { format!("{start}T000000") } else { start.clone() }),
         format!("DTSTART{}:{}", if date_only { ";VALUE=DATE" } else { "" }, start),
         format!("DTEND{}:{}", if date_only { ";VALUE=DATE" } else { "" }, end),

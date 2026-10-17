@@ -61,8 +61,8 @@ for (const f of files) {
 }
 writeFileSync(
   join(out, "index.html"),
-  `<!doctype html><html lang="en"${THEME}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>houndUI: ${esc(label)} runs</title><link rel="stylesheet" href="theme.css"></head><body><main class="answer">
-<h1>${esc(label)}: ${files.length} answers in the houndUI format</h1>
+  `<!doctype html><html lang="en"${THEME}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MorphScreen: ${esc(label)} runs</title><link rel="stylesheet" href="theme.css"></head><body><main class="answer">
+<h1>${esc(label)}: ${files.length} answers in the MorphScreen format</h1>
 <p>Each run is the model's real output for one of generative-ui-bench's briefs, rendered by the prototype HTML renderer. Plain HTML and CSS, no JavaScript. Sizes are the rendered answer without the shared stylesheet.</p>
 <div class="table"><table><thead><tr><th>Brief</th><th>Requirements</th><th>Run</th><th>Validator</th><th>Bytes</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
 </main></body></html>`,

@@ -4,7 +4,7 @@
 
 Ours ahead on 41, OpenUI ahead on 3, even on 1, not measured yet: 3.
 
-| Axis | houndUI | OpenUI | Ahead | How |
+| Axis | MorphScreen | OpenUI | Ahead | How |
 |---|---|---|---|---|
 | System prompt, tokens | 1,227 | 14,041 (chat library), 5,017 (benchmark's) | ours | o200k on the prompt each format's model sees |
 | Valid answers, Nemotron 3 Ultra, 46 briefs x 4 | 90.2% (166/184) | 81.0% (149/184) | ours | generative-ui-bench rules; ours prompt v09, OpenUI's benchmark prompt (its answers from the v05 run; its prompt didn't change) |

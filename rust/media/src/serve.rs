@@ -202,7 +202,7 @@ async fn tile(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<Socket
 
 /// Keeps the cache in bounds: photo lookups past their keep, tiles over a
 /// week old, photos unused for 60 days, then the least recently used photos
-/// until they fit in `max_bytes`. Run now and then (hmedia serve does, every
+/// until they fit in `max_bytes`. Run now and then (msmedia serve does, every
 /// six hours).
 pub fn prune(cache: &std::path::Path, max_bytes: u64) -> (usize, u64) {
     use std::time::{Duration, SystemTime};
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn prune_keeps_recent_photos_within_the_cap() {
-        let dir = std::env::temp_dir().join(format!("hmedia-prune-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("msmedia-prune-{}", std::process::id()));
         let img = dir.join("images");
         std::fs::create_dir_all(&img).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);

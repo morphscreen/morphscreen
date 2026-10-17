@@ -1,4 +1,4 @@
-// The core: the Rust parser over JNI (libhoundui, built by build-core.sh)
+// The core: the Rust parser over JNI (libmorphscreen, built by build-core.sh)
 // and the answer as a tree of observable nodes.
 plugins {
     kotlin("multiplatform")
@@ -21,12 +21,12 @@ kotlin {
     }
 }
 
-android("com.houndui.core")
+android("com.morphscreen.core")
 
 tasks.withType<Test>().configureEach {
     // The host build of the core, for tests on this machine.
     systemProperty("java.library.path", rootDir.resolve("../../rust/target.nosync/release").canonicalPath)
-    systemProperty("houndui.raw", rootDir.resolve("../../bench/raw").canonicalPath)
+    systemProperty("morphscreen.raw", rootDir.resolve("../../bench/raw").canonicalPath)
 }
 
 kotlin.sourceSets.findByName("androidMain")?.kotlin?.srcDir("src/jvmShared/kotlin")

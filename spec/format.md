@@ -1,4 +1,4 @@
-# houndUI format, v1.0-rc1
+# MorphScreen format, v1.0-rc1
 
 A response is Markdown with a small set of components written like JSX. Models
 already write both, so the format needs little teaching, and a half-written

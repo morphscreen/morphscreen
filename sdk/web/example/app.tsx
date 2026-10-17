@@ -41,7 +41,7 @@ Two shops nearby. <Badge tone="success">Open now</Badge>
 <Button ask="Show more picks">More</Button>
 `;
 
-const core = await loadCore("/dist/houndui.wasm");
+const core = await loadCore("/dist/morphscreen.wasm");
 (window as any).actions = [] as Action[];
 
 function App() {
