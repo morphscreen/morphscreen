@@ -315,7 +315,7 @@ fn main() {
             // The same catalog as the fuzzer (every pack), and the HTML too, since
             // a failure saved by the fuzzer may be a renderer panic.
             let text = fs::read_to_string(args.get(2).expect("file")).expect("read");
-            let cat = Catalog::build(&["data", "commerce", "scheduling", "media", "docs", "inputs", "device"], &[]).unwrap();
+            let cat = Catalog::build(&["data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive"], &[]).unwrap();
             let (whole, p) = parse_chunked(&cat, &text, &[usize::MAX]);
             let _ = morphscreen_core::html::render(&p);
             for sizes in [&[1usize][..], &[2], &[3], &[7]] {
@@ -352,7 +352,7 @@ fn main() {
                 }
             }
             // Every pack on, so their code (QR, TeX, pack HTML) is fuzzed too.
-            let cat = Catalog::build(&["data", "commerce", "scheduling", "media", "docs", "inputs", "device"], &[]).unwrap();
+            let cat = Catalog::build(&["data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive"], &[]).unwrap();
             let start = std::time::Instant::now();
             let mut rng = 0x9E3779B97F4A7C15u64 ^ std::process::id() as u64;
             let mut next = move || {
@@ -369,8 +369,13 @@ fn main() {
                 "<QR value=\"", "\" />", "<Math tex=\"\\frac{", "^{", "_{", "\\sqrt[", "\\", "<Code file=\"a\">", "</Code>", "<Diff>", "</Diff>", "<Calendar month=\"2026-13\">", "</Calendar>",
                 "| 2026-02-30 | x |\n", "<Gauge label=\"g\" value=\"", "<Embed src=\"https://youtu.be/", "<FileTree>", "- a/b/\n", "</FileTree>", "<Tree>", "- a > > b\n", "</Tree>", "</badge>",
                 "<Event title=\"e\" start=\"2026-10-20T18:00\" end=\"", "<Countdown label=\"c\" until=\"", "<AddToCalendar title=\"t\" start=\"", "</AddToCalendar>", "<Sparkline label=\"s\" values=\"1 | x | 3\" />",
+                "<Quiz title=\"q\">", "</Quiz>", "<Question text=\"q\" answer=\"B\" explain=\"e\">", "</Question>", "<Flashcards>", "</Flashcards>", "<Poll label=\"p\" options=\"A | B\" />",
+                "<Checklist name=\"c\">", "</Checklist>", "- [x] ", "<WhatIf>", "</WhatIf>", "<Slider label=\"Price\" min=\"0\" max=\"10\" value=\"", "<Result label=\"r\" unit=\"$\" value=\"",
+                "price * qty * (1 - discount / 100)", "max(", "round(", "^", "%", "-(", "1e308 * 1e308", "0 / 0", ")))",
             ];
             let (mut runs, mut fails) = (0u64, 0u64);
+            // A line every ten minutes: on a long run, a stuck input shows as the log going quiet.
+            let mut said = 0u64;
             fs::create_dir_all("fuzz-failures").ok();
             while start.elapsed().as_secs() < secs {
                 let base = &corpus[(next() % corpus.len() as u64) as usize];
@@ -407,13 +412,19 @@ fn main() {
                 let cat2 = cat.clone();
                 let t2 = text.clone();
                 let result = std::panic::catch_unwind(move || {
-                    let (whole, p) = parse_chunked(&cat2, &t2, &[usize::MAX]);
+                    let (whole, mut p) = parse_chunked(&cat2, &t2, &[usize::MAX]);
+                    let _ = morphscreen_core::html::render(&p);
+                    p.allow_images(Some("https://media.example"), &["cdn.example"]);
                     let _ = morphscreen_core::html::render(&p);
                     let _ = p.verdict(false, 3, true);
                     let (chunked, _) = parse_chunked(&cat2, &t2, &sizes);
                     whole == chunked
                 });
                 runs += 1;
+                if start.elapsed().as_secs() / 600 > said {
+                    said = start.elapsed().as_secs() / 600;
+                    eprintln!("{}s: {runs} mutated answers, {fails} failures", start.elapsed().as_secs());
+                }
                 if !matches!(result, Ok(true)) {
                     fails += 1;
                     // The chunk sizes go in the name: replay with mscore tree FILE --chunk 3,17,8,41.
