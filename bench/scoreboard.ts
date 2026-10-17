@@ -252,7 +252,7 @@ if (existsSync(devRaw)) {
 }
 
 // ---- Component packs: eight briefs per pack, each run with its pack ----
-const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs", "device"];
+const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive"];
 {
   let asked = 0, used = 0, total = 0, oValid = 0, tValid = 0, oTok = 0, tTok = 0;
   const per: string[] = [];
@@ -262,7 +262,7 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
     const cat = buildCatalog({ packs: [p] });
     const briefs = new Map(PACK_BRIEFS[p].map((b) => [b.name, b.needs]));
     const pairs = readdirSync(dir).map((f) => f.match(/^ours__(.+__r\d+)\.txt$/)?.[1]).filter((b): b is string => !!b && existsSync(join(dir, `openuichat__${b}.txt`))).sort();
-    let pv = 0;
+    let pv = 0, pt = 0;
     for (const b of pairs) {
       const o = readFileSync(join(dir, `ours__${b}.txt`), "utf8");
       const t = readFileSync(join(dir, `openuichat__${b}.txt`), "utf8");
@@ -270,6 +270,7 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
       oValid += +ok;
       pv += +ok;
       tValid += +(theirErrors(t) === 0);
+      pt += +(theirErrors(t) === 0);
       oTok += tokens(o);
       tTok += tokens(t);
       for (const c of briefs.get(b.split("__")[0]) ?? []) {
@@ -278,10 +279,10 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
       }
     }
     total += pairs.length;
-    if (pairs.length) per.push(`${p} ${pv}/${pairs.length}`);
+    if (pairs.length) per.push(`${p} ${pv}/${pairs.length} (OpenUI ${pt})`);
   }
   if (total) {
-    rows.push({ axis: `Valid answers, pack briefs (${total} answers, ${per.length} of 7 packs)`, ours: pct(oValid, total), openui: pct(tValid, total), winner: higher(oValid / total, tValid / total), how: `Nemotron 3 Ultra, the answers both formats have (up to 8 briefs x 2 per pack), ours with that pack, OpenUI with its chat library; ours by pack: ${per.join(", ")}; the pack component each brief calls for was used ${used} of ${asked} times` });
+    rows.push({ axis: `Valid answers, pack briefs (${total} answers, ${per.length} of ${packNamesAll.length} packs)`, ours: pct(oValid, total), openui: pct(tValid, total), winner: higher(oValid / total, tValid / total), how: `Nemotron 3 Ultra, the answers both formats have (up to 8 briefs x 2 per pack), ours with that pack, OpenUI with its chat library; ours by pack: ${per.join(", ")}; the pack component each brief calls for was used ${used} of ${asked} times` });
     rows.push({ axis: "Answer tokens, pack briefs (total)", ours: n(oTok), openui: n(tTok), winner: lower(oTok, tTok), how: "o200k on the answer text, same runs" });
   }
 }
@@ -305,6 +306,29 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
       openui: pct(share(t, (r) => r.complete), t.length),
       winner: higher(gv, share(t, (r) => r.complete) / t.length),
       how: `generative-ui-bench briefs, core v0.5 with and without every pack, the same repeats; ${unasked} of ${g.length} answers used a pack component (they can, the briefs don't need one); prompt ${n(tokens(systemPrompt(buildCatalog({ packs: packNamesAll }))))} tokens with every pack`,
+    });
+  }
+}
+
+// The interactive pack's gate (Q7): the regular briefs with it in the prompt,
+// against the same prompt version without it (v0.9), the same repeats.
+{
+  const gate = results("gate-interactive");
+  const base = results("nemotron-full-v09");
+  if (gate && base) {
+    const g = gate.filter((r) => r.fmt === "ours");
+    const keys = new Set(g.map(key));
+    const b = base.filter((r) => r.fmt === "ours" && keys.has(key(r)));
+    const t = base.filter((r) => r.fmt === "openui" && keys.has(key(r)));
+    const gateRaw = join(here, "raw", "gate-interactive");
+    const own = Object.keys(buildCatalog({ packs: ["interactive"] }).components).filter((c) => !defaultCatalog.components[c]);
+    const unasked = readdirSync(gateRaw).filter((f) => f.startsWith("ours__")).filter((f) => own.some((c) => new RegExp(`<${c}\\b`).test(readFileSync(join(gateRaw, f), "utf8")))).length;
+    rows.push({
+      axis: `Valid answers with the interactive pack in the prompt, ${g.length} regular answers`,
+      ours: `${pct(share(g, (r) => r.complete), g.length)} (${pct(share(b, (r) => r.complete), b.length)} without it)`,
+      openui: pct(share(t, (r) => r.complete), t.length),
+      winner: higher(share(g, (r) => r.complete) / g.length, share(t, (r) => r.complete) / t.length),
+      how: `generative-ui-bench briefs, prompt v0.9 with and without the interactive pack, the same repeats; ${unasked} of ${g.length} answers used an interactive component (they can, the briefs don't need one)`,
     });
   }
 }
