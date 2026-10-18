@@ -3,7 +3,7 @@
 //! (C) or copies out (WASM); errors come back as NULL / 0 with a message from
 //! `ms_last_error`.
 
-use morphscreen_core::{html, json, prompt, Catalog, Parser};
+use morphscreen_core::{action, agui, html, json, prompt, Catalog, Parser};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -104,6 +104,77 @@ impl Session {
         s.push_str("]}");
         s
     }
+}
+
+/// One conversation with an AG-UI agent (the core's agui::Client). Every
+/// platform drives it the same way: bytes of the response in with `feed`,
+/// the rest through `call` by name, JSON both ways.
+pub struct Agent {
+    c: agui::Client,
+}
+
+fn parse_or(s: &str, empty: json::Value) -> Result<json::Value, String> {
+    if s.trim().is_empty() {
+        Ok(empty)
+    } else {
+        json::parse(s)
+    }
+}
+
+impl Agent {
+    pub fn new() -> Agent {
+        Agent { c: agui::Client::new() }
+    }
+
+    /// Response bytes in; the updates they made, one JSON object per line.
+    pub fn feed(&mut self, bytes: &[u8]) -> String {
+        self.c.feed(bytes);
+        self.c.take()
+    }
+
+    /// Everything else, by name:
+    ///   event JSON                 one event (an app's own transport); updates
+    ///   close                      the response ended; updates
+    ///   add MESSAGE                the reader's or a tool's message; updates
+    ///   input THREAD RUN [EXTRA]   the next run's request body
+    ///   load MESSAGES [STATE]      a saved conversation; updates
+    ///   messages / state           JSON
+    ///   setState JSON
+    ///   components MESSAGE         its components' state, by node
+    ///   setComponent MESSAGE NODE JSON
+    pub fn call(&mut self, op: &str, a: &str, b: &str, c: &str) -> Result<String, String> {
+        let c_ = &mut self.c;
+        match op {
+            "event" => c_.event(a),
+            "close" => c_.close(),
+            "add" => c_.add(json::parse(a)?)?,
+            "input" => return c_.input(a, b, if c.trim().is_empty() { None } else { Some(json::parse(c)?) }),
+            "load" => c_.load(parse_or(a, json::Value::Arr(Vec::new()))?, if b.trim().is_empty() { None } else { Some(json::parse(b)?) })?,
+            "messages" => return Ok(json::to_string(&json::Value::Arr(c_.messages().to_vec()))),
+            "state" => return Ok(json::to_string(c_.state())),
+            "setState" => c_.set_state(json::parse(a)?),
+            "components" => return Ok(json::to_string(&c_.components(a))),
+            "setComponent" => {
+                if !c_.set_component(a, b, json::parse(c)?) {
+                    return Err("the shared state isn't an object, so the component's state has nowhere to go".into());
+                }
+            }
+            _ => return Err(format!("no such call: {op}")),
+        }
+        Ok(c_.take())
+    }
+}
+
+impl Default for Agent {
+    fn default() -> Self {
+        Agent::new()
+    }
+}
+
+/// The user message an action starts (spec/format.md, "Actions"), or "" for
+/// one that starts no turn.
+pub fn action_message(a: &str) -> Result<String, String> {
+    Ok(action::message(&json::parse(a)?).unwrap_or_default())
 }
 
 pub fn system_prompt(packs: &str, custom: &str) -> Result<String, String> {
@@ -245,6 +316,46 @@ mod c {
         out(morphscreen_core::tree::inline_json(arg(text)))
     }
 
+    /// A conversation with an AG-UI agent.
+    #[no_mangle]
+    pub extern "C" fn ms_agent_new() -> *mut Agent {
+        Box::into_raw(Box::new(Agent::new()))
+    }
+
+    /// Bytes of the agent's response; returns the updates (JSON lines).
+    #[no_mangle]
+    pub extern "C" fn ms_agent_feed(a: *mut Agent, bytes: *const u8, len: usize) -> *mut c_char {
+        match unsafe { a.as_mut() } {
+            Some(a) if !bytes.is_null() || len == 0 => {
+                let b = if len == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(bytes, len) } };
+                guard(|| Ok(out(a.feed(b))), std::ptr::null_mut())
+            }
+            _ => std::ptr::null_mut(),
+        }
+    }
+
+    /// Any other call by name (Agent::call); NULL on failure, with ms_last_error.
+    #[no_mangle]
+    pub extern "C" fn ms_agent_call(a: *mut Agent, op: *const c_char, x: *const c_char, y: *const c_char, z: *const c_char) -> *mut c_char {
+        match unsafe { a.as_mut() } {
+            Some(a) => guard(|| a.call(arg(op), arg(x), arg(y), arg(z)).map(out), std::ptr::null_mut()),
+            None => std::ptr::null_mut(),
+        }
+    }
+
+    #[no_mangle]
+    pub extern "C" fn ms_agent_free(a: *mut Agent) {
+        if !a.is_null() {
+            drop(unsafe { Box::from_raw(a) });
+        }
+    }
+
+    /// An action's user message ("" when it starts no turn).
+    #[no_mangle]
+    pub extern "C" fn ms_action_message(action: *const c_char) -> *mut c_char {
+        guard(|| action_message(arg(action)).map(out), std::ptr::null_mut())
+    }
+
     /// The message of the last failure on this thread.
     #[no_mangle]
     pub extern "C" fn ms_last_error() -> *mut c_char {
@@ -381,6 +492,55 @@ mod wasm {
     #[no_mangle]
     pub extern "C" fn ms_error() -> *const u8 {
         out(LAST_ERROR.with(|l| l.borrow().clone()))
+    }
+
+    #[no_mangle]
+    #[cfg(feature = "agent")]
+    pub extern "C" fn ms_agent_new() -> *mut Agent {
+        Box::into_raw(Box::new(Agent::new()))
+    }
+
+    #[no_mangle]
+    #[cfg(feature = "agent")]
+    pub extern "C" fn ms_agent_feed(a: *mut Agent, ptr: *const u8, len: usize) -> *const u8 {
+        let bytes = if ptr.is_null() || len == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(ptr, len) } };
+        out(unsafe { a.as_mut() }.map(|a| a.feed(bytes)).unwrap_or_default())
+    }
+
+    /// `args`: the call's name and up to three arguments, joined by NUL.
+    #[no_mangle]
+    #[cfg(feature = "agent")]
+    pub extern "C" fn ms_agent_call(a: *mut Agent, ptr: *const u8, len: usize) -> *const u8 {
+        let all = arg(ptr, len);
+        let mut it = all.split('\0');
+        let (op, x, y, z) = (it.next().unwrap_or(""), it.next().unwrap_or(""), it.next().unwrap_or(""), it.next().unwrap_or(""));
+        match unsafe { a.as_mut() }.ok_or_else(|| "closed agent".to_string()).and_then(|a| a.call(op, x, y, z)) {
+            Ok(s) => out(s),
+            Err(e) => {
+                set_error(e);
+                std::ptr::null()
+            }
+        }
+    }
+
+    #[no_mangle]
+    #[cfg(feature = "agent")]
+    pub extern "C" fn ms_agent_free(a: *mut Agent) {
+        if !a.is_null() {
+            drop(unsafe { Box::from_raw(a) });
+        }
+    }
+
+    #[no_mangle]
+    #[cfg(feature = "agent")]
+    pub extern "C" fn ms_action_message(ptr: *const u8, len: usize) -> *const u8 {
+        match action_message(&arg(ptr, len)) {
+            Ok(s) => out(s),
+            Err(e) => {
+                set_error(e);
+                std::ptr::null()
+            }
+        }
     }
 }
 
@@ -528,6 +688,43 @@ mod jni {
     #[no_mangle]
     pub unsafe extern "system" fn Java_com_morphscreen_core_Native_parseInline(env: Env, _: Obj, t: Obj) -> Obj {
         array(env, &morphscreen_core::tree::inline_json(&text(env, t)))
+    }
+
+    fn agent<'a>(h: i64) -> Result<&'a mut Agent, String> {
+        if h == 0 {
+            return Err("closed agent".into());
+        }
+        Ok(unsafe { &mut *(h as *mut Agent) })
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_agentNew(_: Env, _: Obj) -> i64 {
+        Box::into_raw(Box::new(Agent::new())) as i64
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_agentFeed(env: Env, _: Obj, h: i64, chunk: Obj) -> Obj {
+        let b = bytes(env, chunk);
+        guard(|| agent(h).map(|a| Some(a.feed(&b))), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_agentCall(env: Env, _: Obj, h: i64, op: Obj, x: Obj, y: Obj, z: Obj) -> Obj {
+        let (op, x, y, z) = (text(env, op), text(env, x), text(env, y), text(env, z));
+        guard(|| agent(h).and_then(|a| a.call(&op, &x, &y, &z)).map(Some), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_agentFree(_: Env, _: Obj, h: i64) {
+        if h != 0 {
+            drop(Box::from_raw(h as *mut Agent));
+        }
+    }
+
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_actionMessage(env: Env, _: Obj, a: Obj) -> Obj {
+        let a = text(env, a);
+        guard(|| action_message(&a).map(Some), None).map_or(std::ptr::null_mut(), |o| array(env, &o))
     }
 
     #[no_mangle]

@@ -7,8 +7,9 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum Value {
+    #[default]
     Null,
     Bool(bool),
     Num(f64),
@@ -47,6 +48,30 @@ impl Value {
             Value::Bool(b) => Some(*b),
             _ => None,
         }
+    }
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
+        match self {
+            Value::Obj(kv) => kv.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+    /// Sets a member of an object, in place if it's there, last if not.
+    pub fn set(&mut self, key: &str, v: Value) {
+        if let Value::Obj(kv) = self {
+            match kv.iter_mut().find(|(k, _)| k == key) {
+                Some((_, x)) => *x = v,
+                None => kv.push((key.to_string(), v)),
+            }
+        }
+    }
+    pub fn remove(&mut self, key: &str) -> Option<Value> {
+        match self {
+            Value::Obj(kv) => kv.iter().position(|(k, _)| k == key).map(|i| kv.remove(i).1),
+            _ => None,
+        }
+    }
+    pub fn str(&self, key: &str) -> Option<&str> {
+        self.get(key).and_then(|v| v.as_str())
     }
 }
 

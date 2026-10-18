@@ -36,6 +36,22 @@ char *ms_prompt(const char *packs, const char *custom);
 /* Inline text (a table cell, a list item) parsed into spans, as JSON. */
 char *ms_inline(const char *text);
 
+/* A conversation with an AG-UI agent (protocol 1.0). Feed it the bytes of
+ * each response (Server-Sent Events) as they arrive; it returns the updates
+ * they made, one JSON object per line (rust/core/src/agui.rs lists them). */
+typedef struct MsAgent MsAgent;
+MsAgent *ms_agent_new(void);
+char *ms_agent_feed(MsAgent *a, const uint8_t *bytes, size_t len);
+/* Everything else by name, JSON both ways: "event" JSON, "close", "add"
+ * MESSAGE, "input" THREAD RUN EXTRA, "load" MESSAGES STATE, "messages",
+ * "state", "setState" JSON, "components" MESSAGE, "setComponent" MESSAGE
+ * NODE JSON. Unused arguments may be NULL. NULL on failure. */
+char *ms_agent_call(MsAgent *a, const char *op, const char *x, const char *y, const char *z);
+void ms_agent_free(MsAgent *a);
+
+/* The user message an action (JSON) starts, or "" when it starts none. */
+char *ms_action_message(const char *action);
+
 char *ms_last_error(void);
 void ms_string_free(char *s);
 

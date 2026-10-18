@@ -14,5 +14,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 morphscreen-core = { path = "../core" }
 
 [features]
+default = ["agent"]
+# The AG-UI client (morphscreen_core::agui) in the WASM exports; the web SDK
+# builds without it too, for pages that don't talk to an agent.
+agent = []
 # JNI exports for the Kotlin SDK (sdk/android): com.morphscreen.core.Native.
 jni = []

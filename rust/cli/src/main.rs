@@ -6,6 +6,8 @@
 //!   mscore html FILE [--packs a,b] [--media URL] [--image-hosts a,b]
 //!                                               the page; pictures load only from those
 //!   mscore conformance DIR...                    every split gives the same tree
+//!   mscore agui FILE [--piece N]                  the answer as an AG-UI 1.0 stream (SSE)
+//!   mscore agui-read FILE                         an AG-UI stream (SSE) read by the core's client: its updates
 
 use morphscreen_core::{Catalog, Parser};
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -102,6 +104,25 @@ fn main() {
             } else {
                 print!("{}", morphscreen_core::prompt::system_prompt(&cat));
             }
+        }
+        "agui" => {
+            let text = fs::read_to_string(args.get(2).expect("file")).expect("read");
+            let piece = flag(&args, "--piece").and_then(|p| p.parse().ok()).unwrap_or(24);
+            print!("{}", morphscreen_core::agui::emit::answer("thread-1", "run-1", "msg-1", &text, piece));
+        }
+        "agui-read" => {
+            let path = args.get(2).unwrap_or_else(|| {
+                eprintln!("mscore agui-read FILE");
+                exit(2)
+            });
+            let bytes = fs::read(path).unwrap_or_else(|e| {
+                eprintln!("{path}: {e}");
+                exit(1)
+            });
+            let mut c = morphscreen_core::agui::Client::new();
+            c.feed(&bytes);
+            c.close();
+            print!("{}", c.take());
         }
         "html" => {
             let file = args.get(2).expect("file");
