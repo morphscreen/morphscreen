@@ -1,5 +1,7 @@
 // Forms: every field writes its value, typed as spec/format.md says, into the
-// form it's in; a Button inside the form submits them.
+// form it's in; a Button inside the form submits them. What's typed so far is
+// also the form's state {fields: {name: value}} in the answer's component
+// store, so an agent can fill a form in.
 
 package com.morphscreen.ui
 
@@ -52,13 +54,63 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.morphscreen.core.ComponentStore
+import com.morphscreen.core.get
+import com.morphscreen.core.stateOf
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import com.morphscreen.core.UINode
 
 /** The values of one form's fields, by key. */
-class FormState internal constructor(val node: UINode) {
+class FormState internal constructor(val node: UINode, private val store: ComponentStore? = null) {
     val values = mutableStateMapOf<String, FieldValue>()
 
+    init {
+        load(store?.get(node.id))
+    }
+
+    /** The reader typed: kept, and reported as the form's state. */
+    fun set(key: String, v: FieldValue) {
+        if (values[key] == v) return
+        values[key] = v
+        store?.set(node.id, stateOf("fields" to JsonObject(values.mapNotNull { (k, x) -> x.state?.let { k to it } }.toMap())))
+    }
+
+    /** A field's starting value: kept, not reported. */
+    fun seed(key: String, v: FieldValue) {
+        if (key !in values) values[key] = v
+    }
+
+    /** Fields set from outside (an agent's state). */
+    fun load(state: JsonElement?) {
+        val fields = state["fields"] as? JsonObject ?: return
+        for ((k, v) in fields) fieldValue(v)?.let { if (values[k] != it) values[k] = it }
+    }
+
     fun submit(button: String): Action = Action.Submit(node.id, node.attr("name") ?: "", button, values.toMap())
+}
+
+/** A field as state; uploads, places and drawings stay on the device. */
+internal val FieldValue.state: JsonElement?
+    get() = when (this) {
+        is FieldValue.Text -> JsonPrimitive(value)
+        is FieldValue.Number -> JsonPrimitive(value)
+        is FieldValue.Bool -> JsonPrimitive(value)
+        is FieldValue.Items -> JsonArray(values.map { JsonPrimitive(it) })
+        else -> null
+    }
+
+internal fun fieldValue(v: JsonElement): FieldValue? = when {
+    v is JsonArray -> FieldValue.Items(v.mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
+    v is JsonPrimitive && v.isString -> FieldValue.Text(v.content)
+    v is JsonPrimitive && v.booleanOrNull != null -> FieldValue.Bool(v.booleanOrNull!!)
+    v is JsonPrimitive && v.doubleOrNull != null -> FieldValue.Number(v.doubleOrNull!!)
+    else -> null
 }
 
 internal val LocalForm = staticCompositionLocalOf<FormState?> { null }
@@ -85,7 +137,11 @@ fun options(v: String?): List<String> = (v ?: "").split('|').map { it.trim() }.f
 
 @Composable
 internal fun FormView(node: UINode) {
-    val state = remember(node.id) { FormState(node) }
+    val store = LocalComponents.current
+    val state = remember(node.id) { FormState(node, store) }
+    // State set from outside fills the fields in.
+    val outside = store[node.id]
+    LaunchedEffect(outside) { state.load(outside) }
     CompositionLocalProvider(LocalForm provides state) { Children(node.children) }
 }
 
@@ -138,13 +194,20 @@ internal fun FieldView(node: UINode) {
     val hint = node.attr("hint")
     val required = node.flag("required")
     val c = colors
+    // A field outside any form keeps its own value.
+    var own by remember(node.id) { mutableStateOf<FieldValue?>(null) }
+    val value = form?.values?.get(key) ?: own
     fun set(v: FieldValue) {
-        form?.values?.set(key, v)
+        if (form != null) form.set(key, v) else own = v
     }
+    fun seed(v: FieldValue) {
+        if (form != null) form.seed(key, v) else if (own == null) own = v
+    }
+    val str = (value as? FieldValue.Text)?.value ?: ""
     when (node.type) {
         "Input", "TextArea" -> {
-            var text by rememberSaveable(node.id) { mutableStateOf(node.attr("value") ?: "") }
-            LaunchedEffect(node.id) { if (text.isNotEmpty()) set(FieldValue.Text(text)) }
+            LaunchedEffect(node.id) { node.attr("value")?.takeIf { it.isNotEmpty() }?.let { seed(FieldValue.Text(it)) } }
+            val text = str
             val kind = node.attr("type")
             val keyboard = KeyboardOptions(
                 keyboardType = when (kind) {
@@ -158,11 +221,12 @@ internal fun FieldView(node: UINode) {
                 capitalization = if (kind == "email" || kind == "url") KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
             )
             Labeled(label, hint, required) {
-                TextInput(text, { text = it; set(FieldValue.Text(it)) }, node.attr("placeholder") ?: "", if (node.type == "TextArea") node.attr("rows")?.toIntOrNull() ?: 3 else 1, keyboard)
+                TextInput(text, { set(FieldValue.Text(it)) }, node.attr("placeholder") ?: "", if (node.type == "TextArea") node.attr("rows")?.toIntOrNull() ?: 3 else 1, keyboard)
             }
         }
         "Select" -> {
-            var value by rememberSaveable(node.id) { mutableStateOf(node.attr("value") ?: "") }
+            LaunchedEffect(node.id) { node.attr("value")?.takeIf { it.isNotEmpty() }?.let { seed(FieldValue.Text(it)) } }
+            val value = str
             var open by remember { mutableStateOf(false) }
             Labeled(label, hint, required) {
                 Box {
@@ -175,14 +239,15 @@ internal fun FieldView(node: UINode) {
                     }
                     DropdownMenu(open, { open = false }, containerColor = c.surface) {
                         for (o in options(node.attr("options"))) {
-                            DropdownMenuItem(text = { Text(o, style = Type.body.copy(color = c.ink)) }, onClick = { value = o; open = false; set(FieldValue.Text(o)) })
+                            DropdownMenuItem(text = { Text(o, style = Type.body.copy(color = c.ink)) }, onClick = { open = false; set(FieldValue.Text(o)) })
                         }
                     }
                 }
             }
         }
         "Date" -> {
-            var value by rememberSaveable(node.id) { mutableStateOf(node.attr("value") ?: "") }
+            LaunchedEffect(node.id) { node.attr("value")?.takeIf { it.isNotEmpty() }?.let { seed(FieldValue.Text(it)) } }
+            val value = str
             var picking by remember { mutableStateOf(false) }
             Labeled(label, hint, required) {
                 FieldBox(Modifier.clickable(role = Role.Button) { picking = true }) {
@@ -195,7 +260,7 @@ internal fun FieldView(node: UINode) {
                     onDismissRequest = { picking = false },
                     confirmButton = {
                         TextButton({
-                            state.selectedDateMillis?.let { value = isoDate(it); set(FieldValue.Text(value)) }
+                            state.selectedDateMillis?.let { set(FieldValue.Text(isoDate(it))) }
                             picking = false
                         }) { Text("Done") }
                     },
@@ -206,12 +271,13 @@ internal fun FieldView(node: UINode) {
             val lo = node.attr("min")?.toFloatOrNull() ?: 0f
             val hi = node.attr("max")?.toFloatOrNull() ?: 100f
             val step = node.attr("step")?.toFloatOrNull() ?: 1f
-            var v by rememberSaveable(node.id) { mutableFloatStateOf((node.attr("value")?.toFloatOrNull() ?: lo).coerceIn(lo, maxOf(lo, hi))) }
+            LaunchedEffect(node.id) { seed(FieldValue.Number((node.attr("value")?.toFloatOrNull() ?: lo).coerceIn(lo, maxOf(lo, hi)).toDouble())) }
+            val v = ((value as? FieldValue.Number)?.value?.toFloat() ?: lo).coerceIn(lo, maxOf(lo, hi))
             Labeled(label, hint) {
                 if (hi > lo) {
                     val steps = if (step > 0) (((hi - lo) / step).toInt() - 1).coerceIn(0, 200) else 0
                     Slider(
-                        v, { v = it; set(FieldValue.Number(it.toDouble())) }, valueRange = lo..hi, steps = if ((hi - lo) / step <= 201) steps else 0,
+                        v, { set(FieldValue.Number(it.toDouble())) }, valueRange = lo..hi, steps = if ((hi - lo) / step <= 201) steps else 0,
                         colors = SliderDefaults.colors(thumbColor = c.ink, activeTrackColor = c.ink, inactiveTrackColor = c.line2, activeTickColor = c.ink, inactiveTickColor = c.line2),
                     )
                     Row(Modifier.fillMaxWidth()) {
@@ -226,14 +292,15 @@ internal fun FieldView(node: UINode) {
         }
         "Checkboxes" -> {
             val opts = options(node.attr("options"))
-            var chosen by rememberSaveable(node.id) { mutableStateOf(options(node.attr("value")).toSet()) }
+            LaunchedEffect(node.id) { options(node.attr("value")).takeIf { it.isNotEmpty() }?.let { seed(FieldValue.Items(it)) } }
+            val chosen = ((value as? FieldValue.Items)?.values ?: emptyList()).toSet()
             Labeled(label, hint, required) {
                 Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                     for (o in opts) {
                         Row(
                             Modifier.clickable(role = Role.Checkbox) {
-                                chosen = if (o in chosen) chosen - o else chosen + o
-                                set(FieldValue.Items(opts.filter { it in chosen }))
+                                val now = if (o in chosen) chosen - o else chosen + o
+                                set(FieldValue.Items(opts.filter { it in now }))
                             },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -246,12 +313,13 @@ internal fun FieldView(node: UINode) {
             }
         }
         "Radio" -> {
-            var value by rememberSaveable(node.id) { mutableStateOf(node.attr("value") ?: "") }
+            LaunchedEffect(node.id) { node.attr("value")?.takeIf { it.isNotEmpty() }?.let { seed(FieldValue.Text(it)) } }
+            val value = str
             Labeled(label, hint, required) {
                 Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                     for (o in options(node.attr("options"))) {
                         Row(
-                            Modifier.clickable(role = Role.RadioButton) { value = o; set(FieldValue.Text(o)) },
+                            Modifier.clickable(role = Role.RadioButton) { set(FieldValue.Text(o)) },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp),
                         ) {
@@ -265,10 +333,11 @@ internal fun FieldView(node: UINode) {
             }
         }
         "Switch" -> {
-            var on by rememberSaveable(node.id) { mutableStateOf(node.flag("value")) }
+            LaunchedEffect(node.id) { seed(FieldValue.Bool(node.flag("value"))) }
+            val on = (value as? FieldValue.Bool)?.value ?: node.flag("value")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Txt(label, Type.body, Modifier.weight(1f))
-                Switch(on, { on = it; set(FieldValue.Bool(it)) }, colors = SwitchDefaults.colors(checkedTrackColor = c.ink, checkedThumbColor = c.surface, uncheckedTrackColor = c.line, uncheckedBorderColor = c.line2, uncheckedThumbColor = c.ink3))
+                Switch(on, { set(FieldValue.Bool(it)) }, colors = SwitchDefaults.colors(checkedTrackColor = c.ink, checkedThumbColor = c.surface, uncheckedTrackColor = c.line, uncheckedBorderColor = c.line2, uncheckedThumbColor = c.ink3))
             }
         }
     }

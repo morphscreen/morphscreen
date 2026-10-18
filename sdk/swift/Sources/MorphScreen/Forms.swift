@@ -1,5 +1,7 @@
 // Forms: every field writes its value, typed as spec/format.md says, into
-// the form it's in; a Button inside the form submits them.
+// the form it's in; a Button inside the form submits them. What's typed so
+// far is also the form's state {fields: {name: value}} in the answer's
+// component store, so an agent can fill a form in.
 
 import Observation
 import SwiftUI
@@ -8,8 +10,32 @@ import SwiftUI
 public final class FormState {
     let node: UINode
     var values: [String: FieldValue] = [:]
+    @ObservationIgnored weak var store: ComponentStore?
 
-    init(node: UINode) { self.node = node }
+    init(node: UINode, store: ComponentStore? = nil) {
+        self.node = node
+        self.store = store
+        load(store?[node.id])
+    }
+
+    /// The reader typed: kept, and reported as the form's state.
+    func set(_ key: String, _ v: FieldValue) {
+        guard values[key] != v else { return }
+        values[key] = v
+        store?.set(node.id, .object(["fields": .object(values.compactMapValues(\.state))]))
+    }
+
+    /// A field's starting value: kept, not reported.
+    func seed(_ key: String, _ v: FieldValue) {
+        if values[key] == nil { values[key] = v }
+    }
+
+    /// Fields set from outside (an agent's state).
+    func load(_ state: JSONValue?) {
+        for (k, v) in state?["fields"]?.object ?? [:] {
+            if let f = FieldValue(state: v), values[k] != f { values[k] = f }
+        }
+    }
 
     func submit(button: String) -> Action {
         .submit(node: node.id, form: node.attr("name") ?? "", button: button, fields: values)
@@ -39,12 +65,14 @@ func options(_ v: String?) -> [String] {
 
 struct FormView: View {
     let node: UINode
+    @Environment(ComponentStore.self) private var store
     @State private var state: FormState?
 
     var body: some View {
         Children(nodes: node.children)
-            .environment(state ?? FormState(node: node))
-            .onAppear { if state == nil { state = FormState(node: node) } }
+            .environment(state ?? FormState(node: node, store: store))
+            .onAppear { if state == nil { state = FormState(node: node, store: store) } }
+            .onChange(of: store[node.id]) { state?.load(store[node.id]) }
     }
 }
 
@@ -79,15 +107,30 @@ struct FieldStyle: ViewModifier {
 struct FieldView: View {
     let node: UINode
     @Environment(FormState.self) private var form: FormState?
-    @State private var text = ""
-    @State private var number = 0.0
-    @State private var on = false
-    @State private var chosen: Set<String> = []
-    @State private var date = Date()
+    /// A field outside any form keeps its own value.
+    @State private var own: FieldValue?
 
     private var key: String { fieldName(node) }
+    private var value: FieldValue? { form?.values[key] ?? own }
 
-    private func set(_ v: FieldValue) { form?.values[key] = v }
+    private func set(_ v: FieldValue) {
+        if let form { form.set(key, v) } else { own = v }
+    }
+
+    private func seed(_ v: FieldValue) {
+        if let form { form.seed(key, v) } else if own == nil { own = v }
+    }
+
+    private var text: Binding<String> {
+        Binding(get: { if case let .text(t) = value { return t }; return "" }, set: { set(.text($0)) })
+    }
+    private var on: Binding<Bool> {
+        Binding(get: { if case let .bool(b) = value { return b }; return false }, set: { set(.bool($0)) })
+    }
+    private var chosen: Set<String> {
+        if case let .list(l) = value { return Set(l) }
+        return []
+    }
 
     var body: some View {
         let label = node.attr("label") ?? ""
@@ -97,7 +140,7 @@ struct FieldView: View {
             switch node.type {
             case "Input":
                 Labeled(label: label, hint: hint, required: required) {
-                    TextField(node.attr("placeholder") ?? "", text: $text)
+                    TextField(node.attr("placeholder") ?? "", text: text)
                         .textFieldStyle(.plain)
                         .modifier(FieldStyle())
                         #if os(iOS)
@@ -105,39 +148,38 @@ struct FieldView: View {
                         .textInputAutocapitalization(node.attr("type") == "email" || node.attr("type") == "url" ? .never : .sentences)
                         #endif
                 }
-                .onChange(of: text) { set(.text(text)) }
-                .onAppear { text = node.attr("value") ?? ""; if !text.isEmpty { set(.text(text)) } }
+                .onAppear { if let v = node.attr("value"), !v.isEmpty { seed(.text(v)) } }
             case "TextArea":
                 Labeled(label: label, hint: hint, required: required) {
-                    TextField(node.attr("placeholder") ?? "", text: $text, axis: .vertical)
+                    TextField(node.attr("placeholder") ?? "", text: text, axis: .vertical)
                         .lineLimit(Int(node.attr("rows") ?? "3") ?? 3, reservesSpace: true)
                         .textFieldStyle(.plain)
                         .padding(.vertical, Tokens.s2)
                         .modifier(FieldStyle())
                 }
-                .onChange(of: text) { set(.text(text)) }
-                .onAppear { text = node.attr("value") ?? "" }
+                .onAppear { if let v = node.attr("value"), !v.isEmpty { seed(.text(v)) } }
             case "Select":
                 Labeled(label: label, hint: hint, required: required) {
-                    Picker(node.attr("placeholder") ?? label, selection: $text) {
+                    Picker(node.attr("placeholder") ?? label, selection: text) {
                         if let p = node.attr("placeholder") { Text(p).tag("") }
                         ForEach(options(node.attr("options")), id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden()
                     .tint(Theme.ink)
                 }
-                .onChange(of: text) { set(.text(text)) }
-                .onAppear { text = node.attr("value") ?? "" }
+                .onAppear { if let v = node.attr("value"), !v.isEmpty { seed(.text(v)) } }
             case "Date":
                 Labeled(label: label, hint: hint, required: required) {
-                    DatePicker("", selection: $date, displayedComponents: .date).labelsHidden()
+                    DatePicker("", selection: Binding(get: {
+                        if case let .text(t) = value, let d = ISO8601DateFormatter.date(t) { return d }
+                        return Date()
+                    }, set: { set(.text(ISO8601DateFormatter.string(from: $0, timeZone: .current, formatOptions: [.withFullDate]))) }), displayedComponents: .date).labelsHidden()
                 }
-                .onChange(of: date) { set(.text(ISO8601DateFormatter.string(from: date, timeZone: .current, formatOptions: [.withFullDate]))) }
             case "Slider":
                 let lo = Double(node.attr("min") ?? "0") ?? 0, hi = Double(node.attr("max") ?? "100") ?? 100
                 Labeled(label: label, hint: hint) {
                     if hi > lo {
-                        Slider(value: $number, in: lo...hi, step: max(Double(node.attr("step") ?? "1") ?? 1, (hi - lo) / 10_000))
+                        Slider(value: Binding(get: { if case let .number(n) = value { return min(max(n, lo), hi) }; return lo }, set: { set(.number($0)) }), in: lo...hi, step: max(Double(node.attr("step") ?? "1") ?? 1, (hi - lo) / 10_000))
                             .tint(Theme.ink)
                         HStack { Text(node.attr("min") ?? ""); Spacer(); Text(node.attr("max") ?? "") }
                             .font(.caption).foregroundColor(Theme.ink3).monospacedDigit()
@@ -145,35 +187,35 @@ struct FieldView: View {
                         Slider(value: .constant(0), in: 0...1).disabled(true)
                     }
                 }
-                .onChange(of: number) { set(.number(number)) }
-                .onAppear { number = min(max(Double(node.attr("value") ?? "") ?? lo, lo), max(hi, lo)) }
+                .onAppear { seed(.number(min(max(Double(node.attr("value") ?? "") ?? lo, lo), max(hi, lo)))) }
             case "Checkboxes":
                 Labeled(label: label, hint: hint, required: required) {
                     ForEach(options(node.attr("options")), id: \.self) { o in
-                        Toggle(o, isOn: Binding(get: { chosen.contains(o) }, set: { if $0 { chosen.insert(o) } else { chosen.remove(o) } }))
+                        Toggle(o, isOn: Binding(get: { chosen.contains(o) }, set: { on in
+                            var c = chosen
+                            if on { c.insert(o) } else { c.remove(o) }
+                            set(.list(options(node.attr("options")).filter(c.contains)))
+                        }))
                             .toggleStyle(CheckboxStyle())
                     }
                 }
-                .onChange(of: chosen) { set(.list(options(node.attr("options")).filter(chosen.contains))) }
-                .onAppear { chosen = Set(options(node.attr("value"))) }
+                .onAppear { let v = options(node.attr("value")); if !v.isEmpty { seed(.list(v)) } }
             case "Radio":
                 Labeled(label: label, hint: hint, required: required) {
                     ForEach(options(node.attr("options")), id: \.self) { o in
-                        Button { text = o } label: {
+                        Button { set(.text(o)) } label: {
                             HStack(spacing: 9) {
-                                Image(systemName: text == o ? "largecircle.fill.circle" : "circle").foregroundColor(text == o ? Theme.ink : Theme.ink3)
+                                Image(systemName: text.wrappedValue == o ? "largecircle.fill.circle" : "circle").foregroundColor(text.wrappedValue == o ? Theme.ink : Theme.ink3)
                                 Text(o)
                             }
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .onChange(of: text) { set(.text(text)) }
-                .onAppear { text = node.attr("value") ?? "" }
+                .onAppear { if let v = node.attr("value"), !v.isEmpty { seed(.text(v)) } }
             case "Switch":
-                Toggle(label, isOn: $on).tint(Theme.ink)
-                    .onChange(of: on) { set(.bool(on)) }
-                    .onAppear { on = node.flag("value") }
+                Toggle(label, isOn: on).tint(Theme.ink)
+                    .onAppear { seed(.bool(node.flag("value"))) }
             default:
                 EmptyView()
             }
@@ -202,5 +244,15 @@ struct CheckboxStyle: ToggleStyle {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension ISO8601DateFormatter {
+    /// A date written as yyyy-MM-dd.
+    static func date(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withFullDate]
+        f.timeZone = .current
+        return f.date(from: s)
     }
 }

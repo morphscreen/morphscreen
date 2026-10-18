@@ -87,6 +87,7 @@ public struct AnswerView: View {
             .environment(\.morphAction, onAction)
             .environment(\.morphCustom, components)
             .environment(\.morphMedia, media)
+            .environment(answer.components)
             .foregroundColor(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

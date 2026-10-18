@@ -42,5 +42,7 @@ kotlin.sourceSets.findByName("androidMain")?.dependencies {
 
 tasks.withType<Test>().configureEach {
     systemProperty("java.library.path", rootDir.resolve("../../rust/target.nosync/release").canonicalPath)
+    // A running examples/langgraph agent, for AgentTest's live test.
+    systemProperty("agentUrl", System.getenv("AGENT_URL") ?: "")
     systemProperty("morphscreen.raw", rootDir.resolve("../../bench/raw").canonicalPath)
 }

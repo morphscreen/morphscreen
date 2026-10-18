@@ -9,7 +9,8 @@ import { keepIds, withPair } from "./text";
 import { fadeIn, rise } from "./motion";
 import type { Attrs, Op, Session, Span } from "./core";
 import { enhance } from "./device";
-import { serialize, type Action } from "./actions";
+import { enhanceInteractive } from "./interactive";
+import { fieldState, fill, serialize, type Action } from "./actions";
 import { allowedImage, guardImages, imageTile, type MediaOptions } from "./media";
 
 /** Mounts an app's own component into `el`; may return a cleanup. */
@@ -22,6 +23,11 @@ export interface RenderOptions extends MediaOptions {
   components?: Record<string, Mount>;
   /** MapLibre GL (the module, or a function that loads it) for live maps. */
   maplibre?: unknown;
+  /**
+   * An interactive component's state changed because the reader acted
+   * (interactive.ts and fill() list the shapes), keyed by its node id.
+   */
+  onComponentState?: (node: string, state: unknown) => void;
 }
 
 interface Entry {
@@ -148,6 +154,12 @@ export class Renderer {
   private entries = new Map<string, Entry>();
   private tabs = 0;
   private cleanups: (() => void)[] = [];
+  /** Components whose state can be set, by node id. */
+  private live = new Map<string, (v: any) => void>();
+  /** The state each component last showed, as JSON, so setting it again is a no-op. */
+  private shown = new Map<string, string>();
+  /** State that came before its component finished streaming. */
+  private early = new Map<string, unknown>();
 
   constructor(
     private root: HTMLElement,
@@ -169,6 +181,36 @@ export class Renderer {
         if (op.spans !== undefined) this.spans(op.id, op.spans);
         this.close(op.id, op.data);
       }
+    }
+  }
+
+  /** Sets components' state from outside (an agent's shared state), by node id. */
+  applyState(states: Record<string, unknown>) {
+    for (const [id, v] of Object.entries(states ?? {})) {
+      const json = JSON.stringify(v);
+      if (this.shown.get(id) === json) continue;
+      const set = this.live.get(id);
+      if (!set) {
+        this.early.set(id, v);
+        continue;
+      }
+      this.shown.set(id, json);
+      set(v);
+    }
+  }
+
+  private stateOut(id: string, v: unknown) {
+    this.shown.set(id, JSON.stringify(v));
+    this.opts.onComponentState?.(id, v);
+  }
+
+  private settable(id: string, set: (v: any) => void) {
+    this.live.set(id, set);
+    if (this.early.has(id)) {
+      const v = this.early.get(id);
+      this.early.delete(id);
+      this.shown.set(id, JSON.stringify(v));
+      set(v);
     }
   }
 
@@ -300,6 +342,16 @@ export class Renderer {
         f.method = "post";
         f.enctype = "multipart/form-data";
         e.el = e.own = f;
+        // What the reader has typed so far is the form's state.
+        const typed = (ev: Event) => {
+          if ((ev.target as HTMLInputElement).type !== "file") this.stateOut(id, { fields: fieldState(f) });
+        };
+        f.addEventListener("input", typed);
+        f.addEventListener("change", typed);
+        this.cleanups.push(() => {
+          f.removeEventListener("input", typed);
+          f.removeEventListener("change", typed);
+        });
         break;
       }
       case "group":
@@ -422,6 +474,11 @@ export class Renderer {
       );
       return;
     }
+    // A form can be filled in once all its fields are there.
+    if (e.type === "Form" && e.own instanceof HTMLFormElement) {
+      const f = e.own;
+      this.settable(id, (v: { fields?: Record<string, unknown> }) => fill(f, v?.fields ?? {}));
+    }
     if (CONTAINERS.has(e.type) || e.type === "ul" || e.type === "ol" || e.type === "row" || e.type === "hr") return;
     if (e.parent?.leaf) return;
     if (BLOCK_LEAVES.has(e.type) || !CONTAINERS.has(e.type)) this.swap(e, data);
@@ -453,6 +510,12 @@ export class Renderer {
     if (wasPending) fadeIn(el);
     fallbackImages(el);
     if (el.matches("figure.chart, .chart-fit") || el.querySelector("figure.chart")) this.cleanups.push(enhanceCharts(el));
+    const live = enhanceInteractive(el, e.type, (a) => this.opts.onAction?.(a), (v) => this.stateOut(e.id, v));
+    if (live) {
+      this.cleanups.push(live.off);
+      if (live.set) this.settable(e.id, live.set);
+      return;
+    }
     const off = enhance(el, e.type, e.attrs, data, this.opts);
     if (off) this.cleanups.push(off);
   }

@@ -20,10 +20,13 @@ const esbuild = require("esbuild");
 const dist = join(here, "dist");
 mkdirSync(dist, { recursive: true });
 
-// The WASM core: smallest build, then wasm-opt.
+// The WASM core: smallest build, then wasm-opt. Two of them: the core, and
+// the core with the AG-UI client (connectAgent) for pages that talk to an agent.
 const rust = join(repo, "rust");
-execFileSync("cargo", ["build", "-p", "morphscreen-ffi", "--target", "wasm32-unknown-unknown", "--profile", "wasm"], { cwd: rust, stdio: "inherit" });
-execFileSync("wasm-opt", ["-Os", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-mutable-globals", "-o", join(dist, "morphscreen.wasm"), join(rust, "target.nosync/wasm32-unknown-unknown/wasm/morphscreen.wasm")]);
+for (const [file, features] of [["morphscreen.wasm", ["--no-default-features"]], ["morphscreen-agent.wasm", []]]) {
+  execFileSync("cargo", ["build", "-p", "morphscreen-ffi", "--target", "wasm32-unknown-unknown", "--profile", "wasm", ...features], { cwd: rust, stdio: "inherit" });
+  execFileSync("wasm-opt", ["-Os", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-mutable-globals", "-o", join(dist, file), join(rust, "target.nosync/wasm32-unknown-unknown/wasm/morphscreen.wasm")]);
+}
 // The tokens (generated from spec/tokens.json) come first, then the theme.
 writeFileSync(join(dist, "morphscreen.css"), readFileSync(join(repo, "render/tokens.css"), "utf8") + "\n" + readFileSync(join(repo, "render/theme.css"), "utf8"));
 
@@ -33,4 +36,4 @@ await esbuild.build({ ...common, entryPoints: [join(here, "src/react.tsx")], out
 execFileSync(join(tools, "node_modules/.bin/tsc"), ["-p", join(here, "tsconfig.json")], { stdio: "inherit", env: { ...process.env, NODE_PATH: join(tools, "node_modules") } });
 
 const br = (f) => brotliCompressSync(readFileSync(join(dist, f)), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
-for (const f of ["index.js", "react.js", "morphscreen.wasm", "morphscreen.css"]) console.log(`${f.padEnd(14)} ${String(statSync(join(dist, f)).size).padStart(7)} B, ${String(br(f)).padStart(6)} B brotli`);
+for (const f of ["index.js", "react.js", "morphscreen.wasm", "morphscreen-agent.wasm", "morphscreen.css"]) console.log(`${f.padEnd(22)} ${String(statSync(join(dist, f)).size).padStart(7)} B, ${String(br(f)).padStart(6)} B brotli`);

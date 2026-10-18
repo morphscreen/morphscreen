@@ -54,3 +54,45 @@ export function serialize(form: HTMLFormElement, meta: { node: string; form: str
   }
   return { type: "submit", ...meta, fields };
 }
+
+/** A form's fields as state: what serialize reads, without the uploads (they stay on the device). */
+export function fieldState(form: HTMLFormElement): Record<string, FieldValue> {
+  const a = serialize(form, { node: "", form: "", button: "" }) as { fields: Record<string, FieldValue> };
+  const out: Record<string, FieldValue> = {};
+  for (const [k, v] of Object.entries(a.fields)) if (!(Array.isArray(v) && v.some((x) => x instanceof File))) out[k] = v;
+  return out;
+}
+
+/** Sets a form's fields from state (an agent filling it in); uploads and locations are left alone. */
+export function fill(form: HTMLFormElement, fields: Record<string, unknown>) {
+  for (const wrap of Array.from(form.querySelectorAll<HTMLElement>("[data-ms-type]"))) {
+    const type = wrap.dataset.msType!;
+    const name = (wrap.querySelector("[name]") as HTMLInputElement | null)?.name;
+    if (!name || !(name in fields)) continue;
+    const v = fields[name];
+    const input = wrap.querySelector<HTMLInputElement>("input:not([type=file]), textarea, select");
+    switch (type) {
+      case "Switch":
+        if (input) input.checked = v === true;
+        break;
+      case "Checkboxes": {
+        const on = new Set(Array.isArray(v) ? v.map(String) : []);
+        wrap.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((i) => (i.checked = on.has(i.value)));
+        break;
+      }
+      case "Radio":
+        wrap.querySelectorAll<HTMLInputElement>("input[type=radio]").forEach((i) => (i.checked = i.value === String(v)));
+        break;
+      case "Camera":
+      case "File":
+      case "Location":
+        break;
+      default:
+        if (input && (typeof v === "string" || typeof v === "number")) {
+          input.value = String(v);
+          const shown = input.parentElement?.querySelector(".range output");
+          if (shown) shown.textContent = input.value;
+        }
+    }
+  }
+}

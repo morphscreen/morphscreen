@@ -5,7 +5,6 @@
 
 import type { Attrs } from "./core";
 import type { Action } from "./actions";
-import { enhanceInteractive } from "./interactive";
 
 const str = (v: string | true | undefined) => (typeof v === "string" ? v : "");
 
@@ -19,8 +18,6 @@ function button(text: string): HTMLButtonElement {
 }
 
 export function enhance(el: HTMLElement, type: string, attrs: Attrs, data: any, opts: { maplibre?: unknown; media?: string; onAction?: (a: Action) => void }): (() => void) | void {
-  const interactive = enhanceInteractive(el, type, (a) => opts.onAction?.(a));
-  if (interactive) return interactive;
   switch (type) {
     case "Map":
       if (!opts.maplibre) {

@@ -103,9 +103,19 @@ private struct ChoiceRow: View {
 struct QuizView: View {
     let node: UINode
     @Environment(\.morphAction) private var act
-    @State private var picked: [String: Int] = [:]
+    @Environment(ComponentStore.self) private var store
 
     private var questions: [UINode] { node.children.filter { $0.type == "Question" } }
+
+    /// Each question's chosen answer, from the state {answers: [index or null]}.
+    private var picked: [String: Int] {
+        let a = store[node.id]?["answers"]?.array ?? []
+        var out: [String: Int] = [:]
+        for (k, q) in questions.enumerated() where k < a.count {
+            if let n = a[k].number { out[q.id] = Int(n) }
+        }
+        return out
+    }
 
     private func choices(_ q: UINode) -> ([[Span]], Int?) {
         if case let .choices(items, answer) = q.data { return (items, answer) }
@@ -139,11 +149,19 @@ struct QuizView: View {
         }
     }
 
-    private var score: Int { questions.filter { q in choices(q).1.map { picked[q.id] == $0 } ?? false }.count }
+    private var score: Int {
+        let p = picked
+        return questions.filter { q in choices(q).1.map { p[q.id] == $0 } ?? false }.count
+    }
 
     private func choose(_ q: UINode, _ k: Int, _ items: [[Span]]) {
         guard picked[q.id] == nil else { return }
-        withAnimation(.snappy(duration: 0.2)) { picked[q.id] = k }
+        var now = picked
+        now[q.id] = k
+        withAnimation(.snappy(duration: 0.2)) {
+            store.set(node.id, .object(["answers": .array(questions.map { now[$0.id].map { .number(Double($0)) } ?? .null })]))
+        }
+        let picked = now
         guard picked.count == questions.count else { return }
         let answers = questions.map { q -> QuizAnswer in
             let (items, answer) = choices(q)
@@ -157,8 +175,11 @@ struct QuizView: View {
 struct FlashcardsView: View {
     let node: UINode
     @Environment(\.morphAction) private var act
+    @Environment(ComponentStore.self) private var store
     @State private var flipped: Set<Int> = []
-    @State private var known: Set<Int> = []
+
+    /// The cards the reader knows, from the state {known: [index]}.
+    private var known: Set<Int> { Set(store[node.id]?["known"]?.indices ?? []) }
 
     var body: some View {
         let rows: [[String]] = if case let .table(_, r) = node.data { r.filter { !$0.isEmpty } } else { [] }
@@ -200,8 +221,10 @@ struct FlashcardsView: View {
     }
 
     private func mark(_ k: Int, _ knew: Bool) {
+        var known = self.known
+        if knew { known.insert(k) } else { known.remove(k) }
         withAnimation(.snappy(duration: 0.2)) {
-            if knew { known.insert(k) } else { known.remove(k) }
+            store.set(node.id, .object(["known": .array(known.sorted().map { .number(Double($0)) })]))
             flipped.remove(k)
         }
         let rows: [[String]] = if case let .table(_, r) = node.data { r.filter { !$0.isEmpty } } else { [] }
@@ -212,7 +235,10 @@ struct FlashcardsView: View {
 struct PollView: View {
     let node: UINode
     @Environment(\.morphAction) private var act
-    @State private var vote: String?
+    @Environment(ComponentStore.self) private var store
+
+    /// The reader's vote, from the state {vote: option or null}.
+    private var vote: String? { store[node.id]?["vote"]?.string }
 
     var body: some View {
         let options = (node.attr("options") ?? "").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -220,7 +246,7 @@ struct PollView: View {
             Text(keepIDs(node.attr("label") ?? "")).font(.headline).fixedSize(horizontal: false, vertical: true)
             ForEach(options, id: \.self) { o in
                 Button {
-                    vote = o
+                    store.set(node.id, .object(["vote": .string(o)]))
                     act(.vote(node: node.id, name: node.attr("name") ?? "", choice: o))
                 } label: { ChoiceRow(spans: [.text(o)], chosen: vote == o, mark: nil, tint: nil) }
                 .buttonStyle(.plain)
@@ -229,7 +255,7 @@ struct PollView: View {
             if let vote {
                 HStack(spacing: Tokens.s2) {
                     Text("You voted for \(vote).").font(.footnote).foregroundColor(Theme.ink2)
-                    Button("Change vote") { self.vote = nil }.buttonStyle(.borderless).font(.footnote)
+                    Button("Change vote") { store.set(node.id, .object(["vote": .null])) }.buttonStyle(.borderless).font(.footnote)
                 }
             }
         }
@@ -239,11 +265,13 @@ struct PollView: View {
 struct ChecklistView: View {
     let node: UINode
     @Environment(\.morphAction) private var act
-    @State private var done: [Bool]?
+    @Environment(ComponentStore.self) private var store
 
     var body: some View {
         let items: [CheckItem] = if case let .checks(i) = node.data { i } else { [] }
-        let state = done ?? items.map(\.done)
+        // Ticked items, from the state {done: [index]}; until there is one, as the model wrote them.
+        let marked = store[node.id]?["done"].map { Set($0.indices) }
+        let state = items.indices.map { marked?.contains($0) ?? items[$0].done }
         VStack(alignment: .leading, spacing: Tokens.s2) {
             title(node.attr("title"))
             HStack(spacing: Tokens.s2) {
@@ -255,7 +283,7 @@ struct ChecklistView: View {
                 Button {
                     var s = state
                     s[k].toggle()
-                    withAnimation(.snappy(duration: 0.15)) { done = s }
+                    withAnimation(.snappy(duration: 0.15)) { store.set(node.id, .object(["done": .array(s.indices.filter { s[$0] }.map { .number(Double($0)) })])) }
                     act(.state(node: node.id, name: node.attr("name") ?? "", value: items.indices.filter { s[$0] }.map { plainText(items[$0].spans) }))
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: Tokens.s2) {
@@ -277,7 +305,19 @@ struct ChecklistView: View {
 
 struct WhatIfView: View {
     let node: UINode
-    @State private var values: [String: Double] = [:]
+    @Environment(ComponentStore.self) private var store
+
+    /// Where the sliders are, from the state {values: {name: number}}.
+    private var values: [String: Double] { (store[node.id]?["values"]?.object ?? [:]).compactMapValues(\.number) }
+
+    private func move(_ name: String, _ v: Double, _ sliders: [UINode]) {
+        var all: [String: JSONValue] = [:]
+        for s in sliders {
+            let n = sliderName(s)
+            all[n] = .number(n == name ? v : values[n] ?? Double(s.attr("value") ?? s.attr("min") ?? "") ?? 0)
+        }
+        store.set(node.id, .object(["values": .object(all)]))
+    }
 
     var body: some View {
         let sliders = node.children.filter { $0.type == "Slider" }
@@ -296,7 +336,7 @@ struct WhatIfView: View {
                         Spacer()
                         Text(trimmed(v)).font(.footnote.weight(.semibold)).monospacedDigit()
                     }
-                    Slider(value: Binding(get: { v }, set: { values[name] = $0 }), in: lo...Swift.max(hi, lo + step), step: step).tint(Theme.ink)
+                    Slider(value: Binding(get: { v }, set: { move(name, $0, sliders) }), in: lo...Swift.max(hi, lo + step), step: step).tint(Theme.ink)
                 }
             }
             ForEach(results) { r in

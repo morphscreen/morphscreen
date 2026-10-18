@@ -44,6 +44,14 @@ import androidx.compose.ui.unit.dp
 import com.morphscreen.core.NodeData
 import com.morphscreen.core.Span
 import com.morphscreen.core.UINode
+import com.morphscreen.core.get
+import com.morphscreen.core.indices
+import com.morphscreen.core.stateOf
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import com.morphscreen.core.parseInline
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -168,8 +176,11 @@ private fun ChoiceRow(spans: List<Span>, chosen: Boolean, mark: String?, enabled
 internal fun QuizView(node: UINode) {
     val act = LocalAction.current
     val c = colors
+    val store = LocalComponents.current
     val questions = node.children.filter { it.type == "Question" }
-    val picked = remember(node.id) { mutableStateMapOf<String, Int>() }
+    // Each question's chosen answer, from the state {answers: [index or null]}.
+    val saved = store[node.id]["answers"] as? JsonArray
+    val picked: Map<String, Int> = questions.withIndex().mapNotNull { (k, q) -> (saved?.getOrNull(k) as? JsonPrimitive)?.doubleOrNull?.toInt()?.let { q.id to it } }.toMap()
     fun choices(q: UINode) = q.data as? NodeData.Choices
     val score = questions.count { q -> choices(q)?.answer?.let { picked[q.id] == it } == true }
     Column(Modifier.animateContentSize(tween(Tokens.FAST)), verticalArrangement = Arrangement.spacedBy(Tokens.s5)) {
@@ -187,7 +198,8 @@ internal fun QuizView(node: UINode) {
                         else -> null
                     }
                     ChoiceRow(it, chosen == k, mark, enabled = chosen == null) {
-                        picked[q.id] = k
+                        val picked = picked + (q.id to k)
+                        store.set(node.id, stateOf("answers" to JsonArray(questions.map { x -> picked[x.id]?.let { JsonPrimitive(it) } ?: JsonNull })))
                         if (picked.size == questions.size) {
                             val answers = questions.map { x ->
                                 val xc = choices(x)
@@ -210,15 +222,17 @@ internal fun FlashcardsView(node: UINode) {
     val act = LocalAction.current
     val c = colors
     val rows = (node.data as? NodeData.Table)?.rows?.filter { it.isNotEmpty() } ?: emptyList()
+    val store = LocalComponents.current
     val flipped = remember(node.id) { mutableStateMapOf<Int, Boolean>() }
-    val known = remember(node.id) { mutableStateMapOf<Int, Boolean>() }
+    // The cards the reader knows, from the state {known: [index]}.
+    val known = store[node.id]["known"].indices.toSet()
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.s3)) {
         Title(node.attr("title"))
-        Progress(known.count { it.value }, rows.size, "known")
+        Progress(known.size, rows.size, "known")
         ColumnsLayout(perRow = 3, minWidth = 150.dp, spacing = Tokens.s2) {
             rows.forEachIndexed { k, r ->
                 val open = flipped[k] == true
-                val isKnown = known[k] == true
+                val isKnown = k in known
                 val shape = RoundedCornerShape(Radius)
                 Column(
                     Modifier.fillMaxWidth().heightIn(min = 96.dp).background(if (isKnown) c.goodBg else c.surface, shape)
@@ -236,9 +250,10 @@ internal fun FlashcardsView(node: UINode) {
                                     label,
                                     Type.footnote.copy(fontWeight = FontWeight.SemiBold, color = if (knew) c.ink else c.ink3),
                                     Modifier.clickable(role = Role.Button) {
-                                        known[k] = knew
+                                        val now = (if (knew) known + k else known - k).sorted()
+                                        store.set(node.id, stateOf("known" to indices(now)))
                                         flipped[k] = false
-                                        act(Action.State(node.id, "known", known.filter { it.value }.keys.sorted().map { rows[it][0] }))
+                                        act(Action.State(node.id, "known", now.map { rows[it][0] }))
                                     }.padding(vertical = Tokens.s1),
                                 )
                             }
@@ -257,17 +272,19 @@ internal fun PollView(node: UINode) {
     val act = LocalAction.current
     val c = colors
     val options = (node.attr("options") ?: "").split('|').map { it.trim() }.filter { it.isNotEmpty() }
-    var vote by remember(node.id) { mutableStateOf<String?>(null) }
+    val store = LocalComponents.current
+    // The reader's vote, from the state {vote: option or null}.
+    val vote = (store[node.id]["vote"] as? JsonPrimitive)?.takeIf { it.isString }?.content
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Txt(node.attr("label") ?: "", Type.headline)
         for (o in options) ChoiceRow(listOf(Span.Text(o)), vote == o, null, enabled = vote == null) {
-            vote = o
+            store.set(node.id, stateOf("vote" to JsonPrimitive(o)))
             act(Action.Vote(node.id, node.attr("name") ?: "", o))
         }
         vote?.let { v ->
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                 Txt("You voted for $v.", Type.footnote.copy(color = c.ink2))
-                Txt("Change vote", Type.footnote.copy(color = c.ink, textDecoration = TextDecoration.Underline), Modifier.clickable(role = Role.Button) { vote = null })
+                Txt("Change vote", Type.footnote.copy(color = c.ink, textDecoration = TextDecoration.Underline), Modifier.clickable(role = Role.Button) { store.set(node.id, stateOf("vote" to JsonNull)) })
             }
         }
     }
@@ -277,17 +294,21 @@ internal fun PollView(node: UINode) {
 internal fun ChecklistView(node: UINode) {
     val act = LocalAction.current
     val c = colors
+    val store = LocalComponents.current
     val items = (node.data as? NodeData.Checks)?.items ?: emptyList()
-    val done = remember(node.id, items.size) { mutableStateMapOf<Int, Boolean>().apply { items.forEachIndexed { k, it -> put(k, it.done) } } }
+    // Ticked items, from the state {done: [index]}; until there is one, as the model wrote them.
+    val marked = store[node.id]["done"]?.let { it.indices.toSet() }
+    val done = items.indices.map { marked?.contains(it) ?: items[it].done }
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
         Title(node.attr("title"))
-        Progress(done.count { it.value }, items.size, "done")
+        Progress(done.count { it }, items.size, "done")
         items.forEachIndexed { k, it ->
-            val on = done[k] == true
+            val on = done[k]
             Row(
                 Modifier.fillMaxWidth().clickable(role = Role.Checkbox) {
-                    done[k] = !on
-                    act(Action.State(node.id, node.attr("name") ?: "", items.indices.filter { done[it] == true }.map { i -> plainText(items[i].spans) }))
+                    val now = items.indices.filter { i -> if (i == k) !on else done[i] }
+                    store.set(node.id, stateOf("done" to indices(now)))
+                    act(Action.State(node.id, node.attr("name") ?: "", now.map { i -> plainText(items[i].spans) }))
                 }.semantics { stateDescription = if (on) "done" else "not done" }.padding(vertical = Tokens.s1),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Tokens.s2),
@@ -306,7 +327,9 @@ internal fun WhatIfView(node: UINode) {
     val c = colors
     val sliders = node.children.filter { it.type == "Slider" }
     val results = node.children.filter { it.type == "Result" }
-    val values = remember(node.id) { mutableStateMapOf<String, Double>() }
+    val store = LocalComponents.current
+    // Where the sliders are, from the state {values: {name: number}}.
+    val values: Map<String, Double> = (store[node.id]["values"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.doubleOrNull?.let { k to it } }?.toMap() ?: emptyMap()
     fun start(s: UINode) = (s.attr("value") ?: s.attr("min"))?.toDoubleOrNull() ?: 0.0
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.s3)) {
         Title(node.attr("title"))
@@ -324,7 +347,10 @@ internal fun WhatIfView(node: UINode) {
                 val steps = ((hi - lo) / step).toInt() - 1
                 Slider(
                     value = v.toFloat(),
-                    onValueChange = { values[name] = lo + round((it - lo) / step) * step },
+                    onValueChange = { x ->
+                        val moved = lo + round((x - lo) / step) * step
+                        store.set(node.id, stateOf("values" to JsonObject(sliders.associate { sl -> sliderName(sl) to JsonPrimitive(if (sliderName(sl) == name) moved else values[sliderName(sl)] ?: start(sl)) })))
+                    },
                     valueRange = lo.toFloat()..hi.toFloat(),
                     steps = if (steps in 1..200) steps else 0,
                     colors = SliderDefaults.colors(thumbColor = c.ink, activeTrackColor = c.ink, inactiveTrackColor = c.line2, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),

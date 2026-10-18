@@ -22,6 +22,11 @@ internal object Native {
     @JvmStatic external fun prompt(packs: ByteArray, custom: ByteArray): ByteArray?
     @JvmStatic external fun parseInline(text: ByteArray): ByteArray?
     @JvmStatic external fun lastError(): ByteArray
+    @JvmStatic external fun agentNew(): Long
+    @JvmStatic external fun agentFeed(handle: Long, bytes: ByteArray): ByteArray?
+    @JvmStatic external fun agentCall(handle: Long, op: ByteArray, x: ByteArray, y: ByteArray, z: ByteArray): ByteArray?
+    @JvmStatic external fun agentFree(handle: Long)
+    @JvmStatic external fun actionMessage(action: ByteArray): ByteArray?
 
     fun text(b: ByteArray?): String = b?.decodeToString() ?: throw CoreException(lastError().decodeToString())
 }
@@ -55,3 +60,19 @@ actual fun systemPrompt(packs: List<String>, custom: List<String>): String =
     Native.text(Native.prompt(packs.joinToString(",").encodeToByteArray(), customJson(custom)))
 
 actual fun parseInline(text: String): List<Span> = decodeSpansJson(Native.text(Native.parseInline(text.encodeToByteArray())))
+
+actual class AgentCore actual constructor() : AutoCloseable {
+    private var handle = Native.agentNew()
+
+    actual fun feed(bytes: ByteArray): List<AgentUpdate> = decodeUpdates(Native.text(Native.agentFeed(handle, bytes)))
+
+    actual fun call(op: String, a: String, b: String, c: String): String =
+        Native.text(Native.agentCall(handle, op.encodeToByteArray(), a.encodeToByteArray(), b.encodeToByteArray(), c.encodeToByteArray()))
+
+    actual override fun close() {
+        if (handle != 0L) Native.agentFree(handle)
+        handle = 0L
+    }
+}
+
+actual fun actionMessage(actionJson: String): String = Native.text(Native.actionMessage(actionJson.encodeToByteArray()))

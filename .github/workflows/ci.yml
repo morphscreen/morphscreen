@@ -70,6 +70,15 @@ jobs:
       - run: node sdk/web/test-media.mjs
       - run: node sdk/web/test-interactive.mjs
       - run: node sdk/web/test-motion.mjs
+      - run: node sdk/web/test-agent.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The LangGraph example agent into the web SDK (scripted model)
+        run: |
+          python -m venv "$RUNNER_TEMP/agent"
+          "$RUNNER_TEMP/agent/bin/pip" install -q -r examples/langgraph/requirements.txt
+          PYTHON="$RUNNER_TEMP/agent/bin/python" MORPHSCREEN_AGENT_MODEL=script node examples/langgraph/check.mjs
 
   kotlin:
     name: Compose SDK (JVM)

@@ -64,6 +64,8 @@ class Answer(packs: List<String> = emptyList(), custom: List<String> = emptyList
     var complete: Boolean by mutableStateOf(false)
         private set
     val diagnostics = ArrayList<Diagnostic>()
+    /** Its interactive components' state, by node id: what the reader did, or what an agent set. */
+    val components = ComponentStore()
     private val session = Session(packs, custom)
     private val index = HashMap<String, UINode>().apply { put("", root) }
 

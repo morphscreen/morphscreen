@@ -772,3 +772,14 @@ td.wide { min-width: 12ch; }
 .whatif .result { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
 .whatif .result + .result { border-top: 0; padding-top: 0; }
 .whatif .result output { font-size: var(--t-title3); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- a conversation (the AG-UI SDK, roadmap Q9) ---------- */
+/* The reader's turns as short tiles on the right; the agent's answers as
+   answers are anywhere else. */
+.thread { max-width: 800px; margin: 0 auto; padding: var(--s6) var(--s5) 64px; display: flex; flex-direction: column; gap: var(--s6); }
+.thread > .turn { min-width: 0; }
+.thread > .turn.user { align-self: flex-end; max-width: min(85%, 560px); background: var(--tile); border-radius: var(--r); padding: var(--s2) var(--s3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.thread > .turn.answer { align-self: stretch; padding: 0; max-width: none; margin: 0; }
+.thread > .run-note { margin: 0; display: flex; gap: var(--s2); align-items: baseline; font-size: var(--t-footnote); line-height: var(--lh-footnote); color: var(--ink-2); }
+.thread > .run-note::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); transform: translateY(-1px); }
+.thread > .run-note[data-tone="bad"]::before { background: var(--bad); }

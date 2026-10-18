@@ -53,6 +53,8 @@ public final class Answer {
     public let root = UINode(id: "", type: "root", attrs: [:])
     public private(set) var complete = false
     public private(set) var diagnostics: [(line: Int, cls: String, detail: String, error: Bool)] = []
+    /// Its interactive components' state, by node id: what the reader did, or what an agent set.
+    public let components = ComponentStore()
     @ObservationIgnored private var index: [String: UINode] = [:]
     @ObservationIgnored private let session: Session
 

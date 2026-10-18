@@ -4,10 +4,24 @@
 // counts progress and works results out live, and reports what the reader
 // did: a quiz's score and a vote ask for the model's next turn; ticks and
 // known cards are state the app keeps.
+//
+// Each component's state also goes out as plain JSON and can be set from
+// outside (an agent's shared state, roadmap Q9), the same shape on every
+// platform: Quiz {answers: [choice index or null]}, Flashcards {known:
+// [card index]}, Poll {vote: option or null}, Checklist {done: [item
+// index]}, WhatIf {values: {slider name: number}}. Setting it reports no
+// action: the reader didn't act.
 
 import type { Action } from "./actions";
 
 type Report = (a: Action) => void;
+/** A component's state, as it changes. */
+export type StateOut = (value: Record<string, unknown>) => void;
+/** A live component: undo it, or set its state. */
+export interface Live {
+  off: () => void;
+  set?: (value: any) => void;
+}
 
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
@@ -48,46 +62,83 @@ export function resultText(v: number | undefined, unit: string, decimals?: numbe
   return u === "%" ? `${sign}${num}%` : `${sign}${num} ${u}`;
 }
 
-function quiz(el: HTMLElement, report: Report) {
+function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
   const qs = Array.from(el.querySelectorAll<HTMLElement>("li.question"));
   const score = el.querySelector<HTMLElement>(".score");
-  const answers: { question: string; choice: string; right: boolean | null }[] = [];
+  const answers: ({ question: string; choice: string; right: boolean | null } | undefined)[] = [];
+  const picked: (number | null)[] = qs.map(() => null);
   const offs: (() => void)[] = [];
+  const mark = (q: HTMLElement, k: number, input: HTMLInputElement) => {
+    q.dataset.answered = "1";
+    input.checked = true;
+    const right = q.dataset.answer;
+    const ok = right === undefined ? null : input.value === right;
+    q.querySelectorAll<HTMLInputElement>("input").forEach((i) => {
+      i.disabled = true;
+      const label = i.closest("label");
+      if (right !== undefined && i.value === right) label?.classList.add("right");
+      else if (i === input) label?.classList.add("wrong");
+    });
+    q.classList.add(ok === null ? "answered" : ok ? "is-right" : "is-wrong");
+    const why = q.querySelector<HTMLDetailsElement>("details.explain");
+    if (why) why.open = true;
+    answers[k] = { question: text(q.querySelector("legend")), choice: text(input.closest("label")), right: ok };
+    picked[k] = Number(input.value);
+  };
+  const unmark = (q: HTMLElement, k: number) => {
+    delete q.dataset.answered;
+    q.classList.remove("answered", "is-right", "is-wrong");
+    q.querySelectorAll<HTMLInputElement>("input").forEach((i) => {
+      i.disabled = false;
+      i.checked = false;
+      i.closest("label")?.classList.remove("right", "wrong");
+    });
+    const why = q.querySelector<HTMLDetailsElement>("details.explain");
+    if (why) why.open = false;
+    answers[k] = undefined;
+    picked[k] = null;
+  };
+  /** The score once every question is answered; true when that just happened. */
+  const tally = () => {
+    const all = answers.filter(Boolean).length === qs.length;
+    if (score) {
+      score.textContent = all ? `${answers.filter((a) => a?.right).length} of ${qs.length} right` : "";
+      score.hidden = !all;
+    }
+    return all;
+  };
   qs.forEach((q, k) => {
     const set = q.querySelector("fieldset");
     const onChange = (ev: Event) => {
       const input = ev.target as HTMLInputElement;
       if (input.type !== "radio" || q.dataset.answered) return;
-      q.dataset.answered = "1";
-      const right = q.dataset.answer;
-      const chosen = input.value;
-      const ok = right === undefined ? null : chosen === right;
-      q.querySelectorAll<HTMLInputElement>("input").forEach((i) => {
-        i.disabled = true;
-        const label = i.closest("label");
-        if (right !== undefined && i.value === right) label?.classList.add("right");
-        else if (i === input) label?.classList.add("wrong");
-      });
-      q.classList.add(ok === null ? "answered" : ok ? "is-right" : "is-wrong");
-      const why = q.querySelector<HTMLDetailsElement>("details.explain");
-      if (why) why.open = true;
-      answers[k] = { question: text(q.querySelector("legend")), choice: text(input.closest("label")), right: ok };
-      if (answers.filter(Boolean).length === qs.length) {
-        const n = answers.filter((a) => a.right).length;
-        if (score) {
-          score.textContent = `${n} of ${qs.length} right`;
-          score.hidden = false;
-        }
-        report({ type: "quiz", node: el.dataset.msId ?? "", score: n, total: qs.length, answers });
-      }
+      mark(q, k, input);
+      out({ answers: [...picked] });
+      if (tally()) report({ type: "quiz", node: el.dataset.msId ?? "", score: answers.filter((a) => a?.right).length, total: qs.length, answers: answers as { question: string; choice: string; right: boolean | null }[] });
     };
     set?.addEventListener("change", onChange);
     offs.push(() => set?.removeEventListener("change", onChange));
   });
-  return () => offs.forEach((f) => f());
+  return {
+    off: () => offs.forEach((f) => f()),
+    set: (v: { answers?: (number | null)[] }) => {
+      qs.forEach((q, k) => {
+        const want = v?.answers?.[k];
+        if (typeof want !== "number") {
+          if (picked[k] !== null) unmark(q, k);
+          return;
+        }
+        if (picked[k] === want) return;
+        if (picked[k] !== null) unmark(q, k);
+        const input = q.querySelector<HTMLInputElement>(`input[value="${want}"]`);
+        if (input) mark(q, k, input);
+      });
+      tally();
+    },
+  };
 }
 
-function flashcards(el: HTMLElement, report: Report) {
+function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
   const cards = Array.from(el.querySelectorAll<HTMLDetailsElement>("details.card"));
   const known = new Set<number>();
   const line = document.createElement("p");
@@ -101,6 +152,7 @@ function flashcards(el: HTMLElement, report: Report) {
   const show = () => {
     bar.value = known.size;
     words.textContent = `${known.size} of ${cards.length} known`;
+    cards.forEach((c, k) => c.classList.toggle("known", known.has(k)));
   };
   show();
   const offs: (() => void)[] = [];
@@ -117,10 +169,11 @@ function flashcards(el: HTMLElement, report: Report) {
       const on = () => {
         if (knew) known.add(k);
         else known.delete(k);
-        card.classList.toggle("known", knew);
         card.open = false;
         show();
-        report({ type: "state", node: el.dataset.msId ?? "", name: "known", value: [...known].sort((a, b) => a - b).map((i) => text(cards[i].querySelector("summary"))) });
+        const list = [...known].sort((a, b) => a - b);
+        out({ known: list });
+        report({ type: "state", node: el.dataset.msId ?? "", name: "known", value: list.map((i) => text(cards[i].querySelector("summary"))) });
       };
       b.addEventListener("click", on);
       offs.push(() => b.removeEventListener("click", on));
@@ -128,13 +181,20 @@ function flashcards(el: HTMLElement, report: Report) {
     }
     card.appendChild(row);
   });
-  return () => {
-    offs.forEach((f) => f());
-    el.querySelectorAll("[data-ms-added]").forEach((x) => x.remove());
+  return {
+    off: () => {
+      offs.forEach((f) => f());
+      el.querySelectorAll("[data-ms-added]").forEach((x) => x.remove());
+    },
+    set: (v: { known?: number[] }) => {
+      known.clear();
+      for (const k of v?.known ?? []) if (Number.isInteger(k) && k >= 0 && k < cards.length) known.add(k);
+      show();
+    },
   };
 }
 
-function poll(el: HTMLElement, report: Report) {
+function poll(el: HTMLElement, report: Report, out: StateOut): Live {
   const name = el.dataset.name ?? "";
   const status = document.createElement("p");
   status.className = "poll-status";
@@ -146,43 +206,74 @@ function poll(el: HTMLElement, report: Report) {
   change.className = "btn tertiary small";
   change.textContent = "Change vote";
   const inputs = () => Array.from(el.querySelectorAll<HTMLInputElement>("input[type=radio]"));
-  const onChange = (ev: Event) => {
-    const i = ev.target as HTMLInputElement;
-    if (i.type !== "radio") return;
+  const voted = (i: HTMLInputElement) => {
+    i.checked = true;
     inputs().forEach((x) => (x.disabled = true));
     status.replaceChildren(`You voted for ${text(i.closest("label"))}. `, change);
     status.hidden = false;
+  };
+  const open = () => {
+    inputs().forEach((x) => {
+      x.disabled = false;
+      x.checked = false;
+    });
+    status.hidden = true;
+  };
+  const onChange = (ev: Event) => {
+    const i = ev.target as HTMLInputElement;
+    if (i.type !== "radio") return;
+    voted(i);
+    out({ vote: i.value });
     report({ type: "vote", node: el.dataset.msId ?? "", name, choice: i.value });
   };
   const onAgain = () => {
-    inputs().forEach((x) => (x.disabled = false));
-    status.hidden = true;
+    open();
+    out({ vote: null });
   };
   el.addEventListener("change", onChange);
   change.addEventListener("click", onAgain);
-  return () => {
-    el.removeEventListener("change", onChange);
-    status.remove();
+  return {
+    off: () => {
+      el.removeEventListener("change", onChange);
+      status.remove();
+    },
+    set: (v: { vote?: string | null }) => {
+      const i = typeof v?.vote === "string" ? inputs().find((x) => x.value === v.vote) : undefined;
+      if (i) voted(i);
+      else open();
+    },
   };
 }
 
-function checklist(el: HTMLElement, report: Report) {
+function checklist(el: HTMLElement, report: Report, out: StateOut): Live {
   const name = el.dataset.name ?? "";
   const boxes = () => Array.from(el.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
   const bar = el.querySelector("progress");
   const words = el.querySelector(".progress-line span");
-  const onChange = () => {
+  const show = () => {
     const all = boxes();
     const done = all.filter((b) => b.checked);
     if (bar) bar.value = done.length;
     if (words) words.textContent = `${done.length} of ${all.length} done`;
-    report({ type: "state", node: el.dataset.msId ?? "", name, value: done.map((b) => text(b.closest("label"))) });
+    return all;
+  };
+  const onChange = () => {
+    const all = show();
+    out({ done: all.flatMap((b, k) => (b.checked ? [k] : [])) });
+    report({ type: "state", node: el.dataset.msId ?? "", name, value: all.filter((b) => b.checked).map((b) => text(b.closest("label"))) });
   };
   el.addEventListener("change", onChange);
-  return () => el.removeEventListener("change", onChange);
+  return {
+    off: () => el.removeEventListener("change", onChange),
+    set: (v: { done?: number[] }) => {
+      const done = new Set(v?.done ?? []);
+      boxes().forEach((b, k) => (b.checked = done.has(k)));
+      show();
+    },
+  };
 }
 
-function whatIf(el: HTMLElement) {
+function whatIf(el: HTMLElement, out: StateOut): Live {
   let vars: string[] = [];
   try {
     vars = JSON.parse(el.dataset.vars ?? "[]");
@@ -203,8 +294,25 @@ function whatIf(el: HTMLElement) {
     };
     for (const x of results) if (x.out) x.out.textContent = resultText(evaluate(x.rpn, value), x.unit, x.decimals);
   };
-  el.addEventListener("input", run);
-  return () => el.removeEventListener("input", run);
+  const onInput = () => {
+    run();
+    out({ values: Object.fromEntries(vars.map((v, k) => [v, Number(sliders[k]?.value)])) });
+  };
+  el.addEventListener("input", onInput);
+  return {
+    off: () => el.removeEventListener("input", onInput),
+    set: (v: { values?: Record<string, number> }) => {
+      vars.forEach((name, k) => {
+        const n = v?.values?.[name];
+        const s = sliders[k];
+        if (!s || typeof n !== "number" || !Number.isFinite(n)) return;
+        s.value = String(n);
+        const shown = s.parentElement?.querySelector(".range output");
+        if (shown) shown.textContent = s.value;
+      });
+      run();
+    },
+  };
 }
 
 /** Every slider under `root` shows its value as it moves. */
@@ -219,25 +327,29 @@ export function liveSliders(root: HTMLElement) {
   return () => root.removeEventListener("input", on);
 }
 
-/** Makes an interactive component respond; returns a function that undoes it. */
-export function enhanceInteractive(el: HTMLElement, type: string, report: Report): (() => void) | void {
+/** Makes an interactive component respond; returns it live, or nothing for other types. */
+export function enhanceInteractive(el: HTMLElement, type: string, report: Report, out: StateOut = () => {}): Live | void {
   switch (type) {
     case "Quiz":
-      return quiz(el, report);
+      return quiz(el, report, out);
     case "Flashcards":
-      return flashcards(el, report);
+      return flashcards(el, report, out);
     case "Poll":
-      return poll(el, report);
+      return poll(el, report, out);
     case "Checklist":
-      return checklist(el, report);
+      return checklist(el, report, out);
     case "WhatIf": {
-      const a = whatIf(el), b = liveSliders(el);
-      return () => {
-        a();
-        b();
+      const a = whatIf(el, out),
+        b = liveSliders(el);
+      return {
+        off: () => {
+          a.off();
+          b();
+        },
+        set: a.set,
       };
     }
     case "Slider":
-      return liveSliders(el);
+      return { off: liveSliders(el) };
   }
 }

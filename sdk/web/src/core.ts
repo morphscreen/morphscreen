@@ -42,7 +42,32 @@ interface Exports {
   ms_free(s: number): void;
   ms_prompt(pp: number, pl: number, cp: number, cl: number): number;
   ms_error(): number;
+  ms_agent_new(): number;
+  ms_agent_feed(a: number, p: number, l: number): number;
+  ms_agent_call(a: number, p: number, l: number): number;
+  ms_agent_free(a: number): void;
+  ms_action_message(p: number, l: number): number;
 }
+
+/** What a conversation with an AG-UI agent reports (rust/core/src/agui.rs). */
+export type Update =
+  | { t: "run"; threadId: string; runId: string }
+  | { t: "message"; id: string; role: string; index: number }
+  | { t: "text"; id: string; delta: string }
+  | { t: "end"; id: string; truncated?: boolean }
+  | { t: "reset" | "removed" | "changed"; id: string }
+  | { t: "tool"; id: string; name: string; arguments: string; parentMessageId: string }
+  | { t: "state" }
+  | { t: "step"; name: string; started: boolean }
+  | { t: "custom"; name: string; value: unknown }
+  | { t: "finished"; outcome: "success" | "interrupt" | "cancelled"; pending?: string[]; interrupts?: unknown[]; result?: unknown }
+  | { t: "error"; message: string; code?: string }
+  | { t: "rejected"; message: string }
+  | { t: "truncated" }
+  | { t: "warn"; message: string };
+
+/** An AG-UI message (protocol 1.0). */
+export type Message = { id: string; role: string; content?: unknown; [k: string]: unknown };
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -62,13 +87,20 @@ export class Core {
     return [p, b.length];
   }
 
+  private putBytes(b: Uint8Array): [number, number] {
+    if (!b.length) return [0, 0];
+    const p = this.x.ms_alloc(b.length);
+    new Uint8Array(this.x.memory.buffer, p, b.length).set(b);
+    return [p, b.length];
+  }
+
   private get(p: number): string {
     return p ? dec.decode(new Uint8Array(this.x.memory.buffer, p, this.x.ms_out_len())) : "";
   }
 
-  /** Runs `f` with strings in WASM memory, freeing them afterwards. */
-  call<T>(args: string[], f: (...ptrs: number[]) => T): T {
-    const parts = args.map((a) => this.put(a));
+  /** Runs `f` with strings (or bytes) in WASM memory, freeing them afterwards. */
+  call<T>(args: (string | Uint8Array)[], f: (...ptrs: number[]) => T): T {
+    const parts = args.map((a) => (typeof a === "string" ? this.put(a) : this.putBytes(a)));
     try {
       return f(...parts.flat());
     } finally {
@@ -93,6 +125,19 @@ export class Core {
     const h = this.call([packs.join(","), custom.length ? JSON.stringify(custom) : ""], (pp, pl, cp, cl) => this.x.ms_new(pp, pl, cp, cl));
     if (!h) throw new Error(this.error());
     return new Session(this, h);
+  }
+
+  /** A conversation with an AG-UI agent (the protocol in the core; load morphscreen-agent.wasm). */
+  agent(): AgentCore {
+    if (!this.x.ms_agent_new) throw new Error("this core has no AG-UI client: load morphscreen-agent.wasm instead of morphscreen.wasm");
+    return new AgentCore(this, this.x.ms_agent_new());
+  }
+
+  /** The user message an action starts, or "" when it starts none (spec/format.md, "Actions"). */
+  actionMessage(action: unknown): string {
+    const p = this.call([JSON.stringify(action)], (ap, al) => this.x.ms_action_message(ap, al));
+    if (!p) throw new Error(this.error());
+    return this.get(p);
   }
 
   /** The system prompt for this catalog (servers usually build it, but it's here too). */
@@ -153,6 +198,69 @@ export class Session {
 
   free(): void {
     if (this.h) this.core.exports.ms_free(this.h);
+    this.h = 0;
+  }
+}
+
+const lines = (text: string): Update[] => (text ? text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as Update) : []);
+
+/** The core's AG-UI client: response bytes in, updates out; the conversation and the shared state. */
+export class AgentCore {
+  private h: number;
+  private core: Core;
+  constructor(core: Core, handle: number) {
+    this.core = core;
+    this.h = handle;
+  }
+
+  private run(op: string, ...args: string[]): string {
+    const p = this.core.call([[op, ...args].join("\0")], (ap, al) => this.core.exports.ms_agent_call(this.h, ap, al));
+    if (!p) throw new Error(this.core.error());
+    return this.core.result(p);
+  }
+
+  /** Bytes of the response body as they arrive. */
+  feed(bytes: Uint8Array): Update[] {
+    return lines(this.core.call([bytes], (p, l) => this.core.result(this.core.exports.ms_agent_feed(this.h, p, l))));
+  }
+  /** One event, for an app with its own transport. */
+  event(e: unknown): Update[] {
+    return lines(this.run("event", typeof e === "string" ? e : JSON.stringify(e)));
+  }
+  /** The response ended. */
+  close(): Update[] {
+    return lines(this.run("close"));
+  }
+  /** The reader's message, or a tool's answer. */
+  add(message: Message): Update[] {
+    return lines(this.run("add", JSON.stringify(message)));
+  }
+  /** The next run's request body. */
+  input(threadId: string, runId: string, extra?: object): string {
+    return this.run("input", threadId, runId, extra ? JSON.stringify(extra) : "");
+  }
+  /** A saved conversation. */
+  load(messages: Message[], state?: unknown): Update[] {
+    return lines(this.run("load", JSON.stringify(messages), state === undefined ? "" : JSON.stringify(state)));
+  }
+  messages(): Message[] {
+    return JSON.parse(this.run("messages"));
+  }
+  state(): unknown {
+    return JSON.parse(this.run("state"));
+  }
+  setState(v: unknown) {
+    this.run("setState", JSON.stringify(v));
+  }
+  /** An answer's components' state, by node id. */
+  components(messageId: string): Record<string, unknown> {
+    return JSON.parse(this.run("components", messageId));
+  }
+  setComponent(messageId: string, node: string, value: unknown) {
+    this.run("setComponent", messageId, node, JSON.stringify(value));
+  }
+  free() {
+    if (this.h) this.core.exports.ms_agent_free(this.h);
     this.h = 0;
   }
 }

@@ -286,7 +286,7 @@ and the API turns it into the model's next turn.
 | Switches a Tab, opens Details | nothing; local state | none |
 | Answers the last question of a Quiz | `{"type": "quiz", "node": id, "score": n, "total": n, "answers": [{"question", "choice", "right": true, false or null}]}` | a user message with the score and each answer |
 | Votes in a Poll | `{"type": "vote", "node": id, "name": its name, "choice": the option}` | a user message with the vote |
-| Ticks a Checklist item, marks a Flashcard known | `{"type": "state", "node": id, "name": the Checklist's name or "known", "value": what's ticked or known}` | none: the app keeps it (Q9 syncs it as state) |
+| Ticks a Checklist item, marks a Flashcard known | `{"type": "state", "node": id, "name": the Checklist's name or "known", "value": what's ticked or known}` | none: it's component state (below) |
 | Moves a What-if Slider | nothing; the Results are worked out on the device | none |
 
 `fields` is keyed by each field's `name` (or its label as a slug when it has
@@ -306,6 +306,27 @@ to by id, so a large photo never blocks the action. The renderer checks
 `required` before sending; the API checks again against the form as it was
 rendered and drops fields the form didn't have. Device values exist only after
 the user acted: a tap took the photo, a tap shared the location.
+
+### Component state
+
+What the reader has done to the interactive components and forms is also
+kept as plain JSON per node, the same shape on every platform, so it can be
+saved, restored and shared with an agent. With AG-UI it is the shared
+state's `morphscreen` key, by message id and node id, sent with every run;
+an agent that sets it sets the components, and that sends no action.
+
+| Component | State |
+|---|---|
+| Quiz | `{"answers": [index or null per question]}` |
+| Flashcards | `{"known": [card index]}` |
+| Poll | `{"vote": option or null}` |
+| Checklist | `{"done": [item index]}` |
+| WhatIf | `{"values": {slider name: number}}` |
+| Form | `{"fields": {name: value}}`, typed as above; uploads and locations stay on the device |
+
+The words of an action's user message come from the core
+(`morphscreen_core::action::message`), so every SDK and the API send the
+same turn. docs/agui.md has the rest.
 
 ## Versioning
 

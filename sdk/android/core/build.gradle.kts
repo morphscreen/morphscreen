@@ -11,7 +11,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(libs.compose.runtime)
-            implementation(libs.serialization.json)
+            api(libs.serialization.json)
         }
         // The JNI binding is the same on the desktop JVM and on Android.
         jvmMain { kotlin.srcDir("src/jvmShared/kotlin") }

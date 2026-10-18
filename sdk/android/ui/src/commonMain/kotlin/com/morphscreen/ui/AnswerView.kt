@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.morphscreen.core.Answer
 import com.morphscreen.core.Attrs
+import com.morphscreen.core.ComponentStore
 import com.morphscreen.core.NodeData
 import com.morphscreen.core.Span
 import com.morphscreen.core.UINode
@@ -94,6 +95,8 @@ typealias CustomComponent = @Composable (CustomProps) -> Unit
 typealias ImageContent = @Composable (src: String, alt: String, modifier: Modifier) -> Unit
 
 internal val LocalAction = staticCompositionLocalOf<(Action) -> Unit> { {} }
+/** The answer's components' state (interactive components and forms read and write it). */
+internal val LocalComponents = staticCompositionLocalOf { ComponentStore() }
 internal val LocalCustom = staticCompositionLocalOf<Map<String, CustomComponent>> { emptyMap() }
 /** Without an app's image loader, a picture is its description in a tile. */
 internal val NoImageLoader: ImageContent = { _, alt, m -> ImagePlaceholder(alt, m) }
@@ -116,6 +119,7 @@ fun AnswerView(
     CompositionLocalProvider(
         LocalMorphColors provides colors,
         LocalAction provides onAction,
+        LocalComponents provides answer.components,
         LocalCustom provides components,
         LocalMedia provides media,
         LocalImage provides guarded(image ?: MediaImageLoader, media),
