@@ -42,9 +42,10 @@ A step is done when its "Done when" holds and `node bench/scoreboard.ts`
 shows no axis got worse. A prompt or catalog change needs a fresh model run
 before its numbers count. Release is gated on the scoreboard (J1).
 
-Estimates are focused working weeks: about 32 in all with phase Q (added on
-2026-10-15, 5 weeks before the API), so roughly 7 months at full time
-(release around May 2027) or 9 at 30 hours a week (around July 2027).
+Estimates are focused working weeks: about 37 in all with phase Q (added on
+2026-10-15 before the API, 7 weeks with the redesign added on 2026-10-18) and
+phase M (the native redesign, 3 weeks), so roughly 8 months at full time
+(release around June 2027) or 10 at 30 hours a week (around August 2027).
 
 ## Phases at a glance
 
@@ -56,12 +57,13 @@ Estimates are focused working weeks: about 32 in all with phase Q (added on
 | D | iOS (SwiftUI) | 3 | B | All core and device components native; ahead in the in-app bench |
 | E | Android (Compose) | 3 | B | All core and device components native; frame and memory bench |
 | F | Component packs and custom components | 4, alongside C to E | A | More components than OpenUI; every pack gated |
-| Q | Quality and interaction | 5 | A to F | Preferred over OpenUI in blind tests; layout defects at or below OpenUI's; interactive charts, quizzes and real images on every platform; AG-UI streams render |
+| Q | Quality and interaction | 7 | A to F | Preferred over OpenUI in blind tests; layout defects at or below OpenUI's; interactive charts, quizzes and real images on every platform; AG-UI streams render; a designed look with SVG morphs on the web (Q11) |
 | G | The API | 4 | B, Q, K4 signed before charging | 99.5% for 2 weeks; under 50 ms p95 overhead |
 | H | Developer experience | 3 | C, G | New developer has UI on screen in under 15 minutes |
-| I | Private beta | 4 | D, G, H | 5 partners weekly; no P0 open for 2 weeks |
+| I | Private beta | 4 | D, G, H, M | 5 partners weekly; no P0 open for 2 weeks |
 | J | Release gates and launch | 2 | I | Every scoreboard axis ahead or tied |
 | K | Business and legal | runs alongside from week 1 | now | Provider deal signed, company, billing and legal ready |
+| M | Native redesign (SwiftUI and Compose) | 3 | Q11, D, E | The iOS and Android SDKs look and move like the web after Q11: the same tokens and the same SVG morphs, shaped once by the core; 0 layout defects in light, dark and mono |
 | L | Every agent protocol and every surface | 9 | J | Answers render in MCP Apps hosts, A2UI renderers, Slack and Teams, voice agents and the OS assistants; a grammar keeps small models valid |
 
 Where it stands on 2026-10-18, checked against each step's "done when"
@@ -77,9 +79,10 @@ phone, and Android has never been compiled for a device.
 | D | SwiftUI on macOS done; never built with Xcode for iOS (D1), device features never run on an iPhone (D3), benchmark macOS only (D4) |
 | E | Partial: Compose on the desktop JVM; no Android build (E1 needs the Android SDK set up), device features not compiled (E3), no phone benchmark (E4) |
 | F | Packs done on web, macOS and the desktop JVM; Android waits on E1; the all-packs gate's "none unasked" rule fails (F1) |
-| Q | Q2 to Q5, Q7 to Q9 done on web, macOS and the desktop JVM; Q1 lacks the ChatGPT screenshots; Q6 lacks an Openverse client and a tile provider; Q10 todo |
+| Q | Q2 to Q5, Q7 to Q9 done on web, macOS and the desktop JVM; Q1 lacks the ChatGPT screenshots; Q6 lacks an Openverse client and a tile provider; Q11 (web redesign with SVG morphs) todo, waiting on the chosen look; Q10 todo, runs after Q11 |
 | G to J, L | Not started |
 | K | K1 done (name, domain, npm and GitHub orgs); trademark (K8) and the rest todo |
+| M | Not started; waits on Q11 (web first, decided 2026-10-18) |
 
 CI (GitHub Actions) runs the Rust tests and conformance, the web SDK in
 Chrome, the Compose SDK on the JVM and the Swift SDK on a macOS runner on
@@ -182,7 +185,7 @@ all four platforms with screenshots reviewed.
 Exit: more distinct components than OpenUI's chat library (counted the same
 way for both) and every pack gated.
 
-## Phase Q: quality and interaction (5 weeks, before G)
+## Phase Q: quality and interaction (7 weeks, before G)
 
 Phases A to F made the format correct, fast and native. They didn't make
 the answers look as good as OpenUI's or as ChatGPT's newer interactive
@@ -204,11 +207,13 @@ looking at what it shows.
 | Q7 | Interactive components that keep their own state on the device and report results as actions: Quiz (instant right or wrong with an explanation, a score), Flashcards (flip, mark known), Poll, Checklist with progress, What-if (sliders that recompute stated formulas) | Each gated like a pack (no validity drop on the regular briefs), eight briefs each in both formats, drawn on all three platforms | 6 days | done: the interactive pack (spec/packs/interactive.json) draws Quiz, Question, Flashcards, Poll, Checklist, WhatIf and Result on web, SwiftUI and Compose, and the core's HTML works with no script (radio buttons, answers behind a disclosure, cards that open). What-if formulas are compiled by the core to postfix (rust/core/src/formula.rs; names, numbers, + - * / ^ %, min, max, round and the like, nothing else) and each SDK runs them, so no SDK evaluates the model's text. A quiz's score and a vote come back as actions that start the model's next turn; ticks and known cards are state the app keeps. Nemotron 3 Ultra on its eight briefs, two runs each: ours 16 of 16 valid, every brief using the component it called for, OpenUI 11 of 16. The gate: the regular briefs with the pack in the prompt 92.4% valid against 89.1% on the same runs without it (OpenUI 77.2%), and the 6 of 92 answers that used an interactive component unasked used one that fit (a lunch poll, follow-up and agenda checklists). Tested by sdk/web/test-interactive.mjs (used as a reader would, axe 0), InteractiveTest on Compose and the formula tests in Swift and the core. Measured on web, SwiftUI on macOS and Compose on the desktop JVM, not yet on an iPhone or Android phone. |
 | Q8 | Motion and streaming polish: components appear with short, consistent transitions (motion.dev on the web, springs natively), placeholders for components still streaming, no layout shift, reduced motion respected | Layout shift stays at or below today's 0.010; reduced-motion mode tested | 2 days | done: on the web a top-level Card fades in and rises 4 px and a component replacing its placeholder fades in (motion.dev's animate, the tokens' fast duration), leaving no inline style behind; SwiftUI and Compose fade and offset each block the same way; all of it off with reduced motion. Placeholders take their type's median height, table cells their size from their own length and their column's alignment as rows arrive, and a table shows with its first body row. Layout shift on the benchmark's 20 answers 0.008 in all (OpenUI 0.911), axe 0, our page equal to the core's HTML on 20 of 20. sdk/web/test-motion.mjs checks animations run, none with reduced motion, nothing left inline and no bare table. Measured on web, SwiftUI on macOS and Compose on the desktop JVM, not yet on an iPhone or Android phone. Reduced motion is tested on the web; on SwiftUI and Compose it is in the code but untested. |
 | Q9 | AG-UI (github.com/ag-ui-protocol/ag-ui, MIT) in the SDKs: render an answer arriving as AG-UI text events, send actions back as AG-UI user input, sync quiz and form state through AG-UI state events; the Rust core can emit them | An example agent built on an AG-UI framework (LangGraph or Mastra) streams into the web, SwiftUI and Compose SDKs | 3 days | done: the AG-UI 1.0 client is in the core (rust/core/src/agui.rs: each event judged against the protocol's schema, generated from spec/agui/schema.json, then chunks expanded, the stream's order verified, retired shapes translated, JSON Patch applied atomically), so the three SDKs read a stream the same way; the protocol's own 68 conformance streams run in cargo test, 65 pass and 3 test version-gated downgrade shims this client doesn't have. Web connectAgent, SwiftUI AgentConversation/AgentView, Compose AgentConversation/AgentView over HTTP + SSE. A Button, follow-up, form, finished quiz or vote becomes the next user message, worded by the core (action.rs); ticks, known cards, sliders, votes, quiz answers and typed fields are component state under the shared state's `morphscreen` key, sent with each run, and an agent's STATE_SNAPSHOT or STATE_DELTA sets them on all three. The core emits AG-UI too (agui/emit.rs, `mscore agui`). The example agent is LangGraph with the protocol's ag-ui-langgraph adapter (examples/langgraph): it streams into the web page (check.mjs, in CI with a scripted model), into SwiftUI and Compose live (AGENT_URL tests) and from two recorded runs (test/agui/langgraph). With a real model (Nemotron 3 Ultra, free on OpenRouter) all three passed on 18 October: on the web the quiz went back as a turn, the agent answered it with a review, and the tick came back in LangGraph's state. Tests: web test-agent.mjs (axe 0), Swift AgentTests (5), Compose AgentTest (5), core 15 unit tests. The AG-UI client is 36 KB brotli, so the web ships it as morphscreen-agent.wasm (238 KB) beside the 202 KB core. Measured on web, SwiftUI on macOS and Compose on the desktop JVM, not on a phone |
-| Q10 | Blind preference test: the same briefs, our answer against OpenUI's and against ChatGPT's screenshots, judged in random order by a vision model and by at least five people who don't know which is which | On the scoreboard (the "Blind preference" row); at least 55% preferred over OpenUI | 3 days | todo |
+| Q10 | Blind preference test: the same briefs, our answer against OpenUI's and against ChatGPT's screenshots, judged in random order by a vision model and by at least five people who don't know which is which | On the scoreboard (the "Blind preference" row); at least 55% preferred over OpenUI | 3 days | todo; runs after Q11, so it judges the new look |
+| Q11 | Visual redesign on the web, with SVG morphs. The look was never designed: it grew out of fixing measured defects (overflow, contrast, layout shift, parity), so it is correct but plain. The review of every component on 2026-10-18 (the gallery: https://claude.ai/artifact/CFHH9frNqMJhqHWzpv12oy) found why it reads basic, generic and stiff: flat type (body and headline both 15 px, titles 17, 21 and 25 px, semibold in 26 rules, only the system font); one blue (#2f5bd3) for accent, info, focus, links and the first chart series, the rest black and grey; no depth (no shadows, only 1 px hairlines or a grey fill, two competing box styles, the same 6 px radius 30 times); one 16 px gap between all blocks and full-width everything (800 px quiz options, stretched tables, tall empty chart frames); native browser controls (date, time, select, file pickers, audio and video players; only progress and switch are custom); almost no response (7 hover rules, 2 transitions); every component a box with its own small title; and small errors (Rating breaks its sentence, a disabled Button looks enabled, Compare's row lines break, Plan feature lists misalign, a Sale badge in info blue, Stepper without minus and plus, the scatter x-axis spaced as categories, Math as plain text, empty map and video boxes, the Quiz answer visible before answering). Work: a direction chosen from 2 or 3 sketches; new tokens (type scale and faces, colour, depth, radius, spacing rhythm); every component redrawn; custom controls in place of the native ones; SVG morphs while streaming (placeholders morph into charts, gauges and maps; charts grow row by row with axes rescaling, lines extending and slices re-splitting; sparklines and progress; a Step's circle into a check; the streaming mark into the first component's icon) and on interaction (a quiz choice into a check or cross, checkboxes, Details plus to minus, legend toggles re-flowing the other series, gauge and What-if arcs, play and pause, copy into check, the tab underline, the flashcard flip); the core prepares morphable shapes (paths with matching cubic segments) so phase M reuses them | The chosen look on every component on the web; the morphs above run with motion.dev, 120 to 280 ms, and turn into plain swaps under reduced motion; layout defects still 0 in light, dark and mono at 390 and 760 px; layout shift at or below 0.010; axe 0; the gallery republished; the 8 errors above fixed | 2 weeks | todo: waits on the chosen look (2026-10-18: morphs are part of the redesign; web only for now, the native SDKs in phase M) |
 
 Exit: preferred over OpenUI in Q10, layout defects at or below OpenUI's on
-every platform, and every chart, image and interactive component working
-on web, iOS and Android.
+every platform, every chart, image and interactive component working on
+web, iOS and Android, and the redesigned look with SVG morphs on the web
+(Q11; iOS and Android get it in phase M).
 
 ## Phase G: the API (4 weeks)
 
@@ -297,6 +302,23 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | K7 | Accounts and costs: Apple Developer ($99 a year), Google Play ($25 once), budget for benchmark runs and the beta's bundled tokens | Accounts open, budget set | week 2 | todo |
 | K8 | Trademark: search for MorphScreen, then file in India (classes 9 and 42), then the US; note MammoScreen (Therapixel, medical imaging AI) as the nearest existing mark | Filed in India; US filed or decided against | before the beta (I) | todo (yours) |
 
+## Phase M: native redesign, SwiftUI and Compose (3 weeks, after Q11)
+
+Q11 redesigns the web first (decided 2026-10-18). This phase brings iOS and
+Android to the same look and motion: the same tokens from spec/tokens.json
+and the same morphable shapes from the core, so the three platforms don't
+drift apart.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| M1 | SwiftUI: the Q11 tokens and every component redrawn; custom controls where SwiftUI's own don't fit the look | Every brief's screenshots match the web's look; 0 layout defects (nativecheck) in light, dark and mono | 1 week | todo |
+| M2 | SwiftUI morphs: the core's morphable shapes as animatable SwiftUI shapes; the same streaming and interaction morphs as the web; off under reduced motion | Every web morph has its SwiftUI match; tests check the shapes and that reduced motion turns them off | 3 days | todo |
+| M3 | Compose: the Q11 tokens and every component redrawn | As M1, on Compose (Check.kt) | 1 week | todo |
+| M4 | Compose morphs: path morphs from the core's shapes | As M2, on Compose | 3 days | todo |
+| M5 | On phones: once D1 and E1 build for devices, the redesign and the morphs checked on an iPhone and an Android phone | Screenshots and frame times from both | 2 days | todo |
+
+Exit: web, iOS and Android look and move alike, with nothing of the old look left.
+
 ## Phase L: every agent protocol and every surface (9 weeks, after J)
 
 Answers are only useful where people already are. Q9 brings AG-UI, the
@@ -343,12 +365,13 @@ Weeks   1-2   A format freeze               K1 name, K2 company, K4 provider tal
         6-8   C web + F packs               K6 legal
         9-11  D iOS + F packs
        12-14  E Android + F packs
-       15-19  Q quality and interaction
-       20-23  G API                         K4 signed
-       24-26  H docs, dashboard, SDKs
-       27-30  I private beta (fixes, last packs)
-       31-32  J gates and launch
-       33-41  L protocols and surfaces: MCP Apps, adapters, grammar, A2UI, the rest
+       15-21  Q quality and interaction (Q11 web redesign with SVG morphs, then Q10)
+       22-25  G API                         K4 signed
+       26-28  M native redesign (SwiftUI, Compose)
+       29-31  H docs, dashboard, SDKs
+       32-35  I private beta (fixes, last packs)
+       36-37  J gates and launch
+       38-46  L protocols and surfaces: MCP Apps, adapters, grammar, A2UI, the rest
 ```
 
 Cut line if time runs short: ship web, HTML and iOS, with Android as an early
