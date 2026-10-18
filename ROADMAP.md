@@ -74,7 +74,7 @@ phone, and Android has never been compiled for a device.
 | Phase | State |
 |---|---|
 | A | Done except A2 (DeepSeek, needs paid credit); A3 and A4 ran on stand-in models (Nemotron 3 Ultra and Nano), not DeepSeek V4 and Gemma |
-| B | Done except B7: fuzzing has had hour-long runs, not the 24 hours the gate asks for |
+| B | Done except B7: the first 24-hour fuzz found one bug (3 panics, fixed with a test); the clean 24-hour rerun the gate asks for is running |
 | C | Done in Chrome; Safari untested (C3); the size target is missed (C4) |
 | D | SwiftUI on macOS done; never built with Xcode for iOS (D1), device features never run on an iPhone (D3), benchmark macOS only (D4) |
 | E | Partial: Compose on the desktop JVM; no Android build (E1 needs the Android SDK set up), device features not compiled (E3), no phone benchmark (E4) |
@@ -122,7 +122,7 @@ One implementation of the format that every platform runs.
 | B4 | HTML renderer in Rust: theme, SVG charts, device fallbacks (port of render/html.ts) | Byte-identical or reviewed-equal to the prototype on every raw | 3 days | done: Rust renderer is the one the web and server use; 38 pack components added |
 | B5 | Bindings: C ABI (Swift, Kotlin), WASM (web, server) | A smoke test calls each binding | 2 days | done: C ABI, WASM, and JNI (feature "jni") |
 | B6 | Conformance suite: every recorded answer split at every point gives the same tree as parsing it whole | Green on all raws | 1 day | done: 939 answers, 1.15M splits, 0 different trees |
-| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | partial: hour-long runs with every pack on; the first found a date panic (fixed, with a test), the next ran 14.06M mutated answers with 0 failures; the 24-hour run not done |
+| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | partial: hour-long runs with every pack on; the first found a date panic (fixed, with a test), the next ran 14.06M mutated answers with 0 failures. The first 24-hour run (2026-10-18 to 19, every pack, with and without the image rule) did 187.3M mutated answers and found 3 panics, all one bug: Columns nested deeper than an answer should go left a chart a negative width and the horizontal chart's label room panicked (fixed: cells hand charts and maps at least 160 px; regression test in core/tests/layout.rs; the HTML of all 1,730 recorded answers unchanged). A clean 24-hour rerun with the fix started 2026-10-19 |
 
 Exit, on the scoreboard: streaming all briefs at least 5x faster than
 OpenUI's streaming parser (today our naive prototype 141 ms, OpenUI 1,023 ms);

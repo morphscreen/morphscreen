@@ -214,6 +214,14 @@ fn cell_class(num: bool, body: bool, spans: &[Span]) -> &'static str {
 
 /// The width a chart is shown at, so its 12px text stays 12px.
 const CONTENT_WIDTH: f64 = 700.0;
+/// The narrowest a cell hands a chart or a map: Columns nested deeper than an
+/// answer should go would otherwise leave them a negative width.
+const MIN_CELL_WIDTH: f64 = 160.0;
+
+/// The width each cell of a Columns row gets, from the width the row has.
+fn cell_width(row: f64, per_row: usize, rich: bool) -> f64 {
+    round((row - 12.0 * (per_row as f64 - 1.0)) / per_row as f64 - if rich { 32.0 } else { 0.0 }).max(MIN_CELL_WIDTH)
+}
 
 pub fn render(p: &Parser) -> String {
     let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
@@ -245,7 +253,7 @@ pub fn render_node(p: &Parser, id: &str) -> Option<String> {
                 let kids = n.children.clone();
                 let (per_row, rich) = r.layout(&kids);
                 if per_row > 1 {
-                    r.chart_width = round((r.chart_width - 12.0 * (per_row as f64 - 1.0)) / per_row as f64 - if rich { 32.0 } else { 0.0 });
+                    r.chart_width = cell_width(r.chart_width, per_row, rich);
                 }
             }
             _ => {
@@ -995,7 +1003,7 @@ impl R<'_> {
         let (_, rich) = self.layout(&items);
         let saved = self.chart_width;
         if per_row > 1 {
-            self.chart_width = round((saved - 12.0 * (per_row as f64 - 1.0)) / per_row as f64 - if rich { 32.0 } else { 0.0 });
+            self.chart_width = cell_width(saved, per_row, rich);
         }
         let field = items.iter().any(|&c| !is_text(self.n(c)) && ["Input", "Select", "Date", "TextArea"].contains(&self.n(c).written.as_str()));
         let longest = items.iter().map(|&c| self.longest_value(c)).max().unwrap_or(0);

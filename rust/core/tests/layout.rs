@@ -137,3 +137,21 @@ fn a_charts_data_table_is_hidden_in_a_box() {
     assert!(h.contains("<div class=\"sr\"><table class=\"chart-data\"><caption>Latency</caption>"), "{h}");
     assert!(!h.contains("<table class=\"sr"), "{h}");
 }
+
+// Found by the 24-hour fuzz (2026-10-19): Columns nested deep enough left a
+// chart a negative width, and the horizontal chart's label room panicked
+// (clamp with min above max). A chart is drawn at a floor width instead.
+#[test]
+fn deeply_nested_columns_still_draw_a_chart() {
+    let mut s = String::new();
+    for i in 0..6 {
+        s += &format!("<Columns>\n<Card title=\"Level {i}\">\nText.\n</Card>\n<Card title=\"Inner {i}\">\n");
+    }
+    s += "<Chart type=\"horizontal\" title=\"Fill\">\n| Course | Fill |\n|---|---|\n| CS 101 Intro to Programming | 98 |\n| BIO 150 Genetics | 89 |\n</Chart>\n";
+    for _ in 0..6 {
+        s += "</Card>\n</Columns>\n";
+    }
+    let page = html(&s, &[]);
+    assert!(page.contains("<svg"), "the chart is drawn");
+    assert!(!page.contains("width=\"-"), "no negative widths");
+}
