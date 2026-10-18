@@ -287,9 +287,11 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 550; marg
 /* ---------- Details ---------- */
 details { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: var(--s3) 0; }
 details + details { border-top: 0; margin-top: 0 !important; }
-summary { cursor: pointer; font-weight: 550; list-style: none; display: flex; justify-content: space-between; }
+/* The title flows as one line of text (its last words kept together in a
+   span), with the marker at the end; a flex row would pull the span apart. */
+summary { cursor: pointer; font-weight: 550; list-style: none; display: block; position: relative; padding-inline-end: 1.5em; }
 summary::-webkit-details-marker { display: none; }
-summary::after { content: "+"; color: var(--ink-3); font-weight: 400; }
+summary::after { content: "+"; color: var(--ink-3); font-weight: 400; position: absolute; inset-inline-end: 0; top: 0; }
 details[open] > summary::after { content: "−"; }
 
 /* ---------- Tabs (radio inputs, no script) ---------- */
