@@ -1,0 +1,315 @@
+// Every step of ROADMAP.md's phases as a GitHub issue, labelled by phase, status and
+// area. ROADMAP.md stays the source of truth: run this after changing it and each
+// issue's title, text, labels and open or closed state follow. A step whose status
+// starts with "done:" is closed; everything else stays open.
+//
+//   node tools/roadmap-issues.mjs          what would change, nothing written
+//   node tools/roadmap-issues.mjs --apply  write it (needs gh, logged in)
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const REPO = "morphscreen/morphscreen";
+const apply = process.argv.includes("--apply");
+const roadmap = readFileSync(new URL("../ROADMAP.md", import.meta.url), "utf8").split("\n");
+
+const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+
+// The phases at a glance: name, length, what it starts after, its exit gate.
+const phases = new Map();
+{
+  const at = roadmap.findIndex((l) => l.startsWith("| Phase | Name |"));
+  for (let i = at + 2; roadmap[i]?.startsWith("|"); i++) {
+    const [id, name, weeks, after, gate] = cells(roadmap[i]);
+    phases.set(id, { id, name, weeks, after, gate });
+  }
+}
+
+// Each phase's steps, in the order the roadmap gives them.
+const steps = [];
+let phase = null;
+for (let i = 0; i < roadmap.length; i++) {
+  const h = roadmap[i].match(/^## Phase ([A-Z]): (.*)$/);
+  if (h) phase = { ...phases.get(h[1]), heading: h[2] };
+  else if (roadmap[i].startsWith("## ")) phase = null;
+  if (!phase || !roadmap[i].startsWith("| Step |")) continue;
+  const head = cells(roadmap[i]);
+  for (i += 2; roadmap[i]?.startsWith("|"); i++) {
+    const row = cells(roadmap[i]);
+    steps.push({ id: row[0], what: row[1], doneWhen: row[2], timeLabel: head[3], time: row[3], status: row[4], phase });
+  }
+}
+const ids = new Set(steps.map((s) => s.id));
+
+/** done, partial, blocked, held or todo, read from how the roadmap's status begins. */
+function state(status) {
+  const s = status.toLowerCase();
+  if (/^done(:| \d{4}-\d\d-\d\d)/.test(s)) return "done";
+  if (/^(done|mostly done|partial|written)/.test(s)) return "partial";
+  if (s.startsWith("blocked")) return "blocked";
+  if (s.startsWith("todo (held)")) return "held";
+  return "todo";
+}
+
+// What part of the product each step is about.
+const AREAS = {
+  spec: "A1 A5 A6 A7",
+  benchmark: "A2 A3 A4 C4 D4 E4 Q1 Q2 Q10 G9",
+  core: "B1 B2 B3 B4 B5 B6 B7 Q3",
+  web: "C1 C2 C3 C4 Q5 Q11 H2",
+  ios: "D1 D2 D3 D4 M1 M2 M5 H5",
+  android: "E1 E2 E3 E4 M3 M4 M5 H5",
+  packs: "F1 F2 F3 F4 F5 F6 F7 F8 Q7",
+  design: "Q4 Q8 Q11 M1 M2 M3 M4",
+  media: "Q6",
+  integrations: "Q9 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10",
+  api: "G1 G2 G3 G4 G5 G6 H3",
+  security: "G7",
+  ops: "G8",
+  docs: "F8 H1 H9 H10 H11",
+  packaging: "H4 H6 H7 H8",
+  beta: "I1 I2 I3 I4",
+  launch: "J1 J2 J3 J4 J5 J6",
+  business: "K1 K2 K3 K4 K5 K7 K9 K11 K12 K13",
+  legal: "H6 K6 K8 K10",
+  website: "J2 N1 N2 N3 N4 N5 N6 N7",
+};
+// Steps that wait on something only the owner can do: money, accounts, devices, people, or a go.
+const OWNER = new Set("A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7".split(" "));
+
+const STATUS_LABELS = {
+  done: ["1d7446", "The step's done-when holds"],
+  partial: ["e3b65d", "Some of the done-when holds; the issue says what is left"],
+  blocked: ["b60205", "Can't move until something outside the work changes"],
+  held: ["8b9da0", "Agreed, but not started until the owner says go"],
+  todo: ["c5cfce", "Not started"],
+};
+const labels = new Map();
+for (const p of phases.values()) labels.set(`phase ${p.id}: ${p.name}`, ["0b7480", `${p.weeks} weeks; starts after ${p.after}`.slice(0, 100)]);
+for (const [k, [color, description]] of Object.entries(STATUS_LABELS)) labels.set(`status: ${k}`, [color, description]);
+for (const a of Object.keys(AREAS)) labels.set(`area: ${a}`, ["c9e4e7", ""]);
+labels.set("needs: owner", ["f9d0c4", "Waits on money, an account, a device, people or a go from the owner"]);
+
+// Issue titles, short enough to scan in a list; a step not named here gets its opening phrase.
+const TITLES = {
+  A1: "Stop stray `</Card>` closes",
+  A2: "Rerun DeepSeek's blank answers with reasoning off",
+  A3: "Full generative-ui-bench run on DeepSeek V4 Flash and Nemotron",
+  A4: "Small-model baseline (Gemma 4 26B or the closest)",
+  A5: "Action protocol v1",
+  A6: "Streaming op protocol v1",
+  A7: "Spec v1.0-rc: freeze core and device names and semantics",
+  B1: "Streaming tokenizer and parser",
+  B2: "Catalog loading from pack JSON, customer packs at runtime",
+  B3: "Validator with per-line diagnostics for repair",
+  B4: "HTML renderer in Rust",
+  B5: "Bindings: C ABI for Swift and Kotlin, WASM for web and server",
+  B6: "Conformance suite: any split gives the same tree",
+  B7: "24 hours of fuzzing with no crash, hang or panic",
+  C1: "DOM renderer applying ops from the WASM core or the API",
+  C2: "React SDK: `<Answer>`, custom components, CSS token theming",
+  C3: "Device features on the web: maps, camera, barcodes, location",
+  C4: "Browser benchmarks against OpenUI's React renderer",
+  D1: "Swift package with the core as an XCFramework",
+  D2: "All core components in SwiftUI",
+  D3: "iOS device pack: MapKit, scanner, camera, location, files",
+  D4: "iOS in-app benchmark: main-thread time and memory",
+  E1: "Kotlin library with the core over JNI",
+  E2: "All core components in Compose",
+  E3: "Android device pack: CameraX, ML Kit, map, location, files",
+  E4: "Android frame timing and memory benchmark",
+  F1: "data pack: KeyValue, Timeline, Gauge, Heatmap, Funnel, Sparkline, Tree",
+  F2: "commerce pack: Product, Plan, Cart, Rating, Compare, Price",
+  F3: "scheduling pack: Calendar, Event, TimeSlots, Agenda, Countdown",
+  F4: "media pack: Video, Audio, Embed, Carousel",
+  F5: "docs pack: Code, Diff, Math, FileTree, Citation",
+  F6: "inputs pack: RatingInput, Combobox, Time, ToggleGroup, Stepper, Signature",
+  F7: "device v2 pack: Contacts, AddToCalendar, Share, VoiceNote, QR",
+  F8: "Custom components from TypeScript, Swift and Kotlin",
+  Q1: "Quality audit against OpenUI and ChatGPT on every platform",
+  Q2: "Layout checker on every rendered answer",
+  Q3: "Layout rules in the core for every platform",
+  Q4: "One design token source for CSS, SwiftUI and Compose",
+  Q5: "Interactive charts on all three platforms",
+  Q6: "Real licensed images, icons and map tiles",
+  Q7: "Interactive components: Quiz, Flashcards, Poll, Checklist, What-if",
+  Q8: "Motion and streaming polish",
+  Q9: "AG-UI in the SDKs",
+  Q10: "Blind preference test against OpenUI and ChatGPT",
+  Q11: "Visual redesign on the web with SVG morphs",
+  G1: "API endpoints: OpenAI-compatible chat completions and AG-UI streaming",
+  G2: "API server in Rust (axum) on the core",
+  G3: "Model layer: routing, retries, fallbacks, zero retention",
+  G4: "Repair loop driven by diagnostics",
+  G5: "Accounts, API keys, rate limits, quotas and metering",
+  G6: "Postgres for accounts and metering, no content stored",
+  G7: "API security: limits, abuse controls, audit, pen test",
+  G8: "Ops: monitoring, alerts, backups, status page, load test",
+  G9: "Benchmark against Thesys's API with the same model",
+  H1: "Docs site",
+  H2: "Playground with a QR code to the demo apps",
+  H3: "Dashboard: keys, usage, billing, components, diagnostics",
+  H4: "Publish to npm, Swift Package and Maven, with an install matrix",
+  H5: "Demo apps on the web, TestFlight and Play",
+  H6: "Choose the open-source license",
+  H7: "Server packages for Node and Python",
+  H8: "Ship the CLI: npx, Homebrew and release binaries",
+  H9: "README, SECURITY.md and support policy",
+  H10: "Docs for AI coding tools (llms.txt)",
+  H11: "Migration guides and a public examples repo",
+  I1: "Recruit 10 to 20 design partners",
+  I2: "Measure in production, diagnostics only",
+  I3: "Fix every P0 and P1 partners find",
+  I4: "Support channels for partners",
+  J1: "Release gates: every scoreboard axis ahead or tied",
+  J2: "Public benchmark page",
+  J3: "Pricing and billing live, status page up",
+  J4: "API v1 and SDK 1.0 with a deprecation policy",
+  J5: "Launch posts with demo videos",
+  J6: "Open the repository",
+  K1: "Name, domain, npm and GitHub orgs",
+  K2: "Company, GST and a bank account",
+  K3: "Payments: merchant of record or gateway",
+  K4: "Model provider agreement",
+  K5: "Pricing and unit economics",
+  K6: "Terms, privacy policy, DPA and store privacy labels",
+  K7: "Developer accounts and budget",
+  K8: "Trademark filing",
+  K9: "Email on the domain",
+  K10: "Assign the IP to the company",
+  K11: "Startup India (DPIIT) recognition",
+  K12: "Startup credits",
+  K13: "Deck and data room (only if raising)",
+  N1: "Landing page",
+  N2: "Live demo beside OpenUI",
+  N3: "Waitlist with a real backend",
+  N4: "Deploy on morphscreen.com",
+  N5: "SEO and comparison pages",
+  N6: "Cookieless analytics",
+  N7: "Blog and changelog",
+  M1: "SwiftUI redesign with the Q11 tokens",
+  M2: "SwiftUI morphs",
+  M3: "Compose redesign with the Q11 tokens",
+  M4: "Compose morphs",
+  M5: "Check the redesign and morphs on real phones",
+  L1: "MCP Apps",
+  L2: "Framework adapters (Vercel AI SDK, LangGraph and more)",
+  L3: "A grammar for constrained decoding",
+  L4: "A2UI both ways",
+  L5: "More frontends: web component, React Native, terminal, email",
+  L6: "Chat apps: Slack, Teams and Discord",
+  L7: "WebMCP tools for agents in the browser",
+  L8: "Voice: a spoken track beside the UI",
+  L9: "Checkout through ACP and AP2",
+  L10: "OS assistants: AppFunctions and App Intents",
+};
+
+/** A short title: the one above, or the step's opening phrase. */
+function title(s) {
+  if (TITLES[s.id]) return `${s.id}: ${TITLES[s.id]}`;
+  let t = s.what.split(/(?<=[a-z0-9)`]): |; |\. /)[0];
+  if (t.length < 14) t = s.what.split(/; |\. /)[0];
+  if (t.length > 90) t = t.slice(0, 90).replace(/[ ,(][^ ,(]*$/, "") + "...";
+  return `${s.id}: ${t}`;
+}
+
+/** Roadmap text as GitHub markdown: tags, images and mentions shown as written. */
+function md(text) {
+  return text
+    .split(/(`[^`]*`)/)
+    .map((part, k) =>
+      k % 2
+        ? part
+        : part
+            .replace(/</g, "&lt;")
+            .replace(/!\[/g, "!\\[")
+            .replace(/(^|[^\w`/])@([a-z0-9][\w-]*(?:\/[\w-]+)?)/g, "$1`@$2`")
+            .replace(/(^|[\s(])#(1295)\b/g, "$1thesysdev/openui#$2"),
+    )
+    .join("");
+}
+
+function labelsOf(s) {
+  const out = [`phase ${s.phase.id}: ${s.phase.name}`, `status: ${state(s.status)}`];
+  for (const [a, list] of Object.entries(AREAS)) if (list.split(" ").includes(s.id)) out.push(`area: ${a}`);
+  if (OWNER.has(s.id) && state(s.status) !== "done") out.push("needs: owner");
+  return out;
+}
+
+function body(s, numbers) {
+  const related = [...new Set([s.what, s.doneWhen, s.status].join(" ").match(/\b[A-Z]\d{1,2}\b/g) ?? [])]
+    .filter((r) => r !== s.id && ids.has(r) && numbers.has(r))
+    .map((r) => `#${numbers.get(r)} (${r})`);
+  return [
+    `Phase ${s.phase.id}, ${md(s.phase.heading)}. ${s.phase.after === "now" ? "It runs from now" : `Starts after ${md(s.phase.after)}`}. The phase is done when: ${md(s.phase.gate)}.`,
+    "",
+    md(s.what),
+    "",
+    `Done when: ${md(s.doneWhen)}`,
+    `${s.timeLabel === "When" ? "When" : "Estimate"}: ${md(s.time)}`,
+    "",
+    `Where it is: ${md(s.status)}`,
+    ...(related.length ? ["", `Related: ${related.join(", ")}`] : []),
+    "",
+    `This is step ${s.id} of ROADMAP.md, which stays the source of truth; tools/roadmap-issues.mjs keeps this issue in step with it.`,
+  ].join("\n");
+}
+
+// GitHub.
+function gh(args, input) {
+  const out = execFileSync("gh", ["api", ...args, ...(input ? ["--input", "-"] : [])], { input: input && JSON.stringify(input), encoding: "utf8", maxBuffer: 64 << 20 });
+  return out.trim() ? JSON.parse(out) : null;
+}
+const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+let writes = 0;
+function write(what, args, input) {
+  console.log((apply ? "" : "[dry] ") + what);
+  if (!apply) return null;
+  writes++;
+  const r = gh(args, input);
+  pause(); // stays under GitHub's limit on content created per minute
+  return r;
+}
+
+const show = process.argv.indexOf("--show");
+if (show > 0) {
+  const s = steps.find((x) => x.id === process.argv[show + 1]);
+  console.log(title(s) + "\n" + labelsOf(s).join(", ") + "\n\n" + body(s, new Map(steps.map((x, k) => [x.id, k + 1]))));
+  process.exit(0);
+}
+
+const haveLabels = new Map(gh(["--paginate", `repos/${REPO}/labels?per_page=100`]).map((l) => [l.name, l]));
+for (const [name, [color, description]] of labels) {
+  const l = haveLabels.get(name);
+  if (!l) write(`label + ${name}`, ["-X", "POST", `repos/${REPO}/labels`], { name, color, description });
+  else if (l.color !== color || (l.description ?? "") !== description)
+    write(`label ~ ${name}`, ["-X", "PATCH", `repos/${REPO}/labels/${encodeURIComponent(name)}`], { color, description });
+}
+
+const issues = gh(["--paginate", `repos/${REPO}/issues?state=all&per_page=100`]).filter((i) => !i.pull_request);
+const byStep = new Map();
+for (const i of issues) {
+  const m = i.title.match(/^([A-Z]\d{1,2}): /);
+  if (m && ids.has(m[1])) byStep.set(m[1], i);
+}
+
+// First every step gets its issue, so the second pass can link related steps by number.
+for (const s of steps) {
+  if (byStep.has(s.id)) continue;
+  const made = write(`issue + ${title(s)}`, ["-X", "POST", `repos/${REPO}/issues`], { title: title(s), body: body(s, new Map()), labels: labelsOf(s) });
+  if (made) byStep.set(s.id, made);
+}
+const numbers = new Map([...byStep].map(([id, i]) => [id, i.number]));
+
+for (const s of steps) {
+  const i = byStep.get(s.id);
+  if (!i) continue;
+  const want = { title: title(s), body: body(s, numbers), labels: labelsOf(s), state: state(s.status) === "done" ? "closed" : "open" };
+  const have = { title: i.title, body: i.body ?? "", labels: (i.labels ?? []).map((l) => l.name), state: i.state };
+  const same = want.title === have.title && want.body === have.body && want.state === have.state && [...want.labels].sort().join() === [...have.labels].sort().join();
+  if (same) continue;
+  write(`issue ~ #${i.number} ${s.id} (${want.state})`, ["-X", "PATCH", `repos/${REPO}/issues/${i.number}`], { ...want, ...(want.state === "closed" ? { state_reason: "completed" } : {}) });
+}
+
+const by = (k) => steps.filter((s) => state(s.status) === k).length;
+console.log(`${steps.length} steps: ${by("done")} done, ${by("partial")} partial, ${by("blocked")} blocked, ${by("held")} held, ${by("todo")} todo; ${apply ? writes + " writes" : "dry run"}`);

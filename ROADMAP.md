@@ -6,6 +6,12 @@ Status column as steps finish and keep the dates honest. A step is done
 only when its "done when" holds as written; where it holds on some
 platforms only, the status says which.
 
+Every step of the phases is also an issue in the GitHub repository,
+labelled by phase, status and area (and "needs: owner" where it waits on
+you). This file stays the source of truth: after changing a step, run
+`node tools/roadmap-issues.mjs --apply` and the issues follow, closed when
+a status starts with "done:".
+
 ## What we're releasing
 
 A paid API that turns a model's answer into native UI on every platform from
