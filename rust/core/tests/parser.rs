@@ -132,6 +132,7 @@ fn tex_becomes_mathml_for_the_web() {
     let sd = to_mathml("\\sigma = \\sqrt{\\frac{1}{N} \\sum_{i=1}^{N} (x_i - \\mu)^2}");
     assert!(sd.contains("<msqrt>") && sd.contains("<munderover><mo>∑</mo>") && sd.contains("<mo>\u{2212}</mo>"), "{sd}");
     assert!(to_mathml("\\left( \\frac{a}{b} \\right)").contains("<mo fence=\"true\" stretchy=\"true\">(</mo>"));
+    assert!(sd.contains("<mo stretchy=\"false\">(</mo>"), "{sd}");
     assert!(to_mathml("\\text{if } x < 0").contains("<mtext>if </mtext>") && to_mathml("x < 0").contains("<mo>&lt;</mo>"));
     // Malformed or deeply nested TeX still gives markup, and never runs out of stack.
     for bad in ["\\frac{", "}}}{{{", "x^", "\\left(", "\\right)", "\\sqrt[", "\\", "_^_^"] {

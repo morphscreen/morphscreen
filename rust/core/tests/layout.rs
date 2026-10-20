@@ -222,3 +222,23 @@ fn a_streaming_chart_is_drawn_from_its_complete_rows() {
     let qid = q.nodes.iter().find(|n| n.ty == "Chart").unwrap().id.clone();
     assert_eq!(render_node(&q, &qid).unwrap(), "");
 }
+
+#[test]
+fn a_chart_drawn_without_a_series_fits_the_rest_and_keeps_its_legend() {
+    use morphscreen_core::html::{render_node, render_node_without};
+    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
+    p.push("<Chart type=\"bar\" title=\"Points\">\n| Round | A | B |\n|---|---|---|\n| R1 | 140 | 18 |\n| R2 | 120 | 36 |\n</Chart>\n");
+    p.finish(false);
+    let id = p.nodes.iter().find(|n| n.ty == "Chart").unwrap().id.clone();
+    let all = render_node(&p, &id).unwrap();
+    let without = render_node_without(&p, &id, &[0]).unwrap();
+    // The axis fits what's left (B tops out at 36), A isn't drawn, B keeps its color.
+    assert!(all.contains("data-hi=\"150\""), "{all}");
+    assert!(without.contains("data-hi=\"40\""), "{without}");
+    assert!(!without.contains("<rect class=\"s1\"") && without.contains("<rect class=\"s2\""), "{without}");
+    // The legend still lists both, so A can come back.
+    assert!(without.contains("<i class=\"s1\"></i>A") && without.contains("<i class=\"s2\"></i>B"), "{without}");
+    // Its bars take the room the hidden ones had: alone in their slot, they move to its middle.
+    let x = |h: &str| -> f64 { let at = h.find("class=\"s2\" data-i=\"0\"").unwrap(); let k = h[at..].find("x=\"").unwrap() + at + 3; h[k..k + h[k..].find('"').unwrap()].parse().unwrap() };
+    assert!(x(&without) < x(&all), "{} vs {}", x(&without), x(&all));
+}

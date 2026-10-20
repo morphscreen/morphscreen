@@ -78,6 +78,11 @@ impl Session {
     pub fn node_html(&self, id: &str) -> String {
         html::render_node(&self.parser, id).unwrap_or_default()
     }
+    /// A chart without the series the reader switched off (comma-separated, 0 the first).
+    pub fn node_html_without(&self, id: &str, hidden: &str) -> String {
+        let hidden: Vec<usize> = hidden.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        html::render_node_without(&self.parser, id, &hidden).unwrap_or_default()
+    }
     pub fn tree(&self) -> String {
         self.parser.tree_json()
     }
@@ -459,6 +464,14 @@ mod wasm {
     #[no_mangle]
     pub extern "C" fn ms_node_html(p: *mut Session, id: *const u8, id_len: usize) -> *const u8 {
         out(unsafe { p.as_ref() }.map(|s| s.node_html(&arg(id, id_len))).unwrap_or_default())
+    }
+
+    /// "id\0hidden series" (comma-separated).
+    #[no_mangle]
+    pub extern "C" fn ms_node_html_without(p: *mut Session, ptr: *const u8, len: usize) -> *const u8 {
+        let all = arg(ptr, len);
+        let (id, hidden) = all.split_once('\0').unwrap_or((all.as_str(), ""));
+        out(unsafe { p.as_ref() }.map(|s| s.node_html_without(id, hidden)).unwrap_or_default())
     }
 
     #[no_mangle]

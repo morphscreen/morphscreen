@@ -37,6 +37,7 @@ interface Exports {
   ms_allow_images(s: number, op: number, ol: number, hp: number, hl: number): void;
   ms_html(s: number): number;
   ms_node_html(s: number, p: number, l: number): number;
+  ms_node_html_without(s: number, p: number, l: number): number;
   ms_tree(s: number): number;
   ms_verdict(s: number, truncated: number, reqs: number, strict: number): number;
   ms_free(s: number): void;
@@ -182,6 +183,11 @@ export class Session {
   /** A finished node's HTML, exactly as it appears in the whole page. */
   nodeHtml(id: string): string {
     return this.core.call([id], (p, l) => this.core.result(this.core.exports.ms_node_html(this.h, p, l)));
+  }
+
+  /** A chart as nodeHtml draws it, leaving out the series in `hidden` (0 is the first). */
+  nodeHtmlWithout(id: string, hidden: number[]): string {
+    return this.core.call([`${id}\0${hidden.join(",")}`], (p, l) => this.core.result(this.core.exports.ms_node_html_without(this.h, p, l)));
   }
 
   html(): string {

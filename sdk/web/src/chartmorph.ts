@@ -38,6 +38,15 @@ export function visibleSvg(root: Element): SVGSVGElement | null {
   return all.find((s) => (s as unknown as HTMLElement).getClientRects().length > 0) ?? all[0] ?? null;
 }
 
+/** A path's length, or 0 where it isn't drawn (hidden, off the page): no morph for it then. */
+const lengthOf = (p: SVGGeometryElement) => {
+  try {
+    return p.getTotalLength();
+  } catch {
+    return 0;
+  }
+};
+
 /** y on a line at x (lines run left to right). */
 function yAt(path: SVGPathElement, x: number, total: number): number {
   let a = 0,
@@ -70,7 +79,7 @@ function read(svg: SVGSVGElement): Geometry {
   };
   const bw = g.pw / Math.max(1, g.n);
   for (const p of svg.querySelectorAll<SVGPathElement>("path.line")) {
-    const total = p.getTotalLength();
+    const total = lengthOf(p);
     if (!(total > 0)) continue;
     const pts: Pt[] = [];
     for (let u = 0; u <= (g.n - 1) * PER; u++) {
@@ -89,6 +98,27 @@ function read(svg: SVGSVGElement): Geometry {
   return g;
 }
 
+/** A round chart's slices as [start, end] angles, from its data table (as the core works them out). */
+function sliceAngles(root: Element): [number, number][] | null {
+  const table = root.querySelector("table.chart-data");
+  if (!table) return null;
+  const vals = [...table.querySelectorAll("tbody tr")].map((r) => {
+    const v = parseFloat((r.children[1]?.textContent ?? "").replace(/[^0-9.\-]/g, ""));
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  });
+  const total = vals.reduce((a, b) => a + b, 0) || 1;
+  let a = -Math.PI / 2;
+  return vals.map((v) => [a, (a += (2 * Math.PI * v) / total)] as [number, number]);
+}
+
+/** A slice's path, the way the core draws it (html.rs, round charts). */
+function slicePath(w: number, h: number, donut: boolean, a0: number, a1: number) {
+  const r = Math.min(w, h) / 2 - 8, ri = donut ? r * 0.6 : 0, cx = w / 2, cy = h / 2;
+  const p = (rad: number, ang: number) => `${(cx + rad * Math.cos(ang)).toFixed(1)},${(cy + rad * Math.sin(ang)).toFixed(1)}`;
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  return donut ? `M${p(r, a0)}A${r},${r} 0 ${large} 1 ${p(r, a1)}L${p(ri, a1)}A${ri},${ri} 0 ${large} 0 ${p(ri, a0)}Z` : `M${cx},${cy}L${p(r, a0)}A${r},${r} 0 ${large} 1 ${p(r, a1)}Z`;
+}
+
 /** Where value v sat on a drawing's value axis. */
 const yOf = (g: Geometry, v: number) => g.t + g.ph - ((v - g.lo) / (g.hi - g.lo || 1)) * g.ph;
 
@@ -102,14 +132,31 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
   const next = tpl.content.firstElementChild as HTMLElement | null;
   if (!next) return null;
   const oldSvg = visibleSvg(current);
-  const old = oldSvg ? read(oldSvg) : null;
+  const old = oldSvg && (oldSvg as unknown as HTMLElement).getClientRects().length ? read(oldSvg) : null;
+  const oldSlices = old && (old.kind === "pie" || old.kind === "donut") ? sliceAngles(current) : null;
   current.replaceWith(next);
   // The SDK moves these charts itself: the theme's draw-in (for pages without script) stays off.
   for (const f of [next, ...next.querySelectorAll<HTMLElement>("figure.chart")]) if (f.matches("figure.chart")) f.dataset.msMorph = "1";
   const svg = visibleSvg(next);
-  if (!svg || reduced()) return next;
+  if (!svg || reduced() || !(svg as unknown as HTMLElement).getClientRects().length) return next;
   const now = read(svg);
   const kind = now.kind;
+  if ((kind === "pie" || kind === "donut") && oldSlices?.length) {
+    // Slices re-split: each turns from its old angles to its new ones; a new one grows out of the end.
+    const now = sliceAngles(next);
+    const vb = svg.viewBox.baseVal;
+    const end = oldSlices[oldSlices.length - 1][1];
+    const paths = [...svg.querySelectorAll<SVGPathElement>("path.slice[data-i]")];
+    const ends = paths.map((p) => p.getAttribute("d") ?? "");
+    if (now) {
+      play((v) => paths.forEach((p, k) => {
+        const [b0, b1] = now[k] ?? [end, end];
+        const [a0, a1] = oldSlices[k] ?? [end, end];
+        p.setAttribute("d", slicePath(vb.width, vb.height, kind === "donut", lerp(a0, b0, v), lerp(a1, b1, v)));
+      }), { duration: 0.42, bounce: 0, key: svg }).then(() => paths.forEach((p, k) => p.setAttribute("d", ends[k])));
+    }
+    return next;
+  }
   if (kind === "pie" || kind === "donut" || kind === "radar") {
     // Round charts settle in as a whole: they open out from a little smaller.
     if (!old) {
@@ -209,7 +256,8 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
       const value = parseFloat((tx.textContent ?? "").replace(/[^0-9.\-]/g, ""));
       const to = num(tx, "y");
       const was = old.ticks.get(tx.textContent ?? "");
-      const from = was ?? (Number.isFinite(value) ? yOf(old, value) + 4 : to);
+      const inPlot = (y: number) => Math.max(now.t + 4, Math.min(now.t + now.ph + 4, y));
+      const from = was ?? (Number.isFinite(value) ? inPlot(yOf(old, value) + 4) : to);
       const fresh = was === undefined;
       frames.push((v) => {
         const y = lerp(from, to, v);
@@ -240,7 +288,7 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
       if (now.ticks.has(label)) continue;
       const value = parseFloat(label.replace(/[^0-9.\-]/g, ""));
       if (!Number.isFinite(value)) continue;
-      const to = yOf(now, value) + 4;
+      const to = Math.max(now.t + 4, Math.min(now.t + now.ph + 4, yOf(now, value) + 4));
       const g = document.createElementNS(NS, "g");
       g.dataset.msAdded = "1";
       const line = g.appendChild(document.createElementNS(NS, "line"));
@@ -274,6 +322,27 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
         tx.style.removeProperty("opacity");
         if (!tx.getAttribute("style")) tx.removeAttribute("style");
       });
+    }
+  }
+  if (old) {
+    const gone = document.createElementNS(NS, "g");
+    gone.dataset.msAdded = "1";
+    for (const [s, pts] of old.lines) {
+      if (now.lines.has(s)) continue;
+      const p = gone.appendChild(document.createElementNS(NS, "path"));
+      p.setAttribute("class", `line ${s}`);
+      p.setAttribute("d", "M" + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L"));
+    }
+    for (const [key, r] of old.rects) {
+      if (now.rects.has(key)) continue;
+      const e = gone.appendChild(document.createElementNS(NS, "rect"));
+      e.setAttribute("class", key.split("|")[0]);
+      Object.entries({ x: r.x, y: r.y, width: r.w, height: r.h, rx: 2 }).forEach(([k, v]) => e.setAttribute(k, String(v)));
+    }
+    if (gone.childNodes.length) {
+      svg.appendChild(gone);
+      frames.push((v) => (gone.style.opacity = String(Math.max(0, 1 - v * 2.5))));
+      finals.push(() => gone.remove());
     }
   }
   frames.forEach((fr) => fr(0));

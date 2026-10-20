@@ -461,6 +461,8 @@ impl M<'_> {
             '-' => (tag("mo", "\u{2212}"), false),
             '*' => (tag("mo", "\u{2217}"), false),
             '~' => (String::from("<mspace width=\"0.28em\"></mspace>"), false),
+            // Plain brackets keep their size, as TeX's do; only \left and \right ones stretch.
+            '(' | ')' | '[' | ']' | '|' => (tag("mo stretchy=\"false\"", &String::from(c)), false),
             _ if c.is_alphabetic() && !ORDINARY.contains(c) => (tag("mi", &esc_ml(&String::from(c))), false),
             _ if ORDINARY.contains(c) => (tag("mi", &esc_ml(&String::from(c))), false),
             _ => (tag("mo", &esc_ml(&String::from(c))), false),

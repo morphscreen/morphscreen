@@ -28,20 +28,34 @@ function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
   return e;
 }
 
+export interface ChartOptions {
+  /**
+   * Draws the chart again without the series in `hidden` and morphs to it
+   * (the renderer asks the core); returns what's on the page now. Without it,
+   * a switched-off series just fades.
+   */
+  redraw?: (hidden: number[]) => void;
+  /** Series switched off already (a chart drawn again keeps the reader's choice). */
+  off?: number[];
+}
+
 /** Makes every chart under `root` respond; returns a function that undoes it. */
-export function enhanceCharts(root: ParentNode): () => void {
+export function enhanceCharts(root: ParentNode, opts: ChartOptions = {}): () => void {
   const offs: (() => void)[] = [];
   // The root itself may be the chart (a chart drawn alone in a narrow cell).
   const figs = [...(root instanceof HTMLElement && root.matches("figure.chart") ? [root] : []), ...root.querySelectorAll<HTMLElement>("figure.chart")];
   for (const fig of figs) {
     if (fig.dataset.live) continue;
-    const off = enhance(fig);
+    const off = enhance(fig, opts);
     if (off) offs.push(off);
   }
   return () => offs.forEach((f) => f());
 }
 
-function enhance(fig: HTMLElement): (() => void) | null {
+/** Charts whose axis fits the series still shown: switching one off re-flows the rest. */
+const REFLOW = new Set(["bar", "stacked", "horizontal", "line", "area", "scatter"]);
+
+function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
   const found = fig.querySelector<SVGSVGElement>("svg[data-kind]");
   const table = readTable(fig);
   if (!found || !table || !table.rows.length) return null;
@@ -55,7 +69,8 @@ function enhance(fig: HTMLElement): (() => void) | null {
   const numericX = Number.isFinite(xlo) && Number.isFinite(xhi) && xhi > xlo;
   const xOf = (i: number) => (numericX ? l + ((num(data.rows[i]?.[0] ?? "") - xlo) / (xhi - xlo)) * pw : l + (pw / n) * i + pw / n / 2);
   const series = data.head.slice(1);
-  const off = new Set<number>();
+  const off = new Set<number>(opts.off ?? []);
+  const reflow = !!opts.redraw && REFLOW.has(kind);
 
   // What this adds isn't in the core's HTML; marked so a page can be compared with it.
   const layer = svgEl("g", { class: "hover", "aria-hidden": "true", "data-ms-added": "1" });
@@ -154,7 +169,8 @@ function enhance(fig: HTMLElement): (() => void) | null {
       if (p.x < l - 120 || p.x > l + pw || p.y < t || p.y > t + ph) return null;
       return Math.min(n - 1, Math.max(0, Math.floor((p.y - t) / (ph / n))));
     }
-    if (p.x < l || p.x > l + pw || p.y < t - 8 || p.y > t + ph + 24) return null;
+    // Anywhere over the plot, its edges and margins included, reads the nearest category.
+    if (p.x < l - 16 || p.x > vb.width || p.y < t - 8 || p.y > t + ph + 24) return null;
     if (numericX) {
       // The row whose x is nearest the pointer.
       let best = 0;
@@ -193,17 +209,23 @@ function enhance(fig: HTMLElement): (() => void) | null {
     if (!(j >= 0) || li.querySelector("button")) return;
     const button = document.createElement("button");
     button.type = "button";
-    button.setAttribute("aria-pressed", "true");
+    button.setAttribute("aria-pressed", String(!off.has(j)));
     button.dataset.msWrap = "1";
     button.append(...li.childNodes);
     li.appendChild(button);
     const flip = () => {
       if (off.has(j)) off.delete(j);
-      else off.add(j);
+      else if (off.size + 1 < series.length || !reflow) off.add(j);
+      else return; // The last series shown stays: a chart of nothing says nothing.
       const on = !off.has(j);
       button.setAttribute("aria-pressed", String(on));
-      fig.classList.toggle(`off-s${j + 1}`, !on);
       hide();
+      if (reflow) {
+        // The core draws it again without the series; the rest morph to fill the room.
+        opts.redraw!([...off].sort((a, b) => a - b));
+        return;
+      }
+      fig.classList.toggle(`off-s${j + 1}`, !on);
     };
     button.addEventListener("click", flip);
     toggles.push(() => button.removeEventListener("click", flip));

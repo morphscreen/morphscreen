@@ -224,7 +224,7 @@ fn cell_width(row: f64, per_row: usize, rich: bool) -> f64 {
 }
 
 pub fn render(p: &Parser) -> String {
-    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
+    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0, hidden: Vec::new() };
     r.children(0, 0)
 }
 
@@ -232,8 +232,15 @@ pub fn render(p: &Parser) -> String {
 /// around it set its heading levels, the columns it sits in set its charts'
 /// width, and inside a Form its Buttons submit.
 pub fn render_node(p: &Parser, id: &str) -> Option<String> {
+    render_node_without(p, id, &[])
+}
+
+/// A node as render_node draws it, a chart leaving out the series in `hidden`
+/// (0 is the first after the label column): its axis fits the series still
+/// shown and their bars share the room; the legend lists them all.
+pub fn render_node_without(p: &Parser, id: &str, hidden: &[usize]) -> Option<String> {
     let i = p.nodes.iter().position(|n| n.id == id)?;
-    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0 };
+    let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0, hidden: hidden.to_vec() };
     let mut chain = Vec::new();
     let mut a = i;
     while a != 0 {
@@ -299,6 +306,8 @@ struct R<'a> {
     chart_width: f64,
     /// Forms the node being rendered is inside.
     form: usize,
+    /// Series a chart leaves out (its legend still lists them): the reader switched them off.
+    hidden: Vec<usize>,
 }
 
 fn tone<'a>(v: Option<&'a str>, allowed: &[&'a str], fallback: &'a str) -> String {
@@ -996,7 +1005,7 @@ impl R<'_> {
         let mut p = Parser::shared(self.rc.clone());
         p.push(text);
         p.finish(false);
-        let mut r = R { cat: self.cat, rc: self.rc, nodes: &p.nodes, images: self.images, tabs: self.tabs, chart_width: self.chart_width, form: self.form };
+        let mut r = R { cat: self.cat, rc: self.rc, nodes: &p.nodes, images: self.images, tabs: self.tabs, chart_width: self.chart_width, form: self.form, hidden: Vec::new() };
         let kids = p.nodes[0].children.clone();
         let html = r.list_of(&kids, depth);
         self.tabs = r.tabs;
@@ -1201,8 +1210,10 @@ impl R<'_> {
         } else {
             let horizontal = ty == "horizontal";
             let stacked = ty == "stacked";
-            let finite: Vec<f64> = series.iter().flat_map(|s| s.1.iter()).copied().filter(|v| v.is_finite()).collect();
-            let sums: Vec<f64> = (0..labels.len()).map(|i| series.iter().map(|s| if s.1[i].is_finite() { s.1[i].max(0.0) } else { 0.0 }).sum()).collect();
+            // Series the reader switched off are left out; the rest keep their colors.
+            let vis: Vec<usize> = (0..series.len()).filter(|j| !self.hidden.contains(j)).collect();
+            let finite: Vec<f64> = vis.iter().flat_map(|&j| series[j].1.iter()).copied().filter(|v| v.is_finite()).collect();
+            let sums: Vec<f64> = (0..labels.len()).map(|i| vis.iter().map(|&j| if series[j].1[i].is_finite() { series[j].1[i].max(0.0) } else { 0.0 }).sum()).collect();
             let line_like = ty == "line" || ty == "area" || ty == "scatter";
             let fmin = finite.iter().copied().fold(f64::INFINITY, f64::min);
             let mut lo = fmin.min(0.0);
@@ -1251,15 +1262,17 @@ impl R<'_> {
                     ));
                 }
                 for (i, lab) in labels.iter().enumerate() {
-                    let hh = 22f64.min((bh * 0.66) / series.len() as f64);
-                    let top = t + i as f64 * bh + (bh - hh * series.len() as f64) / 2.0;
-                    for (j, s) in series.iter().enumerate() {
+                    let nv = vis.len().max(1) as f64;
+                    let hh = 22f64.min((bh * 0.66) / nv);
+                    let top = t + i as f64 * bh + (bh - hh * nv) / 2.0;
+                    for (pos, &j) in vis.iter().enumerate() {
+                        let s = &series[j];
                         let v = if s.1[i].is_finite() { s.1[i] } else { 0.0 };
                         svg.push_str(&format!(
                             "<rect class=\"{}\" data-i=\"{i}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\"/>",
                             cls(j),
                             f1(x(v.min(0.0))),
-                            f1(top + j as f64 * hh),
+                            f1(top + pos as f64 * hh),
                             f1((x(v) - x(0.0)).abs()),
                             f1(hh - 2.0)
                         ));
@@ -1338,7 +1351,7 @@ impl R<'_> {
                     }
                 }
                 if line_like {
-                    for (j, s) in series.iter().enumerate() {
+                    for (j, s) in series.iter().enumerate().filter(|(j, _)| !self.hidden.contains(j)) {
                         let pts: Vec<(f64, f64)> = s.1.iter().enumerate().filter(|(_, v)| v.is_finite()).map(|(i, &v)| (l + bw * i as f64 + bw / 2.0, y(v))).collect();
                         if ty == "scatter" {
                             for (i, &v) in s.1.iter().enumerate().filter(|(_, v)| v.is_finite()) {
@@ -1370,17 +1383,18 @@ impl R<'_> {
                 } else {
                     for i in 0..labels.len() {
                         let mut acc = 0.0;
-                        let group = if stacked { 1.0 } else { series.len() as f64 };
+                        let group = if stacked { 1.0 } else { vis.len().max(1) as f64 };
                         let wd = 36f64.min((bw * 0.64) / group);
                         let start = l + bw * i as f64 + (bw - wd * group) / 2.0;
-                        for (j, s) in series.iter().enumerate() {
+                        for (pos, &j) in vis.iter().enumerate() {
+                            let s = &series[j];
                             let v = if s.1[i].is_finite() { s.1[i] } else { 0.0 };
                             let from = if stacked { acc } else { 0.0 };
                             let to = if stacked { acc + v.max(0.0) } else { v };
                             if stacked {
                                 acc += v.max(0.0);
                             }
-                            let xx = if stacked { start } else { start + j as f64 * wd };
+                            let xx = if stacked { start } else { start + pos as f64 * wd };
                             svg.push_str(&format!(
                                 "<rect class=\"{}\" data-i=\"{i}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\"/>",
                                 cls(j),

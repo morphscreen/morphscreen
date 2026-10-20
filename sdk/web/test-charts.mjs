@@ -83,9 +83,18 @@ for (const width of [390, 760]) {
   if (!legend) failures.push(`${width}: no legend buttons`);
   else {
     await legend.evaluate((b) => b.scrollIntoView({ block: "center" }));
+    // Which chart it is, so it can be found again: a chart whose axis fits its series is drawn
+    // again without the one switched off (the rest re-flow); a round one fades it.
+    const at = await legend.evaluate((b) => [[...document.querySelectorAll("figure.chart")].indexOf(b.closest("figure")), b.querySelector("i").className]);
     await legend.click();
-    const off = await legend.evaluate((b) => [b.getAttribute("aria-pressed"), b.closest("figure").className]);
-    if (off[0] !== "false" || !/off-s\d/.test(off[1])) failures.push(`${width}: legend toggle didn't switch the series off (${off})`);
+    await new Promise((r) => setTimeout(r, 700));
+    const off = await page.evaluate(([k, s]) => {
+      const fig = [...document.querySelectorAll("figure.chart")][k];
+      const b = [...fig.querySelectorAll(".legend button")].find((x) => x.querySelector("i")?.className === s);
+      const drawn = fig.querySelectorAll(`svg > .${s}:not([data-ms-added] *)`).length;
+      return [b?.getAttribute("aria-pressed"), fig.className, drawn];
+    }, at);
+    if (off[0] !== "false" || (!/off-s\d/.test(off[1]) && off[2] !== 0)) failures.push(`${width}: legend toggle didn't switch the series off (${off})`);
   }
   await page.addScriptTag({ content: axeSource });
   const v = await page.evaluate(async () => (await window.axe.run(document.querySelector("#answer"))).violations.map((x) => `${x.id} (${x.nodes.length})`));
