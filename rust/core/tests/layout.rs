@@ -242,3 +242,11 @@ fn a_chart_drawn_without_a_series_fits_the_rest_and_keeps_its_legend() {
     let x = |h: &str| -> f64 { let at = h.find("class=\"s2\" data-i=\"0\"").unwrap(); let k = h[at..].find("x=\"").unwrap() + at + 3; h[k..k + h[k..].find('"').unwrap()].parse().unwrap() };
     assert!(x(&without) < x(&all), "{} vs {}", x(&without), x(&all));
 }
+
+#[test]
+fn a_stats_change_is_its_number_then_what_its_compared_with() {
+    let h = html("<Stat label=\"Revenue\" value=\"$487,200\" change=\"+12% vs same day last week\" tone=\"success\" />\n", &[]);
+    assert!(h.contains("<span class=\"change success up\"><b>+12%</b>vs same day last week</span>"), "{h}");
+    assert!(html("<Stat label=\"Churn\" value=\"2.8%\" change=\"+0.6 pts worse\" />\n", &[]).contains(" pts</b>worse"));
+    assert!(html("<Stat label=\"Users\" value=\"3,904\" change=\"+3.1%\" />\n", &[]).contains("</b></span><span class=\"note\">"));
+}

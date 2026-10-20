@@ -701,13 +701,20 @@ impl R<'_> {
                     ""
                 };
                 let dir = [t.as_str(), sign].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+                // The change's number (with its unit) is the pill; what it's compared with follows as text.
+                let (pill, rest) = change_parts(&ch);
+                let change = match (pill.is_empty(), rest.is_empty()) {
+                    (true, true) => String::new(),
+                    (false, true) => format!("<b>{}</b>", keep_ids(pill)),
+                    (true, false) => keep_ids(rest),
+                    (false, false) => format!("<b>{}</b>{}", keep_ids(pill), keep_ids(rest)),
+                };
                 format!(
-                    "<div class=\"stat{}\"><span class=\"label\">{}{}</span><span class=\"value\">{}</span><span class=\"change {dir}\">{}</span><span class=\"note\">{}</span></div>",
+                    "<div class=\"stat{}\"><span class=\"label\">{}{}</span><span class=\"value\">{}</span><span class=\"change {dir}\">{change}</span><span class=\"note\">{}</span></div>",
                     if !t.is_empty() && ch.is_empty() { format!(" {t}") } else { String::new() },
                     icon_svg(n),
                     s("label"),
                     s("value"),
-                    keep_ids(&ch),
                     keep_ids(a("note").unwrap_or(""))
                 )
             }
@@ -1544,6 +1551,23 @@ impl R<'_> {
         };
         format!("<figure class=\"map\">{caption}{svg}<ol class=\"places\">{items}</ol></figure>")
     }
+}
+
+/// A stat's change split into its number (with a unit that belongs to it) and
+/// what it's compared with: "+12% vs same day last week" is "+12%" and
+/// "vs same day last week". A change with no number in front is one short pill,
+/// or, when long, only text.
+fn change_parts(ch: &str) -> (&str, &str) {
+    let t = ch.trim();
+    let first_end = t.find(char::is_whitespace).unwrap_or(t.len());
+    if !t[..first_end].chars().any(|c| c.is_ascii_digit()) {
+        return if t.chars().count() <= 16 { (t, "") } else { ("", t) };
+    }
+    let rest = t[first_end..].trim_start();
+    let unit_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    let unit = &rest[..unit_end];
+    let end = if ["pts", "pt", "pp", "bps", "points", "%", "ms", "s", "x"].contains(&unit.to_ascii_lowercase().as_str()) { t.len() - rest.len() + unit_end } else { first_end };
+    (&t[..end], t[end..].trim_start())
 }
 
 fn split_camel(k: &str) -> String {
