@@ -819,9 +819,12 @@ td .spark svg { grid-row: 1; width: 80px; height: 24px; }
 @media (max-width: 520px) { .carousel > div { grid-auto-columns: 85%; } }
 /* ---------- docs ---------- */
 /* Code: Stripe's docs, a file bar over the lines; highlighted lines in the accent's tint. */
-.codefile, .diff { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--tile); }
-.codefile figcaption, .diff figcaption { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font: var(--t-caption)/20px var(--mono); color: var(--ink-2); padding: 6px 8px 6px var(--s4); margin: 0; background: var(--surface); border-bottom: 1px solid var(--line); }
-.codefile pre, .diff pre { border: 0; border-radius: 0; counter-reset: ln; padding-left: 0; padding-right: 0; background: transparent; }
+/* The file bar and the lines are two boxes edge to edge (the lines scroll on their own).
+   The bar is a block, not flex: a path's kept-together parts would become columns. */
+.codefile, .diff { position: relative; }
+.codefile figcaption, .diff figcaption { position: relative; display: block; font: var(--t-caption)/20px var(--mono); color: var(--ink-2); padding: 6px 44px 6px var(--s4); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r) var(--r) 0 0; overflow-wrap: anywhere; }
+.codefile pre, .diff pre { counter-reset: ln; padding-left: 0; padding-right: 0; }
+.codefile figcaption + pre, .diff figcaption + pre { border-top: 0; border-radius: 0 0 var(--r) var(--r); }
 .codefile code > span, .diff code > span { display: inline-block; width: 100%; padding: 0 var(--s4) 0 3.4em; position: relative; }
 .codefile code > span::before { counter-increment: ln; content: counter(ln); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--ink-3); opacity: .75; }
 .codefile code > span.hl { background: var(--accent-bg); }
@@ -829,7 +832,7 @@ td .spark svg { grid-row: 1; width: 80px; height: 24px; }
 .diff code > span.add { background: var(--good-bg); color: var(--good); }
 .diff code > span.del { background: var(--bad-bg); color: var(--bad); }
 .diff code > span.meta { color: var(--ink-3); }
-.math > div { font: 1.2rem/1.6 "STIX Two Math", "Cambria Math", "Latin Modern Math", serif; padding: var(--s3) var(--s4); background: var(--tile); border-radius: var(--r); overflow-x: auto; text-align: center; }
+.math > div { font: 1.2rem/1.6 "STIX Two Math", "Cambria Math", "Latin Modern Math", serif; padding: var(--s4); background: var(--tile); border-radius: var(--r); overflow-x: auto; text-align: center; }
 .math math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", math; font-size: 1.3rem; }
 .math figcaption { margin: var(--s2) 0 0; font-weight: 400; color: var(--ink-3); font-size: var(--t-footnote); text-align: center; }
 .citation { position: relative; font-style: normal; color: var(--ink); padding: var(--s4) var(--s4) var(--s4) 48px; border-radius: var(--r); background: var(--tile); }
@@ -840,7 +843,7 @@ td .spark svg { grid-row: 1; width: 80px; height: 24px; }
 /* ---------- inputs ---------- */
 .star-input > div { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: 4px; }
 .star-input input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.star-input label { width: 28px; height: 28px; font-size: 0; color: transparent; cursor: pointer; background: var(--line-2); mask: var(--i-star) center / contain no-repeat; transition: background-color var(--dur-fast) var(--ease), transform var(--dur) var(--spring); }
+.star-input label { width: 28px; height: 28px; font-size: 20px; line-height: 28px; text-align: center; color: transparent; cursor: pointer; background: var(--line-2); mask: var(--i-star) center / contain no-repeat; transition: background-color var(--dur-fast) var(--ease), transform var(--dur) var(--spring); }
 .star-input input:checked ~ label, .star-input label:hover, .star-input label:hover ~ label { background: var(--star); }
 .star-input label:active { transform: scale(.88); }
 .star-input input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
@@ -869,7 +872,8 @@ td .spark svg { grid-row: 1; width: 80px; height: 24px; }
 a.btn[download$=".ics"]::before, a.btn.share::before { content: ""; display: inline-block; width: 16px; height: 16px; margin-right: 7px; vertical-align: -3px; background: currentColor; mask: var(--i-calendar-plus) center / contain no-repeat; }
 a.btn.share::before { mask-image: var(--i-share); }
 /* ---------- device, second set ---------- */
-.qr { display: flex; width: fit-content; flex-direction: column; align-items: center; gap: var(--s2); max-width: 236px; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-1); }
+/* As wide as its code or its value (an ID kept whole), whichever is wider. */
+.qr { display: flex; width: fit-content; flex-direction: column; align-items: center; gap: var(--s2); max-width: 100%; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-1); }
 .qr svg { width: 200px; height: 200px; border-radius: var(--r-sm); }
 .qr figcaption { margin: 0; text-align: center; font-size: var(--t-callout); }
 .qr small { color: var(--ink-3); font-size: var(--t-caption); overflow-wrap: anywhere; text-align: center; font-family: var(--mono); }
@@ -917,13 +921,13 @@ h1, h2, h3, h4, strong, figcaption, legend, th, .stat .label, summary, .field > 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Tables keep cells readable and scroll sideways rather than squeezing words into slivers. */
 .table table { min-width: 100%; }
-td.wide { min-width: 12ch; }
+td.wide { min-width: calc(12ch + 2 * var(--s3)); }
 /* A table too wide for a phone scrolls rather than crushing every column:
    short cells keep to one line, long ones wrap at a readable width. */
 .table { container-type: inline-size; }
 @container (max-width: 460px) {
   .table th, .table td:not(.long) { white-space: nowrap; }
-  .table td.long { min-width: 24ch; }
+  .table td.long { min-width: calc(24ch + 2 * var(--s3)); }
 }
 .calendar td:not(.num), .heatmap td:not(.num) { min-width: 0; }
 .heatmap th, .heatmap td { font-size: max(12px, var(--t-footnote)); }
@@ -1070,9 +1074,9 @@ td.wide { min-width: 12ch; }
 .ms-play svg { width: 16px; height: 16px; fill: var(--page); }
 .ms-seek { flex: 1; min-width: 60px; }
 .ms-time { flex: none; min-width: 3.5em; text-align: right; }
-.ms-stage { position: relative; border-radius: var(--r); overflow: hidden; background: #0b0c0f; }
+/* The stage only places the play button and bar over the video, which keeps its own dark fill. */
+.ms-stage { position: relative; border-radius: var(--r); overflow: hidden; }
 .ms-stage > video { border-radius: 0; }
-.ms-stage.no-poster { aspect-ratio: 16 / 9; }
 .ms-big { all: unset; position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; }
 .ms-big svg { width: 64px; height: 64px; padding: 20px; box-sizing: border-box; border-radius: 50%; background: rgba(255, 255, 255, .94); fill: #0b0c0f; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); transition: transform var(--dur) var(--spring); }
 .ms-big:hover svg { transform: scale(1.06); }
@@ -1093,6 +1097,7 @@ input[type="range"].ms-seek { --p: 0%; }
 .ms-copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .ms-copy.ok { color: var(--good); }
 .ms-copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+figcaption > .ms-copy { position: absolute; top: 2px; right: 6px; }
 .ms-has-copy { position: relative; }
 .ms-has-copy > .ms-copy { position: absolute; top: 6px; right: 6px; background: var(--surface); }
 /* A quiz key's check or cross, and a poll's chosen key. */

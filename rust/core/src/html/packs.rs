@@ -773,7 +773,8 @@ impl R<'_> {
             "Citation" => {
                 let body = self.spans(&n.spans);
                 let src = if has("href") { format!("<a href=\"{}\" rel=\"noopener\">{}</a>", s("href"), s("title")) } else { s("title") };
-                let meta: Vec<String> = ["source", "date"].iter().filter(|k| has(k)).map(|k| s(k)).collect();
+                // Dates and IDs in the source line stay whole.
+                let meta: Vec<String> = ["source", "date"].iter().filter(|k| has(k)).map(|k| keep_ids(a(k).unwrap_or(""))).collect();
                 format!(
                     "<blockquote class=\"citation\">{}<footer>{src}{}</footer></blockquote>",
                     if body.is_empty() { String::new() } else { format!("<p>{body}</p>") },
