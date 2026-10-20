@@ -73,7 +73,7 @@ phase M (the native redesign, 3 weeks), so roughly 8 months at full time
 | K | Business and legal | runs alongside from week 1 | now | Provider deal signed, company, billing and legal ready |
 | N | Website and waitlist | 2 | your go (agreed 2026-10-20, start held); before I | morphscreen.com live with the landing page, a live demo and a working waitlist; every number from the scoreboard |
 | O | Agent-first onboarding | 2.5 | C; ships with H4 and H6 | From a clean Next.js app, Claude Code and Codex each integrate MorphScreen with a working streamed answer, unaided, in at least 18 of 20 runs |
-| P | Trial, your own key, and repair | 2 | G1 to G5; before I | An agent tries MorphScreen without an account inside a hard spend cap; a customer brings their own model key; a repair is billed only when it succeeds |
+| P | Ways to try and pay | 2 | G1 to G5; before I | An agent tries MorphScreen without an account inside a hard spend cap; a customer brings their own model key; a repair is billed only when it succeeds |
 | R | Evidence and AI visibility | 2, then monthly | O | A public, rerunnable comparison with OpenUI, CopilotKit and the Vercel AI SDK on the same tasks and models; a monthly report of how often assistants recommend and correctly describe MorphScreen |
 | M | Native redesign (SwiftUI and Compose) | 3 | Q11, D, E | The iOS and Android SDKs look and move like the web after Q11: the same tokens and the same SVG morphs, shaped once by the core; 0 layout defects in light, dark and mono |
 | L | Every agent protocol and every surface | 10.5 | J | Answers render in MCP Apps hosts, A2UI renderers, Slack and Teams, voice agents and the OS assistants; a grammar keeps small models valid |
@@ -373,7 +373,7 @@ Exit: from a clean Next.js app, Claude Code and Codex each integrate
 MorphScreen with a working streamed answer, without help, in at least 18 of
 20 runs.
 
-## Phase P: trial, your own key, and repair (2 weeks, after G1 to G5)
+## Phase P: ways to try and pay (2 weeks, after G1 to G5)
 
 Added 2026-10-21. With open-source SDKs a developer can pair them with any
 model through OpenRouter and write validation and retries themselves; the

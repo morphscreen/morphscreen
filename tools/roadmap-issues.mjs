@@ -86,7 +86,9 @@ const STATUS_LABELS = {
   todo: ["c5cfce", "Not started"],
 };
 const labels = new Map();
-for (const p of phases.values()) labels.set(`phase ${p.id}: ${p.name}`, ["0b7480", `${p.weeks} weeks; starts after ${p.after}`.slice(0, 100)]);
+// GitHub refuses a comma in a label's name.
+const phaseLabel = (p) => `phase ${p.id}: ${p.name}`.replace(/,/g, "");
+for (const p of phases.values()) labels.set(phaseLabel(p), ["0b7480", `${p.weeks} weeks; starts after ${p.after}`.slice(0, 100)]);
 for (const [k, [color, description]] of Object.entries(STATUS_LABELS)) labels.set(`status: ${k}`, [color, description]);
 for (const a of Object.keys(AREAS)) labels.set(`area: ${a}`, ["c9e4e7", ""]);
 labels.set("needs: owner", ["f9d0c4", "Waits on money, an account, a device, people or a go from the owner"]);
@@ -251,7 +253,7 @@ function md(text) {
 }
 
 function labelsOf(s) {
-  const out = [`phase ${s.phase.id}: ${s.phase.name}`, `status: ${state(s.status)}`];
+  const out = [phaseLabel(s.phase), `status: ${state(s.status)}`];
   for (const [a, list] of Object.entries(AREAS)) if (list.split(" ").includes(s.id)) out.push(`area: ${a}`);
   if (OWNER.has(s.id) && state(s.status) !== "done") out.push("needs: owner");
   return out;
