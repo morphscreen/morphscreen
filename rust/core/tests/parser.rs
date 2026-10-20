@@ -144,6 +144,29 @@ fn tex_becomes_mathml_for_the_web() {
 }
 
 #[test]
+fn deep_or_repeated_tex_stays_on_the_stack_and_small() {
+    use morphscreen_core::math::{to_mathml, to_unicode};
+    // Commands nested without braces used to recurse without a limit, in the text both
+    // native SDKs show and in the web's MathML; run on a 1 MB stack, the browser's size.
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(|| {
+            for deep in ["{".repeat(5000) + "x" + &"}".repeat(5000), "\\sqrt[".repeat(5000), "\\sqrt".repeat(5000) + "x", "\\hat".repeat(5000) + "x", "\\frac".repeat(5000) + "ab", "\\left(".repeat(5000)] {
+                assert!(!to_unicode(&deep).is_empty());
+                assert!(to_mathml(&deep).starts_with("<math"));
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    // An accent marks letters, not the marks before it: one mark per accent, not double each time.
+    assert_eq!(to_unicode("\\hat\\hat x"), "x\u{302}\u{302}");
+    assert_eq!(to_unicode(&("\\hat ".repeat(20) + "x")).chars().count(), 21);
+    // Past the depth limit the rest is kept as written; either way it grows with the input, not 2^n.
+    assert!(to_unicode(&("\\hat ".repeat(60) + "x")).len() < 2000);
+}
+
+#[test]
 fn qr_codes() {
     use morphscreen_core::qr::encode;
     let rows = encode("https://example.com").unwrap();
@@ -256,6 +279,32 @@ fn code_is_kept_as_written_fenced_or_not() {
     assert_eq!(plain.0, fenced.0);
     // Streamed a character at a time it's the same.
     assert_eq!(parse("<Code file=\"app.tsx\">\nconst a = <Card title=\"x\" />;\nfn f() -> Promise<void> {}\n</Code>\n", 1, &["docs"]).0, plain.0);
+}
+
+#[test]
+fn only_spaces_and_tabs_count_as_code_indentation() {
+    // A narrow no-break space (3 bytes) at a line's start beside lines indented two spaces
+    // used to be cut through the middle (the 24-hour fuzz, 2026-10-20).
+    let (tree, v) = parse("<Code file=\"a\">\n\u{202f}min\n  a\n</Code>\n", usize::MAX, &["docs"]);
+    assert!(v.complete, "{:?}", v.errs);
+    assert!(tree.contains("min\",\"  a\"]"), "{}", tree);
+    // A blank line of other spaces inside indented code is kept, not cut.
+    let (tree, _) = parse("<Code file=\"a\">\n  a\n\u{202f}\n    b\n</Code>\n", usize::MAX, &["docs"]);
+    assert!(tree.contains("\"lines\":[\"a\",") && tree.contains("\"  b\"]"), "{}", tree);
+    // The answer the fuzzer broke, in the chunks it arrived in.
+    let text = "<Card title=\"x\">\n  <Stat label=\"Avg\" value=\"12<Code file=\"a\">\u{202f}min\" />\n  <Button href=\"#\">New t";
+    let mut p = Parser::new(Catalog::build(&["docs"], &[]).unwrap());
+    let chars: Vec<char> = text.chars().collect();
+    let mut at = 0;
+    for n in [33, 2, 36, 22].iter().cycle() {
+        if at >= chars.len() {
+            break;
+        }
+        let end = (at + n).min(chars.len());
+        p.push(&chars[at..end].iter().collect::<String>());
+        at = end;
+    }
+    p.finish(false);
 }
 
 #[test]

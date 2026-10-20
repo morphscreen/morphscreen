@@ -1484,6 +1484,8 @@ pub fn code_lines(raw: &str) -> Vec<String> {
             lines.pop();
         }
     }
-    let indent = lines.iter().filter(|l| !l.trim().is_empty()).map(|l| l.len() - l.trim_start().len()).min().unwrap_or(0);
-    lines.iter().map(|l| String::from(if l.len() >= indent { &l[indent..] } else { l.trim_start() })).collect()
+    // Indentation is spaces and tabs (one byte each); other spaces at a line's start are its text.
+    let lead = |l: &str| l.bytes().take_while(|&b| b == b' ' || b == b'\t').count();
+    let indent = lines.iter().filter(|l| !l.trim().is_empty()).map(|l| lead(l)).min().unwrap_or(0);
+    lines.iter().map(|l| String::from(&l[lead(l).min(indent)..])).collect()
 }

@@ -48,6 +48,7 @@ fn script(c: char, sup: bool) -> Option<char> {
 struct P<'a> {
     s: &'a [char],
     i: usize,
+    depth: usize,
 }
 
 impl P<'_> {
@@ -65,9 +66,20 @@ impl P<'_> {
                 self.i += 1;
                 self.until('}')
             }
+            // Too deep to work out: the command's name as it was written.
+            Some('\\') if self.depth >= DEPTH => {
+                let start = self.i;
+                self.i += 1;
+                while self.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+                    self.i += 1;
+                }
+                self.s[start..self.i].iter().collect()
+            }
             Some('\\') => {
                 let mut o = String::new();
+                self.depth += 1;
                 self.command(&mut o);
+                self.depth -= 1;
                 o
             }
             Some(c) => {
@@ -81,6 +93,24 @@ impl P<'_> {
     /// Converts up to the closing `end` (consumed) or the end of input.
     fn until(&mut self, end: char) -> String {
         let mut o = String::new();
+        if self.depth >= DEPTH {
+            // Too deep to work out: the rest of the group as it was written.
+            let mut open = 1usize;
+            while let Some(c) = self.peek() {
+                self.i += 1;
+                if c == '{' && end == '}' {
+                    open += 1;
+                } else if c == end {
+                    open -= 1;
+                    if open == 0 {
+                        break;
+                    }
+                }
+                o.push(c);
+            }
+            return o;
+        }
+        self.depth += 1;
         while let Some(c) = self.peek() {
             if c == end {
                 self.i += 1;
@@ -88,6 +118,7 @@ impl P<'_> {
             }
             self.one(&mut o);
         }
+        self.depth -= 1;
         o
     }
 
@@ -148,9 +179,13 @@ impl P<'_> {
                     "dot" => '\u{0307}',
                     _ => '\u{0303}',
                 };
+                // The mark goes on each letter, not on marks already there: \hat\hat x would
+                // otherwise double with every accent.
                 for c in self.arg().chars() {
                     o.push(c);
-                    o.push(mark);
+                    if !matches!(c as u32, 0x0300..=0x036F | 0x20D0..=0x20FF) {
+                        o.push(mark);
+                    }
                 }
             }
             "left" | "right" | "big" | "Big" | "bigg" | "Bigg" | "displaystyle" | "limits" => {}
@@ -211,7 +246,7 @@ fn group(s: &str) -> String {
 /// `\frac{1}{2} m v^2` as "1/2 m v²".
 pub fn to_unicode(tex: &str) -> String {
     let chars: Vec<char> = tex.trim().trim_matches('$').chars().collect();
-    let mut p = P { s: &chars, i: 0 };
+    let mut p = P { s: &chars, i: 0, depth: 0 };
     let mut o = String::new();
     while p.peek().is_some() {
         p.one(&mut o);
@@ -383,7 +418,23 @@ impl M<'_> {
                 self.i += 1;
                 self.group('}')
             }
-            _ => self.atom().0,
+            // Too deep to lay out (\sqrt\sqrt\sqrt...): the next command or character as text.
+            Some(c) if self.depth >= DEPTH => {
+                let start = self.i;
+                self.i += 1;
+                if c == '\\' {
+                    while self.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+                        self.i += 1;
+                    }
+                }
+                tag("mtext", &esc_ml(&self.s[start..self.i].iter().collect::<String>()))
+            }
+            _ => {
+                self.depth += 1;
+                let a = self.atom().0;
+                self.depth -= 1;
+                a
+            }
         }
     }
 
