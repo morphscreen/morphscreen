@@ -54,7 +54,17 @@ class UiTest {
         assertTrue(scene.calculateContentSize().height > 4000)
         fun all(n: com.morphscreen.core.UINode): List<com.morphscreen.core.UINode> = listOf(n) + n.children.flatMap(::all)
         val nodes = all(a.root)
-        assertEquals(PACK_COMPONENTS, nodes.map { it.type }.filter { it in PACK_COMPONENTS }.toSet())
+        // A component inside a sentence ("Rated <Rating/> by buyers") is an element of its paragraph's text.
+        fun inline(s: List<com.morphscreen.core.Span>): List<String> = s.flatMap {
+            when (it) {
+                is com.morphscreen.core.Span.Element -> listOf(it.type) + inline(it.children)
+                is com.morphscreen.core.Span.Format -> inline(it.children)
+                is com.morphscreen.core.Span.Link -> inline(it.children)
+                else -> emptyList()
+            }
+        }
+        val types = nodes.map { it.type } + nodes.flatMap { inline(it.spans) }
+        assertEquals(PACK_COMPONENTS, types.filter { it in PACK_COMPONENTS }.toSet())
         val math = nodes.first { it.type == "Math" }.data as com.morphscreen.core.NodeData.Lines
         assertEquals("Eₖ = 1/2 m v²", math.lines[0])
         val qr = nodes.first { it.type == "QR" }.data as com.morphscreen.core.NodeData.Lines
