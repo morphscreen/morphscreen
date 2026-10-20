@@ -55,13 +55,16 @@ const axe = (selector) => async (page) => {
 
 // Our page in the browser against the server HTML, compared as DOM trees
 // (attribute order and whitespace between tags don't matter). What the SDK
-// adds (data-ms-added) is left out and what it wraps (data-ms-wrap, a
-// legend item's toggle button) is unwrapped.
+// adds (data-ms-added) is left out, what it wraps (data-ms-wrap, a legend
+// item's toggle button, a stepper's box, a video's stage) is unwrapped, and
+// a media element its player took over (data-ms-player) has its controls back.
 const parity = async (page) => ({
   same: await page.evaluate(() => {
     const clean = (html) => {
       const t = document.createElement("template");
       t.innerHTML = html;
+      // The SDK's players take over a video's or audio's controls (data-ms-player): they were on in the HTML.
+      t.content.querySelectorAll("[data-ms-player] :is(video, audio)").forEach((m) => m.setAttribute("controls", ""));
       const walk = (n) => {
         for (const c of [...n.childNodes]) {
           if (c.nodeType === 3 && !c.textContent.trim()) c.remove();
@@ -103,6 +106,13 @@ for (const f of files) {
   // The finished page: after the arrival fades (Q8) end, as a reader sees it.
   const settled = (p) => p.evaluate(async () => {
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+    // Morphs and count-ups run on animation frames: wait until the answer stops changing (at most 3 s).
+    for (let k = 0, last = ""; k < 30; k++) {
+      const now = document.getElementById("answer").innerHTML;
+      if (now === last) break;
+      last = now;
+      await new Promise((r) => setTimeout(r, 100));
+    }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
   const o = await measure(`${base}/bench/web/ours.html`, ours, { chunk: 32, packs }, async (p) => (await settled(p), { ...(await parity(p)), ...(await axe("#answer")(p)) }));

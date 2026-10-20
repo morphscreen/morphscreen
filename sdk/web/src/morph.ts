@@ -60,18 +60,8 @@ export function morph(path: SVGPathElement, from: Shape, to: Shape, opts: { dura
 /** A shape collapsed to one point (what a mark grows out of). */
 export const point = (shape: Shape, x = 12, y = 12): Shape => shape.map((l) => l.map(() => [x, y] as [number, number]));
 
-// The marks, each as two lines so any of them can become any other.
-export const CHECK: Shape = [[[5, 12.5], [7.25, 14.75], [9.5, 17]], [[9.5, 17], [14.25, 12.25], [19, 7.5]]];
-export const CROSS: Shape = [[[6.5, 6.5], [12, 12], [17.5, 17.5]], [[17.5, 6.5], [12, 12], [6.5, 17.5]]];
-export const PLUS: Shape = [[[12, 5], [12, 12], [12, 19]], [[5, 12], [12, 12], [19, 12]]];
-export const MINUS: Shape = [[[12, 12], [12, 12], [12, 12]], [[5, 12], [12, 12], [19, 12]]];
-/** A copy mark's front sheet, as many points as CHECK has, so one becomes the other. */
-export const SHEET: Shape = [[[9, 9], [19, 9], [19, 19]], [[19, 19], [9, 19], [9, 9]]];
-/** A spinner's arc (a send button's "working"). */
-export const ARC: Shape = [[[12, 4], [17.7, 6.3], [20, 12]], [[20, 12], [17.7, 17.7], [12, 20]]];
-/** Play and pause as two filled quads each. */
-export const PLAY: Shape = [[[8, 5.5], [12.5, 8.3], [12.5, 15.7], [8, 18.5]], [[12.5, 8.3], [18.5, 12], [18.5, 12], [12.5, 15.7]]];
-export const PAUSE: Shape = [[[7, 5.5], [10.5, 5.5], [10.5, 18.5], [7, 18.5]], [[13.5, 5.5], [17, 5.5], [17, 18.5], [13.5, 18.5]]];
+// The marks (spec/marks.json, shared with phase M's native morphs).
+export { CHECK, CROSS, PLUS, MINUS, SHEET, ARC, PLAY, PAUSE } from "./marks";
 
 const NS = "http://www.w3.org/2000/svg";
 /** An SVG mark the SDK adds (left out when the page is compared with the core's HTML). */

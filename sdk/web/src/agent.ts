@@ -131,6 +131,30 @@ export function connectAgent(el: HTMLElement, opts: AgentOptions): Conversation 
   note.setAttribute("role", "status");
   note.hidden = true;
 
+  // While the agent works and nothing shows yet, a small mark breathes where its
+  // answer will be; when the answer's first words come it travels to where they
+  // start, shrinking into them, and goes.
+  let working: HTMLElement | null = null;
+  const startWorking = () => {
+    if (working) return;
+    working = document.createElement("div");
+    working.className = "ms-working";
+    working.dataset.msAdded = "1";
+    working.setAttribute("role", "status");
+    working.setAttribute("aria-label", "Working on it");
+    el.appendChild(working);
+  };
+  const stopWorking = (into?: HTMLElement) => {
+    const w = working;
+    working = null;
+    if (!w) return;
+    const target = into?.querySelector(":scope > * :is(.icon, h1, h2, h3, p, li, span), :scope > *") as HTMLElement | null;
+    if (!target || reduce()) return w.remove();
+    const a = w.getBoundingClientRect(), b = target.getBoundingClientRect();
+    w.animate([{ transform: "translate(0, 0) scale(1)", opacity: 1 }, { transform: `translate(${b.left - a.left}px, ${b.top + Math.min(b.height, 22) / 2 - (a.top + a.height / 2)}px) scale(.4)`, opacity: 0 }], { duration: 260, easing: "cubic-bezier(.2, .9, .25, 1)" }).finished.then(() => w.remove(), () => w.remove());
+  };
+  const reduce = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   const say = (text: string, tone: "bad" | "neutral") => {
     note.textContent = text;
     note.dataset.tone = tone;
@@ -180,7 +204,10 @@ export function connectAgent(el: HTMLElement, opts: AgentOptions): Conversation 
           if (!t) break;
           t.el.hidden = false;
           if (t.role === "user") t.el.textContent += u.delta;
-          else (t.answer ??= answerFor(u.id, t)).push(u.delta);
+          else {
+            (t.answer ??= answerFor(u.id, t)).push(u.delta);
+            if (working) stopWorking(t.el);
+          }
           break;
         }
         case "end":
@@ -238,6 +265,7 @@ export function connectAgent(el: HTMLElement, opts: AgentOptions): Conversation 
     if (running) throw new Error("a run is already going");
     running = true;
     note.hidden = true;
+    startWorking();
     const result: RunResult = {};
     const watch = (us: Update[]) => {
       for (const u of us) {
@@ -282,6 +310,7 @@ export function connectAgent(el: HTMLElement, opts: AgentOptions): Conversation 
       watch(agent.close());
       return result;
     } finally {
+      stopWorking();
       running = false;
       ctrl = null;
     }

@@ -12,7 +12,20 @@
 // index]}, WhatIf {values: {slider name: number}}. Setting it reports no
 // action: the reader didn't act.
 
+import { animate } from "motion/mini";
 import type { Action } from "./actions";
+import { CHECK, CROSS, lerp, mark, morph, play, point, reduced, reveal } from "./morph";
+
+/** A choice's key turning into a check or a cross (an SVG the SDK adds over the letter). */
+function keyMark(label: Element | null | undefined, shape: typeof CHECK) {
+  if (!label || label.querySelector(":scope > svg[data-ms-added]")) return;
+  const m = mark(point(shape), "ms-key");
+  label.append(m.svg);
+  morph(m.path, point(shape), shape, { duration: 0.26, bounce: 0.3 });
+}
+const shake = (el: Element | null | undefined) => {
+  if (el && !reduced()) animate(el, { transform: ["translateX(0)", "translateX(-5px)", "translateX(4px)", "translateX(-2px)", "translateX(0)"] }, { duration: 0.32 }).finished.then(() => (el as HTMLElement).style.removeProperty("transform"));
+};
 
 type Report = (a: Action) => void;
 /** A component's state, as it changes. */
@@ -68,33 +81,51 @@ function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
   const answers: ({ question: string; choice: string; right: boolean | null } | undefined)[] = [];
   const picked: (number | null)[] = qs.map(() => null);
   const offs: (() => void)[] = [];
+  // The answer stays out of sight until a choice is made.
+  qs.forEach((q) => (q.dataset.msUnanswered = "1"));
   const mark = (q: HTMLElement, k: number, input: HTMLInputElement) => {
     q.dataset.answered = "1";
+    delete q.dataset.msUnanswered;
     input.checked = true;
     const right = q.dataset.answer;
     const ok = right === undefined ? null : input.value === right;
     q.querySelectorAll<HTMLInputElement>("input").forEach((i) => {
       i.disabled = true;
       const label = i.closest("label");
-      if (right !== undefined && i.value === right) label?.classList.add("right");
-      else if (i === input) label?.classList.add("wrong");
+      if (right !== undefined && i.value === right) {
+        label?.classList.add("right");
+        keyMark(label, CHECK);
+      } else if (i === input) {
+        label?.classList.add("wrong");
+        keyMark(label, CROSS);
+        shake(label);
+      }
     });
     q.classList.add(ok === null ? "answered" : ok ? "is-right" : "is-wrong");
     const why = q.querySelector<HTMLDetailsElement>("details.explain");
-    if (why) why.open = true;
+    if (why) {
+      why.open = true;
+      why.dataset.msShown = "1";
+      reveal(why, true);
+    }
     answers[k] = { question: text(q.querySelector("legend")), choice: text(input.closest("label")), right: ok };
     picked[k] = Number(input.value);
   };
   const unmark = (q: HTMLElement, k: number) => {
     delete q.dataset.answered;
+    q.dataset.msUnanswered = "1";
     q.classList.remove("answered", "is-right", "is-wrong");
     q.querySelectorAll<HTMLInputElement>("input").forEach((i) => {
       i.disabled = false;
       i.checked = false;
       i.closest("label")?.classList.remove("right", "wrong");
     });
+    q.querySelectorAll(".ms-key").forEach((x) => x.remove());
     const why = q.querySelector<HTMLDetailsElement>("details.explain");
-    if (why) why.open = false;
+    if (why) {
+      why.open = false;
+      delete why.dataset.msShown;
+    }
     answers[k] = undefined;
     picked[k] = null;
   };
@@ -102,8 +133,36 @@ function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
   const tally = () => {
     const all = answers.filter(Boolean).length === qs.length;
     if (score) {
-      score.textContent = all ? `${answers.filter((a) => a?.right).length} of ${qs.length} right` : "";
+      const got = answers.filter((a) => a?.right).length;
       score.hidden = !all;
+      if (!all) score.replaceChildren();
+      else if (score.dataset.msScore !== `${got}/${qs.length}`) {
+        // A ring that fills to the score, the count running up beside it.
+        score.dataset.msScore = `${got}/${qs.length}`;
+        const NS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("viewBox", "0 0 56 56");
+        svg.setAttribute("aria-hidden", "true");
+        svg.dataset.msAdded = "1";
+        const ring = svg.appendChild(document.createElementNS(NS, "circle"));
+        const fill = svg.appendChild(document.createElementNS(NS, "circle"));
+        for (const c of [ring, fill]) {
+          c.setAttribute("cx", "28");
+          c.setAttribute("cy", "28");
+          c.setAttribute("r", "24");
+        }
+        ring.setAttribute("class", "ring");
+        fill.setAttribute("class", "fill");
+        fill.setAttribute("transform", "rotate(-90 28 28)");
+        const L = 2 * Math.PI * 24;
+        fill.setAttribute("stroke-dasharray", `${L}`);
+        // The words say the score at once (screen readers, tests); the ring fills to it.
+        const words = document.createElement("span");
+        words.textContent = `${got} of ${qs.length} right`;
+        score.replaceChildren(svg, words);
+        fill.setAttribute("stroke-dashoffset", String(L));
+        play((v) => fill.setAttribute("stroke-dashoffset", String(L * (1 - (got / qs.length) * v))), { duration: 0.6, bounce: 0, key: score });
+      }
     }
     return all;
   };
@@ -156,6 +215,12 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
   };
   show();
   const offs: (() => void)[] = [];
+  const flip = (ev: Event) => {
+    const card = ev.target as HTMLElement;
+    if (!reduced()) animate(card, { transform: ["perspective(700px) rotateY(-80deg)", "perspective(700px) rotateY(0deg)"], opacity: [0.6, 1] }, { duration: 0.26, ease: [0.2, 0.9, 0.25, 1] }).finished.then(() => card.removeAttribute("style"));
+  };
+  cards.forEach((c) => c.addEventListener("toggle", flip));
+  offs.push(() => cards.forEach((c) => c.removeEventListener("toggle", flip)));
   cards.forEach((card, k) => {
     // Once turned over, the card asks whether the reader knew it.
     const row = document.createElement("div");
@@ -208,11 +273,14 @@ function poll(el: HTMLElement, report: Report, out: StateOut): Live {
   const inputs = () => Array.from(el.querySelectorAll<HTMLInputElement>("input[type=radio]"));
   const voted = (i: HTMLInputElement) => {
     i.checked = true;
+    el.querySelectorAll(".ms-key").forEach((x) => x.remove());
+    keyMark(i.closest("label"), CHECK);
     inputs().forEach((x) => (x.disabled = true));
     status.replaceChildren(`You voted for ${text(i.closest("label"))}. `, change);
     status.hidden = false;
   };
   const open = () => {
+    el.querySelectorAll(".ms-key").forEach((x) => x.remove());
     inputs().forEach((x) => {
       x.disabled = false;
       x.checked = false;
@@ -253,11 +321,16 @@ function checklist(el: HTMLElement, report: Report, out: StateOut): Live {
   const show = () => {
     const all = boxes();
     const done = all.filter((b) => b.checked);
-    if (bar) bar.value = done.length;
+    if (bar) {
+      const from = bar.value, to = done.length;
+      play((v) => (bar.value = lerp(from, to, v)), { duration: 0.3, bounce: 0, key: bar }).then(() => (bar.value = to));
+    }
     if (words) words.textContent = `${done.length} of ${all.length} done`;
     return all;
   };
-  const onChange = () => {
+  const onChange = (ev: Event) => {
+    const box = ev.target as HTMLInputElement;
+    if (box.checked && !reduced()) animate(box, { transform: ["scale(.75)", "scale(1)"] }, { duration: 0.22, ease: [0.2, 0.9, 0.25, 1] }).finished.then(() => box.removeAttribute("style"));
     const all = show();
     out({ done: all.flatMap((b, k) => (b.checked ? [k] : [])) });
     report({ type: "state", node: el.dataset.msId ?? "", name, value: all.filter((b) => b.checked).map((b) => text(b.closest("label"))) });
@@ -307,6 +380,8 @@ function whatIf(el: HTMLElement, out: StateOut): Live {
         const s = sliders[k];
         if (!s || typeof n !== "number" || !Number.isFinite(n)) return;
         s.value = String(n);
+        const lo = Number(s.min || 0), hi = Number(s.max || 100);
+        if (hi > lo) s.style.setProperty("--p", `${(((n - lo) / (hi - lo)) * 100).toFixed(1)}%`);
         const shown = s.parentElement?.querySelector(".range output");
         if (shown) shown.textContent = s.value;
       });
@@ -322,6 +397,8 @@ export function liveSliders(root: HTMLElement) {
     if (i.type !== "range") return;
     const out = i.parentElement?.querySelector(".range output");
     if (out) out.textContent = i.value;
+    const lo = Number(i.min || 0), hi = Number(i.max || 100);
+    if (hi > lo) i.style.setProperty("--p", `${(((Number(i.value) - lo) / (hi - lo)) * 100).toFixed(1)}%`);
   };
   root.addEventListener("input", on);
   return () => root.removeEventListener("input", on);

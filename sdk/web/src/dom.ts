@@ -6,6 +6,7 @@
 
 import { enhanceCharts } from "./charts";
 import { chartOutline, growChart } from "./chartmorph";
+import { arrive, details, enhanceControls, stepDone, tabs } from "./controls";
 import { keepIds, withPair } from "./text";
 import { fadeIn, rise } from "./motion";
 import type { Attrs, Op, Session, Span } from "./core";
@@ -495,6 +496,12 @@ export class Renderer {
       const f = e.own;
       this.settable(id, (v: { fields?: Record<string, unknown> }) => fill(f, v?.fields ?? {}));
     }
+    // Containers get their motion when complete: details open with a morph, tabs slide, a done step draws its check.
+    if (e.own && !e.parent?.leaf) {
+      const off = e.type === "Details" ? details(e.own as HTMLDetailsElement) : e.type === "Tabs" ? tabs(e.own) : undefined;
+      if (off) this.cleanups.push(off);
+      if (e.type === "Step") stepDone(e.own);
+    }
     if (CONTAINERS.has(e.type) || e.type === "ul" || e.type === "ol" || e.type === "row" || e.type === "hr") return;
     if (e.parent?.leaf) return;
     if (BLOCK_LEAVES.has(e.type) || !CONTAINERS.has(e.type)) this.swap(e, data);
@@ -539,7 +546,11 @@ export class Renderer {
     // A component that waited behind a placeholder fades in where it stood.
     if (wasPending && e.type !== "Chart") fadeIn(el);
     fallbackImages(el);
-    if (el.matches("figure.chart, .chart-fit") || el.querySelector("figure.chart")) this.cleanups.push(enhanceCharts(el));
+    if (el.matches("figure.chart, .chart-fit") || el.querySelector("figure.chart")) this.chartLive(e, el, []);
+    // Our controls over the native ones; numbers, bars and arcs arrive moving.
+    const controls = enhanceControls(el, e.type);
+    if (controls) this.cleanups.push(controls);
+    if (wasPending) arrive(el, e.type);
     const live = enhanceInteractive(el, e.type, (a) => this.opts.onAction?.(a), (v) => this.stateOut(e.id, v));
     if (live) {
       this.cleanups.push(live.off);
@@ -548,6 +559,25 @@ export class Renderer {
     }
     const off = enhance(el, e.type, e.attrs, data, this.opts);
     if (off) this.cleanups.push(off);
+  }
+
+  /** A chart answers the pointer; its legend switches series off, the core drawing it again without them. */
+  private chartLive(e: Entry, el: HTMLElement, off: number[]) {
+    let undo = enhanceCharts(el, {
+      off,
+      redraw: (hidden) => {
+        const html = this.session.nodeHtmlWithout(e.id, hidden);
+        if (!html || !e.own) return;
+        undo();
+        const next = growChart(e.own, html);
+        if (!next) return;
+        next.dataset.msType = e.type;
+        next.dataset.msId = e.id;
+        e.own = next;
+        this.chartLive(e, next, hidden);
+      },
+    });
+    this.cleanups.push(() => undo());
   }
 
   /** Columns get their final layout (or become a row of buttons) when they close. */
