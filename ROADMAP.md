@@ -11,9 +11,11 @@ platforms only, the status says which.
 A paid API that turns a model's answer into native UI on every platform from
 one format: web, server-rendered HTML, iOS and Android, with the device's own
 camera, maps, scanning, location and files. Customers send messages, we
-return a validated, streaming UI. We supply the model tokens. Closed source:
-SDKs ship as compiled binaries or minified packages under a proprietary
-license.
+return a validated, streaming UI. We supply the model tokens. The SDKs are
+open source (decided 2026-10-20) and the business is the API; the
+repository stays private until we choose to open it (J6). Which license, and
+whether the Rust core ships as source or only compiled, is settled in H6
+before the first publish.
 
 ## Decisions already made
 
@@ -21,9 +23,9 @@ license.
 |---|---|
 | Format | Markdown plus JSX-style tags (spec/format.md) |
 | Core | Rust first: no_std + alloc, C ABI and WASM |
-| Source | Everything closed |
+| Source | SDKs open source, the API closed; the repository private until J6 (decided 2026-10-20) |
 | Model tokens | Bundled in our price (needs a provider agreement, K4) |
-| Name | A new one before anything public (K1) |
+| Name | MorphScreen (K1, 2026-10-17) |
 | Quality bar | Benchmark every step; ahead of OpenUI on every axis at release |
 
 ## Done before Phase A
@@ -59,10 +61,11 @@ phase M (the native redesign, 3 weeks), so roughly 8 months at full time
 | F | Component packs and custom components | 4, alongside C to E | A | More components than OpenUI; every pack gated |
 | Q | Quality and interaction | 7 | A to F | Preferred over OpenUI in blind tests; layout defects at or below OpenUI's; interactive charts, quizzes and real images on every platform; AG-UI streams render; a designed look with SVG morphs on the web (Q11) |
 | G | The API | 4 | B, Q, K4 signed before charging | 99.5% for 2 weeks; under 50 ms p95 overhead |
-| H | Developer experience | 3 | C, G | New developer has UI on screen in under 15 minutes |
+| H | Developer experience | 4.5 | C, G | New developer has UI on screen in under 15 minutes |
 | I | Private beta | 4 | D, G, H, M | 5 partners weekly; no P0 open for 2 weeks |
 | J | Release gates and launch | 2 | I | Every scoreboard axis ahead or tied |
 | K | Business and legal | runs alongside from week 1 | now | Provider deal signed, company, billing and legal ready |
+| N | Website and waitlist | 2 | your go (agreed 2026-10-20, start held); before I | morphscreen.com live with the landing page, a live demo and a working waitlist; every number from the scoreboard |
 | M | Native redesign (SwiftUI and Compose) | 3 | Q11, D, E | The iOS and Android SDKs look and move like the web after Q11: the same tokens and the same SVG morphs, shaped once by the core; 0 layout defects in light, dark and mono |
 | L | Every agent protocol and every surface | 9 | J | Answers render in MCP Apps hosts, A2UI renderers, Slack and Teams, voice agents and the OS assistants; a grammar keeps small models valid |
 
@@ -83,6 +86,7 @@ phone, and Android has never been compiled for a device.
 | G to J, L | Not started |
 | K | K1 done (name, domain, npm and GitHub orgs); trademark (K8) and the rest todo |
 | M | Not started; waits on Q11 (web first, decided 2026-10-18) |
+| N | Not started; agreed 2026-10-20 and held until you say go. A first landing page built 2026-10-16 to 18 in a separate worktree, never committed or deployed, was deleted on 2026-10-20 at your request |
 
 CI (GitHub Actions) runs the Rust tests and conformance, the web SDK in
 Chrome, the Compose SDK on the JVM and the Swift SDK on a macOS runner on
@@ -232,15 +236,21 @@ web, iOS and Android, and the redesigned look with SVG morphs on the web
 Exit: 2 weeks of internal use at 99.5% availability; API overhead under
 50 ms at p95 on top of the model.
 
-## Phase H: developer experience (3 weeks)
+## Phase H: developer experience (4.5 weeks)
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
 | H1 | Docs site: getting started per platform, component reference generated from the catalog, custom components guide, API reference, pricing, public benchmark page | Every page reviewed; reference regenerates from the catalog | 5 days | todo |
 | H2 | Playground: prompt in, live UI out on the web, QR code that opens the same answer in the iOS and Android demo apps | Works on all three | 3 days | todo |
 | H3 | Dashboard: keys, usage, billing, catalog and custom components, diagnostics (which answers failed, what repair did) | Usable without help by a beta partner | 4 days | todo |
-| H4 | Packaging: npm (proprietary license, minified), Swift Package with a binary XCFramework, Maven AAR; semantic versions and a changelog | Installs clean in a fresh project on each platform | 2 days | todo |
+| H4 | Packaging and publishing: npm `@morphscreen/web` (the DOM SDK with React), a Swift Package with the core as a binary XCFramework (in a public repo of its own while this one is private), the Android AAR on Maven Central (namespace verified by a DNS record on morphscreen.com, signed); semantic versions, a changelog and a release workflow (changesets or release-please); published from CI with npm's trusted publishing, 2FA on the npm org, a beta dist-tag before 1.0. One npm publish serves npm, pnpm, Yarn and bun, and jsDelivr and unpkg mirror it | Installs clean in a fresh project on each platform; the web package works installed with npm, pnpm, Yarn (PnP and node_modules) and bun, under Vite, Next.js (App Router, server rendering) and webpack, with types; size checked in CI | 3 days | todo |
 | H5 | Demo apps: web chat, iOS on TestFlight, Android on Play internal testing | Installed by someone outside | 1 day | todo |
+| H6 | License: MIT or Apache 2.0 (Apache adds a patent grant) for the SDKs; whether the Rust core ships as source or only compiled; LICENSE in every package, third-party notices kept current (THIRD_PARTY_NOTICES.md), an SBOM per release | Chosen; every published package carries its license and notices; a license check in CI | 1 day | todo |
+| H7 | Server packages: `@morphscreen/server` for Node (the prompt, the validator, server HTML through the WASM core) and `morphscreen` on PyPI for Python agents (LangGraph, Pydantic AI, CrewAI), native wheels built with maturin | A Node and a Python backend each build the prompt, validate an answer and render its HTML, in CI | 3 days | todo |
+| H8 | The CLI (mscore: check and preview answers) as `npx morphscreen`, a Homebrew formula and release binaries | Installs and runs on macOS, Linux and Windows | 1 day | todo |
+| H9 | The repository's own documents: a README at the root and one per package, SECURITY.md (how to report a vulnerability), a support policy, the supported browsers and OS versions, and a note that the SDKs send nothing anywhere | Reviewed; every registry page (npm, PyPI, Swift, Maven) shows its package's README | 1 day | todo |
+| H10 | Docs for AI coding tools: llms.txt, every docs page as Markdown, the component reference as one file a coding agent can read | Claude Code and Cursor each build a working integration from the docs alone, timed | 1 day | todo |
+| H11 | Migration guides from OpenUI and Thesys C1, and a public examples repo with runnable apps (Next.js, Vite, plain HTML, SwiftUI, Compose, a Python backend) | Each example runs in CI; each guide tried on a real app | 2 days | todo |
 
 Exit: a developer who has never seen it gets UI on screen in under 15
 minutes on each platform, timed with two real people.
@@ -249,9 +259,10 @@ minutes on each platform, timed with two real people.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| I1 | Recruit 10 to 20 design partners building AI apps; free credit; weekly call or written check-in | 10 signed up | ongoing | todo |
+| I1 | Recruit 10 to 20 design partners building AI apps; free credit; weekly call or written check-in; a tracker of who, what they build, their stage and the last check-in | 10 signed up | ongoing | todo |
 | I2 | Measure in production (diagnostics only, no content): validity, repair rate, time to first component, errors per platform | Weekly numbers on the scoreboard | ongoing | todo |
 | I3 | Fix every P0 and P1 partners find | None open | ongoing | todo |
+| I4 | Support: support@ on the domain (K9), a Discord or Slack for partners, a public issue tracker (a public feedback repo while the code is private), a first-reply target | A partner reports a bug without asking how; every report answered within the target | 1 day | todo |
 
 Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 
@@ -263,7 +274,8 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | J2 | Public benchmark page with the method and the raw answers | Published | 1 day | todo |
 | J3 | Pricing live, billing tested with a real card, status page up, alerts on | Real payment and refund done | 1 day | todo |
 | J4 | API v1 and SDK 1.0 with a deprecation policy | Tagged and published | 1 day | todo |
-| J5 | Launch posts in your voice: Show HN, Product Hunt, X, LinkedIn, and the communities where AI app developers are | Posted | 2 days | todo |
+| J5 | Launch posts in your voice, with demo videos and GIFs of the morphs (also for the README and the site): Show HN, Product Hunt, X, LinkedIn, and the communities where AI app developers are | Posted | 2 days | todo |
+| J6 | Open the repository, when you decide: the git history scanned for secrets, business notes (the K rows, pricing, provider terms) moved somewhere private, CONTRIBUTING with a CLA or DCO, issue and PR templates, a code of conduct | Nothing private anywhere in the public history; a stranger's first PR can be reviewed and merged | 2 days | todo (timing yours) |
 
 | Axis | Today (2026-10-15) | Target at release |
 |---|---|---|
@@ -301,6 +313,34 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | K6 | Legal: terms of service, privacy policy, acceptable use, data processing agreement, sub-processor list, SLA; India's DPDP Act and GDPR (camera, location and files make this matter); App Store and Play privacy labels | Published | weeks 6 to 10 | todo |
 | K7 | Accounts and costs: Apple Developer ($99 a year), Google Play ($25 once), budget for benchmark runs and the beta's bundled tokens | Accounts open, budget set | week 2 | todo |
 | K8 | Trademark: search for MorphScreen, then file in India (classes 9 and 42), then the US; note MammoScreen (Therapixel, medical imaging AI) as the nearest existing mark | Filed in India; US filed or decided against | before the beta (I) | todo (yours) |
+| K9 | Email on the domain: hello@ and support@, SPF, DKIM and DMARC, a sender for product mail (Resend, Postmark or SES) | Mail from the domain lands in the inbox at Gmail and Outlook; DMARC reports arrive | before N3 | todo |
+| K10 | IP assignment: once the company exists (K2), assign the code, the name and the domain from you to it | Signed | with K2 | todo |
+| K11 | Startup India (DPIIT) recognition, for the tax benefits | Recognised | after K2 | todo |
+| K12 | Credits: AWS Activate, Google for Startups, Microsoft for Startups and the model providers' startup programs, for benchmark runs and the beta's tokens | Applied; what each gives on record | after K2 | todo |
+| K13 | Only if you raise: a deck and a data room (the scoreboard, the roadmap, the cap table, the IP assignment) | Ready | before raising | todo |
+
+## Phase N: website and waitlist (2 weeks, start held)
+
+Agreed 2026-10-20 and held until you say go; it has to be live before the
+private beta (I) recruits from it. The site lives in this repository and
+shows the real SDK, never a mock of it.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| N1 | Landing page in this repo (site/): static HTML in the Q11 look, built from the core's own server HTML, every number read from bench/scoreboard.jsonl at build so none can go stale | 0 layout defects at 390 and 760 px in light and dark (bench/quality/check.js); Lighthouse 95 or more on mobile in every category; checked in Safari and Chrome | 3 days | todo (held) |
+| N2 | Live demo: a recorded answer streaming through the real SDK beside OpenUI's renderer, replayable | Runs in Safari, Chrome and Firefox, on a phone too | 2 days | todo (held) |
+| N3 | Waitlist or request-access form: a backend on badal-core with rate limits and bot protection, a confirmation email (double opt-in, K9), consent text for India's DPDP Act and GDPR, an export for I1, onboarding emails to people let in | A signup confirmed end to end; rate limits and duplicates tested; someone's data deleted on request | 2 days | todo (held) |
+| N4 | Deploy on badal-core behind morphscreen.com: Caddy with TLS, brotli and gzip, security headers (CSP, HSTS), www to the bare domain, a deploy script | SSL Labs A+; every security header set | 1 day | todo (held) |
+| N5 | SEO: titles and descriptions, Open Graph images, sitemap and robots, structured data, Search Console and Bing; comparison pages against OpenUI, Thesys C1, A2UI and the Vercel AI SDK's generative UI, each with measured numbers | Indexed; structured data passes Google's test | 2 days | todo (held) |
+| N6 | Analytics without cookies, self-hosted (Umami or Plausible) | Visits and signups counted; no consent banner needed | 0.5 day | todo (held) |
+| N7 | Blog and changelog: benchmark write-ups and release notes, with RSS | The first two posts up | 1 day | todo (held) |
+
+Later the same site carries the docs (H1), the playground (H2), the public
+benchmark page (J2), pricing (J3), the legal pages (K6) and the status page
+(G8).
+
+Exit: morphscreen.com live with the landing page, the demo and a working
+waitlist; every number on it traces to the scoreboard.
 
 ## Phase M: native redesign, SwiftUI and Compose (3 weeks, after Q11)
 
@@ -368,11 +408,14 @@ Weeks   1-2   A format freeze               K1 name, K2 company, K4 provider tal
        15-21  Q quality and interaction (Q11 web redesign with SVG morphs, then Q10)
        22-25  G API                         K4 signed
        26-28  M native redesign (SwiftUI, Compose)
-       29-31  H docs, dashboard, SDKs
-       32-35  I private beta (fixes, last packs)
-       36-37  J gates and launch
-       38-46  L protocols and surfaces: MCP Apps, adapters, grammar, A2UI, the rest
+       29-33  H docs, dashboard, packages (npm, PyPI, Swift, Maven), license
+       34-37  I private beta (fixes, last packs)
+       38-39  J gates and launch
+       40-48  L protocols and surfaces: MCP Apps, adapters, grammar, A2UI, the rest
 ```
+
+N (website and waitlist, 2 weeks) starts when you say go and has to be live
+before I; K9 (email on the domain) comes before it.
 
 Cut line if time runs short: ship web, HTML and iOS, with Android as an early
 access preview in the same release. That still leads OpenUI on platforms.
