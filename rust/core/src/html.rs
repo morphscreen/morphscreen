@@ -670,15 +670,15 @@ impl R<'_> {
             "Stat" => {
                 let ch = a("change").unwrap_or("").to_string();
                 let t = tone(a("tone"), &["info", "success", "warning", "danger"], "");
-                let dir = if !t.is_empty() {
-                    t.clone()
-                } else if ch.starts_with(['-', '\u{2212}', '\u{2013}']) {
-                    "down".into()
-                } else if !ch.is_empty() {
-                    "up".into()
+                // Its tone (the color) and its direction (the arrow) are separate: a rise can be bad news.
+                let sign = if ch.starts_with(['-', '\u{2212}', '\u{2013}']) {
+                    "down"
+                } else if ch.starts_with(['+', '\u{2191}', '\u{25b2}']) || (!ch.is_empty() && t.is_empty()) {
+                    "up"
                 } else {
-                    String::new()
+                    ""
                 };
+                let dir = [t.as_str(), sign].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" ");
                 format!(
                     "<div class=\"stat{}\"><span class=\"label\">{}{}</span><span class=\"value\">{}</span><span class=\"change {dir}\">{}</span><span class=\"note\">{}</span></div>",
                     if !t.is_empty() && ch.is_empty() { format!(" {t}") } else { String::new() },
@@ -885,12 +885,18 @@ impl R<'_> {
             "Slider" => field(
                 a("label").unwrap_or(""),
                 format!(
-                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
+                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{} style=\"--p:{}%\"><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
                     esc(&name),
                     s("min"),
                     s("max"),
                     if truthy("step") { format!(" step=\"{}\"", s("step")) } else { String::new() },
                     if n.has("value") { format!(" value=\"{}\"", s("value")) } else { String::new() },
+                    // How far the accent fills the track, to the thumb (the SDK keeps it as the reader drags).
+                    {
+                        let (lo, hi) = (number(a("min").unwrap_or("0")), number(a("max").unwrap_or("100")));
+                        let v = a("value").map(number).filter(|v| v.is_finite()).unwrap_or((lo + hi) / 2.0);
+                        fixed_num(if lo.is_finite() && hi.is_finite() && hi > lo { ((v - lo) / (hi - lo) * 100.0).clamp(0.0, 100.0) } else { 50.0 }, 1)
+                    },
                     s("min"),
                     // Where it starts (the browser's own start is halfway).
                     esc(&n.attr("value").map(str::to_string).unwrap_or_else(|| {
@@ -1267,6 +1273,17 @@ impl R<'_> {
                 let y = |v: f64| t + ph - ((v - lo) / span) * ph;
                 let bw = pw / (labels.len().max(1) as f64);
                 let shown = axis_labels(&labels);
+                // A scatter whose first column is numbers puts its points where
+                // those numbers are, on an axis of its own, not one per category.
+                let xs: Option<Vec<f64>> = (ty == "scatter" && labels.len() > 1).then(|| labels.iter().map(|x| chart_num(x)).collect::<Vec<f64>>()).filter(|v| v.iter().all(|x| x.is_finite()));
+                let xticks = xs.as_ref().map(|v| nice_ticks(v.iter().copied().fold(f64::INFINITY, f64::min), v.iter().copied().fold(f64::NEG_INFINITY, f64::max)));
+                let xpos = |v: f64| match &xticks {
+                    Some(k) => l + (v - k[0]) / (k[k.len() - 1] - k[0]).max(f64::MIN_POSITIVE) * pw,
+                    None => v,
+                };
+                if let Some(k) = &xticks {
+                    scale.push_str(&format!(" data-xlo=\"{}\" data-xhi=\"{}\"", num_str(k[0]), num_str(k[k.len() - 1])));
+                }
                 let every = libm::ceil(labels.len() as f64 / 3f64.max(floor(pw / 70.0))).max(1.0) as usize;
                 let room = 4f64.max(floor((bw * every as f64 - 10.0) / 7.0)) as usize;
                 if !spark {
@@ -1282,8 +1299,23 @@ impl R<'_> {
                             tl[k]
                         ));
                     }
+                    if let Some(k) = &xticks {
+                        for (i, tl) in tick_fmt(k).iter().enumerate() {
+                            let half = js_len(tl) as f64 * 3.5;
+                            let xx = xpos(k[i]);
+                            svg.push_str(&format!(
+                                "<line class=\"grid\" x1=\"{0}\" x2=\"{0}\" y1=\"{1}\" y2=\"{2}\"/><text x=\"{3}\" y=\"{4}\" text-anchor=\"middle\">{5}</text>",
+                                f1(xx),
+                                num_str(t),
+                                num_str(t + ph),
+                                f1(xx.max(half).min(w - half)),
+                                num_str(h - 8.0),
+                                tl
+                            ));
+                        }
+                    }
                     for (i, lab) in shown.iter().enumerate() {
-                        if i % every != 0 {
+                        if xticks.is_some() || i % every != 0 {
                             continue;
                         }
                         let tt = if js_len(lab) > room { format!("{}…", js_slice(lab, room - 1)) } else { lab.clone() };
@@ -1296,8 +1328,12 @@ impl R<'_> {
                     for (j, s) in series.iter().enumerate() {
                         let pts: Vec<(f64, f64)> = s.1.iter().enumerate().filter(|(_, v)| v.is_finite()).map(|(i, &v)| (l + bw * i as f64 + bw / 2.0, y(v))).collect();
                         if ty == "scatter" {
-                            for (px, py) in &pts {
-                                svg.push_str(&format!("<circle class=\"{}\" cx=\"{}\" cy=\"{}\" r=\"4\"/>", cls(j), f1(*px), f1(*py)));
+                            for (i, &v) in s.1.iter().enumerate().filter(|(_, v)| v.is_finite()) {
+                                let px = match &xs {
+                                    Some(xs) => xpos(xs[i]),
+                                    None => l + bw * i as f64 + bw / 2.0,
+                                };
+                                svg.push_str(&format!("<circle class=\"{}\" data-i=\"{i}\" cx=\"{}\" cy=\"{}\" r=\"4.5\"/>", cls(j), f1(px), f1(y(v))));
                             }
                             continue;
                         }

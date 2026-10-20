@@ -37,7 +37,7 @@ enum Think {
 enum LineMode {
     /// A table row: components in it stay in their cells.
     Row,
-    /// `bb_inline`: Badges and Buttons on this line sit inside the text.
+    /// `bb_inline`: Badges, Buttons and Ratings on this line sit inside the text.
     Normal { bb_inline: bool },
 }
 
@@ -343,7 +343,7 @@ impl Parser {
             self.at_line_start = false;
             return Step::Line;
         }
-        for name in ["<Badge", "<Button"] {
+        for name in ["<Badge", "<Button", "<Rating"] {
             if t.starts_with(name) && !t[name.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
                 if !complete {
                     return Step::Wait;
@@ -443,7 +443,7 @@ impl Parser {
                             i += 1;
                             continue;
                         }
-                        if row || (bb_inline && (name == "Badge" || name == "Button")) || code_in.as_deref().is_some_and(|c| c != name) {
+                        if row || (bb_inline && INLINE.contains(&name.as_str())) || code_in.as_deref().is_some_and(|c| c != name) {
                             i = gt + 1;
                             continue;
                         }
@@ -469,7 +469,7 @@ impl Parser {
                         }
                         TagRead::Invalid => i += 1,
                         TagRead::Ok { name, attrs, self_closing, end } => {
-                            if row || (bb_inline && (name == "Badge" || name == "Button")) || code_in.is_some() {
+                            if row || (bb_inline && INLINE.contains(&name.as_str())) || code_in.is_some() {
                                 i = end;
                                 continue;
                             }
@@ -1438,15 +1438,15 @@ fn normalize(cat: &Catalog, spans: Vec<Span>) -> Vec<Span> {
         .collect()
 }
 
-/// A line made only of Badge and Button elements is a row of them.
+/// Components that sit inside a sentence when written in one: a Badge, a
+/// Button, a Rating ("rated <Rating value=4.6/> by buyers").
+const INLINE: &[&str] = &["Badge", "Button", "Rating"];
+
+/// A line made only of Badge, Button and Rating elements is a row of them.
 fn only_badges_and_buttons(t: &str) -> bool {
     let mut s = t.trim();
     while !s.is_empty() {
-        let name = if s.starts_with("<Badge") {
-            "Badge"
-        } else if s.starts_with("<Button") {
-            "Button"
-        } else {
+        let Some(&name) = INLINE.iter().find(|n| s.strip_prefix('<').is_some_and(|r| r.starts_with(**n))) else {
             return false;
         };
         let rest = &s[1 + name.len()..];

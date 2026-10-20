@@ -126,6 +126,23 @@ fn math_as_unicode() {
 }
 
 #[test]
+fn tex_becomes_mathml_for_the_web() {
+    use morphscreen_core::math::to_mathml;
+    assert_eq!(to_mathml("E_k = \\frac{1}{2} m v^2"), "<math display=\"block\"><mrow><msub><mi>E</mi><mi>k</mi></msub><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn></mrow></mfrac><mi>m</mi><msup><mi>v</mi><mn>2</mn></msup></mrow></math>");
+    let sd = to_mathml("\\sigma = \\sqrt{\\frac{1}{N} \\sum_{i=1}^{N} (x_i - \\mu)^2}");
+    assert!(sd.contains("<msqrt>") && sd.contains("<munderover><mo>∑</mo>") && sd.contains("<mo>\u{2212}</mo>"), "{sd}");
+    assert!(to_mathml("\\left( \\frac{a}{b} \\right)").contains("<mo fence=\"true\" stretchy=\"true\">(</mo>"));
+    assert!(to_mathml("\\text{if } x < 0").contains("<mtext>if </mtext>") && to_mathml("x < 0").contains("<mo>&lt;</mo>"));
+    // Malformed or deeply nested TeX still gives markup, and never runs out of stack.
+    for bad in ["\\frac{", "}}}{{{", "x^", "\\left(", "\\right)", "\\sqrt[", "\\", "_^_^"] {
+        assert!(to_mathml(bad).starts_with("<math"), "{bad}");
+    }
+    let deep = "{".repeat(5000) + "x" + &"}".repeat(5000);
+    assert!(to_mathml(&deep).contains("<mtext>"));
+    assert!(to_mathml(&"\\sqrt[".repeat(3000)).starts_with("<math"));
+}
+
+#[test]
 fn qr_codes() {
     use morphscreen_core::qr::encode;
     let rows = encode("https://example.com").unwrap();

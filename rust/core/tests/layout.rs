@@ -155,3 +155,49 @@ fn deeply_nested_columns_still_draw_a_chart() {
     assert!(page.contains("<svg"), "the chart is drawn");
     assert!(!page.contains("width=\"-"), "no negative widths");
 }
+
+#[test]
+fn a_rating_stays_in_its_sentence() {
+    let h = html("The headphones are rated <Rating value=\"4.6\" count=\"1,203\" /> by buyers.\n", &["commerce"]);
+    assert!(h.contains("<p>The headphones are rated <span class=\"rating\">"), "{h}");
+    assert!(h.contains("</span> by buyers.</p>"), "{h}");
+    // On a line of its own it is still a block.
+    assert!(!html("<Rating value=\"4.6\" />\n", &["commerce"]).contains("<p>"));
+}
+
+#[test]
+fn plans_keep_their_notes_place_and_products_take_a_tag() {
+    let h = html("<Plan name=\"Free\" price=\"$0\">\n- One\n</Plan>\n", &["commerce"]);
+    assert!(h.contains("<p class=\"note\"></p><ul>"), "{h}");
+    let p = html("<Product name=\"Headphones\" price=\"$249\" badge=\"Sale\" />\n", &["commerce"]);
+    assert!(p.contains("<span class=\"tag\">Sale</span>"), "{p}");
+}
+
+#[test]
+fn a_slider_fills_to_its_value() {
+    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"200\" value=\"50\" />\n", &[]).contains("style=\"--p:25%\""));
+    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"10\" />\n", &[]).contains("style=\"--p:50%\""));
+}
+
+#[test]
+fn lettered_choices_lose_their_letters_and_keep_their_answer() {
+    let h = html("<Quiz>\n<Question text=\"What absorbs light?\" answer=\"B. Chlorophyll\">\n- A. Stomata\n- B. Chlorophyll\n- C. Xylem\n</Question>\n</Quiz>\n", &["interactive"]);
+    assert!(h.contains("data-answer=\"1\""), "{h}");
+    assert!(h.contains("<span>Stomata</span>") && h.contains("<span>Xylem</span>"), "{h}");
+    // Letters out of order, or on some choices only, are the model's words.
+    let k = html("<Quiz>\n<Question text=\"Q\" answer=\"A plan\">\n- A plan\n- B. Two\n</Question>\n</Quiz>\n", &["interactive"]);
+    assert!(k.contains("<span>A plan</span>") && k.contains("<span>B. Two</span>"), "{k}");
+}
+
+#[test]
+fn a_scatter_of_numbers_spaces_them_by_value() {
+    let h = html("<Chart type=\"scatter\" title=\"Price against rating\">\n| Price | Rating |\n|---|---|\n| 49 | 4.1 |\n| 79 | 3.6 |\n| 129 | 4.8 |\n| 249 | 4.6 |\n</Chart>\n", &[]);
+    assert!(h.contains("data-xlo=\"0\" data-xhi=\"250\""), "{h}");
+    let cx = |i: usize| -> f64 {
+        let at = h.find(&format!("data-i=\"{i}\" cx=\"")).unwrap() + format!("data-i=\"{i}\" cx=\"").len();
+        h[at..at + h[at..].find('"').unwrap()].parse().unwrap()
+    };
+    // 49 to 79 is 30 apart, 129 to 249 is 120: four times the room, not the same.
+    let (a, b) = (cx(1) - cx(0), cx(3) - cx(2));
+    assert!((b / a - 4.0).abs() < 0.05, "{a} {b}");
+}

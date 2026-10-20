@@ -100,3 +100,46 @@ mod tests {
         assert_eq!(answer_index("C", &plain), Some(2));
     }
 }
+
+/// How long the key a model wrote before choice `k` is ("A. ", "b) ", "(C) "),
+/// if it wrote the letter that choice would get.
+fn key_len(s: &str, k: usize) -> Option<usize> {
+    let (up, low) = ((b'A' + k as u8) as char, (b'a' + k as u8) as char);
+    let t = s.trim_start();
+    let lead = t.len() - t.trim_start_matches('(').len();
+    let mut c = t[lead..].chars();
+    let l = c.next()?;
+    if l != up && l != low {
+        return None;
+    }
+    let rest = c.as_str();
+    let rest = if lead > 0 { rest.strip_prefix(')')? } else { rest.strip_prefix(['.', ')', ':'])? };
+    rest.starts_with(' ').then(|| s.len() - rest.trim_start().len())
+}
+
+/// Choices the model lettered itself ("A. Stomata", "b) Xylem", "(C) Phloem"),
+/// without their letters, when every choice has the next letter (a renderer
+/// that draws its own keys shows them once); otherwise as written.
+pub fn strip_keys(items: &[Vec<Span>]) -> Vec<Vec<Span>> {
+    fn lead(it: &[Span]) -> Option<&str> {
+        match it.first() {
+            Some(Span::Text(t)) => Some(t.as_str()),
+            _ => None,
+        }
+    }
+    let all = items.len() >= 2 && items.len() <= 26 && items.iter().enumerate().all(|(k, it)| lead(it).and_then(|t| key_len(t, k)).is_some());
+    items
+        .iter()
+        .enumerate()
+        .map(|(k, it)| {
+            let mut it = it.clone();
+            if all {
+                if let Some(Span::Text(t)) = it.first_mut() {
+                    let n = key_len(t, k).unwrap();
+                    *t = String::from(&t[n..]);
+                }
+            }
+            it
+        })
+        .collect()
+}

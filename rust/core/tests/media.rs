@@ -136,7 +136,7 @@ fn interactive_components_work_without_script() {
     let h = html_with(&text, &["interactive"]);
     // A quiz: radio buttons per question, the right one marked for the SDK, the answer behind a disclosure.
     assert!(h.contains("<li class=\"question\" data-answer=\"1\"><fieldset><legend>What absorbs light in a leaf?</legend>"), "{h}");
-    assert!(h.contains("<details class=\"explain\"><summary>Answer</summary><p><strong>B. Chlorophyll</strong>"), "{h}");
+    assert!(h.contains("<details class=\"explain\"><summary>Answer</summary><p><strong>Chlorophyll</strong>"), "{h}");
     // Cards that open, a checklist's progress, results at the sliders' starting values.
     assert!(h.contains("<details class=\"card\"><summary>Chlorophyll</summary><p>The green pigment that absorbs light</p></details>"), "{h}");
     assert!(h.contains("<progress max=\"3\" value=\"1\"></progress><span>1 of 3 done</span>"), "{h}");

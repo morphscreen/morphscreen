@@ -112,6 +112,12 @@ private fun AnnotatedString.Builder.appendSpans(spans: List<Span>, c: MorphColor
                 }
                 "Button" -> withStyle(SpanStyle(color = c.info, fontWeight = FontWeight.SemiBold)) { append(label) }
                 "Avatar" -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append((s.attrs["name"] as? Attr.Str)?.value ?: label) }
+                // Inside a sentence: the stars' mark, the score and its count, in the text's flow.
+                "Rating" -> {
+                    withStyle(SpanStyle(color = c.warn)) { append("\u2605 ") }
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append((s.attrs["value"] as? Attr.Str)?.value ?: label) }
+                    (s.attrs["count"] as? Attr.Str)?.value?.let { n -> withStyle(SpanStyle(color = c.ink3)) { append(" ($n)") } }
+                }
                 else -> append(label.ifEmpty { (s.attrs["label"] as? Attr.Str)?.value ?: (s.attrs["value"] as? Attr.Str)?.value ?: "" })
             }
         }

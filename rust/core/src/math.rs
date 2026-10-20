@@ -1,8 +1,9 @@
-//! TeX as plain Unicode for the Math component: Greek letters, operators,
-//! fractions, roots, super- and subscripts. Every renderer shows the result
-//! as text, so formulas read the same on the web, iOS and Android.
+//! TeX for the Math component: as MathML for the web, where the browser
+//! typesets it, and as plain Unicode (Greek letters, operators, fractions,
+//! roots, super- and subscripts) for the renderers that show text.
 
 use alloc::string::String;
+use alloc::format;
 use alloc::vec::Vec;
 
 const SYMBOLS: &[(&str, &str)] = &[
@@ -230,4 +231,411 @@ pub fn to_unicode(tex: &str) -> String {
         }
     }
     out
+}
+
+// ---------- MathML, for the web ----------
+//
+// Browsers lay out MathML themselves (fractions stacked, roots drawn, scripts
+// raised), so the web shows a formula as it is typeset; the other renderers
+// keep the Unicode line above. Malformed TeX still gives valid markup, and
+// nesting past a fixed depth reads on as text, so no input can exhaust the stack.
+
+const DEPTH: usize = 24;
+/// Operators drawn with their limits above and below in a displayed formula.
+const UNDER: &[&str] = &["sum", "prod", "coprod", "bigcup", "bigcap", "lim", "liminf", "limsup", "max", "min", "sup", "inf", "argmax", "argmin"];
+/// Names set upright, as functions.
+const FUNCS: &[&str] = &[
+    "log", "ln", "lg", "sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "exp", "lim", "liminf", "limsup", "max",
+    "min", "sup", "inf", "det", "dim", "ker", "deg", "gcd", "arg", "Pr", "argmax", "argmin", "mod",
+];
+/// Symbols that are quantities rather than operators.
+const ORDINARY: &str = "∞∂∇ℏℓ∅°′αβγδεζηθϑικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ";
+
+fn esc_ml(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => o.push_str("&amp;"),
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            '"' => o.push_str("&quot;"),
+            _ => o.push(c),
+        }
+    }
+    o
+}
+
+fn tag(name: &str, inner: &str) -> String {
+    let mut o = String::with_capacity(inner.len() + 2 * name.len() + 5);
+    o.push('<');
+    o.push_str(name);
+    o.push('>');
+    o.push_str(inner);
+    o.push_str("</");
+    o.push_str(name.split(' ').next().unwrap_or(name));
+    o.push('>');
+    o
+}
+
+/// A run of nodes as one: itself when it is a single node, else an mrow.
+fn row_of(nodes: &[String]) -> String {
+    match nodes.len() {
+        1 => nodes[0].clone(),
+        _ => tag("mrow", &nodes.concat()),
+    }
+}
+
+struct M<'a> {
+    s: &'a [char],
+    i: usize,
+    depth: usize,
+}
+
+impl M<'_> {
+    fn peek(&self) -> Option<char> {
+        self.s.get(self.i).copied()
+    }
+
+    fn spaces(&mut self) {
+        while matches!(self.peek(), Some(' ' | '\n' | '\t' | '\r')) {
+            self.i += 1;
+        }
+    }
+
+    /// The command name after a backslash at `self.i` (not consumed).
+    fn name_at(&self, at: usize) -> String {
+        let mut j = at + 1;
+        while self.s.get(j).map_or(false, |c| c.is_ascii_alphabetic()) {
+            j += 1;
+        }
+        self.s.get(at + 1..j).map_or(String::new(), |x| x.iter().collect())
+    }
+
+    /// Nodes up to `end` (consumed), a `\right` (left for the caller), or the end of input.
+    fn row(&mut self, end: Option<char>) -> Vec<String> {
+        let mut out = Vec::new();
+        loop {
+            self.spaces();
+            match self.peek() {
+                None => break,
+                Some(c) if Some(c) == end => {
+                    self.i += 1;
+                    break;
+                }
+                Some('}') => self.i += 1,
+                Some('\\') if self.name_at(self.i) == "right" => break,
+                Some('&') => {
+                    self.i += 1;
+                    out.push(String::from("<mspace width=\"1em\"></mspace>"));
+                }
+                _ => {
+                    let node = self.term();
+                    out.push(node);
+                }
+            }
+        }
+        out
+    }
+
+    /// One atom and its scripts.
+    fn term(&mut self) -> String {
+        let (base, under) = self.atom();
+        let (mut sub, mut sup) = (None::<String>, None::<String>);
+        loop {
+            self.spaces();
+            match self.peek() {
+                Some('_') if sub.is_none() => {
+                    self.i += 1;
+                    sub = Some(self.arg());
+                }
+                Some('^') if sup.is_none() => {
+                    self.i += 1;
+                    sup = Some(self.arg());
+                }
+                Some('\'') if sup.is_none() => {
+                    let mut p = String::new();
+                    while self.peek() == Some('\'') {
+                        self.i += 1;
+                        p.push('′');
+                    }
+                    sup = Some(tag("mo", &p));
+                }
+                _ => break,
+            }
+        }
+        match (sub, sup, under) {
+            (None, None, _) => base,
+            (Some(b), None, true) => tag("munder", &[base, b].concat()),
+            (None, Some(p), true) => tag("mover", &[base, p].concat()),
+            (Some(b), Some(p), true) => tag("munderover", &[base, b, p].concat()),
+            (Some(b), None, false) => tag("msub", &[base, b].concat()),
+            (None, Some(p), false) => tag("msup", &[base, p].concat()),
+            (Some(b), Some(p), false) => tag("msubsup", &[base, b, p].concat()),
+        }
+    }
+
+    /// One argument as a single node: a {group}, a command, or one character.
+    fn arg(&mut self) -> String {
+        self.spaces();
+        match self.peek() {
+            None => String::from("<mrow></mrow>"),
+            Some('{') => {
+                self.i += 1;
+                self.group('}')
+            }
+            _ => self.atom().0,
+        }
+    }
+
+    /// A braced group up to `end`, as one node.
+    fn group(&mut self, end: char) -> String {
+        if self.depth >= DEPTH {
+            // Too deep to lay out: the rest of the group as plain text.
+            let mut t = String::new();
+            let mut open = 1usize;
+            while let Some(c) = self.peek() {
+                self.i += 1;
+                if c == '{' {
+                    open += 1;
+                } else if c == end {
+                    open -= 1;
+                    if open == 0 {
+                        break;
+                    }
+                }
+                t.push(c);
+            }
+            return tag("mtext", &esc_ml(&t));
+        }
+        self.depth += 1;
+        let nodes = self.row(Some(end));
+        self.depth -= 1;
+        tag("mrow", &nodes.concat())
+    }
+
+    /// Raw text up to the closing brace of a {group} (for \text).
+    fn raw(&mut self) -> String {
+        self.spaces();
+        if self.peek() != Some('{') {
+            return self.peek().map(|c| {
+                self.i += 1;
+                String::from(c)
+            }).unwrap_or_default();
+        }
+        self.i += 1;
+        let mut t = String::new();
+        let mut open = 1usize;
+        while let Some(c) = self.peek() {
+            self.i += 1;
+            if c == '{' {
+                open += 1;
+            } else if c == '}' {
+                open -= 1;
+                if open == 0 {
+                    break;
+                }
+            }
+            t.push(c);
+        }
+        t
+    }
+
+    /// An atom, and whether its scripts go above and below it.
+    fn atom(&mut self) -> (String, bool) {
+        let Some(c) = self.peek() else { return (String::from("<mrow></mrow>"), false) };
+        if c.is_ascii_digit() || (c == '.' && self.s.get(self.i + 1).map_or(false, |d| d.is_ascii_digit())) {
+            let mut n = String::new();
+            while let Some(d) = self.peek().filter(|d| d.is_ascii_digit() || *d == '.' || *d == ',' && self.s.get(self.i + 1).map_or(false, |e| e.is_ascii_digit())) {
+                n.push(d);
+                self.i += 1;
+            }
+            return (tag("mn", &n), false);
+        }
+        self.i += 1;
+        match c {
+            '{' => (self.group('}'), false),
+            '\\' => {
+                self.i -= 1;
+                self.command()
+            }
+            '-' => (tag("mo", "\u{2212}"), false),
+            '*' => (tag("mo", "\u{2217}"), false),
+            '~' => (String::from("<mspace width=\"0.28em\"></mspace>"), false),
+            _ if c.is_alphabetic() && !ORDINARY.contains(c) => (tag("mi", &esc_ml(&String::from(c))), false),
+            _ if ORDINARY.contains(c) => (tag("mi", &esc_ml(&String::from(c))), false),
+            _ => (tag("mo", &esc_ml(&String::from(c))), false),
+        }
+    }
+
+    /// A backslash command at `self.i`.
+    fn command(&mut self) -> (String, bool) {
+        let name = self.name_at(self.i);
+        self.i += 1 + name.chars().count();
+        if name.is_empty() {
+            // \, \; \: \! \{ \} \| \% and friends: one character.
+            let Some(c) = self.peek() else { return (String::new(), false) };
+            self.i += 1;
+            return match c {
+                ',' => (String::from("<mspace width=\"0.17em\"></mspace>"), false),
+                ':' | '>' => (String::from("<mspace width=\"0.22em\"></mspace>"), false),
+                ';' => (String::from("<mspace width=\"0.28em\"></mspace>"), false),
+                ' ' => (String::from("<mspace width=\"0.33em\"></mspace>"), false),
+                '!' | '\\' => (String::new(), false),
+                '|' => (tag("mo", "\u{2016}"), false),
+                _ => (tag("mo", &esc_ml(&String::from(c))), false),
+            };
+        }
+        let n = name.as_str();
+        match n {
+            "frac" | "dfrac" | "tfrac" | "cfrac" => {
+                let (a, b) = (self.arg(), self.arg());
+                (tag("mfrac", &[a, b].concat()), false)
+            }
+            "binom" | "dbinom" | "tbinom" => {
+                let (a, b) = (self.arg(), self.arg());
+                (tag("mrow", &[tag("mo", "("), tag("mfrac linethickness=\"0\"", &[a, b].concat()), tag("mo", ")")].concat()), false)
+            }
+            "sqrt" => {
+                self.spaces();
+                if self.peek() == Some('[') {
+                    self.i += 1;
+                    let index = if self.depth >= DEPTH { tag("mtext", "") } else {
+                        self.depth += 1;
+                        let k = self.row(Some(']'));
+                        self.depth -= 1;
+                        row_of(&k)
+                    };
+                    let a = self.arg();
+                    (tag("mroot", &[a, index].concat()), false)
+                } else {
+                    let a = self.arg();
+                    (tag("msqrt", &a), false)
+                }
+            }
+            "text" | "textrm" | "mbox" | "textit" | "textbf" | "textsf" | "texttt" => (tag("mtext", &esc_ml(&self.raw())), false),
+            "operatorname" | "mathrm" => {
+                let t = self.raw();
+                let t: String = t.chars().filter(|c| !matches!(c, '{' | '}' | '\\')).collect();
+                (format!("<mi mathvariant=\"normal\">{}</mi>", esc_ml(t.trim())), false)
+            }
+            "mathbf" | "boldsymbol" | "bm" => {
+                let a = self.arg();
+                (format!("<mrow style=\"font-weight:700\">{a}</mrow>"), false)
+            }
+            "mathit" | "mathsf" | "mathtt" | "mathcal" => (self.arg(), false),
+            "mathbb" => {
+                let t = self.raw();
+                let t: String = t.chars().map(|c| BLACKBOARD.iter().find(|(f, _)| *f == c).map_or(c, |(_, d)| *d)).collect();
+                (tag("mi", &esc_ml(&t)), false)
+            }
+            "hat" | "widehat" | "bar" | "overline" | "vec" | "dot" | "ddot" | "tilde" | "widetilde" => {
+                let mark = match n {
+                    "hat" | "widehat" => "^",
+                    "bar" | "overline" => "\u{203E}",
+                    "vec" => "\u{2192}",
+                    "dot" => "\u{02D9}",
+                    "ddot" => "\u{00A8}",
+                    _ => "~",
+                };
+                let a = self.arg();
+                (tag("mover accent=\"true\"", &[a, tag("mo", mark)].concat()), false)
+            }
+            "underline" => {
+                let a = self.arg();
+                (tag("munder accentunder=\"true\"", &[a, tag("mo", "_")].concat()), false)
+            }
+            "left" => {
+                let open = self.delimiter();
+                let inner = if self.depth >= DEPTH { Vec::new() } else {
+                    self.depth += 1;
+                    let r = self.row(None);
+                    self.depth -= 1;
+                    r
+                };
+                let close = if self.name_at(self.i) == "right" {
+                    self.i += 1 + "right".len();
+                    self.delimiter()
+                } else {
+                    String::new()
+                };
+                let fence = |d: &str| if d.is_empty() { String::new() } else { tag("mo fence=\"true\" stretchy=\"true\"", &esc_ml(d)) };
+                (tag("mrow", &[fence(&open), inner.concat(), fence(&close)].concat()), false)
+            }
+            "right" => {
+                self.delimiter();
+                (String::new(), false)
+            }
+            "big" | "Big" | "bigg" | "Bigg" | "bigl" | "bigr" | "Bigl" | "Bigr" | "displaystyle" | "textstyle" | "limits" | "nolimits" | "middle" => (String::new(), false),
+            "quad" => (String::from("<mspace width=\"1em\"></mspace>"), false),
+            "qquad" => (String::from("<mspace width=\"2em\"></mspace>"), false),
+            _ if FUNCS.contains(&n) => (tag("mi", n), UNDER.contains(&n)),
+            _ => match SYMBOLS.iter().find(|(k, _)| *k == n) {
+                Some((_, v)) => {
+                    let under = UNDER.contains(&n);
+                    let ordinary = v.chars().count() == 1 && v.chars().all(|c| ORDINARY.contains(c));
+                    let upright = v.chars().all(|c| ('\u{0391}'..='\u{03A9}').contains(&c));
+                    if upright {
+                        (format!("<mi mathvariant=\"normal\">{v}</mi>"), false)
+                    } else if ordinary {
+                        (tag("mi", v), false)
+                    } else if n == "int" || n == "iint" || n == "oint" {
+                        (tag("mo", v), false)
+                    } else {
+                        (tag("mo", &esc_ml(v)), under)
+                    }
+                }
+                None => (tag("mi", &esc_ml(n)), false),
+            },
+        }
+    }
+
+    /// The delimiter after \left or \right: a character, a command, or "." for none.
+    fn delimiter(&mut self) -> String {
+        self.spaces();
+        match self.peek() {
+            Some('.') => {
+                self.i += 1;
+                String::new()
+            }
+            Some('\\') => {
+                let name = self.name_at(self.i);
+                if name.is_empty() {
+                    self.i += 1;
+                    let c = self.peek().map(|c| {
+                        self.i += 1;
+                        c
+                    });
+                    return match c {
+                        Some('|') => String::from("\u{2016}"),
+                        Some(c) => String::from(c),
+                        None => String::new(),
+                    };
+                }
+                self.i += 1 + name.len();
+                SYMBOLS.iter().find(|(k, _)| *k == name).map_or(String::new(), |(_, v)| String::from(*v))
+            }
+            Some(c) => {
+                self.i += 1;
+                String::from(c)
+            }
+            None => String::new(),
+        }
+    }
+}
+
+/// `\frac{1}{2} m v^2` as a displayed MathML formula.
+pub fn to_mathml(tex: &str) -> String {
+    let chars: Vec<char> = tex.trim().trim_matches('$').chars().collect();
+    let mut m = M { s: &chars, i: 0, depth: 0 };
+    let mut nodes = Vec::new();
+    // A stray \right at the top level is skipped rather than ending the formula.
+    loop {
+        nodes.extend(m.row(None));
+        if m.peek().is_none() {
+            break;
+        }
+        m.i += 1 + "right".len();
+        m.delimiter();
+    }
+    format!("<math display=\"block\">{}</math>", row_of(&nodes))
 }

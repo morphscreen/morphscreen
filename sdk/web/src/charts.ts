@@ -50,7 +50,10 @@ function enhance(fig: HTMLElement): (() => void) | null {
   fig.dataset.live = "1";
   const kind = svg.dataset.kind ?? "bar";
   const d = svg.dataset;
-  const [l, t, pw, ph, lo, hi, n] = ["l", "t", "pw", "ph", "lo", "hi", "n"].map((k) => parseFloat(d[k] ?? "NaN"));
+  const [l, t, pw, ph, lo, hi, n, xlo, xhi] = ["l", "t", "pw", "ph", "lo", "hi", "n", "xlo", "xhi"].map((k) => parseFloat(d[k] ?? "NaN"));
+  // A scatter of numbers has an x axis of its own: rows sit where their first column says.
+  const numericX = Number.isFinite(xlo) && Number.isFinite(xhi) && xhi > xlo;
+  const xOf = (i: number) => (numericX ? l + ((num(data.rows[i]?.[0] ?? "") - xlo) / (xhi - xlo)) * pw : l + (pw / n) * i + pw / n / 2);
   const series = data.head.slice(1);
   const off = new Set<number>();
 
@@ -97,8 +100,7 @@ function enhance(fig: HTMLElement): (() => void) | null {
       const bh = ph / n;
       layer.appendChild(svgEl("rect", { class: "band", x: l, y: t + bh * i, width: pw, height: bh }));
     } else if (kind === "line" || kind === "area" || kind === "scatter") {
-      const bw = pw / n;
-      const cx = l + bw * i + bw / 2;
+      const cx = xOf(i);
       layer.appendChild(svgEl("line", { class: "cross", x1: cx, x2: cx, y1: t, y2: t + ph }));
       for (const s of items) {
         const v = num(s.value);
@@ -153,6 +155,12 @@ function enhance(fig: HTMLElement): (() => void) | null {
       return Math.min(n - 1, Math.max(0, Math.floor((p.y - t) / (ph / n))));
     }
     if (p.x < l || p.x > l + pw || p.y < t - 8 || p.y > t + ph + 24) return null;
+    if (numericX) {
+      // The row whose x is nearest the pointer.
+      let best = 0;
+      for (let i = 1; i < data.rows.length; i++) if (Math.abs(xOf(i) - p.x) < Math.abs(xOf(best) - p.x)) best = i;
+      return best;
+    }
     return Math.min(n - 1, Math.max(0, Math.floor((p.x - l) / (pw / n))));
   }
 

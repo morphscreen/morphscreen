@@ -391,7 +391,7 @@ impl R<'_> {
                         ),
                         None => String::new(),
                     },
-                    if has("badge") { format!("<span class=\"badge info\">{}</span>", s("badge")) } else { String::new() },
+                    if has("badge") { format!("<span class=\"tag\">{}</span>", s("badge")) } else { String::new() },
                     if has("price") { format!("<p class=\"price\"><strong>{}</strong>{}</p>", s("price"), if has("was") { format!("<s>{}</s>", s("was")) } else { String::new() }) } else { String::new() },
                     if has("rating") { stars(number(a("rating").unwrap()), 5.0) } else { String::new() },
                     if body.is_empty() { String::new() } else { format!("<p>{body}</p>") }
@@ -408,7 +408,7 @@ impl R<'_> {
                     s("name"),
                     s("price"),
                     if has("period") { format!("<small>{}</small>", s("period")) } else { String::new() },
-                    if has("note") { format!("<p class=\"note\">{}</p>", s("note")) } else { String::new() }
+                    format!("<p class=\"note\">{}</p>", s("note"))
                 )
             }
             "Cart" => {
@@ -598,7 +598,8 @@ impl R<'_> {
             }
             "Question" => {
                 let (items, answer) = match &n.data {
-                    Some(Data::Choices { items, answer }) => (items.clone(), *answer),
+                    // The theme letters each choice, so letters the model wrote go.
+                    Some(Data::Choices { items, answer }) => (crate::interactive::strip_keys(items), *answer),
                     _ => (Vec::new(), None),
                 };
                 let group = field_id(&n.id);
@@ -733,11 +734,17 @@ impl R<'_> {
                 format!("<figure class=\"{}\">{}<pre><code>{lines}</code></pre></figure>{after}", if n.ty == "Diff" { "diff" } else { "codefile" }, caption(a("file")))
             }
             "Math" => {
-                let text = match &n.data {
-                    Some(Data::Lines(l)) => l.first().cloned().unwrap_or_default(),
-                    _ => crate::math::to_unicode(a("tex").unwrap_or("")),
+                // Typeset by the browser from MathML (the other renderers show the Unicode line).
+                let tex = a("tex").unwrap_or("");
+                let body = if tex.trim().is_empty() {
+                    match &n.data {
+                        Some(Data::Lines(l)) => esc(&l.first().cloned().unwrap_or_default()),
+                        _ => String::new(),
+                    }
+                } else {
+                    crate::math::to_mathml(tex)
                 };
-                format!("<figure class=\"math\"><div role=\"math\" aria-label=\"{}\">{}</div>{}</figure>", s("tex"), esc(&text), caption(a("label")))
+                format!("<figure class=\"math\"><div>{body}</div>{}</figure>", caption(a("label")))
             }
             "FileTree" => {
                 let mut paths: Vec<Vec<String>> = Vec::new();

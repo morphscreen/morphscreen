@@ -104,6 +104,10 @@ private func segment(_ s: Span, base: Font) -> Text {
             return Text(label).fontWeight(.semibold).foregroundColor(Theme.info)
         case "Avatar":
             return Text(attrs["name"]?.string ?? label).fontWeight(.semibold)
+        case "Rating":
+            // Inside a sentence: the stars' mark, the score and its count, in the text's flow.
+            let count = attrs["count"]?.string.map { Text(" (\($0))").foregroundColor(Theme.ink3) } ?? Text("")
+            return Text("\u{2605} ").foregroundColor(Theme.warn) + Text(attrs["value"]?.string ?? label).fontWeight(.semibold) + count
         default:
             return Text(label.isEmpty ? (attrs["label"]?.string ?? attrs["value"]?.string ?? "") : label)
         }
