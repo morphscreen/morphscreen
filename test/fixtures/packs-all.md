@@ -111,7 +111,7 @@ Rated <Rating value="4.6" count="1,203 reviews" /> by buyers.
 | 10:30 | Rust on phones |
 </Agenda>
 
-<Countdown label="Until launch" until="2026-10-20T18:00" />
+<Countdown label="Until launch" until="2036-10-20T18:00" />
 </Card>
 
 <Card title="media">
