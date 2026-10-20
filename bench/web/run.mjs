@@ -65,6 +65,11 @@ const parity = async (page) => ({
       t.innerHTML = html;
       // The SDK's players take over a video's or audio's controls (data-ms-player): they were on in the HTML.
       t.content.querySelectorAll("[data-ms-player] :is(video, audio)").forEach((m) => m.setAttribute("controls", ""));
+      // A map's pins and their numbers keep one size on screen at any width (device.ts
+      // pinSize, since Q6), so their radius and label position are the SDK's, on both sides.
+      t.content.querySelectorAll("figure.map svg circle.pin").forEach((c) => c.removeAttribute("r"));
+      t.content.querySelectorAll("figure.map svg text").forEach((x) => { x.removeAttribute("y"); x.removeAttribute("style"); });
+      t.content.querySelectorAll("figure.map svg .route").forEach((x) => x.removeAttribute("style"));
       const walk = (n) => {
         for (const c of [...n.childNodes]) {
           if (c.nodeType === 3 && !c.textContent.trim()) c.remove();
