@@ -267,6 +267,7 @@ export class AgentCore {
 
 /** Loads the WASM core: a URL, the bytes, or a fetch Response. */
 export async function loadCore(src: string | URL | ArrayBuffer | Uint8Array | Response): Promise<Core> {
+  warmFonts();
   let instance: WebAssembly.Instance;
   if (src instanceof ArrayBuffer || src instanceof Uint8Array) {
     instance = (await WebAssembly.instantiate(src as BufferSource, {})).instance;
@@ -278,4 +279,14 @@ export async function loadCore(src: string | URL | ArrayBuffer | Uint8Array | Re
         : (await WebAssembly.instantiate(await res.arrayBuffer(), {})).instance;
   }
   return new Core(instance.exports as unknown as Exports);
+}
+
+/**
+ * Starts the answer faces loading (morphscreen.css declares them) while the core
+ * loads, so the first answer usually draws in Plex rather than swapping to it.
+ * Does nothing where the stylesheet isn't on the page or the app set its own faces.
+ */
+function warmFonts() {
+  if (typeof document === "undefined" || !document.fonts?.load) return;
+  for (const face of ['400 15px "IBM Plex Sans"', '600 15px "IBM Plex Sans"', '400 13px "IBM Plex Mono"']) document.fonts.load(face).catch(() => {});
 }

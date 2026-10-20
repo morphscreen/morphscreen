@@ -17,6 +17,16 @@ export type Tokens = {
   motion: { fast: number; base: number; slow: number; ease: number[] };
   heat: Record<"light" | "dark" | "mono", number>;
   color: Record<"light" | "dark" | "mono", Record<string, string | string[]>>;
+  /** The web's own look (roadmap Q11), over the shared tokens for render/tokens.css only, until phase M. */
+  web: {
+    font: { sans: string; mono: string };
+    type: Record<string, { size: number; line: number } | string>;
+    radius: Record<string, number | string>;
+    spring: { ease: number[] };
+    shadow: Record<"light" | "dark" | "mono", string[]>;
+    heat: Record<"light" | "dark" | "mono", number>;
+    color: Record<"light" | "dark" | "mono", Record<string, string | string[]>>;
+  };
 };
 
 export const tokens: Tokens = JSON.parse(readFileSync(join(here, "tokens.json"), "utf8"));
@@ -30,29 +40,34 @@ const hex = (s: string) => s.replace("#", "").toUpperCase();
 const header = (c: string) => `${c} Generated from spec/tokens.json by \`node spec/tokens.ts\`: edit that file, not this one.\n`;
 
 function css(): string {
-  const t = tokens;
+  const t = tokens, w = t.web;
+  // The web palette has the shared keys and its own (the accent).
   const vars = (p: Record<string, string | string[]>, name: "light" | "dark" | "mono") => [
-    ...colorKeys.map((k) => `--${kebab(k)}: ${p[k]};`),
+    ...Object.keys(p).filter((k) => k !== "series").map((k) => `--${kebab(k)}: ${p[k]};`),
     ...(p.series as string[]).map((c, i) => `--c${i + 1}: ${c};`),
-    `--heat-max: ${Math.round(t.heat[name] * 100)}%;`,
+    `--heat-max: ${Math.round(w.heat[name] * 100)}%;`,
+    `--shadow-1: ${w.shadow[name][0]};`,
+    `--shadow-2: ${w.shadow[name][1]};`,
   ];
+  const webSteps = Object.entries(w.type).filter((e): e is [string, { size: number; line: number }] => typeof e[1] === "object");
   const block = (sel: string, lines: string[], indent = "") => `${indent}${sel} {\n${lines.map((l) => `${indent}  ${l}`).join("\n")}\n${indent}}\n`;
   const base = [
-    `--font: ${t.font.web.sans};`,
-    `--mono: ${t.font.web.mono};`,
+    `--font: ${w.font.sans};`,
+    `--mono: ${w.font.mono};`,
     ...scale(t.space).map(([k, v]) => `--${k}: ${v}px;`),
-    `--r: ${t.radius.r}px; --r-sm: ${t.radius.sm}px;`,
-    ...steps().map(([k, s]) => `--t-${k}: ${s.size}px; --lh-${k}: ${s.line}px;`),
+    `--r: ${w.radius.r}px; --r-ctl: ${w.radius.ctl}px; --r-sm: ${w.radius.sm}px;`,
+    ...webSteps.map(([k, s]) => `--t-${k}: ${s.size}px; --lh-${k}: ${s.line}px;`),
     `--dur-fast: ${t.motion.fast}ms; --dur: ${t.motion.base}ms; --dur-slow: ${t.motion.slow}ms;`,
     `--ease: cubic-bezier(${t.motion.ease.join(", ")});`,
-    ...vars(t.color.light, "light"),
+    `--spring: cubic-bezier(${w.spring.ease.join(", ")});`,
+    ...vars(w.color.light, "light"),
   ];
   return (
     header("/*").replace("\n", " */\n") +
     block(":root", base) +
-    `@media (prefers-color-scheme: dark) {\n${block(':root:not([data-theme="light"]):not([data-theme="mono"])', vars(t.color.dark, "dark"), "  ")}}\n` +
-    block(':root[data-theme="dark"]', vars(t.color.dark, "dark")) +
-    block(':root[data-theme="mono"]', vars(t.color.mono, "mono"))
+    `@media (prefers-color-scheme: dark) {\n${block(':root:not([data-theme="light"]):not([data-theme="mono"])', [...vars(w.color.dark, "dark"), "color-scheme: dark;"], "  ")}}\n` +
+    block(':root[data-theme="dark"]', [...vars(w.color.dark, "dark"), "color-scheme: dark;"]) +
+    block(':root[data-theme="mono"]', [...vars(w.color.mono, "mono"), "color-scheme: light;"])
   );
 }
 

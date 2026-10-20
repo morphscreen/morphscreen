@@ -27,8 +27,37 @@ for (const [file, features] of [["morphscreen.wasm", ["--no-default-features"]],
   execFileSync("cargo", ["build", "-p", "morphscreen-ffi", "--target", "wasm32-unknown-unknown", "--profile", "wasm", ...features], { cwd: rust, stdio: "inherit" });
   execFileSync("wasm-opt", ["-Os", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-mutable-globals", "-o", join(dist, file), join(rust, "target.nosync/wasm32-unknown-unknown/wasm/morphscreen.wasm")]);
 }
-// The tokens (generated from spec/tokens.json) come first, then the theme.
-writeFileSync(join(dist, "morphscreen.css"), readFileSync(join(repo, "render/tokens.css"), "utf8") + "\n" + readFileSync(join(repo, "render/theme.css"), "utf8"));
+// The faces (IBM Plex Sans and Mono, SIL Open Font License) ship in dist/fonts:
+// each script's file loads only when an answer uses it, and nothing comes from a
+// font host. The fallback faces are the system's Arial and Menlo (or their
+// metric twins) sized to Plex's widths, so text barely moves when Plex arrives.
+const fonts = join(dist, "fonts");
+mkdirSync(fonts, { recursive: true });
+const faces = [
+  // [package, its CSS, the subsets we ship, our family, weight, style]
+  ["@fontsource-variable/ibm-plex-sans", "wght.css", ["latin", "latin-ext", "greek", "cyrillic", "cyrillic-ext", "vietnamese"], "IBM Plex Sans", "100 700", "normal"],
+  ["@fontsource-variable/ibm-plex-sans", "wght-italic.css", ["latin", "latin-ext"], "IBM Plex Sans", "100 700", "italic"],
+  ["@fontsource/ibm-plex-mono", "400.css", ["latin", "latin-ext"], "IBM Plex Mono", "400", "normal"],
+  ["@fontsource/ibm-plex-mono", "600.css", ["latin", "latin-ext"], "IBM Plex Mono", "600", "normal"],
+];
+let fontCss = "/* IBM Plex Sans and IBM Plex Mono, (c) IBM Corp., SIL Open Font License 1.1 (fonts/LICENSE). */\n";
+for (const [pkg, file, subsets, family, weight, style] of faces) {
+  const dir = join(tools, "node_modules", pkg);
+  const css = readFileSync(join(dir, file), "utf8");
+  for (const block of css.split("@font-face").slice(1)) {
+    const subset = block.match(/\/\* [\w-]+?-(latin-ext|latin|greek|cyrillic-ext|cyrillic|vietnamese) \*\//)?.[1] ?? block.match(/files\/[\w-]+?-(latin-ext|latin|greek|cyrillic-ext|cyrillic|vietnamese)-/)?.[1];
+    if (!subset || !subsets.includes(subset)) continue;
+    const woff2 = block.match(/url\(\.\/files\/([^)]+\.woff2)\)/)[1];
+    const range = block.match(/unicode-range:\s*([^;]+);/)[1];
+    copyFileSync(join(dir, "files", woff2), join(fonts, woff2));
+    fontCss += `@font-face { font-family: "${family}"; font-style: ${style}; font-display: swap; font-weight: ${weight}; src: url("fonts/${woff2}") format("woff2"); unicode-range: ${range}; }\n`;
+  }
+}
+copyFileSync(join(tools, "node_modules/@fontsource-variable/ibm-plex-sans/LICENSE"), join(fonts, "LICENSE"));
+fontCss += `@font-face { font-family: "IBM Plex Sans Fallback"; src: local("Arial"), local("Liberation Sans"), local("Arimo"), local("Helvetica"); size-adjust: 100.5%; ascent-override: 102%; descent-override: 27.4%; line-gap-override: 0%; }\n`;
+fontCss += `@font-face { font-family: "IBM Plex Mono Fallback"; src: local("Menlo"), local("DejaVu Sans Mono"), local("Courier New"), local("Liberation Mono"); size-adjust: 99.7%; ascent-override: 102.8%; descent-override: 27.6%; line-gap-override: 0%; }\n`;
+// The faces, then the tokens (generated from spec/tokens.json), then the theme.
+writeFileSync(join(dist, "morphscreen.css"), fontCss + readFileSync(join(repo, "render/tokens.css"), "utf8") + "\n" + readFileSync(join(repo, "render/theme.css"), "utf8"));
 
 const common = { bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true, nodePaths: [join(tools, "node_modules")], logLevel: "warning" };
 await esbuild.build({ ...common, entryPoints: [join(here, "src/index.ts")], outfile: join(dist, "index.js") });
