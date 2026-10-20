@@ -201,3 +201,24 @@ fn a_scatter_of_numbers_spaces_them_by_value() {
     let (a, b) = (cx(1) - cx(0), cx(3) - cx(2));
     assert!((b / a - 4.0).abs() < 0.05, "{a} {b}");
 }
+
+#[test]
+fn a_streaming_chart_is_drawn_from_its_complete_rows() {
+    use morphscreen_core::html::render_node;
+    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
+    p.push("<Chart type=\"line\" title=\"Points\">\n| Round | A | B |\n|---|---|---|\n| R1 | 25 | 18 |\n| R2 | 43 | 3");
+    let id = p.nodes.iter().find(|n| n.ty == "Chart").unwrap().id.clone();
+    let partial = render_node(&p, &id).unwrap();
+    // One complete row so far; the half-written second one isn't drawn.
+    assert!(partial.contains("data-n=\"1\""), "{partial}");
+    p.push("6 |\n| R3 | 68 | 51 |\n");
+    assert!(render_node(&p, &id).unwrap().contains("data-n=\"3\""));
+    p.push("</Chart>\n");
+    p.finish(false);
+    assert!(render_node(&p, &id).unwrap().contains("data-n=\"3\""));
+    // Before any row, nothing.
+    let mut q = Parser::new(Catalog::build(&[], &[]).unwrap());
+    q.push("<Chart type=\"bar\">\n| Month | Signups |\n|---|---|\n");
+    let qid = q.nodes.iter().find(|n| n.ty == "Chart").unwrap().id.clone();
+    assert_eq!(render_node(&q, &qid).unwrap(), "");
+}

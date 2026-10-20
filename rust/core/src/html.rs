@@ -267,6 +267,19 @@ pub fn render_node(p: &Parser, id: &str) -> Option<String> {
             }
         }
     }
+    let n = &p.nodes[i];
+    // A chart still streaming is drawn from the rows complete so far (the web
+    // SDK morphs each drawing into the next as rows arrive); with no row yet,
+    // nothing.
+    if n.ty == "Chart" && !n.closed && n.data.is_none() {
+        let done = &n.raw[..n.raw.rfind('\n').map_or(0, |k| k + 1)];
+        let mut m = n.clone();
+        m.data = crate::validate::table_data(done).filter(|d| matches!(d, Data::Table { rows, .. } if !rows.is_empty()));
+        if m.data.is_none() {
+            return Some(String::new());
+        }
+        return Some(r.component(&m, &[], depth));
+    }
     Some(r.node(i, depth))
 }
 

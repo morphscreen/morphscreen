@@ -5,6 +5,7 @@
 // never touched again.
 
 import { enhanceCharts } from "./charts";
+import { chartOutline, growChart } from "./chartmorph";
 import { keepIds, withPair } from "./text";
 import { fadeIn, rise } from "./motion";
 import type { Attrs, Op, Session, Span } from "./core";
@@ -46,6 +47,8 @@ interface Entry {
   waiting?: { e: Entry; data: any }[];
   /** Columns: what holds its place on the page until it's finished. */
   placeholder?: HTMLElement;
+  /** A chart while it streams: how many rows its drawing has. */
+  rows?: number;
 }
 
 const CONTAINERS = new Set(["root", "Card", "Columns", "Tabs", "Tab", "Details", "Steps", "Step", "Callout", "Form", "group"]);
@@ -172,6 +175,15 @@ export class Renderer {
   }
 
   apply(ops: Op[]) {
+    this.applyOps(ops);
+    // Charts still streaming grow by the rows that have come in.
+    for (const e of this.streaming) this.growing(e);
+  }
+
+  /** Charts open on the page, drawn again as their rows arrive. */
+  private streaming = new Set<Entry>();
+
+  private applyOps(ops: Op[]) {
     for (const op of ops) {
       if (op.op === "open") this.open(op.id, parentOf(op.id), op.type, op.attrs ?? {}, op.icon);
       else if (op.op === "spans") this.spans(op.id, op.spans);
@@ -422,6 +434,9 @@ export class Renderer {
         // its children (if any) are built off-page.
         const ph = h(type === "Chart" || type === "Map" ? "figure" : "div", "pending");
         ph.dataset.type = type;
+        // A chart's placeholder outlines its kind until its first rows arrive.
+        if (type === "Chart") chartOutline(ph, str(attrs.type).toLowerCase() || "bar");
+        if (type === "Chart" && !parent.leaf) this.streaming.add(e);
         e.own = ph;
         e.el = h("div");
         e.leaf = true;
@@ -452,6 +467,7 @@ export class Renderer {
     const e = this.entries.get(id);
     if (!e) return;
     e.closed = true;
+    this.streaming.delete(e);
     if (e.type === "Columns") return this.closeColumns(e);
     // A chart or map is drawn at its cell's width, known when its Columns close.
     if ((e.type === "Chart" || e.type === "Map") && !e.parent?.leaf) {
@@ -484,6 +500,19 @@ export class Renderer {
     if (BLOCK_LEAVES.has(e.type) || !CONTAINERS.has(e.type)) this.swap(e, data);
   }
 
+  /** A chart still streaming, drawn again when it has more complete rows, its shapes morphing on. */
+  private growing(chart: Entry) {
+    if (chart.closed || !chart.own) return;
+    // A chart in Columns is drawn at its cell's width, known when they close.
+    for (let a = chart.parent; a; a = a.parent) if (a.type === "Columns" && !a.closed) return;
+    const html = this.session.nodeHtml(chart.id);
+    const rows = Number(html.match(/data-n="(\d+)"/)?.[1] ?? 0);
+    if (!html || rows <= (chart.rows ?? 0)) return;
+    chart.rows = rows;
+    const el = growChart(chart.own, html);
+    if (el) chart.own = el;
+  }
+
   /** Replaces a finished leaf with the core's HTML for it. */
   private swap(e: Entry, data: any) {
     const custom = this.opts.components?.[e.type];
@@ -497,17 +526,18 @@ export class Renderer {
       return;
     }
     const html = this.session.nodeHtml(e.id);
-    const el = fromHtml(html);
+    // A chart morphs from what it showed while streaming (or rises from its baseline).
+    const el = e.type === "Chart" && e.own ? growChart(e.own, html) : fromHtml(html);
     if (!el || !e.own) return;
     if (e.type === "cell" && e.own.classList.contains("num")) el.classList.add("num");
     guardImages(el, this.opts);
     el.dataset.msType = e.type;
     el.dataset.msId = e.id;
     const wasPending = e.own.classList.contains("pending");
-    e.own.replaceWith(el);
+    if (el !== e.own && !el.isConnected) e.own.replaceWith(el);
     e.own = el;
     // A component that waited behind a placeholder fades in where it stood.
-    if (wasPending) fadeIn(el);
+    if (wasPending && e.type !== "Chart") fadeIn(el);
     fallbackImages(el);
     if (el.matches("figure.chart, .chart-fit") || el.querySelector("figure.chart")) this.cleanups.push(enhanceCharts(el));
     const live = enhanceInteractive(el, e.type, (a) => this.opts.onAction?.(a), (v) => this.stateOut(e.id, v));

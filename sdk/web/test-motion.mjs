@@ -55,6 +55,14 @@ async function streamed(motion) {
   // Once it all lands, nothing the animations wrote is left on the page.
   n.left = await page.evaluate(async () => {
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+    // Morphs run on animation frames, not as Web Animations: wait until the page stops changing (at most 3 s).
+    const shot = () => [...document.querySelectorAll("#answer [style], #answer path")].map((e) => e.getAttribute("style") + (e.getAttribute("d") ?? "")).join("|");
+    for (let k = 0, last = ""; k < 30; k++) {
+      const now = shot();
+      if (now === last) break;
+      last = now;
+      await new Promise((r) => setTimeout(r, 100));
+    }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return [...document.querySelectorAll('#answer :is([style=""], [style*="opacity"], [style*="transform"])')].map((e) => `${e.tagName.toLowerCase()}.${e.className} style="${e.getAttribute("style")}"`);
   });
