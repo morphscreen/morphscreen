@@ -72,8 +72,11 @@ phase M (the native redesign, 3 weeks), so roughly 8 months at full time
 | J | Release gates and launch | 2 | I | Every scoreboard axis ahead or tied |
 | K | Business and legal | runs alongside from week 1 | now | Provider deal signed, company, billing and legal ready |
 | N | Website and waitlist | 2 | your go (agreed 2026-10-20, start held); before I | morphscreen.com live with the landing page, a live demo and a working waitlist; every number from the scoreboard |
+| O | Agent-first onboarding | 2.5 | C; ships with H4 and H6 | From a clean Next.js app, Claude Code and Codex each integrate MorphScreen with a working streamed answer, unaided, in at least 18 of 20 runs |
+| P | Trial, your own key, and repair | 2 | G1 to G5; before I | An agent tries MorphScreen without an account inside a hard spend cap; a customer brings their own model key; a repair is billed only when it succeeds |
+| R | Evidence and AI visibility | 2, then monthly | O | A public, rerunnable comparison with OpenUI, CopilotKit and the Vercel AI SDK on the same tasks and models; a monthly report of how often assistants recommend and correctly describe MorphScreen |
 | M | Native redesign (SwiftUI and Compose) | 3 | Q11, D, E | The iOS and Android SDKs look and move like the web after Q11: the same tokens and the same SVG morphs, shaped once by the core; 0 layout defects in light, dark and mono |
-| L | Every agent protocol and every surface | 9 | J | Answers render in MCP Apps hosts, A2UI renderers, Slack and Teams, voice agents and the OS assistants; a grammar keeps small models valid |
+| L | Every agent protocol and every surface | 10.5 | J | Answers render in MCP Apps hosts, A2UI renderers, Slack and Teams, voice agents and the OS assistants; a grammar keeps small models valid |
 
 Where it stands on 2026-10-21, checked against each step's "done when"
 rather than the work put in. "Native" so far means SwiftUI on macOS and
@@ -93,6 +96,7 @@ phone, and Android has never been compiled for a device.
 | K | K1 done (name, domain, npm and GitHub orgs); trademark (K8) and the rest todo |
 | M | Not started. Q11 is done (2026-10-20), so M1 to M4 can start on macOS and the desktop JVM, where all native work has run so far; M5 (phones) waits on D1 and E1 |
 | N | Not started; agreed 2026-10-20 and held until you say go. A first landing page built 2026-10-16 to 18 in a separate worktree, never committed or deployed, was deleted on 2026-10-20 at your request |
+| O, P, R | Not started; added 2026-10-21 from research on how coding agents find and choose SDKs and on the pressure open-source SDKs put on a paid gateway |
 
 CI (GitHub Actions) runs the Rust tests and conformance, the web SDK in
 Chrome, the Compose SDK on the JVM and the Swift SDK on a macOS runner on
@@ -238,6 +242,7 @@ web, iOS and Android, and the redesigned look with SVG morphs on the web
 | G7 | Security: input limits, abuse controls on the free tier, secrets handling, dependency audit, our own penetration test | Findings fixed or written up | 2 days | todo |
 | G8 | Ops on the VPS behind Caddy: latency and error monitoring, alerts to your phone, daily backups, status page, load test (k6) to 50 concurrent streams | Load test passes; restore from backup tested | 2 days | todo |
 | G9 | Benchmark against Thesys's API with the same model: time to first component, total time, cost per response | On the scoreboard | 1 day | todo |
+| G10 | OpenAPI description of the API, versioned with it and served at a stable URL, so agents, SDK generators and the docs read one contract | The docs' API reference generates from it; a contract test fails when the server and the description differ | 1 day | todo |
 
 Exit: 2 weeks of internal use at 99.5% availability; API overhead under
 50 ms at p95 on top of the model.
@@ -255,8 +260,9 @@ Exit: 2 weeks of internal use at 99.5% availability; API overhead under
 | H7 | Server packages: `@morphscreen/server` for Node (the prompt, the validator, server HTML through the WASM core) and `morphscreen` on PyPI for Python agents (LangGraph, Pydantic AI, CrewAI), native wheels built with maturin | A Node and a Python backend each build the prompt, validate an answer and render its HTML, in CI | 3 days | todo |
 | H8 | The CLI (mscore: check and preview answers) as `npx morphscreen`, a Homebrew formula and release binaries | Installs and runs on macOS, Linux and Windows | 1 day | todo |
 | H9 | The repository's own documents: a README at the root and one per package, SECURITY.md (how to report a vulnerability), a support policy, the supported browsers and OS versions, and a note that the SDKs send nothing anywhere | Reviewed; every registry page (npm, PyPI, Swift, Maven) shows its package's README | 1 day | todo |
-| H10 | Docs for AI coding tools: llms.txt, every docs page as Markdown, the component reference as one file a coding agent can read | Claude Code and Cursor each build a working integration from the docs alone, timed | 1 day | todo |
+| H10 | Docs for AI coding tools: llms.txt, every docs page as Markdown, the component reference as one file a coding agent can read. llms.txt is cheap but rarely fetched (research shared 2026-10-21 cites an Ahrefs study: 97% of the files it saw got no requests in May 2026), so agent discovery rests on the skill (O1) and the docs MCP server (O4) | Claude Code and Cursor each build a working integration from the docs alone, timed | 1 day | todo |
 | H11 | Migration guides from OpenUI and Thesys C1, and a public examples repo with runnable apps (Next.js, Vite, plain HTML, SwiftUI, Compose, a Python backend) | Each example runs in CI; each guide tried on a real app | 2 days | todo |
+| H12 | Security and execution model page: what the SDKs run (no model text is ever evaluated; What-if formulas are compiled by the core), what they load (only the media origin and the app's own hosts), what the API keeps (nothing by default), what a trial token can do | Reviewed; linked from the README, SECURITY.md and the "when to use" page (O5) | 0.5 day | todo |
 
 Exit: a developer who has never seen it gets UI on screen in under 15
 minutes on each platform, timed with two real people.
@@ -315,7 +321,7 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | K2 | Company and tax with a CA: sole proprietorship to start fast, or LLP / private limited if you plan to raise; GST registration and a LUT for exported services; a bank account that takes foreign payments | Registered | weeks 1 to 4 | todo |
 | K3 | Payments: merchant of record (Paddle, Lemon Squeezy, Dodo Payments; they handle VAT and sales tax for about 5%) or a gateway (Stripe, Razorpay; lower fees, tax is ours); usage billing wired to metering | Real card, refund and failed payment tested | weeks 3 to 6 | todo |
 | K4 | Model provider agreement: OpenRouter's and DeepSeek's terms forbid reselling, so bundled tokens need a written deal. Contact DeepSeek, Together, Fireworks and DeepInfra: reseller or enterprise terms, price per million tokens, zero data retention, rate limits; plus a fallback provider | Signed | start week 1, the longest lead time | todo |
-| K5 | Pricing: unit economics per response (ours about 2.6k tokens all in, OpenUI about 17.4k on the same briefs); free, starter and growth plans with bundled tokens and overage; at least 60% gross margin; compare Thesys ($49 for 25K calls plus the customer's own tokens) and Tambo ($25 for 200K messages) | Price sheet decided | weeks 4 to 8 | todo |
+| K5 | Pricing: unit economics per response (ours about 2.6k tokens all in, OpenUI about 17.4k on the same briefs); free, starter and growth plans with bundled tokens and overage; at least 60% gross margin; a per-call plan for customers who bring their own key (P2) and the cost of the free trial (P1); compare Thesys ($49 for 25K calls plus the customer's own tokens) and Tambo ($25 for 200K messages) | Price sheet decided | weeks 4 to 8 | todo |
 | K6 | Legal: terms of service, privacy policy, acceptable use, data processing agreement, sub-processor list, SLA; India's DPDP Act and GDPR (camera, location and files make this matter); App Store and Play privacy labels | Published | weeks 6 to 10 | todo |
 | K7 | Accounts and costs: Apple Developer ($99 a year), Google Play ($25 once), budget for benchmark runs and the beta's bundled tokens | Accounts open, budget set | week 2 | todo |
 | K8 | Trademark: search for MorphScreen, then file in India (classes 9 and 42), then the US; note MammoScreen (Therapixel, medical imaging AI) as the nearest existing mark | Filed in India; US filed or decided against | before the beta (I) | todo (yours) |
@@ -348,6 +354,68 @@ benchmark page (J2), pricing (J3), the legal pages (K6) and the status page
 Exit: morphscreen.com live with the landing page, the demo and a working
 waitlist; every number on it traces to the scoreboard.
 
+## Phase O: agent-first onboarding (2.5 weeks)
+
+Added 2026-10-21. No one can make an assistant pick MorphScreen, but we can
+make it the easiest generative UI SDK for a coding agent to find, try and get
+working, and then measure that (R2). The parts that need a published package
+ship with H4 and H6.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| O1 | The MorphScreen skill for coding agents: SKILL.md saying when MorphScreen fits and when it doesn't, recipes per stack (Next.js, Vite, plain HTML, SwiftUI, Compose, a Python backend), streaming and custom components, troubleshooting, a verify script and runnable examples; shipped inside the npm package and through Claude Code's plugin marketplace, Codex's skills and Cursor's rules | Claude Code and Codex load it for a generative UI request and follow it without inventing an API, checked on 10 requests each | 3 days | todo |
+| O2 | `npx morphscreen init`: finds the framework and the package manager, installs the SDK, wires a renderer and a streamed demo answer, registers two example custom components, then runs O3 | A working streamed answer in a fresh Next.js (App Router), Vite and plain HTML project, with npm, pnpm, Yarn and bun | 3 days | todo |
+| O3 | `npx morphscreen doctor`: SDK versions, framework support, the WASM core loading under the app's bundler, environment, renderer setup, custom component schemas, API reach and every known mistake, each with its fix; `--json` for agents | Each known mistake, made on purpose in a test project, is found and named with its fix | 2 days | todo |
+| O4 | A docs MCP server, read-only, hosted and runnable with npx: search the docs, a quickstart and a tested example per stack, a component's schema, what works with what, a known error's fix, and two things only we can offer: check an answer with the core's diagnostics per line, and render it to HTML | Listed in the MCP registries; with it, an agent fixes a broken answer and finishes an integration that fails without it | 3 days | todo |
+| O5 | "When to use MorphScreen, and when not": the measured reasons (answer tokens, validity, streaming cost, native iOS and Android, layout defects, the security model) and the cases where OpenUI, CopilotKit, the Vercel AI SDK or A2UI fit better | Every claim links to its measurement; every competitor fact checked at its source on the day it goes up | 1 day | todo |
+
+Exit: from a clean Next.js app, Claude Code and Codex each integrate
+MorphScreen with a working streamed answer, without help, in at least 18 of
+20 runs.
+
+## Phase P: trial, your own key, and repair (2 weeks, after G1 to G5)
+
+Added 2026-10-21. With open-source SDKs a developer can pair them with any
+model through OpenRouter and write validation and retries themselves; the
+research shared that day found the same pressure on OpenUI's paid gateway
+(as it reports: free for 3,000 calls, $49 a month for 25,000, $499 for
+500,000, tokens at the provider's price, Autofix billed per successful
+repair; to be checked at the source before we quote it). So the API has to
+earn its price, trying it must cost the developer nothing, and bringing your
+own key lets us sell before the provider agreement (K4), since we would not
+be reselling tokens.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| P1 | Agent trial without an account: a public endpoint hands out a short-lived token for generation only; a small quota per token, session and IP, capped input and output, one inexpensive model, a daily spend cap that cuts off by itself, little kept; our provider keys never reach the caller | An abuse test (many IPs, replayed tokens, oversized input) stays inside the caps and spend stops at the cap; an agent gets from nothing to a working answer in one sequence of calls | 3 days | todo (budget yours) |
+| P2 | Your own key: a customer's OpenRouter, OpenAI, Anthropic or Google key runs the model, stored encrypted and never logged; we charge per call for validation, repair, streaming and monitoring, with no markup on tokens | A key from each of the four works end to end; a revoked key fails with a clear error; a test shows the key never appears in logs or errors | 3 days | todo |
+| P3 | Repair on its own: `/v1/repair` takes an answer and the model it came from and returns the repaired answer and what changed, billed only when the result is valid | Works with any model and with the open-source SDK alone; billing counts only successful repairs over a test month | 2 days | todo |
+| P4 | Where open source ends: the server package (H7) validates while streaming for free; whether it also asks the app's own model to fix the lines it flags, or that stays in the API (P3), is the line between open source and paid | Decided and written in the docs | 0.5 day | todo (decision yours) |
+| P5 | Three ways in: the agent trial, a developer account with a larger free quota, and a production project with quotas, monitoring, billing and support; moving up changes no SDK code | A trial token becomes an account and then a project with no change to the app's code | 1 day | todo |
+| P6 | Cost page: cost per 1,000 working interfaces through OpenRouter with OpenUI's SDK, through Thesys's gateway, and through MorphScreen with our tokens and with your own key, from measured tokens and repair rates (ours about 2.6k tokens all in, OpenUI about 17.4k on the same briefs) | Method and numbers published; competitor prices checked at the source on the day | 1 day | todo |
+
+Exit: an agent tries MorphScreen without an account inside a hard spend cap;
+a customer brings their own key; a repair is billed only when it succeeds.
+
+## Phase R: evidence and AI visibility (2 weeks, then monthly)
+
+Added 2026-10-21. The scoreboard compares our format with OpenUI's; this
+phase compares whole products on the tasks developers bring, and measures
+whether assistants find, describe and successfully use MorphScreen. Same
+models, same task wording and the same pass rule for every product, and the
+harness is published.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| R1 | Cross-SDK task suite: a dashboard from a prompt, five custom components, a complex form, progressive streaming, malformed model output, a generation cut off midway, adding it to an existing Next.js app, 100 concurrent sessions, cost per working interface; MorphScreen, OpenUI, CopilotKit and the Vercel AI SDK on the same models | Results and harness on the public benchmark page (J2): time to a working result, manual fixes, failed generations, tokens, latency, runtime errors and pass rate per task | 5 days | todo |
+| R2 | Agent implementation success: 20 runs per coding agent (Claude Code, Codex, Cursor) per SDK from a clean project with the same request | Success rate, help needed, wrong-API failures and time per run published for every SDK | 3 days | todo |
+| R3 | Recommendation tracking: 30 fixed developer questions ("the best generative UI SDK for React", "compare OpenUI with alternatives", ...) asked each month of the assistants we can use, several times each, with the conditions recorded | A monthly report: how often MorphScreen is recommended, described correctly, and its docs found | 2 days, then monthly | todo |
+| R4 | Act on R1 to R3: a wrong description fixed where it comes from (docs, comparison pages, registry listings), a failed integration fixed in the SDK, skill or docs, then the run repeated | Every finding has a fix and a rerun | ongoing | todo |
+| R5 | Be where agents and developers look: npm keywords and README, the MCP registries for O4, Claude Code's plugin marketplace and Codex's skills for O1, the generative UI lists and directories | Listed in each; R3 shows whether it changed anything | 1 day | todo |
+
+Exit: a public, rerunnable comparison with OpenUI, CopilotKit and the Vercel
+AI SDK; a monthly visibility report, acted on.
+
 ## Phase M: native redesign, SwiftUI and Compose (3 weeks, after Q11)
 
 Q11 redesigns the web first (decided 2026-10-18). This phase brings iOS and
@@ -365,7 +433,7 @@ drift apart.
 
 Exit: web, iOS and Android look and move alike, with nothing of the old look left.
 
-## Phase L: every agent protocol and every surface (9 weeks, after J)
+## Phase L: every agent protocol and every surface (10.5 weeks, after J)
 
 Answers are only useful where people already are. Q9 brings AG-UI, the
 event stream agent frameworks send to a frontend; this phase covers the
@@ -390,6 +458,8 @@ app didn't choose, and an action only does what the reader did.
 | L8 | Voice: next to the UI, the core gives a spoken track (what to say for each block, numbers read the way people say them, nothing said twice) so a voice agent (OpenAI Realtime, LiveKit, Pipecat) talks while the UI fills in | A LiveKit example speaks and draws 10 briefs; the spoken track judged complete and not redundant | 4 days | todo |
 | L9 | Checkout: the commerce pack's actions carry an Agentic Commerce Protocol checkout (OpenAI and Stripe) and an AP2 mandate where the app asks for one, so a cart the model drew hands off to a real checkout and the model never sees a card | A Stripe test-mode purchase completes from a Cart answer on web and iOS | 4 days | todo |
 | L10 | The OS assistant: an answer's actions exposed as Android AppFunctions (for Gemini) and Apple App Intents (for Siri), so the system assistant can run them | On devices, Gemini's preview and Siri add an event and cast a vote from an answer | 4 days | todo |
+| L11 | OpenUI Lang in: the core reads OpenUI Lang answers into our tree, so an app built on OpenUI's prompt and components switches renderers without changing its prompt, then moves to our format when it likes | OpenUI's own example answers render in our three SDKs, with what doesn't map listed | 4 days | todo |
+| L12 | Your own design system: our components drawn with the app's existing library (shadcn/ui, MUI, hosanna-ui) through the custom component registry, so answers look like the rest of the app | The 46 briefs render through the shadcn/ui and MUI mappings with 0 layout defects | 4 days | todo |
 
 In this order: L1 reaches the most people for the least work (one sandboxed
 web page runs in Claude, ChatGPT and VS Code), L2 and L3 make it easy and
@@ -421,7 +491,10 @@ Weeks   1-2   A format freeze               K1 name, K2 company, K4 provider tal
 ```
 
 N (website and waitlist, 2 weeks) starts when you say go and has to be live
-before I; K9 (email on the domain) comes before it.
+before I; K9 (email on the domain) comes before it. O (agent onboarding, 2.5
+weeks) runs beside H and ships with H4; P (trial, your own key, repair, 2
+weeks) follows G1 to G5 and comes before I; R (evidence, 2 weeks) runs during
+I and then monthly. L grows to 10.5 weeks with L11 and L12.
 
 Cut line if time runs short: ship web, HTML and iOS, with Android as an early
 access preview in the same release. That still leads OpenUI on platforms.

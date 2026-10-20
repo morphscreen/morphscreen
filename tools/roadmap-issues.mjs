@@ -54,28 +54,29 @@ function state(status) {
 // What part of the product each step is about.
 const AREAS = {
   spec: "A1 A5 A6 A7",
-  benchmark: "A2 A3 A4 C4 D4 E4 Q1 Q2 Q10 G9",
+  benchmark: "A2 A3 A4 C4 D4 E4 Q1 Q2 Q10 G9 R1 R2 R3",
   core: "B1 B2 B3 B4 B5 B6 B7 Q3",
   web: "C1 C2 C3 C4 Q5 Q11 H2",
   ios: "D1 D2 D3 D4 M1 M2 M5 H5",
   android: "E1 E2 E3 E4 M3 M4 M5 H5",
   packs: "F1 F2 F3 F4 F5 F6 F7 F8 Q7",
-  design: "Q4 Q8 Q11 M1 M2 M3 M4",
+  design: "Q4 Q8 Q11 M1 M2 M3 M4 L12",
   media: "Q6",
-  integrations: "Q9 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10",
-  api: "G1 G2 G3 G4 G5 G6 H3",
-  security: "G7",
+  integrations: "Q9 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12",
+  agents: "O1 O2 O3 O4 O5 R2 R3 R4 R5",
+  api: "G1 G2 G3 G4 G5 G6 G10 H3 P1 P2 P3 P5",
+  security: "G7 H12 P1",
   ops: "G8",
-  docs: "F8 H1 H9 H10 H11",
-  packaging: "H4 H6 H7 H8",
+  docs: "F8 H1 H9 H10 H11 H12 G10 O1 O5",
+  packaging: "H4 H6 H7 H8 O2 O3 P4",
   beta: "I1 I2 I3 I4",
   launch: "J1 J2 J3 J4 J5 J6",
-  business: "K1 K2 K3 K4 K5 K7 K9 K11 K12 K13",
+  business: "K1 K2 K3 K4 K5 K7 K9 K11 K12 K13 P4 P5 P6",
   legal: "H6 K6 K8 K10",
-  website: "J2 N1 N2 N3 N4 N5 N6 N7",
+  website: "J2 N1 N2 N3 N4 N5 N6 N7 O5 P6",
 };
 // Steps that wait on something only the owner can do: money, accounts, devices, people, or a go.
-const OWNER = new Set("A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7".split(" "));
+const OWNER = new Set("A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7 P1 P4 R3".split(" "));
 
 const STATUS_LABELS = {
   done: ["1d7446", "The step's done-when holds"],
@@ -202,6 +203,26 @@ const TITLES = {
   L8: "Voice: a spoken track beside the UI",
   L9: "Checkout through ACP and AP2",
   L10: "OS assistants: AppFunctions and App Intents",
+  G10: "OpenAPI description of the API",
+  H12: "Security and execution model page",
+  L11: "OpenUI Lang in: switch renderers without changing the prompt",
+  L12: "Your own design system: shadcn/ui, MUI, hosanna-ui",
+  O1: "The MorphScreen skill for coding agents",
+  O2: "`npx morphscreen init`",
+  O3: "`npx morphscreen doctor`",
+  O4: "Docs MCP server with answer checking and rendering",
+  O5: "When to use MorphScreen, and when not",
+  P1: "Agent trial without an account, inside a hard spend cap",
+  P2: "Bring your own model key",
+  P3: "Repair on its own: `/v1/repair`, billed on success",
+  P4: "Decide where open source ends",
+  P5: "Trial, developer and production tiers",
+  P6: "Cost page: cost per 1,000 working interfaces",
+  R1: "Cross-SDK task suite against OpenUI, CopilotKit and the Vercel AI SDK",
+  R2: "Agent implementation success rate per SDK",
+  R3: "Monthly recommendation tracking across assistants",
+  R4: "Act on what the benchmarks and tracking find",
+  R5: "Be listed where agents and developers look",
 };
 
 /** A short title: the one above, or the step's opening phrase. */
