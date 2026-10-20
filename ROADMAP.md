@@ -69,7 +69,7 @@ phase M (the native redesign, 3 weeks), so roughly 8 months at full time
 | M | Native redesign (SwiftUI and Compose) | 3 | Q11, D, E | The iOS and Android SDKs look and move like the web after Q11: the same tokens and the same SVG morphs, shaped once by the core; 0 layout defects in light, dark and mono |
 | L | Every agent protocol and every surface | 9 | J | Answers render in MCP Apps hosts, A2UI renderers, Slack and Teams, voice agents and the OS assistants; a grammar keeps small models valid |
 
-Where it stands on 2026-10-20, checked against each step's "done when"
+Where it stands on 2026-10-21, checked against each step's "done when"
 rather than the work put in. "Native" so far means SwiftUI on macOS and
 Compose on the desktop JVM: nothing has run on an iPhone or an Android
 phone, and Android has never been compiled for a device.
@@ -85,7 +85,7 @@ phone, and Android has never been compiled for a device.
 | Q | Q2 to Q5, Q7 to Q9 done on web, macOS and the desktop JVM; Q11 done on the web (2026-10-20: the IBM Plex and petrol look on all 75 components with SVG morphs; 0 layout defects in three palettes, layout shift 0.004, axe 0, parity 20 of 20); Q1 lacks the ChatGPT screenshots; Q6 lacks an Openverse client and a tile provider; Q10 todo, next, and now judges the new look |
 | G to J, L | Not started |
 | K | K1 done (name, domain, npm and GitHub orgs); trademark (K8) and the rest todo |
-| M | Not started; waits on Q11 (web first, decided 2026-10-18) |
+| M | Not started. Q11 is done (2026-10-20), so M1 to M4 can start on macOS and the desktop JVM, where all native work has run so far; M5 (phones) waits on D1 and E1 |
 | N | Not started; agreed 2026-10-20 and held until you say go. A first landing page built 2026-10-16 to 18 in a separate worktree, never committed or deployed, was deleted on 2026-10-20 at your request |
 
 CI (GitHub Actions) runs the Rust tests and conformance, the web SDK in
