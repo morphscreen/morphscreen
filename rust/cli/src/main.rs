@@ -393,6 +393,8 @@ fn main() {
                 "<Quiz title=\"q\">", "</Quiz>", "<Question text=\"q\" answer=\"B\" explain=\"e\">", "</Question>", "<Flashcards>", "</Flashcards>", "<Poll label=\"p\" options=\"A | B\" />",
                 "<Checklist name=\"c\">", "</Checklist>", "- [x] ", "<WhatIf>", "</WhatIf>", "<Slider label=\"Price\" min=\"0\" max=\"10\" value=\"", "<Result label=\"r\" unit=\"$\" value=\"",
                 "price * qty * (1 - discount / 100)", "max(", "round(", "^", "%", "-(", "1e308 * 1e308", "0 / 0", ")))",
+                "\u{a0}", "\u{202f}", "\u{3000}", "  ", "<Chart type=\"scatter\">", "<Chart type=\"line\">", "| 1.5 | -2 | 1e9 |\n", "<Rating value=\"",
+                "\\left(", "\\right)", "\\left|", "\\operatorname{", "<Stat label=\"a\" value=\"1\" change=\"+12% vs last\" />",
             ];
             let (mut runs, mut fails) = (0u64, 0u64);
             // A line every ten minutes: on a long run, a stuck input shows as the log going quiet.
@@ -432,14 +434,48 @@ fn main() {
                 let tag = sizes.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",");
                 let cat2 = cat.clone();
                 let t2 = text.clone();
+                // One mutant in four is also drawn node by node while it streams (slower).
+                let draw = runs % 4 == 0;
                 let result = std::panic::catch_unwind(move || {
                     let (whole, mut p) = parse_chunked(&cat2, &t2, &[usize::MAX]);
                     let _ = morphscreen_core::html::render(&p);
                     p.allow_images(Some("https://media.example"), &["cdn.example"]);
                     let _ = morphscreen_core::html::render(&p);
                     let _ = p.verdict(false, 3, true);
-                    let (chunked, _) = parse_chunked(&cat2, &t2, &sizes);
-                    whole == chunked
+                    // As the web SDK streams: a node is drawn on its own as it closes, an open
+                    // chart from the rows it has after every chunk, and a chart with a series
+                    // switched off in its legend.
+                    let mut q = Parser::new(cat2.clone());
+                    let cs: Vec<char> = t2.chars().collect();
+                    let (mut i, mut k) = (0, 0);
+                    let mut drawn = Vec::new();
+                    while i < cs.len() {
+                        let n = sizes[k % sizes.len()];
+                        q.push(&cs[i..(i + n).min(cs.len())].iter().collect::<String>());
+                        i += n;
+                        k += 1;
+                        drawn.resize(q.nodes.len(), false);
+                        for j in (0..q.nodes.len()).filter(|_| draw) {
+                            let chart = q.nodes[j].ty == "Chart";
+                            if (q.nodes[j].closed && !drawn[j]) || (chart && !q.nodes[j].closed) {
+                                drawn[j] = q.nodes[j].closed;
+                                let id = q.nodes[j].id.clone();
+                                let _ = morphscreen_core::html::render_node(&q, &id);
+                                if chart {
+                                    let _ = morphscreen_core::html::render_node_without(&q, &id, &[k % 3]);
+                                }
+                            }
+                        }
+                    }
+                    q.finish(false);
+                    for j in (0..q.nodes.len()).filter(|_| draw) {
+                        let id = q.nodes[j].id.clone();
+                        let _ = morphscreen_core::html::render_node(&q, &id);
+                        if q.nodes[j].ty == "Chart" {
+                            let _ = morphscreen_core::html::render_node_without(&q, &id, &[0, 1]);
+                        }
+                    }
+                    whole == q.tree_json()
                 });
                 runs += 1;
                 if start.elapsed().as_secs() / 600 > said {
