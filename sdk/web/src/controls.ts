@@ -57,8 +57,7 @@ function select(sel: HTMLSelectElement): Off {
   btn.setAttribute("role", "combobox");
   btn.setAttribute("aria-haspopup", "listbox");
   btn.setAttribute("aria-expanded", "false");
-  const label = sel.closest("label")?.querySelector(":scope > span")?.textContent ?? "";
-  btn.setAttribute("aria-label", label);
+  const label = (sel.closest("label")?.querySelector(":scope > span")?.textContent ?? sel.getAttribute("aria-label") ?? "").trim();
   const shown = h("span");
   btn.append(shown, chevron());
   const list = h("div", "ms-menu");
@@ -74,6 +73,8 @@ function select(sel: HTMLSelectElement): Off {
     const o = sel.selectedOptions[0];
     shown.textContent = o?.textContent || "";
     shown.classList.toggle("ms-placeholder", !o || o.value === "");
+    // Its name holds what it shows, after the field's own (WCAG label in name).
+    btn.setAttribute("aria-label", [label, shown.textContent].filter(Boolean).join(": "));
     list.replaceChildren(
       ...opts()
         .filter((x) => x.value !== "" || x.textContent?.trim())
@@ -184,7 +185,7 @@ function date(input: HTMLInputElement): Off {
     const v = parseIso(input.value);
     shown.textContent = v ? fmt(v) : input.placeholder || "Pick a date";
     shown.classList.toggle("ms-placeholder", !v);
-    btn.setAttribute("aria-label", `${label}: ${v ? v.toDateString() : "not chosen"}`);
+    btn.setAttribute("aria-label", `${label}: ${shown.textContent}`);
   };
   const out = (d: Date) => (min && d < min) || (max && d > max);
   const draw = () => {
@@ -307,12 +308,11 @@ function time(input: HTMLInputElement): Off {
   if (!Number.isFinite(have)) place.selected = true;
   // A stand-in select (never submitted: no name) drives the input.
   sel.dataset.msAdded = "1";
+  sel.setAttribute("aria-label", (input.closest("label")?.querySelector(":scope > span")?.textContent ?? "Time").trim());
   sel.addEventListener("change", () => setValue(input, sel.value));
   input.after(sel);
   hide(input);
   const off = select(sel);
-  const label = input.closest("label")?.querySelector(":scope > span")?.textContent ?? "Time";
-  sel.nextElementSibling?.querySelector("button")?.setAttribute("aria-label", label);
   hide(sel);
   return () => {
     off();

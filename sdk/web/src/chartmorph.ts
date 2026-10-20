@@ -10,7 +10,19 @@ import { lerp, play, reduced } from "./morph";
 
 const NS = "http://www.w3.org/2000/svg";
 /** Samples per category along a line, for the morph. */
-const PER = 6;
+const PER = 4;
+
+/** Takes off what an animation wrote inline; an element left with no style loses the attribute. */
+function unstyle(el: Element, ...props: string[]) {
+  const st = (el as HTMLElement).style;
+  for (const p of props) st.removeProperty(p);
+  if (!el.getAttribute("style")) el.removeAttribute("style");
+}
+/** An element's attributes as the core wrote them, to put back exactly once it has moved. */
+function keep(el: Element, names: string[]) {
+  const was = names.map((n) => [n, el.getAttribute(n)] as const);
+  return () => was.forEach(([n, v]) => (v === null ? el.removeAttribute(n) : el.setAttribute(n, v)));
+}
 
 type Pt = [number, number];
 interface Geometry {
@@ -38,29 +50,43 @@ export function visibleSvg(root: Element): SVGSVGElement | null {
   return all.find((s) => (s as unknown as HTMLElement).getClientRects().length > 0) ?? all[0] ?? null;
 }
 
-/** A path's length, or 0 where it isn't drawn (hidden, off the page): no morph for it then. */
-const lengthOf = (p: SVGGeometryElement) => {
-  try {
-    return p.getTotalLength();
-  } catch {
-    return 0;
-  }
-};
-
-/** y on a line at x (lines run left to right). */
-function yAt(path: SVGPathElement, x: number, total: number): number {
-  let a = 0,
-    b = total;
-  for (let k = 0; k < 18; k++) {
-    const m = (a + b) / 2;
-    if (path.getPointAtLength(m).x < x) a = m;
-    else b = m;
-  }
-  return path.getPointAtLength((a + b) / 2).y;
+/** A series' values from the chart's data table (as the core reads them: NaN where not a number). */
+function columns(table: Element | null): number[][] {
+  if (!table) return [];
+  const rows = [...table.querySelectorAll("tbody tr")].map((r) => [...r.children].slice(1).map((c) => parseFloat((c.textContent ?? "").replace(/[^0-9.\-]/g, ""))));
+  const n = Math.max(0, ...rows.map((r) => r.length));
+  return Array.from({ length: n }, (_, j) => rows.map((r) => r[j] ?? NaN));
 }
 
-/** Where a drawing has its shapes, read off the page. */
-function read(svg: SVGSVGElement): Geometry {
+/** Points along the core's curve through `pts` (html.rs curve: monotone cubic), PER to a segment. */
+function along(pts: Pt[]): Pt[] {
+  const n = pts.length;
+  if (n < 2) return pts.slice();
+  if (n < 3) {
+    const out: Pt[] = [];
+    for (let k = 0; k <= PER; k++) out.push([lerp(pts[0][0], pts[1][0], k / PER), lerp(pts[0][1], pts[1][1], k / PER)]);
+    return out;
+  }
+  const dx = pts.slice(1).map((p, i) => p[0] - pts[i][0]);
+  const sl = pts.slice(1).map((p, i) => (p[1] - pts[i][1]) / (dx[i] || 1));
+  const m = new Array(n).fill(0);
+  m[0] = sl[0];
+  for (let i = 1; i < n - 1; i++) m[i] = sl[i - 1] * sl[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / sl[i - 1] + (dx[i] + 2 * dx[i - 1]) / sl[i]);
+  m[n - 1] = sl[n - 2];
+  const out: Pt[] = [pts[0]];
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    const p0 = pts[i], p3 = pts[i + 1], p1: Pt = [p0[0] + h, p0[1] + m[i] * h], p2: Pt = [p3[0] - h, p3[1] - m[i + 1] * h];
+    for (let k = 1; k <= PER; k++) {
+      const t = k / PER, u = 1 - t;
+      out.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]);
+    }
+  }
+  return out;
+}
+
+/** Where a drawing has its shapes: lines from its data on its scale, the rest read off the page. */
+function read(svg: SVGSVGElement, table: Element | null): Geometry {
   const ds = svg.dataset;
   const g: Geometry = {
     kind: ds.kind ?? "bar",
@@ -78,15 +104,13 @@ function read(svg: SVGSVGElement): Geometry {
     cats: new Map(),
   };
   const bw = g.pw / Math.max(1, g.n);
+  const cols = columns(table);
   for (const p of svg.querySelectorAll<SVGPathElement>("path.line")) {
-    const total = lengthOf(p);
-    if (!(total > 0)) continue;
-    const pts: Pt[] = [];
-    for (let u = 0; u <= (g.n - 1) * PER; u++) {
-      const x = g.l + bw * (u / PER) + bw / 2;
-      pts.push([x, yAt(p, x, total)]);
-    }
-    g.lines.set(seriesOf(p), pts);
+    const s = seriesOf(p);
+    const vals = cols[Number(s.slice(1)) - 1] ?? [];
+    // The core leaves out values that aren't numbers; a line with gaps isn't morphed.
+    if (!vals.length || vals.some((v) => !Number.isFinite(v))) continue;
+    g.lines.set(s, along(vals.map((v, i) => [g.l + bw * i + bw / 2, yOf(g, v)] as Pt)));
   }
   for (const r of svg.querySelectorAll<SVGRectElement>("rect[data-i]")) g.rects.set(`${seriesOf(r)}|${r.dataset.i}`, { x: num(r, "x"), y: num(r, "y"), w: num(r, "width"), h: num(r, "height") });
   for (const c of svg.querySelectorAll<SVGCircleElement>("circle[data-i]")) g.dots.set(`${seriesOf(c)}|${c.dataset.i}`, { x: num(c, "cx"), y: num(c, "cy") });
@@ -132,14 +156,14 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
   const next = tpl.content.firstElementChild as HTMLElement | null;
   if (!next) return null;
   const oldSvg = visibleSvg(current);
-  const old = oldSvg && (oldSvg as unknown as HTMLElement).getClientRects().length ? read(oldSvg) : null;
+  const old = oldSvg && (oldSvg as unknown as HTMLElement).getClientRects().length ? read(oldSvg, current.querySelector("table.chart-data")) : null;
   const oldSlices = old && (old.kind === "pie" || old.kind === "donut") ? sliceAngles(current) : null;
   current.replaceWith(next);
   // The SDK moves these charts itself: the theme's draw-in (for pages without script) stays off.
   for (const f of [next, ...next.querySelectorAll<HTMLElement>("figure.chart")]) if (f.matches("figure.chart")) f.dataset.msMorph = "1";
   const svg = visibleSvg(next);
   if (!svg || reduced() || !(svg as unknown as HTMLElement).getClientRects().length) return next;
-  const now = read(svg);
+  const now = read(svg, next.querySelector("table.chart-data"));
   const kind = now.kind;
   if ((kind === "pie" || kind === "donut") && oldSlices?.length) {
     // Slices re-split: each turns from its old angles to its new ones; a new one grows out of the end.
@@ -165,11 +189,7 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
       play((v) => {
         s.style.opacity = String(v);
         s.style.transform = `scale(${lerp(0.94, 1, v)})`;
-      }, { duration: 0.28, bounce: 0.1, key: svg }).then(() => {
-        s.style.removeProperty("opacity");
-        s.style.removeProperty("transform");
-        s.style.removeProperty("transform-origin");
-      });
+      }, { duration: 0.28, bounce: 0.1, key: svg }).then(() => unstyle(s, "opacity", "transform", "transform-origin"));
     }
     return next;
   }
@@ -216,18 +236,14 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
     const to = now.rects.get(key)!;
     const zero = horizontal ? now.l + ((0 - now.lo) / (now.hi - now.lo || 1)) * now.pw : base;
     const from = old?.rects.get(key) ?? (horizontal ? { x: zero, y: to.y, w: 0, h: to.h } : { x: to.x, y: zero, w: to.w, h: 0 });
+    const back = keep(r, ["x", "y", "width", "height"]);
     frames.push((v) => {
       r.setAttribute("x", lerp(from.x, to.x, v).toFixed(1));
       r.setAttribute("y", lerp(from.y, to.y, v).toFixed(1));
       r.setAttribute("width", Math.max(0, lerp(from.w, to.w, v)).toFixed(1));
       r.setAttribute("height", Math.max(0, lerp(from.h, to.h, v)).toFixed(1));
     });
-    finals.push(() => {
-      r.setAttribute("x", String(+to.x.toFixed(1)));
-      r.setAttribute("y", String(+to.y.toFixed(1)));
-      r.setAttribute("width", String(+to.w.toFixed(1)));
-      r.setAttribute("height", String(+to.h.toFixed(1)));
-    });
+    finals.push(back);
   }
   // Points of a scatter: from where they were, or up from the baseline.
   for (const c of svg.querySelectorAll<SVGCircleElement>("circle[data-i]")) {
@@ -235,16 +251,13 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
     const to = now.dots.get(key)!;
     const from = old?.dots.get(key);
     const r0 = c.getAttribute("r") ?? "4.5";
+    const back = keep(c, ["cx", "cy", "r"]);
     frames.push((v) => {
       c.setAttribute("cx", lerp(from?.x ?? to.x, to.x, v).toFixed(1));
       c.setAttribute("cy", lerp(from?.y ?? base, to.y, v).toFixed(1));
       if (!from) c.setAttribute("r", (v * +r0).toFixed(2));
     });
-    finals.push(() => {
-      c.setAttribute("cx", String(+to.x.toFixed(1)));
-      c.setAttribute("cy", String(+to.y.toFixed(1)));
-      c.setAttribute("r", r0);
-    });
+    finals.push(back);
   }
   // The value axis: gridlines and their numbers slide to the new scale; new
   // ones come in from where they'd have been on the old scale, fading in.
@@ -259,6 +272,7 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
       const inPlot = (y: number) => Math.max(now.t + 4, Math.min(now.t + now.ph + 4, y));
       const from = was ?? (Number.isFinite(value) ? inPlot(yOf(old, value) + 4) : to);
       const fresh = was === undefined;
+      const backT = keep(tx, ["y"]), backL = line ? keep(line, ["y1", "y2"]) : () => {};
       frames.push((v) => {
         const y = lerp(from, to, v);
         tx.setAttribute("y", y.toFixed(1));
@@ -272,15 +286,10 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
         }
       });
       finals.push(() => {
-        tx.setAttribute("y", String(+to.toFixed(1)));
-        tx.style.removeProperty("opacity");
-        if (line) {
-          line.setAttribute("y1", String(+(to - 4).toFixed(1)));
-          line.setAttribute("y2", String(+(to - 4).toFixed(1)));
-          line.style.removeProperty("opacity");
-          if (!line.getAttribute("style")) line.removeAttribute("style");
-        }
-        if (!tx.getAttribute("style")) tx.removeAttribute("style");
+        backT();
+        backL();
+        unstyle(tx, "opacity");
+        if (line) unstyle(line, "opacity");
       });
     });
     // Old gridlines the new scale dropped: they move with it and fade out.
@@ -313,14 +322,14 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
     for (const tx of svg.querySelectorAll<SVGTextElement>(":scope > text[text-anchor='middle']")) {
       const to = num(tx, "x");
       const was = old.cats.get(tx.textContent ?? "");
+      const back = keep(tx, ["x"]);
       frames.push((v) => {
         if (was !== undefined) tx.setAttribute("x", lerp(was, to, v).toFixed(1));
         else tx.style.opacity = String(v);
       });
       finals.push(() => {
-        tx.setAttribute("x", String(+to.toFixed(1)));
-        tx.style.removeProperty("opacity");
-        if (!tx.getAttribute("style")) tx.removeAttribute("style");
+        back();
+        unstyle(tx, "opacity");
       });
     }
   }

@@ -177,9 +177,18 @@ export class Renderer {
 
   apply(ops: Op[]) {
     this.applyOps(ops);
-    // Charts still streaming grow by the rows that have come in.
-    for (const e of this.streaming) this.growing(e);
+    // Charts still streaming grow by the rows that have come in, at most once a frame.
+    if (this.streaming.size && !this.growSoon) {
+      this.growSoon = true;
+      const go = () => {
+        this.growSoon = false;
+        for (const e of this.streaming) this.growing(e);
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(go);
+      else setTimeout(go, 16);
+    }
   }
+  private growSoon = false;
 
   /** Charts open on the page, drawn again as their rows arrive. */
   private streaming = new Set<Entry>();
