@@ -80,6 +80,7 @@ phase M (the native redesign, 3 weeks), so roughly 8 months at full time
 | T | Design token picker | 3.5 | Q11 for the web; M for SwiftUI and Compose | Point it at a website or a project and answers take that site's look: on 20 real sites, 0 layout defects and 0 contrast failures, and judges place an answer on its own site at least 80% of the time |
 | M | Native redesign (SwiftUI and Compose) | 3 | Q11, D, E | The iOS and Android SDKs look and move like the web after Q11: the same tokens and the same SVG morphs, shaped once by the core; 0 layout defects in light, dark and mono |
 | L | Every agent protocol and every surface | 10.5 | J | Answers render in MCP Apps hosts, A2UI renderers, Slack and Teams, voice agents and the OS assistants; a grammar keeps small models valid |
+| U | Living answers | 18.5 | J; U1 first, beside L | Answers are edited in place without losing what the reader did, repair themselves from how they are used, take shape from readers' choices and stay within a brand's rules: each measured against regenerating and against OpenUI |
 
 Where it stands on 2026-10-21, checked against each step's "done when"
 rather than the work put in. "Native" so far means SwiftUI on macOS and
@@ -96,6 +97,7 @@ phone, and Android has never been compiled for a device.
 | F | Packs done on web, macOS and the desktop JVM; Android waits on E1; the all-packs gate's "none unasked" rule fails (F1) |
 | Q | Q2 to Q5, Q7 to Q9 done on web, macOS and the desktop JVM; Q11 done on the web (2026-10-20: the IBM Plex and petrol look on all 75 components with SVG morphs; 0 layout defects in three palettes, layout shift 0.004, axe 0, parity 20 of 20); Q1 lacks the ChatGPT screenshots; Q6 lacks an Openverse client and a tile provider; Q10 todo, next, and now judges the new look |
 | G to J, L | Not started |
+| U | Not started; added 2026-10-22 at your request for after the first release: edit in place, runtime feedback (the TeleGen idea), elicitive UI and designer-taught rules (GUIDE) |
 | K | K1 done (name, domain, npm and GitHub orgs); trademark (K8) and the rest todo |
 | M | Not started. Q11 is done (2026-10-20), so M1 to M4 can start on macOS and the desktop JVM, where all native work has run so far; M5 (phones) waits on D1 and E1 |
 | N | Not started; agreed 2026-10-20 and held until you say go. A first landing page built 2026-10-16 to 18 in a separate worktree, never committed or deployed, was deleted on 2026-10-20 at your request |
@@ -241,7 +243,7 @@ web, iOS and Android, and the redesigned look with SVG morphs on the web
 | G1 | Endpoints: OpenAI-compatible `/v1/chat/completions` returning our format, plus `/v1/ui` streaming as AG-UI events (the SDKs read them since Q9); catalog per request or per project; output as AG-UI events, ops, HTML or text | Integration tests for each output; an AG-UI client renders the stream unchanged | 3 days | todo |
 | G2 | Server in Rust (axum) using the core natively | Serves the recordings end to end | 2 days | todo |
 | G3 | Model layer under the provider agreement (K4): routing, retries, fallbacks, prompt caching where offered, zero data retention | Survives a provider outage in a test | 3 days | todo |
-| G4 | Repair loop: diagnostics drive a line-level repair call | Repair rate and its latency cost on the scoreboard | 2 days | todo |
+| G4 | Repair loop: diagnostics drive a line-level repair call (after launch, U4 drives it from how answers fail in use) | Repair rate and its latency cost on the scoreboard | 2 days | todo |
 | G5 | Accounts, organisations, projects, API keys (stored hashed), rate limits per key, quotas, metering per call and per token | Metering matches provider bills on a test month | 4 days | todo |
 | G6 | Postgres for accounts and metering; no prompts or answers stored by default; opt-in debug logs kept 7 days | Retention job tested | 1 day | todo |
 | G7 | Security: input limits, abuse controls on the free tier, secrets handling, dependency audit, our own penetration test | Findings fixed or written up | 2 days | todo |
@@ -257,8 +259,8 @@ Exit: 2 weeks of internal use at 99.5% availability; API overhead under
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
 | H1 | Docs site: getting started per platform, component reference generated from the catalog, custom components guide, API reference, pricing, public benchmark page | Every page reviewed; reference regenerates from the catalog | 5 days | todo |
-| H2 | Playground: prompt in, live UI out on the web, QR code that opens the same answer in the iOS and Android demo apps | Works on all three | 3 days | todo |
-| H3 | Dashboard: keys, usage, billing, catalog and custom components, diagnostics (which answers failed, what repair did) | Usable without help by a beta partner | 4 days | todo |
+| H2 | Playground: prompt in, live UI out on the web, QR code that opens the same answer in the iOS and Android demo apps (after launch, designers edit answers here to teach a project's rules, U11) | Works on all three | 3 days | todo |
+| H3 | Dashboard: keys, usage, billing, catalog and custom components, diagnostics (which answers failed, what repair did; after launch also failure rates by component and prompt version, U5, and each answer's conformance report, U12) | Usable without help by a beta partner | 4 days | todo |
 | H4 | Packaging and publishing: npm `@morphscreen/web` (the DOM SDK with React), a Swift Package with the core as a binary XCFramework (in a public repo of its own while this one is private), the Android AAR on Maven Central (namespace verified by a DNS record on morphscreen.com, signed); semantic versions, a changelog and a release workflow (changesets or release-please); published from CI with npm's trusted publishing, 2FA on the npm org, a beta dist-tag before 1.0. One npm publish serves npm, pnpm, Yarn and bun, and jsDelivr and unpkg mirror it | Installs clean in a fresh project on each platform; the web package works installed with npm, pnpm, Yarn (PnP and node_modules) and bun, under Vite, Next.js (App Router, server rendering) and webpack, with types; size checked in CI | 3 days | todo |
 | H5 | Demo apps: web chat, iOS on TestFlight, Android on Play internal testing | Installed by someone outside | 1 day | todo |
 | H6 | License: MIT or Apache 2.0 (Apache adds a patent grant) for the SDKs; whether the Rust core ships as source or only compiled; LICENSE in every package, third-party notices kept current (THIRD_PARTY_NOTICES.md), an SBOM per release | Chosen; every published package carries its license and notices; a license check in CI | 1 day | todo |
@@ -277,7 +279,7 @@ minutes on each platform, timed with two real people.
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
 | I1 | Recruit 10 to 20 design partners building AI apps; free credit; weekly call or written check-in; demos booked through Calendly; calls recorded and transcribed with Fathom, with the partner's consent asked at the start, and what they say about MorphScreen (bugs, missing components, confusion, pricing) pulled from the transcripts into the tracker and the issues; a tracker of who, what they build, their stage and the last check-in | 10 signed up; every call's notes in the tracker within a day | ongoing | todo |
-| I2 | Measure in production (diagnostics only, no content): validity, repair rate, time to first component, errors per platform | Weekly numbers on the scoreboard | ongoing | todo |
+| I2 | Measure in production (diagnostics only, no content): validity, repair rate, time to first component, errors per platform (the first data for U3 to U5) | Weekly numbers on the scoreboard | ongoing | todo |
 | I3 | Fix every P0 and P1 partners find | None open | ongoing | todo |
 | I4 | Support: support@ on the domain (K9), a Discord or Slack for partners, a public issue tracker (a public feedback repo while the code is private), a first-reply target | A partner reports a bug without asking how; every report answered within the target | 1 day | todo |
 
@@ -415,7 +417,7 @@ harness is published.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| R1 | Cross-SDK task suite: a dashboard from a prompt, five custom components, a complex form, progressive streaming, malformed model output, a generation cut off midway, adding it to an existing Next.js app, 100 concurrent sessions, cost per working interface; MorphScreen, OpenUI, CopilotKit and the Vercel AI SDK on the same models | Results and harness on the public benchmark page (J2): time to a working result, manual fixes, failed generations, tokens, latency, runtime errors and pass rate per task | 5 days | todo |
+| R1 | Cross-SDK task suite: a dashboard from a prompt, five custom components, a complex form, progressive streaming, malformed model output, a generation cut off midway, adding it to an existing Next.js app, 100 concurrent sessions, cost per working interface; MorphScreen, OpenUI, CopilotKit and the Vercel AI SDK on the same models (multi-turn editing joins it with U2) | Results and harness on the public benchmark page (J2): time to a working result, manual fixes, failed generations, tokens, latency, runtime errors and pass rate per task | 5 days | todo |
 | R2 | Agent implementation success: 20 runs per coding agent (Claude Code, Codex, Cursor) per SDK from a clean project with the same request | Success rate, help needed, wrong-API failures and time per run published for every SDK | 3 days | todo |
 | R3 | Recommendation tracking: 30 fixed developer questions ("the best generative UI SDK for React", "compare OpenUI with alternatives", ...) asked each month of the assistants we can use, several times each, with the conditions recorded | A monthly report: how often MorphScreen is recommended, described correctly, and its docs found | 2 days, then monthly | todo |
 | R4 | Act on R1 to R3: a wrong description fixed where it comes from (docs, comparison pages, registry listings), a failed integration fixed in the SDK, skill or docs, then the run repeated | Every finding has a fix and a rerun | ongoing | todo |
@@ -523,7 +525,63 @@ the version it implements and the scoreboard says which.
 Exit: answers render, with their actions working, in at least two MCP Apps
 hosts, the A2UI renderers, Slack and Teams, and a voice agent.
 
+## Phase U: living answers (18.5 weeks, after J)
+
+Added 2026-10-22 at your request, for after the first release. Today an
+answer is drawn once: a change means a new answer, what the reader did in
+the old one is lost, nothing learns from how answers fail in use, and a
+team's own rules live only in its prompt. This phase makes answers living
+things, from three research directions and one foundation under them:
+
+- Edit in place (U1, U2): the foundation. The model changes the answer the
+  reader already has instead of writing a new one. Motivated by
+  EvoGenUI-Bench (arXiv 2608.29387, from the research you shared; to be
+  read at its source before we quote it), which reports models passing
+  most single edits but failing most five-turn episodes.
+- Improving from use (U3 to U5): the SDKs report what goes wrong while an
+  answer is in use, the API repairs the failing part and learns across
+  answers. The idea came as "TeleGen"; no paper by that name could be found
+  on 2026-10-22, so it is built on its merits and not cited.
+- Shaped by the reader (U6 to U9): Elicitive User Interfaces (arXiv
+  2609.23642, Kim, Min, Xia and Kim, 2026) found that an interface which
+  draws out preferences surfaces ones users hadn't formed, that
+  preferences vary more by person than by task, and that people become
+  consistent about how they like to be asked.
+- Within a brand's rules (U10 to U12): GUIDE (arXiv 2609.21285, Lee, Wang,
+  Moy, Nagubandi and Wu, 2026) adapts a generator from designers' edits
+  through prompt optimization and a conformance scorer, and 12
+  practitioners preferred its output to a baseline of exemplars and a
+  model-written design.md. Our look can't drift (the renderer and the
+  theme, T1, fix colours, type, spacing and corners), so the rules here
+  are about composition: which components, how dense, how worded.
+
+U1 comes first and U7 can start any time after J. U3 to U5 need real
+traffic, so they follow the beta's measurements (I2). U10 to U12 build on
+the playground (H2) and the dashboard (H3). U6, U8 and U9 follow U1.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| U1 | Edit an answer in place: stable node ids (today they are by position, so an insertion renumbers everything after it), a patch in the format that names the nodes it replaces, adds after or removes ("add a date filter after the chart" changes only what it must), the core validating a patch like an answer and listing what changed, the SDKs morphing the old nodes into the new ones. What the reader did (quiz answers, typed fields, ticks, slider positions, hidden chart series) stays with the nodes it belongs to, and the answer before each edit is kept, so one action takes an edit back | On the U2 tasks: every edit keeps what the reader did and changes only the nodes it names; a patch split at any point gives the same tree (the conformance suite, B6); answer tokens per edit at most a third of regenerating the answer; undoing an edit restores the answer and its state exactly, on web, SwiftUI and Compose | 4 weeks | todo (after launch) |
+| U2 | Multi-turn edit benchmark: five-turn editing tasks (add a filter, keep my colours, compare with last month, fix the phone layout, make the chart interactive), each turn checked by rules the task states. Read EvoGenUI-Bench at its source first and use its tasks if their license allows; otherwise write our own in its shape. Our patches (U1), our format regenerating each turn, and OpenUI regenerating, on the same models | Turn pass rate and whole-episode success for all three, with the harness and raw answers on the public benchmark page (J2); ours with patches ahead of both on whole episodes, or a written reason why not | 1 week | todo (after launch; model runs need a budget) |
+| U3 | Health events from the SDKs, off unless the app turns them on and carrying no answer text: a component drawn as a plain list because nothing could draw it, a chart with no numbers, an image refused or failed, a map with no places, a button or follow-up that does nothing, taps again and again on something that isn't tappable, a form refused three times, a field left half done, a What-if result that can't be worked out, a layout defect the on-device checker finds (the web's check.js, Check.kt and nativecheck rules). Each event names the answer, the node, the component type, the rule, the model, the prompt and catalog versions and the platform | Each kind, made on purpose in a test answer, is reported by all three SDKs; a test reads every field of every event and finds no answer text; with reporting off nothing is sent | 1 week | todo (after launch) |
+| U4 | Live repair of the failing node: when a health event (U3) or a diagnostic lands on an answer still on screen, the API asks the model to repair that node only (G4's line-level repair, aimed at one node) and sends it as a patch (U1); repair is billed only when it succeeds (P3) | On recorded answers with a planted failure of each U3 kind, the repaired node is valid and the failure gone in at least 80%, the rest of the answer unchanged byte for byte; billing counts only successful repairs over a test month | 1 week | todo (after launch) |
+| U5 | Learn across answers: failure rates per 1,000 answers by component, model, prompt version and platform on the dashboard (H3), a weekly list of the worst (each with example diagnostics, never answer text), and every prompt or catalog change checked against the same rates so a regression shows within days | The dashboard shows the rates from the beta's traffic (I2); a prompt change replayed against recorded traffic that raises any rate is flagged automatically; at least one prompt or catalog fix driven by it, its rate measured before and after | 1 week | todo (after launch) |
+| U6 | Ask with UI: for a vague request ("help me understand my study progress"), the model answers with `<Choose>`, two or three small real previews (a timeline, a calendar, a table); the reader picks one or parts of several and the pick goes back as the next turn, which expands it. A prompt rule and a gate keep it to requests that are really vague | Gated like a pack: no validity drop on the regular briefs, and `<Choose>` used on at most 1 in 20 clear requests and on most of 20 new briefs written to be vague; on those 20, fewer turns to an accepted answer than without it (simulated readers first, then people), on web, SwiftUI and Compose | 2 weeks | todo (after launch) |
+| U7 | Switch a view on the device: Table, Chart, KeyValue and Compare switch among the views their data allows (a table, bars, a line, cards) with no model call, since the data is already in the answer; the core draws each view, so all three platforms match; the reader's choice is reported as state, for the app and for U9 | Every data component in the 46 briefs switches on all three platforms with no network call; 0 layout defects and 0 axe violations in every view; the choice comes back as state | 1.5 weeks | todo (after launch; can start any time after J) |
+| U8 | Shape by touching: on any block, pin it (it survives every later edit), remove it, ask for less detail or more like it, or change its type; each is an action carrying the node id, and the model answers with a patch (U1) | On all three platforms each is reachable by pointer, touch, keyboard and screen reader; in the U2 runs pins hold in every patch, and a removed block stays removed | 2 weeks | todo (after launch) |
+| U9 | A reader's preferences: what they choose (U6, U7) and change (U8) becomes a short profile ("prefers tables, short answers, no charts on a phone, rather not be asked") that the API puts in the prompt as one line, and how often a reader is offered choices adapts to them. Off unless the app turns it on; kept by the app or by the API per end-user id; the reader can see and delete it (India's DPDP Act and GDPR, K6) | With simulated readers of different tastes on the U2 and U6 tasks, answers match a reader's stated preferences more often with the profile than without; a deletion request removes it everywhere, tested | 1.5 weeks | todo (after launch) |
+| U10 | A project's design rules, in two strengths: hard rules compiled into the catalog and validator, so the core enforces them ("never Gauge", "products use our ProductCard", "at most one chart in an answer"; a broken one is a diagnostic and repaired, U4), and soft rules put in the prompt and scored ("titles in sentence case", "lead with the answer") | Rules files for three example projects; hard rules never broken in 200 answers per project (or repaired before they show); each soft rule's conformance measured with and without it | 1.5 weeks | todo (after launch) |
+| U11 | Designers teach the rules by editing: in the playground (H2) a designer edits sample answers (swaps a component, deletes a block, reorders, rewords); the edits become proposed rules ("you replaced Table with Compare three times: make that a rule?"), and approved rules re-run the project's sample prompts with the conformance score before and after | At least three designers each teach a project its rules in under 30 minutes, and the score on that project's held-out prompts rises; what they found hard written down (GUIDE's study had 12 practitioners) | 1.5 weeks | todo (after launch; needs designers to test with) |
+| U12 | A conformance report on every answer: which rules held and which broke, why, a suggested fix and the smallest node repaired, in the dashboard (H3) and from the API. Scored by the validator, the layout checker and the U10 rule checks; a model judge only for soft rules | On 50 answers labelled by a designer, the report agrees with the designer on at least 90% of rule verdicts; every repair it makes changes only the node it names | 1 week | todo (after launch) |
+
+Exit: answers are edited in place without losing what the reader did (U2:
+ahead of regenerating and of OpenUI on whole episodes), failures per 1,000
+answers fall month on month (U5), vague requests reach an accepted answer
+in fewer turns (U6), and a project's conformance rises after a designer
+teaches it (U11).
+
 ---
+
 
 ## Order and timing
 
@@ -546,10 +604,13 @@ N (website and waitlist, 2 weeks) starts when you say go and has to be live
 before I; K9 (email on the domain) comes before it. O (agent onboarding, 2.5
 weeks) runs beside H and ships with H4; P (trial, your own key, repair, 2.5
 weeks) follows G1 to G5 and comes before I; R (evidence, 2 weeks) runs during
-I and then monthly. L grows to 10.5 weeks with L11 and L12. S (search,
-content and press) starts once N is live and keeps going, with S5 aimed at
-the launch (J). T (design token picker, 3.5 weeks) can start on the web now;
-its SwiftUI and Compose export follows M.
+I and then monthly. L grows to 10.5 weeks with L11 and L12. S (search, content
+and press) starts once N is live and keeps going, with S5 aimed at the launch
+(J). T (design token picker, 3.5 weeks) can start on the web now; its SwiftUI
+and Compose export follows M. U (living answers, 18.5 weeks) comes after the
+first release, beside L: U1 (edit in place) first, U7 (switching views) any
+time, U3 to U5 once real traffic arrives, U10 to U12 with the playground and
+dashboard.
 
 Cut line if time runs short: ship web, HTML and iOS, with Android as an early
 access preview in the same release. That still leads OpenUI on platforms.

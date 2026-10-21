@@ -53,18 +53,18 @@ function state(status) {
 
 // What part of the product each step is about.
 const AREAS = {
-  spec: "A1 A5 A6 A7",
-  benchmark: "A2 A3 A4 C4 D4 E4 Q1 Q2 Q10 G9 R1 R2 R3 T7",
-  core: "B1 B2 B3 B4 B5 B6 B7 Q3",
-  web: "C1 C2 C3 C4 Q5 Q11 H2 T2 T5",
-  ios: "D1 D2 D3 D4 M1 M2 M5 H5",
-  android: "E1 E2 E3 E4 M3 M4 M5 H5",
+  spec: "A1 A5 A6 A7 U1 U6",
+  benchmark: "A2 A3 A4 C4 D4 E4 Q1 Q2 Q10 G9 R1 R2 R3 T7 U2 U5",
+  core: "B1 B2 B3 B4 B5 B6 B7 Q3 U1 U7 U10",
+  web: "C1 C2 C3 C4 Q5 Q11 H2 T2 T5 U1 U3 U6 U7 U8 U11",
+  ios: "D1 D2 D3 D4 M1 M2 M5 H5 U1 U3 U6 U7 U8",
+  android: "E1 E2 E3 E4 M3 M4 M5 H5 U1 U3 U6 U7 U8",
   packs: "F1 F2 F3 F4 F5 F6 F7 F8 Q7",
-  design: "Q4 Q8 Q11 M1 M2 M3 M4 L12 T1 T2 T3 T4 T6 T7",
+  design: "Q4 Q8 Q11 M1 M2 M3 M4 L12 T1 T2 T3 T4 T6 T7 U6 U7 U8 U10 U11 U12",
   media: "Q6",
   integrations: "Q9 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12",
   agents: "O1 O2 O3 O4 O5 R2 R3 R4 R5",
-  api: "G1 G2 G3 G4 G5 G6 G10 H3 P1 P2 P3 P5 P7",
+  api: "G1 G2 G3 G4 G5 G6 G10 H3 P1 P2 P3 P5 P7 U4 U5 U9 U10 U12",
   security: "G7 H12 P1",
   ops: "G8",
   docs: "F8 H1 H9 H10 H11 H12 G10 O1 O5",
@@ -72,12 +72,12 @@ const AREAS = {
   beta: "I1 I2 I3 I4",
   launch: "J1 J2 J3 J4 J5 J6",
   business: "K1 K2 K3 K4 K5 K7 K9 K11 K12 K13 P4 P5 P6",
-  legal: "H6 K6 K8 K10",
+  legal: "H6 K6 K8 K10 U9",
   website: "J2 N1 N2 N3 N4 N5 N6 N7 O5 P6 S1 S2",
   growth: "S1 S2 S3 S4 S5 S6 R3 R5",
 };
 // Steps that wait on something only the owner can do: money, accounts, devices, people, or a go.
-const OWNER = new Set("A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7 P1 P4 R3 S2 S3 S4 S5".split(" "));
+const OWNER = new Set("A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7 P1 P4 R3 S2 S3 S4 S5 U2 U11".split(" "));
 
 const STATUS_LABELS = {
   done: ["1d7446", "The step's done-when holds"],
@@ -240,6 +240,18 @@ const TITLES = {
   T5: "`theme: \"inherit\"`: match the host page live",
   T6: "Review and export a picked theme",
   T7: "Does it look native: blind placement test on 20 sites",
+  U1: "Edit an answer in place: patches that keep what the reader did",
+  U2: "Multi-turn edit benchmark against regenerating and OpenUI",
+  U3: "Health events from the SDKs (opt-in, no answer text)",
+  U4: "Live repair of the failing node",
+  U5: "Learn across answers: failure rates by component, model and prompt",
+  U6: "Ask with UI: `<Choose>` alternatives for vague requests",
+  U7: "Switch a data component's view on the device",
+  U8: "Shape by touching: pin, remove, less detail, change type",
+  U9: "A reader's preferences, learned and opt-in",
+  U10: "A project's design rules: hard in the core, soft in the prompt",
+  U11: "Designers teach the rules by editing answers",
+  U12: "Conformance report on every answer and the smallest repair",
 };
 
 /** A short title: the one above, or the step's opening phrase. */
