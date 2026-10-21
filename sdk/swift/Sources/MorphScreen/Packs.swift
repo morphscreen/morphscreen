@@ -224,7 +224,7 @@ struct HeatmapView: View {
     let node: UINode
     @Environment(\.colorScheme) private var scheme
     /// The strongest tint a cell gets in this palette, so its text stays readable.
-    private var heatMax: Double { Theme.monochrome ? Tokens.mono.heatMax : scheme == .dark ? Tokens.dark.heatMax : Tokens.light.heatMax }
+    private var heatMax: Double { Theme.palette(dark: scheme == .dark).heatMax }
 
     var body: some View {
         let (cols, rows) = tableData(node)

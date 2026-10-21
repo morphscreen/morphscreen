@@ -109,7 +109,9 @@ internal val LocalInTile = compositionLocalOf { false }
 fun AnswerView(
     answer: Answer,
     modifier: Modifier = Modifier,
-    colors: MorphColors = morphColors(),
+    /** The look: MorphTheme.Standard, or an app's own from MorphTheme.fromDtcg. */
+    theme: MorphTheme = LocalMorphTheme.current,
+    colors: MorphColors = morphColors(theme = theme),
     components: Map<String, CustomComponent> = emptyMap(),
     image: ImageContent? = null,
     /** Where images may load from; anything else shows its description. */
@@ -117,6 +119,7 @@ fun AnswerView(
     onAction: (Action) -> Unit = {},
 ) {
     CompositionLocalProvider(
+        LocalMorphTheme provides theme,
         LocalMorphColors provides colors,
         LocalAction provides onAction,
         LocalComponents provides answer.components,
@@ -423,8 +426,9 @@ internal const val PICTURE_ICON = "M216 40l-176 0c-9 0-16 7-16 16l0 144c0 9 7 16
 @Composable
 internal fun Modifier.appear(): Modifier {
     val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    val m = LocalMorphTheme.current.motion
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        a.animateTo(1f, androidx.compose.animation.core.tween(Tokens.BASE, easing = androidx.compose.animation.core.CubicBezierEasing(Tokens.ease[0], Tokens.ease[1], Tokens.ease[2], Tokens.ease[3])))
+        a.animateTo(1f, androidx.compose.animation.core.tween(m.base, easing = androidx.compose.animation.core.CubicBezierEasing(m.ease[0], m.ease[1], m.ease[2], m.ease[3])))
     }
     return this.then(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 4.dp.toPx() })
 }

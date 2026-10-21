@@ -73,7 +73,8 @@ OpenUI has no Compose renderer to compare with.
 
 ## Light, dark and mono
 
-The palettes come from one file, `spec/tokens.json`, and a test checks every
+The palettes come from one file, `spec/tokens.json` (since T1,
+`spec/theme.tokens.json`), and a test checks every
 text color against every background it is drawn on in all three (WCAG AA,
 4.5:1). It found grayscale's danger color drawn white on white, and black
 on its own tint. axe on every answer in each palette then found heatmap
@@ -150,7 +151,7 @@ In the core, so every platform gets it:
 - Phone layouts: wide tables scroll with short cells on one line, key/value
   lists with long values and timelines stack, calendars show dots and list
   their days, tab names scroll in one row.
-- Design tokens (Q4): `spec/tokens.json` generates `render/tokens.css`,
+- Design tokens (Q4): `spec/tokens.json` (since T1, `spec/theme.tokens.json`) generates `render/tokens.css`,
   `Tokens.swift` and `Tokens.kt`; colors, type scale, spacing, corners and
   motion come from it on every platform, with a grayscale palette on all
   three. The face is each platform's own interface font (SF Pro, Roboto,

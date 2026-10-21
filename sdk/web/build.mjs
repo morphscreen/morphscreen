@@ -56,13 +56,15 @@ for (const [pkg, file, subsets, family, weight, style] of faces) {
 copyFileSync(join(tools, "node_modules/@fontsource-variable/ibm-plex-sans/LICENSE"), join(fonts, "LICENSE"));
 fontCss += `@font-face { font-family: "IBM Plex Sans Fallback"; src: local("Arial"), local("Liberation Sans"), local("Arimo"), local("Helvetica"); size-adjust: 100.5%; ascent-override: 102%; descent-override: 27.4%; line-gap-override: 0%; }\n`;
 fontCss += `@font-face { font-family: "IBM Plex Mono Fallback"; src: local("Menlo"), local("DejaVu Sans Mono"), local("Courier New"), local("Liberation Mono"); size-adjust: 99.7%; ascent-override: 102.8%; descent-override: 27.6%; line-gap-override: 0%; }\n`;
-// The faces, then the tokens (generated from spec/tokens.json), then the theme.
+// The faces, then the tokens (generated from spec/theme.tokens.json), then the theme.
 writeFileSync(join(dist, "morphscreen.css"), fontCss + readFileSync(join(repo, "render/tokens.css"), "utf8") + "\n" + readFileSync(join(repo, "render/theme.css"), "utf8"));
 
 const common = { bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true, nodePaths: [join(tools, "node_modules")], logLevel: "warning" };
 await esbuild.build({ ...common, entryPoints: [join(here, "src/index.ts")], outfile: join(dist, "index.js") });
+// Themes (applyTheme and the DTCG reader) on their own: most pages never load one.
+await esbuild.build({ ...common, entryPoints: [join(here, "src/theme.ts")], outfile: join(dist, "theme.js") });
 await esbuild.build({ ...common, entryPoints: [join(here, "src/react.tsx")], outfile: join(dist, "react.js"), jsx: "automatic", external: ["react", "react-dom", "react/jsx-runtime", "react-dom/client", "./index.js"] });
 execFileSync(join(tools, "node_modules/.bin/tsc"), ["-p", join(here, "tsconfig.json")], { stdio: "inherit", env: { ...process.env, NODE_PATH: join(tools, "node_modules") } });
 
 const br = (f) => brotliCompressSync(readFileSync(join(dist, f)), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
-for (const f of ["index.js", "react.js", "morphscreen.wasm", "morphscreen-agent.wasm", "morphscreen.css"]) console.log(`${f.padEnd(22)} ${String(statSync(join(dist, f)).size).padStart(7)} B, ${String(br(f)).padStart(6)} B brotli`);
+for (const f of ["index.js", "react.js", "theme.js", "morphscreen.wasm", "morphscreen-agent.wasm", "morphscreen.css"]) console.log(`${f.padEnd(22)} ${String(statSync(join(dist, f)).size).padStart(7)} B, ${String(br(f)).padStart(6)} B brotli`);

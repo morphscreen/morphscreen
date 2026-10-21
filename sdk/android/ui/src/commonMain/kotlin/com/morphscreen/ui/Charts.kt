@@ -133,7 +133,8 @@ internal fun ChartView(node: UINode) {
     var hidden by remember(node.id) { mutableStateOf(setOf<Int>()) }
     var picked by remember(node.id) { mutableStateOf<Picked?>(null) }
     val drawn = remember(node.id) { Animatable(0f) }
-    LaunchedEffect(node.id) { drawn.animateTo(1f, tween(Tokens.SLOW * 5 / 2, easing = CubicBezierEasing(Tokens.ease[0], Tokens.ease[1], Tokens.ease[2], Tokens.ease[3]))) }
+    val m = LocalMorphTheme.current.motion
+    LaunchedEffect(node.id) { drawn.animateTo(1f, tween(m.slow * 5 / 2, easing = CubicBezierEasing(m.ease[0], m.ease[1], m.ease[2], m.ease[3]))) }
     // A series switched off draws nothing (and leaves the scale to the rest).
     val series = all.mapIndexed { k, s -> if (k in hidden) Series(s.name, s.values.map { null }) else s }
     val c = colors
@@ -432,7 +433,8 @@ private fun Pie(labels: List<String>, values: List<Double?>, raws: List<String>,
     val pct = vs.map { if (total > 0) "${(it / total * 100).roundToInt()}%" else "" }
     var picked by remember(labels) { mutableStateOf<Picked?>(null) }
     val shown = remember(labels) { Animatable(0f) }
-    LaunchedEffect(labels) { shown.animateTo(1f, tween(Tokens.SLOW * 9 / 5)) }
+    val slow = Tokens.SLOW
+    LaunchedEffect(labels) { shown.animateTo(1f, tween(slow * 9 / 5)) }
     // Legend beside the pie when there's room, under it in a narrow column.
     androidx.compose.ui.layout.Layout(content = {
         Box(Modifier.size(180.dp)) {

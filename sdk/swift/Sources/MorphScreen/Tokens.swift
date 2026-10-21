@@ -1,121 +1,109 @@
-// Generated from spec/tokens.json by `node spec/tokens.ts`: edit that file, not this one.
+// Generated from spec/theme.tokens.json by `node spec/tokens.ts`: edit that file, not this one.
 
 import SwiftUI
 
-enum Tokens {
-    struct Palette {
-        let page: UInt32
-        let surface: UInt32
-        let tile: UInt32
-        let ink: UInt32
-        let ink2: UInt32
-        let ink3: UInt32
-        let line: UInt32
-        let line2: UInt32
-        let focus: UInt32
-        let good: UInt32
-        let goodBg: UInt32
-        let warn: UInt32
-        let warnBg: UInt32
-        let bad: UInt32
-        let badBg: UInt32
-        let info: UInt32
-        let infoBg: UInt32
-        let series: [UInt32]
-        /// The strongest tint a heatmap cell gets, so its text stays readable.
-        let heatMax: Double
-    }
-
-    static let light = Palette(
-        page: 0xFAFAF9,
-        surface: 0xFFFFFF,
-        tile: 0xF4F4F2,
-        ink: 0x18191B,
-        ink2: 0x4A4E55,
-        ink3: 0x656A71,
-        line: 0xE8E7E4,
-        line2: 0xD5D4D0,
-        focus: 0x2F5BD3,
-        good: 0x1D7A49,
-        goodBg: 0xE7F3EB,
-        warn: 0x8A5A00,
-        warnBg: 0xFBF0D9,
-        bad: 0xB3261E,
-        badBg: 0xFBE8E6,
-        info: 0x2F5BD3,
-        infoBg: 0xEAF0FC,
-        series: [0x2F5BD3, 0x1E9E8F, 0xD08A1E, 0xB54A7A, 0x6B6FD4, 0x7B8794, 0x5F8F2E, 0xC25A35],
-        heatMax: 0.65
+extension ThemeSpec {
+    /// The default theme: IBM Plex Sans and Mono with a petrol accent.
+    public static let standard = ThemeSpec(
+        fonts: .init(
+            sans: ["IBM Plex Sans", "IBM Plex Sans Fallback", "ui-sans-serif", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "system-ui", "sans-serif"],
+            mono: ["IBM Plex Mono", "IBM Plex Mono Fallback", "ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"]
+        ),
+        type: .init(
+            body: .init(family: .sans, size: 15, line: 24, weight: 400, tracking: 0, style: .body),
+            callout: .init(family: .sans, size: 14, line: 21, weight: 400, tracking: 0, style: .callout),
+            footnote: .init(family: .sans, size: 13, line: 19, weight: 400, tracking: 0, style: .footnote),
+            caption: .init(family: .sans, size: 12, line: 16, weight: 400, tracking: 0, style: .caption),
+            headline: .init(family: .sans, size: 15, line: 22, weight: 600, tracking: -0.15, style: .headline),
+            title3: .init(family: .sans, size: 17, line: 24, weight: 620, tracking: -0.2, style: .title3),
+            title2: .init(family: .sans, size: 20, line: 27, weight: 600, tracking: -0.3, style: .title2),
+            title: .init(family: .sans, size: 26, line: 32, weight: 650, tracking: -0.52, style: .title),
+            mono: .init(family: .mono, size: 13, line: 21, weight: 400, tracking: 0, style: .footnote),
+            display: .init(family: .sans, size: 30, line: 34, weight: 640, tracking: -0.75, style: .largeTitle)
+        ),
+        space: .init(s1: 4, s2: 8, s3: 12, s4: 16, s5: 24, s6: 32),
+        radius: .init(card: 8, control: 6, small: 4),
+        motion: .init(fast: 0.12, base: 0.18, slow: 0.28, ease: [0.2, 0, 0, 1], spring: [0.2, 0.9, 0.25, 1]),
+        light: .init(
+            page: 0xFBFBFC,
+            surface: 0xFFFFFF,
+            tile: 0xF4F5F7,
+            ink: 0x0E1013,
+            ink2: 0x4A505D,
+            ink3: 0x626877,
+            line: 0xE6E7EB,
+            line2: 0xD4D6DC,
+            focus: 0x0B7480,
+            accent: 0x0B7480,
+            accentInk: 0xFFFFFF,
+            accentBg: 0xE4F3F4,
+            good: 0x0C7A4D,
+            goodBg: 0xE5F4EC,
+            warn: 0x8A5500,
+            warnBg: 0xFDF1DC,
+            bad: 0xBB3328,
+            badBg: 0xFCEBE9,
+            info: 0x0B6D78,
+            infoBg: 0xE4F3F4,
+            star: 0xE2A10B,
+            series: [0x0B7480, 0xD0661F, 0x7B5CC8, 0x2F6FD6, 0xC23F6C, 0x5F8F2E, 0xB07D0B, 0x6B7480],
+            rest: [.init(x: 0, y: 1, blur: 2, spread: 0, rgb: 0x0F121A, alpha: 0.05), .init(x: 0, y: 1, blur: 1, spread: 0, rgb: 0x0F121A, alpha: 0.03)],
+            lifted: [.init(x: 0, y: 10, blur: 24, spread: -10, rgb: 0x0F121A, alpha: 0.18), .init(x: 0, y: 2, blur: 4, spread: 0, rgb: 0x0F121A, alpha: 0.05)],
+            heatMax: 0.62
+        ),
+        dark: .init(
+            page: 0x0B0C0F,
+            surface: 0x121418,
+            tile: 0x181A1F,
+            ink: 0xECEEF2,
+            ink2: 0xA8ADB8,
+            ink3: 0x8A8F9B,
+            line: 0x22252C,
+            line2: 0x2F333B,
+            focus: 0x3CBCC8,
+            accent: 0x3CBCC8,
+            accentInk: 0x071012,
+            accentBg: 0x0F2A2D,
+            good: 0x3FBF86,
+            goodBg: 0x0F2A1E,
+            warn: 0xF0B04A,
+            warnBg: 0x2E2311,
+            bad: 0xFF7A6E,
+            badBg: 0x33161A,
+            info: 0x3CBCC8,
+            infoBg: 0x0F2A2D,
+            star: 0xE2A10B,
+            series: [0x3CBCC8, 0xF08A45, 0xA58BF0, 0x7AA7FF, 0xF07AA0, 0x9BCB68, 0xE2B04A, 0x9AA4AE],
+            rest: [.init(x: 0, y: 1, blur: 2, spread: 0, rgb: 0x000000, alpha: 0.4)],
+            lifted: [.init(x: 0, y: 12, blur: 28, spread: -12, rgb: 0x000000, alpha: 0.7), .init(x: 0, y: 2, blur: 4, spread: 0, rgb: 0x000000, alpha: 0.4)],
+            heatMax: 0.55
+        ),
+        mono: .init(
+            page: 0xFAFAFA,
+            surface: 0xFFFFFF,
+            tile: 0xF3F3F3,
+            ink: 0x141414,
+            ink2: 0x4A4A4A,
+            ink3: 0x636363,
+            line: 0xE6E6E6,
+            line2: 0xD2D2D2,
+            focus: 0x141414,
+            accent: 0x141414,
+            accentInk: 0xFFFFFF,
+            accentBg: 0xECECEC,
+            good: 0x141414,
+            goodBg: 0xECECEC,
+            warn: 0x141414,
+            warnBg: 0xECECEC,
+            bad: 0x141414,
+            badBg: 0xECECEC,
+            info: 0x4A4A4A,
+            infoBg: 0xF3F3F3,
+            star: 0x141414,
+            series: [0x141414, 0x6B6B6B, 0xA3A3A3, 0xC9C9C9, 0x3F3F3F, 0x8A8A8A, 0x555555, 0xB4B4B4],
+            rest: [.init(x: 0, y: 1, blur: 2, spread: 0, rgb: 0x0F121A, alpha: 0.05), .init(x: 0, y: 1, blur: 1, spread: 0, rgb: 0x0F121A, alpha: 0.03)],
+            lifted: [.init(x: 0, y: 10, blur: 24, spread: -10, rgb: 0x0F121A, alpha: 0.18), .init(x: 0, y: 2, blur: 4, spread: 0, rgb: 0x0F121A, alpha: 0.05)],
+            heatMax: 0.5
+        )
     )
-    static let dark = Palette(
-        page: 0x101113,
-        surface: 0x16171A,
-        tile: 0x1C1D21,
-        ink: 0xECECEA,
-        ink2: 0xB2B5BA,
-        ink3: 0x8B8F95,
-        line: 0x25272B,
-        line2: 0x33353A,
-        focus: 0x7D9CFF,
-        good: 0x5CC38A,
-        goodBg: 0x15251C,
-        warn: 0xE2B04A,
-        warnBg: 0x292113,
-        bad: 0xF07A70,
-        badBg: 0x2C1716,
-        info: 0x8AA6FF,
-        infoBg: 0x172035,
-        series: [0x7D9CFF, 0x4FC7B8, 0xE6AC4F, 0xE07FAC, 0xA3A6F5, 0x9AA4AE, 0x9BCB68, 0xEC8B66],
-        heatMax: 0.55
-    )
-    static let mono = Palette(
-        page: 0xFAFAF9,
-        surface: 0xFFFFFF,
-        tile: 0xF4F4F2,
-        ink: 0x18191B,
-        ink2: 0x4A4E55,
-        ink3: 0x656A71,
-        line: 0xE8E7E4,
-        line2: 0xD5D4D0,
-        focus: 0x18191B,
-        good: 0x18191B,
-        goodBg: 0xECEBE8,
-        warn: 0x18191B,
-        warnBg: 0xECEBE8,
-        bad: 0x18191B,
-        badBg: 0xECEBE8,
-        info: 0x4A4E55,
-        infoBg: 0xF4F4F2,
-        series: [0x18191B, 0x6B6E73, 0xA3A6AA, 0xC9CBCE, 0x3F4246, 0x8A8D91, 0x55585C, 0xB4B6B9],
-        heatMax: 0.5
-    )
-
-    // Spacing scale and corners, in points.
-    static let s1: CGFloat = 4
-    static let s2: CGFloat = 8
-    static let s3: CGFloat = 12
-    static let s4: CGFloat = 16
-    static let s5: CGFloat = 24
-    static let s6: CGFloat = 32
-    static let radius: CGFloat = 6
-    static let radiusSmall: CGFloat = 4
-
-    /// Type: Dynamic Type styles, so text follows the reader's size setting.
-    enum Fonts {
-        static let body: Font = .body
-        static let callout: Font = .callout
-        static let footnote: Font = .footnote
-        static let caption: Font = .caption
-        static let headline: Font = .headline
-        static let title3: Font = .title3.weight(.semibold)
-        static let title2: Font = .title2.weight(.semibold)
-        static let title: Font = .title.weight(.semibold)
-        static let mono: Font = .system(.footnote, design: .monospaced)
-    }
-
-    // Motion, in seconds, and the easing curve's control points.
-    static let fast = 0.12
-    static let base = 0.18
-    static let slow = 0.28
-    static let ease = (0.2, 0.0, 0.0, 1.0)
 }

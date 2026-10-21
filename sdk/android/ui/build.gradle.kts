@@ -18,6 +18,8 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.compose.material3)
         }
+        // IBM Plex lives in Android's res/font; the desktop build reads the same files as resources.
+        jvmMain { resources.srcDir("src/androidMain/res") }
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation(compose.desktop.currentOs)
@@ -28,7 +30,8 @@ kotlin {
     }
 }
 
-android("com.morphscreen.ui")
+// res/font holds IBM Plex (SIL Open Font License; the license ships in resources/font).
+android("com.morphscreen.ui") { (it as com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget).androidResources.enable = true }
 
 kotlin.sourceSets.findByName("androidMain")?.dependencies {
     implementation("androidx.activity:activity-compose:1.11.0")

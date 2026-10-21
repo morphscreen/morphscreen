@@ -1,64 +1,65 @@
-// The design tokens: the generated platform files match spec/tokens.json,
-// and every text color is readable on every background it's drawn on, in all
-// three palettes (WCAG AA, 4.5:1).
+// The theme (spec/theme.tokens.json, DTCG): the generated platform files match
+// it, it goes through the format and back unchanged, and every theme, ours and
+// the ones in test/fixtures/themes, keeps every text colour readable on every
+// background it's drawn on in light, dark and mono (WCAG AA, 4.5:1).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
-import { outputs, tokens } from "../spec/tokens.ts";
+import { checkTheme, readTheme, themeCss, ThemeError, writeTheme } from "../sdk/web/src/theme.ts";
+import { loadTheme, outputs, theme, themeFile } from "../spec/tokens.ts";
 
 test("generated token files are up to date (run node spec/tokens.ts)", () => {
   for (const [path, text] of Object.entries(outputs())) assert.equal(readFileSync(path, "utf8"), text, path);
 });
 
-const lum = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-const contrast = (a: string, b: string) => {
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-};
+test("the theme goes through the format and back unchanged", () => {
+  const file = JSON.parse(readFileSync(themeFile, "utf8"));
+  const { $description, ...rest } = file;
+  assert.deepEqual(writeTheme(theme), rest);
+  assert.deepEqual(readTheme(writeTheme(theme)), theme);
+});
 
-for (const name of ["light", "dark", "mono"] as const) {
-  test(`${name}: text is readable everywhere it's drawn`, () => {
-    const p = tokens.color[name] as Record<string, string>;
-    const grounds = ["page", "surface", "tile"];
-    const tones = ["good", "warn", "bad", "info"];
-    const fails: string[] = [];
-    const check = (fg: string, bg: string) => {
-      const c = contrast(p[fg], p[bg]);
-      if (c < 4.5) fails.push(`${fg} on ${bg}: ${c.toFixed(2)}`);
-    };
-    // Body text on every surface, including a tone's tint (a callout's text).
-    for (const fg of ["ink", "ink2", "ink3"]) for (const bg of [...grounds, ...tones.map((t) => `${t}Bg`)]) check(fg, bg);
-    // A tone's color as text: on its own tint (badges) and on plain surfaces (a stat's change).
-    for (const t of tones) for (const bg of [`${t}Bg`, ...grounds]) check(t, bg);
-    // The strongest heatmap cell: the first series color mixed into the surface.
-    const mix = (a: string, b: string, t: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, "0")).join("");
-    const heat = mix((tokens.color[name].series as string[])[0], p.surface, tokens.heat[name]);
-    if (contrast(p.ink, heat) < 4.5) fails.push(`ink on the strongest heatmap cell: ${contrast(p.ink, heat).toFixed(2)}`);
-    assert.deepEqual(fails, []);
+test("the web's tokens are the theme's CSS", () => {
+  const css = readFileSync(join(import.meta.dirname, "../render/tokens.css"), "utf8");
+  assert.equal(css.slice(css.indexOf("\n") + 1), themeCss(theme));
+});
+
+const fixtures = join(import.meta.dirname, "fixtures/themes");
+const themes = [themeFile, ...readdirSync(fixtures).filter((f) => f.endsWith(".tokens.json")).map((f) => join(fixtures, f))];
+for (const path of themes) {
+  test(`${path.split("/").slice(-2).join("/")}: text is readable everywhere it's drawn`, () => {
+    assert.deepEqual(checkTheme(loadTheme(path)), []);
   });
 }
 
-// The web's own palettes (roadmap Q11): the same rules, plus the accent as text
-// on every ground and its tint, and its ink on a filled accent (a primary button).
-for (const name of ["light", "dark", "mono"] as const) {
-  test(`web ${name}: text is readable everywhere it's drawn, the accent included`, () => {
-    const p = tokens.web.color[name] as Record<string, string>;
-    const grounds = ["page", "surface", "tile"];
-    const tones = ["good", "warn", "bad", "info", "accent"];
-    const fails: string[] = [];
-    const check = (fg: string, bg: string) => {
-      const c = contrast(p[fg], p[bg]);
-      if (c < 4.5) fails.push(`${fg} on ${bg}: ${c.toFixed(2)}`);
-    };
-    for (const fg of ["ink", "ink2", "ink3"]) for (const bg of [...grounds, ...tones.map((t) => `${t}Bg`)]) check(fg, bg);
-    for (const t of tones) for (const bg of [`${t}Bg`, ...grounds]) check(t, bg);
-    check("accentInk", "accent");
-    const mix = (a: string, b: string, t: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, "0")).join("");
-    const heat = mix((tokens.web.color[name].series as string[])[0], p.surface, tokens.web.heat[name]);
-    if (contrast(p.ink, heat) < 4.5) fails.push(`ink on the strongest heatmap cell: ${contrast(p.ink, heat).toFixed(2)}`);
-    assert.deepEqual(fails, []);
-  });
-}
+test("a theme with unreadable text fails the check", () => {
+  const t = structuredClone(theme);
+  t.modes.dark.color.ink3 = "#3a3d44";
+  t.modes.light.color.accentInk = "#2a8f9a";
+  const fails = checkTheme(t);
+  assert.ok(fails.some((f) => f.startsWith("dark: ink3 on page")), fails.join("\n"));
+  assert.ok(fails.some((f) => f.startsWith("light: accentInk on accent")), fails.join("\n"));
+});
+
+test("aliases are followed; a loop or a missing token names the token", () => {
+  const file = writeTheme(theme) as any;
+  file.color.dark.focus = { $value: "{color.dark.accent}" };
+  assert.equal(readTheme(file).modes.dark.color.focus, theme.modes.dark.color.accent);
+  file.color.dark.focus = { $value: "{color.dark.ink}" };
+  file.color.dark.ink = { $value: "{color.dark.focus}" };
+  assert.throws(() => readTheme(file), (e: Error) => e instanceof ThemeError && /alias loop/.test(e.message));
+  delete file.color.light.accentBg;
+  assert.throws(() => readTheme(file), (e: Error) => e instanceof ThemeError && /color\.light\.accentBg/.test(e.message));
+});
+
+test("older spellings are read too: hex strings, px strings, durations in seconds", () => {
+  const file = writeTheme(theme) as any;
+  file.color.light.accent = { $value: "#0B7480" };
+  file.space.s4 = { $value: "1rem" };
+  file.motion.fast = { $value: "0.12s" };
+  const t = readTheme(file);
+  assert.equal(t.modes.light.color.accent, "#0b7480");
+  assert.equal(t.space.s4, 16);
+  assert.equal(t.motion.fast, 120);
+});

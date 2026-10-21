@@ -95,6 +95,13 @@ and 600), ship in `sdk/web/dist/fonts`, copied by `sdk/web/build.mjs` from
 (subsets of IBM's fonts, unchanged otherwise). The license travels with them
 as `dist/fonts/LICENSE`.
 
+The SwiftUI and Compose SDKs ship the same faces as TrueType: IBM Plex Sans
+Var (Roman, weight 100 to 700) from IBM's @ibm/plex-sans-variable 0.2.0, and
+IBM Plex Mono Regular and SemiBold from @ibm/plex-mono 2.5.0, converted from
+WOFF to TTF without other changes. They are in
+`sdk/swift/Sources/MorphScreen/Fonts` (with `LICENSE.txt`) and
+`sdk/android/ui/src/androidMain/res/font` (the license in `resources/font`).
+
 IBM Plex Mono is Copyright 2017 IBM Corp., under the same license.
 
 ```

@@ -11,9 +11,9 @@
    3. Columns are symmetric: the renderer picks 2, 3 or 4 equal columns from
       the child count (6 as 3x2, 8 as 4x2), and tiles in a row are equal height.
 
-   Colors, type, corners, depth and motion come from spec/tokens.json (its web
-   section, render/tokens.css, generated; the build puts the faces and tokens
-   first). No JavaScript is needed to read or use anything here: tabs switch
+   Colors, type, corners, depth and motion come from the theme,
+   spec/theme.tokens.json (render/tokens.css, generated; the build puts the
+   faces and tokens first). No JavaScript is needed to read or use anything here: tabs switch
    with radio inputs, details open, forms submit. The web SDK lays its designed
    controls (pickers, players, morphs) over the native ones and marks what it
    adds with data-ms-added. data-theme="mono" on <html> is the grayscale
@@ -54,11 +54,6 @@
   --i-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.3L12 17.1l-5.7 3.1 1.2-6.3L2.8 9.5l6.4-.8z' fill='black' stroke='none'/%3E%3C/svg%3E");
   --i-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12h10'/%3E%3C/svg%3E");
 }
-/* The same check and dot, drawn in the ink a filled accent takes (a checked box, a done step). */
-:root { --on-accent: #ffffff; --star: #e2a10b; --chev: #626877; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="mono"]) { --on-accent: #071012; --chev: #8a8f9b; } }
-:root[data-theme="dark"] { --on-accent: #071012; --chev: #8a8f9b; }
-:root[data-theme="mono"] { --star: #141414; --chev: #636363; }
 
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--page); color: var(--ink); font: var(--t-body)/var(--lh-body) var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
@@ -110,7 +105,7 @@ li.task { list-style: none; margin-left: -1.3em; padding-left: 1.75em; position:
 li.task::before { content: ""; position: absolute; left: 0; top: .28em; width: 16px; height: 16px; border: 1.5px solid var(--line-2); border-radius: 5px; background: var(--surface); }
 li.task.done { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-2); }
 li.task.done::before { background: var(--accent); border-color: var(--accent); }
-li.task.done::after { content: ""; position: absolute; left: 0; top: .28em; width: 16px; height: 16px; background: var(--on-accent); mask: var(--i-check) center / 12px no-repeat; }
+li.task.done::after { content: ""; position: absolute; left: 0; top: .28em; width: 16px; height: 16px; background: var(--accent-ink); mask: var(--i-check) center / 12px no-repeat; }
 img { max-width: 100%; height: auto; border-radius: var(--r); display: block; }
 
 /* ---------- Card and sections ---------- */
@@ -239,7 +234,7 @@ tfoot th, tfoot td { border-top: 1px solid var(--line-2); border-bottom: 0; font
 .steps > li.done:not(:last-child) { background-image: linear-gradient(var(--accent), var(--accent)); }
 .steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--surface); color: var(--ink-3); font: 600 11px/1 var(--mono); display: grid; place-items: center; }
 .steps > li.done::before { content: ""; background: var(--accent); border-color: var(--accent); }
-.steps > li.done::after { content: ""; position: absolute; left: 0; top: 1px; width: 22px; height: 22px; background: var(--on-accent); mask: var(--i-check) center / 13px no-repeat; }
+.steps > li.done::after { content: ""; position: absolute; left: 0; top: 1px; width: 22px; height: 22px; background: var(--accent-ink); mask: var(--i-check) center / 13px no-repeat; }
 .steps > li.current::before { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 .steps > li > strong { display: block; font-weight: 600; }
 .steps > li > small { display: block; color: var(--ink-3); font-size: var(--t-footnote); line-height: var(--lh-footnote); }
@@ -1119,7 +1114,7 @@ figcaption > .ms-copy { position: absolute; top: 2px; right: 6px; }
 .question label:is(.right, .wrong):has(> .ms-key)::after { display: none; }
 /* A done step's check, drawn by the SDK (the theme's own mark steps aside). */
 .steps > li[data-ms-drawn]::after { display: none; }
-.steps > li > .ms-step-check { position: absolute; left: 0; top: 1px; width: 22px; height: 22px; padding: 4px; box-sizing: border-box; fill: none; stroke: var(--on-accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.steps > li > .ms-step-check { position: absolute; left: 0; top: 1px; width: 22px; height: 22px; padding: 4px; box-sizing: border-box; fill: none; stroke: var(--accent-ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 /* A send button's mark (sending()): an arc while it works, then a check. */
 .btn > .ms-send { width: 1.1em; height: 1.1em; margin-inline-end: .4em; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 /* The stepper's box (controls.ts wraps the number in it). */

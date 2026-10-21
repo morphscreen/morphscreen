@@ -11,7 +11,8 @@ let package = Package(
     ],
     targets: [
         .binaryTarget(name: "MorphScreenCore", path: "Frameworks.nosync/MorphScreenCore.xcframework"),
-        .target(name: "MorphScreen", dependencies: ["MorphScreenCore"]),
+        // Fonts/: IBM Plex Sans (variable) and Plex Mono, SIL Open Font License 1.1.
+        .target(name: "MorphScreen", dependencies: ["MorphScreenCore"], resources: [.copy("Fonts")]),
         .testTarget(name: "MorphScreenTests", dependencies: ["MorphScreen"]),
     ]
 )

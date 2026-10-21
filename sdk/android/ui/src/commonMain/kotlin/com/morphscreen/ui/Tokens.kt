@@ -1,127 +1,107 @@
-// Generated from spec/tokens.json by `node spec/tokens.ts`: edit that file, not this one.
+// Generated from spec/theme.tokens.json by `node spec/tokens.ts`: edit that file, not this one.
 
 package com.morphscreen.ui
 
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-
-internal object Tokens {
-    class Palette(
-        val page: Long,
-        val surface: Long,
-        val tile: Long,
-        val ink: Long,
-        val ink2: Long,
-        val ink3: Long,
-        val line: Long,
-        val line2: Long,
-        val focus: Long,
-        val good: Long,
-        val goodBg: Long,
-        val warn: Long,
-        val warnBg: Long,
-        val bad: Long,
-        val badBg: Long,
-        val info: Long,
-        val infoBg: Long,
-        val series: List<Long>,
-        /** The strongest tint a heatmap cell gets, so its text stays readable. */
-        val heatMax: Float,
-    )
-
-    val light = Palette(
-        page = 0xFFFAFAF9,
+/** The default theme: IBM Plex Sans and Mono with a petrol accent. */
+internal val StandardTheme = MorphTheme(
+    fonts = Fonts(
+        sans = listOf("IBM Plex Sans", "IBM Plex Sans Fallback", "ui-sans-serif", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "system-ui", "sans-serif"),
+        mono = listOf("IBM Plex Mono", "IBM Plex Mono Fallback", "ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"),
+    ),
+    type = TypeScale(
+        body = TypeStep(Family.Sans, 15f, 24f, 400, 0f),
+        callout = TypeStep(Family.Sans, 14f, 21f, 400, 0f),
+        footnote = TypeStep(Family.Sans, 13f, 19f, 400, 0f),
+        caption = TypeStep(Family.Sans, 12f, 16f, 400, 0f),
+        headline = TypeStep(Family.Sans, 15f, 22f, 600, -0.15f),
+        title3 = TypeStep(Family.Sans, 17f, 24f, 620, -0.2f),
+        title2 = TypeStep(Family.Sans, 20f, 27f, 600, -0.3f),
+        title = TypeStep(Family.Sans, 26f, 32f, 650, -0.52f),
+        mono = TypeStep(Family.Mono, 13f, 21f, 400, 0f),
+        display = TypeStep(Family.Sans, 30f, 34f, 640, -0.75f),
+    ),
+    space = Space(4f, 8f, 12f, 16f, 24f, 32f),
+    radius = Radii(card = 8f, control = 6f, small = 4f),
+    motion = Motion(fast = 120, base = 180, slow = 280, ease = listOf(0.2f, 0f, 0f, 1f), spring = listOf(0.2f, 0.9f, 0.25f, 1f)),
+    light = MorphPalette(
+        page = 0xFFFBFBFC,
         surface = 0xFFFFFFFF,
-        tile = 0xFFF4F4F2,
-        ink = 0xFF18191B,
-        ink2 = 0xFF4A4E55,
-        ink3 = 0xFF656A71,
-        line = 0xFFE8E7E4,
-        line2 = 0xFFD5D4D0,
-        focus = 0xFF2F5BD3,
-        good = 0xFF1D7A49,
-        goodBg = 0xFFE7F3EB,
-        warn = 0xFF8A5A00,
-        warnBg = 0xFFFBF0D9,
-        bad = 0xFFB3261E,
-        badBg = 0xFFFBE8E6,
-        info = 0xFF2F5BD3,
-        infoBg = 0xFFEAF0FC,
-        series = listOf(0xFF2F5BD3, 0xFF1E9E8F, 0xFFD08A1E, 0xFFB54A7A, 0xFF6B6FD4, 0xFF7B8794, 0xFF5F8F2E, 0xFFC25A35),
-        heatMax = 0.65f,
-    )
-    val dark = Palette(
-        page = 0xFF101113,
-        surface = 0xFF16171A,
-        tile = 0xFF1C1D21,
-        ink = 0xFFECECEA,
-        ink2 = 0xFFB2B5BA,
-        ink3 = 0xFF8B8F95,
-        line = 0xFF25272B,
-        line2 = 0xFF33353A,
-        focus = 0xFF7D9CFF,
-        good = 0xFF5CC38A,
-        goodBg = 0xFF15251C,
-        warn = 0xFFE2B04A,
-        warnBg = 0xFF292113,
-        bad = 0xFFF07A70,
-        badBg = 0xFF2C1716,
-        info = 0xFF8AA6FF,
-        infoBg = 0xFF172035,
-        series = listOf(0xFF7D9CFF, 0xFF4FC7B8, 0xFFE6AC4F, 0xFFE07FAC, 0xFFA3A6F5, 0xFF9AA4AE, 0xFF9BCB68, 0xFFEC8B66),
+        tile = 0xFFF4F5F7,
+        ink = 0xFF0E1013,
+        ink2 = 0xFF4A505D,
+        ink3 = 0xFF626877,
+        line = 0xFFE6E7EB,
+        line2 = 0xFFD4D6DC,
+        focus = 0xFF0B7480,
+        accent = 0xFF0B7480,
+        accentInk = 0xFFFFFFFF,
+        accentBg = 0xFFE4F3F4,
+        good = 0xFF0C7A4D,
+        goodBg = 0xFFE5F4EC,
+        warn = 0xFF8A5500,
+        warnBg = 0xFFFDF1DC,
+        bad = 0xFFBB3328,
+        badBg = 0xFFFCEBE9,
+        info = 0xFF0B6D78,
+        infoBg = 0xFFE4F3F4,
+        star = 0xFFE2A10B,
+        series = listOf(0xFF0B7480, 0xFFD0661F, 0xFF7B5CC8, 0xFF2F6FD6, 0xFFC23F6C, 0xFF5F8F2E, 0xFFB07D0B, 0xFF6B7480),
+        rest = listOf(Shadow(0f, 1f, 2f, 0f, 0xFF0F121A, 0.05f), Shadow(0f, 1f, 1f, 0f, 0xFF0F121A, 0.03f)),
+        lifted = listOf(Shadow(0f, 10f, 24f, -10f, 0xFF0F121A, 0.18f), Shadow(0f, 2f, 4f, 0f, 0xFF0F121A, 0.05f)),
+        heatMax = 0.62f,
+    ),
+    dark = MorphPalette(
+        page = 0xFF0B0C0F,
+        surface = 0xFF121418,
+        tile = 0xFF181A1F,
+        ink = 0xFFECEEF2,
+        ink2 = 0xFFA8ADB8,
+        ink3 = 0xFF8A8F9B,
+        line = 0xFF22252C,
+        line2 = 0xFF2F333B,
+        focus = 0xFF3CBCC8,
+        accent = 0xFF3CBCC8,
+        accentInk = 0xFF071012,
+        accentBg = 0xFF0F2A2D,
+        good = 0xFF3FBF86,
+        goodBg = 0xFF0F2A1E,
+        warn = 0xFFF0B04A,
+        warnBg = 0xFF2E2311,
+        bad = 0xFFFF7A6E,
+        badBg = 0xFF33161A,
+        info = 0xFF3CBCC8,
+        infoBg = 0xFF0F2A2D,
+        star = 0xFFE2A10B,
+        series = listOf(0xFF3CBCC8, 0xFFF08A45, 0xFFA58BF0, 0xFF7AA7FF, 0xFFF07AA0, 0xFF9BCB68, 0xFFE2B04A, 0xFF9AA4AE),
+        rest = listOf(Shadow(0f, 1f, 2f, 0f, 0xFF000000, 0.4f)),
+        lifted = listOf(Shadow(0f, 12f, 28f, -12f, 0xFF000000, 0.7f), Shadow(0f, 2f, 4f, 0f, 0xFF000000, 0.4f)),
         heatMax = 0.55f,
-    )
-    val mono = Palette(
-        page = 0xFFFAFAF9,
+    ),
+    mono = MorphPalette(
+        page = 0xFFFAFAFA,
         surface = 0xFFFFFFFF,
-        tile = 0xFFF4F4F2,
-        ink = 0xFF18191B,
-        ink2 = 0xFF4A4E55,
-        ink3 = 0xFF656A71,
-        line = 0xFFE8E7E4,
-        line2 = 0xFFD5D4D0,
-        focus = 0xFF18191B,
-        good = 0xFF18191B,
-        goodBg = 0xFFECEBE8,
-        warn = 0xFF18191B,
-        warnBg = 0xFFECEBE8,
-        bad = 0xFF18191B,
-        badBg = 0xFFECEBE8,
-        info = 0xFF4A4E55,
-        infoBg = 0xFFF4F4F2,
-        series = listOf(0xFF18191B, 0xFF6B6E73, 0xFFA3A6AA, 0xFFC9CBCE, 0xFF3F4246, 0xFF8A8D91, 0xFF55585C, 0xFFB4B6B9),
+        tile = 0xFFF3F3F3,
+        ink = 0xFF141414,
+        ink2 = 0xFF4A4A4A,
+        ink3 = 0xFF636363,
+        line = 0xFFE6E6E6,
+        line2 = 0xFFD2D2D2,
+        focus = 0xFF141414,
+        accent = 0xFF141414,
+        accentInk = 0xFFFFFFFF,
+        accentBg = 0xFFECECEC,
+        good = 0xFF141414,
+        goodBg = 0xFFECECEC,
+        warn = 0xFF141414,
+        warnBg = 0xFFECECEC,
+        bad = 0xFF141414,
+        badBg = 0xFFECECEC,
+        info = 0xFF4A4A4A,
+        infoBg = 0xFFF3F3F3,
+        star = 0xFF141414,
+        series = listOf(0xFF141414, 0xFF6B6B6B, 0xFFA3A3A3, 0xFFC9C9C9, 0xFF3F3F3F, 0xFF8A8A8A, 0xFF555555, 0xFFB4B4B4),
+        rest = listOf(Shadow(0f, 1f, 2f, 0f, 0xFF0F121A, 0.05f), Shadow(0f, 1f, 1f, 0f, 0xFF0F121A, 0.03f)),
+        lifted = listOf(Shadow(0f, 10f, 24f, -10f, 0xFF0F121A, 0.18f), Shadow(0f, 2f, 4f, 0f, 0xFF0F121A, 0.05f)),
         heatMax = 0.5f,
-    )
-
-    // Spacing scale and corners.
-    val s1 = 4.dp
-    val s2 = 8.dp
-    val s3 = 12.dp
-    val s4 = 16.dp
-    val s5 = 24.dp
-    val s6 = 32.dp
-    val radius = 6.dp
-    val radiusSmall = 4.dp
-
-    /** Type: size and line height in sp. */
-    object Styles {
-        val body = TextStyle(fontSize = 15.sp, lineHeight = 23.sp)
-        val callout = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
-        val footnote = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
-        val caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
-        val headline = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-        val title3 = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
-        val title2 = TextStyle(fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
-        val title = TextStyle(fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
-        val mono = TextStyle(fontSize = 13.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace)
-    }
-
-    // Motion: durations in ms and the easing curve's control points.
-    const val FAST = 120
-    const val BASE = 180
-    const val SLOW = 280
-    val ease = floatArrayOf(0.2f, 0f, 0f, 1f)
-}
+    ),
+)

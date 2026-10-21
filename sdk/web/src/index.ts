@@ -10,6 +10,12 @@
 //
 //   const chat = connectAgent(document.querySelector("#chat"), { core, url: "/agent" });
 //   await chat.send("Plan a weekend in Lisbon");
+//
+// An app's own look, from a W3C Design Tokens file (theme.js, loaded only by
+// apps that use it):
+//
+//   import { applyTheme } from "@morphscreen/web/theme";
+//   applyTheme(await (await fetch("/brand.tokens.json")).json());
 
 export { loadCore, Core, Session, AgentCore } from "./core";
 export { createAnswer } from "./answer";
