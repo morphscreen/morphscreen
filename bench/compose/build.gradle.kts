@@ -37,3 +37,11 @@ tasks.register<JavaExec>("layoutCheck") {
     jvmArgs = application.applicationDefaultJvmArgs.toList()
     workingDir = projectDir
 }
+
+// Every component sample as a PNG, for bench/look: ./gradlew :bench:look --args="<components.json> <outdir> <width> [theme] [ids]"
+tasks.register<JavaExec>("look") {
+    mainClass.set("LookKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs = application.applicationDefaultJvmArgs.toList()
+    workingDir = projectDir
+}
