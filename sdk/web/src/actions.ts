@@ -48,8 +48,16 @@ export function serialize(form: HTMLFormElement, meta: { node: string; form: str
         if (photo?.length) fields[`${name}-photo`] = Array.from(photo);
         break;
       }
-      default:
-        if (input) fields[name] = input.value;
+      default: {
+        // Choices drawn as radios or checkboxes (TimeSlots, ToggleGroup, RatingInput and
+        // custom components): what was picked, never the first option's value.
+        const radios = wrap.querySelectorAll<HTMLInputElement>("input[type=radio]");
+        const boxes = wrap.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
+        if (radios.length) fields[name] = wrap.querySelector<HTMLInputElement>("input[type=radio]:checked")?.value ?? "";
+        else if (boxes.length > 1) fields[name] = Array.from(boxes).filter((b) => b.checked).map((b) => b.value);
+        else if (boxes.length === 1) fields[name] = boxes[0].checked;
+        else if (input) fields[name] = input.value;
+      }
     }
   }
   return { type: "submit", ...meta, fields };
