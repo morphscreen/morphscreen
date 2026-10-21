@@ -15,7 +15,17 @@ public final class FormState {
     init(node: UINode, store: ComponentStore? = nil) {
         self.node = node
         self.store = store
+        seedFields(node.children)
         load(store?[node.id])
+    }
+
+    /// The starting values the model wrote into the form's fields, as a page
+    /// sends them untouched (fields streaming in later seed themselves).
+    private func seedFields(_ nodes: [UINode]) {
+        for n in nodes where n.type != "Form" {
+            if let v = startingValue(n) { seed(fieldName(n), v) }
+            seedFields(n.children)
+        }
     }
 
     /// The reader typed: kept, and reported as the form's state.
@@ -59,6 +69,31 @@ func fieldName(_ node: UINode) -> String {
     return out
 }
 
+/// A field's value before the reader touches it, as the model wrote it (nil
+/// when it starts empty): what the web sends for an untouched field.
+func startingValue(_ n: UINode) -> FieldValue? {
+    let v = n.attr("value")?.trimmingCharacters(in: .whitespaces) ?? ""
+    switch n.type {
+    case "Input", "TextArea", "Select", "Date", "Radio", "TimeSlots", "Combobox", "Time":
+        return v.isEmpty ? nil : .text(v)
+    case "Slider":
+        let lo = Double(n.attr("min") ?? "0") ?? 0, hi = Double(n.attr("max") ?? "100") ?? 100
+        return .number(min(max(Double(v) ?? lo, lo), max(hi, lo)))
+    case "Checkboxes":
+        let l = options(v)
+        return l.isEmpty ? nil : .list(l)
+    case "ToggleGroup":
+        let l = options(v)
+        return l.isEmpty ? nil : n.flag("multiple") ? .list(l) : .text(l[0])
+    case "Switch":
+        return .bool(n.flag("value"))
+    case "RatingInput", "Stepper":
+        return Double(v).map { .number($0) }
+    default:
+        return nil
+    }
+}
+
 func options(_ v: String?) -> [String] {
     (v ?? "").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
 }
@@ -66,13 +101,24 @@ func options(_ v: String?) -> [String] {
 struct FormView: View {
     let node: UINode
     @Environment(ComponentStore.self) private var store
-    @State private var state: FormState?
+    /// One FormState for the form's life, made on its first draw: the fields
+    /// write their starting values into it as they appear, so it must be the
+    /// same one a Button submits (a state made later lost them).
+    @State private var holder = Holder()
+
+    final class Holder {
+        var state: FormState?
+    }
 
     var body: some View {
+        let state = holder.state ?? {
+            let s = FormState(node: node, store: store)
+            holder.state = s
+            return s
+        }()
         Children(nodes: node.children)
-            .environment(state ?? FormState(node: node, store: store))
-            .onAppear { if state == nil { state = FormState(node: node, store: store) } }
-            .onChange(of: store[node.id]) { state?.load(store[node.id]) }
+            .environment(state)
+            .onChange(of: store[node.id]) { state.load(store[node.id]) }
     }
 }
 
