@@ -136,6 +136,8 @@ function check(state) {
     const hs = [...list.querySelectorAll(":scope > li > details.card, :scope > details.card")].map((c) => Math.round(c.getBoundingClientRect().height)).filter((h) => h > 0);
     if (hs.length > 1 && Math.max(...hs) - Math.min(...hs) > 1) out.push(`flashcards differ in height (${Math.min(...hs)} to ${Math.max(...hs)}px)`);
   }
+  // A step's connector is a thin line; the last step has none (a done last step once filled its row).
+  for (const li of document.querySelectorAll("#app .steps > li:last-child")) if (seen(li) && getComputedStyle(li).backgroundImage !== "none") out.push(`${nm(li)} paints its whole row`);
   // A carousel's two arrows sit together.
   for (const nav of document.querySelectorAll("#app .ms-rail-nav")) {
     const [a, b] = [...nav.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
