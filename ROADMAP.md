@@ -73,8 +73,10 @@ phase M (the native redesign, 3 weeks), so roughly 8 months at full time
 | K | Business and legal | runs alongside from week 1 | now | Provider deal signed, company, billing and legal ready |
 | N | Website and waitlist | 2 | your go (agreed 2026-10-20, start held); before I | morphscreen.com live with the landing page, a live demo and a working waitlist; every number from the scoreboard |
 | O | Agent-first onboarding | 2.5 | C; ships with H4 and H6 | From a clean Next.js app, Claude Code and Codex each integrate MorphScreen with a working streamed answer, unaided, in at least 18 of 20 runs |
-| P | Ways to try and pay | 2 | G1 to G5; before I | An agent tries MorphScreen without an account inside a hard spend cap; a customer brings their own model key; a repair is billed only when it succeeds |
+| P | Ways to try and pay | 2.5 | G1 to G5; before I | An agent tries MorphScreen without an account inside a hard spend cap; a customer brings their own model key, OpenRouter's included, and an app already on OpenRouter switches by changing its base URL; a repair is billed only when it succeeds |
 | R | Evidence and AI visibility | 2, then monthly | O | A public, rerunnable comparison with OpenUI, CopilotKit and the Vercel AI SDK on the same tasks and models; a monthly report of how often assistants recommend and correctly describe MorphScreen |
+| S | Search, content and press | 2.5, then ongoing | N; S5 aimed at J | morphscreen.com ranks for the searches developers make about generative UI and assistants cite it (R3); links from relevant sites, posts in your voice and mentions in articles and newsletters, each tracked monthly against targets set in S1 |
+| T | Design token picker | 3.5 | Q11 for the web; M for SwiftUI and Compose | Point it at a website or a project and answers take that site's look: on 20 real sites, 0 layout defects and 0 contrast failures, and judges place an answer on its own site at least 80% of the time |
 | M | Native redesign (SwiftUI and Compose) | 3 | Q11, D, E | The iOS and Android SDKs look and move like the web after Q11: the same tokens and the same SVG morphs, shaped once by the core; 0 layout defects in light, dark and mono |
 | L | Every agent protocol and every surface | 10.5 | J | Answers render in MCP Apps hosts, A2UI renderers, Slack and Teams, voice agents and the OS assistants; a grammar keeps small models valid |
 
@@ -97,6 +99,7 @@ phone, and Android has never been compiled for a device.
 | M | Not started. Q11 is done (2026-10-20), so M1 to M4 can start on macOS and the desktop JVM, where all native work has run so far; M5 (phones) waits on D1 and E1 |
 | N | Not started; agreed 2026-10-20 and held until you say go. A first landing page built 2026-10-16 to 18 in a separate worktree, never committed or deployed, was deleted on 2026-10-20 at your request |
 | O, P, R | Not started; added 2026-10-21 from research on how coding agents find and choose SDKs and on the pressure open-source SDKs put on a paid gateway |
+| S, T | Not started; added 2026-10-21 at your request: search, AI answers, links, content and press (S), and a picker that takes an app's look from its website or project (T) |
 
 CI (GitHub Actions) runs the Rust tests and conformance, the web SDK in
 Chrome, the Compose SDK on the JVM and the Swift SDK on a macOS runner on
@@ -373,7 +376,7 @@ Exit: from a clean Next.js app, Claude Code and Codex each integrate
 MorphScreen with a working streamed answer, without help, in at least 18 of
 20 runs.
 
-## Phase P: ways to try and pay (2 weeks, after G1 to G5)
+## Phase P: ways to try and pay (2.5 weeks, after G1 to G5)
 
 Added 2026-10-21. With open-source SDKs a developer can pair them with any
 model through OpenRouter and write validation and retries themselves; the
@@ -393,9 +396,12 @@ be reselling tokens.
 | P4 | Where open source ends: the server package (H7) validates while streaming for free; whether it also asks the app's own model to fix the lines it flags, or that stays in the API (P3), is the line between open source and paid | Decided and written in the docs | 0.5 day | todo (decision yours) |
 | P5 | Three ways in: the agent trial, a developer account with a larger free quota, and a production project with quotas, monitoring, billing and support; moving up changes no SDK code | A trial token becomes an account and then a project with no change to the app's code | 1 day | todo |
 | P6 | Cost page: cost per 1,000 working interfaces through OpenRouter with OpenUI's SDK, through Thesys's gateway, and through MorphScreen with our tokens and with your own key, from measured tokens and repair rates (ours about 2.6k tokens all in, OpenUI about 17.4k on the same briefs) | Method and numbers published; competitor prices checked at the source on the day | 1 day | todo |
+| P7 | OpenRouter's format both ways: your own key (P2) takes an OpenRouter key with OpenRouter's model names (`anthropic/...`, `openai/...`) and passes its `models` fallback list and `provider` routing preferences through as written; and our API speaks OpenRouter's version of the OpenAI chat format, so an app that already calls OpenRouter switches by changing its base URL and keeps its key, model names and fallbacks | OpenRouter's own SDK and the OpenAI SDK pointed at our base URL work unchanged in a recorded app; fallbacks and provider preferences behave as on OpenRouter; usage and cost come back in OpenRouter's fields | 2 days | todo |
 
 Exit: an agent tries MorphScreen without an account inside a hard spend cap;
-a customer brings their own key; a repair is billed only when it succeeds.
+a customer brings their own key, OpenRouter's included, and an app already on
+OpenRouter switches by changing its base URL; a repair is billed only when it
+succeeds.
 
 ## Phase R: evidence and AI visibility (2 weeks, then monthly)
 
@@ -415,6 +421,50 @@ harness is published.
 
 Exit: a public, rerunnable comparison with OpenUI, CopilotKit and the Vercel
 AI SDK; a monthly visibility report, acted on.
+
+## Phase S: search, content and press (2.5 weeks, then ongoing)
+
+Added 2026-10-21 at your request. N puts the site up and R measures what
+assistants say; this phase earns the attention: search rankings (SEO),
+being the answer AI assistants give (GEO), links from sites developers trust,
+writing that spreads, and MorphScreen named in articles. Anything published
+under your name goes out in your voice, under your public writing rules, and
+only after you read it.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| S1 | SEO past the site's own pages (N5): research what developers search for (generative UI, an AI UI SDK, rendering model output as UI, streaming UI in React, SwiftUI or Compose, alternatives to OpenUI and CopilotKit), a page for each intent (use cases, tutorials, comparisons, docs), internal links, Core Web Vitals, and targets for S2 to S5 | 30 searches tracked monthly with our position; every page indexed and passing Core Web Vitals; targets written down | 2 days | todo |
+| S2 | GEO, being the answer AI assistants give: every question R3 asks answered directly on one page (a plain statement with the numbers, the date and the method), one product description used everywhere, FAQ and comparison pages with structured data, Markdown copies of pages, and your call on which AI crawlers robots.txt lets in (GPTBot, ClaudeBot, PerplexityBot, Google-Extended) | Every R3 question has its page; the monthly R3 report shows how often assistants name or cite MorphScreen | 2 days | todo |
+| S3 | Content on the internet: technical posts (the benchmarks, how the streaming parser works, one Rust core in the browser and on phones, generative UI in each framework), tutorials and short videos of the morphs; two a month on our blog, cross-posted to dev.to, Hashnode and Medium with the original linked as canonical, and shared where developers already talk about this | Two posts a month for three months, each with measured numbers; visits and signups per post tracked (N6) | 4 days, then ongoing | todo |
+| S4 | Backlinks, earned only: the awesome lists for generative UI, React, Rust, Swift, Android and LLM apps; the integration pages of the frameworks we adapt to (L2); MCP and skill registries (R5); developer directories (AlternativeTo, StackShare, Product Hunt); example repos and guest posts that link home; no bought links | Referring domains tracked monthly, with each link and where it came from | 2 days, then ongoing | todo |
+| S5 | Name in articles: a press kit (logo, screenshots, a one-paragraph description, the benchmark numbers, a short founder bio); pitches to the newsletters and writers who cover developer tools and AI (JavaScript Weekly, React Status, This Week in Rust, iOS Dev Weekly, Android Weekly, TLDR AI, Console.dev, The Changelog), podcast guest spots, and talks where AI app developers gather | Press kit published; every pitch and mention tracked; at least one article or newsletter feature by the launch (J) | 3 days, then ongoing | todo |
+| S6 | One monthly growth report: rankings and search traffic (S1), AI citations (R3), referring domains (S4), mentions (S5) and signups by channel (N6) | Every month from the site going live, each number tied to what was done that month | 1 day, then monthly | todo |
+
+Exit: morphscreen.com ranks for the searches developers make about
+generative UI, assistants cite it, and links, posts and mentions grow month
+on month against the targets set in S1.
+
+## Phase T: design token picker (3.5 weeks)
+
+Added 2026-10-21 at your request. An app's answers should look like the app,
+not like us: point the picker at the app's website or its project, and every
+answer takes its faces, colours, radius, spacing, depth and motion, made
+accessible and complete rather than copied rough. The web can start now; the
+SwiftUI and Compose export follows M.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| T1 | One theme format: everything an answer's look depends on (faces and type scale, colour roles in light and dark, radius, spacing, depth, motion) as a W3C Design Tokens (DTCG) file; our own tokens written in it; the web, SwiftUI and Compose SDKs take a theme in that form | Our default theme goes through the format and back unchanged on every platform; the token tests (contrast in light, dark and mono) run on any theme | 2 days | todo |
+| T2 | Picking from a website: a headless browser opens the home page and a few inner pages at phone and desktop widths, in light and dark where the site has both, and reads computed styles: body and heading faces with their sizes, weights and line heights; page, surface, text, muted text and borders; the accent from links and primary buttons; the radius of buttons, inputs and cards; shadows; the spacing rhythm; transition timing. Values are grouped into roles, not copied element by element | On 20 real sites of different styles, each picked role matches a designer's reading of the site, checked by hand, with what was found, inferred or guessed listed | 4 days | todo |
+| T3 | Picking from the project: a Tailwind config, CSS custom properties, a shadcn/ui or MUI theme, DTCG token files and Figma variables exports, read directly when the project has them, since they are what the site was built from | Each of those inputs from a real project gives the same theme as picking from the site it builds (T2), or a better one | 3 days | todo |
+| T4 | From close to right: fill what a site doesn't show (a dark palette for a light-only site, chart series and tone colours in the brand's hue family, focus and disabled states); raise contrast to WCAG AA in light, dark and mono while keeping each hue; keep radius, shadows and spacing inside our layout rules; load faces legally (the site's own font files where their license allows, otherwise the nearest open match, never a copied commercial font) | Every picked theme passes the token tests, and the layout audit finds 0 defects and 0 low-contrast answers on all 177 recorded answers | 3 days | todo |
+| T5 | Live in the page: the web SDK's `theme: "inherit"` reads the host page's own computed styles when an answer mounts, so answers match the page they sit in with no setup, and follows the page when it switches between light and dark | On the 20 sites (T2), answers inside the page match the picked theme; layout shift unchanged | 2 days | todo |
+| T6 | Review and export: `npx morphscreen theme <url or path>` and a page showing the 46 briefs in the picked theme beside screenshots of the site, every value marked taken, inferred or corrected and editable; export as CSS variables, SwiftUI and Compose tokens and a DTCG file; a `pick_theme` tool in the docs MCP server (O4) | A developer goes from a URL to a reviewed theme in their app in under 5 minutes, timed | 2 days | todo |
+| T7 | Does it look native: for each of the 20 sites, screenshots of answers in the picked theme mixed with the site's own components, shown to a vision model and at least five people who say which belong to the site | Answers placed on their own site at least 80% of the time; every miss fed back into T2 and T4 | 2 days | todo |
+
+Exit: point it at a website or a project and answers take that site's look:
+on 20 real sites, 0 layout defects and 0 contrast failures, and judges place
+an answer on its own site at least 80% of the time.
 
 ## Phase M: native redesign, SwiftUI and Compose (3 weeks, after Q11)
 
@@ -492,9 +542,12 @@ Weeks   1-2   A format freeze               K1 name, K2 company, K4 provider tal
 
 N (website and waitlist, 2 weeks) starts when you say go and has to be live
 before I; K9 (email on the domain) comes before it. O (agent onboarding, 2.5
-weeks) runs beside H and ships with H4; P (trial, your own key, repair, 2
+weeks) runs beside H and ships with H4; P (trial, your own key, repair, 2.5
 weeks) follows G1 to G5 and comes before I; R (evidence, 2 weeks) runs during
-I and then monthly. L grows to 10.5 weeks with L11 and L12.
+I and then monthly. L grows to 10.5 weeks with L11 and L12. S (search,
+content and press) starts once N is live and keeps going, with S5 aimed at
+the launch (J). T (design token picker, 3.5 weeks) can start on the web now;
+its SwiftUI and Compose export follows M.
 
 Cut line if time runs short: ship web, HTML and iOS, with Android as an early
 access preview in the same release. That still leads OpenUI on platforms.
