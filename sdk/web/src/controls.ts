@@ -150,6 +150,110 @@ function select(sel: HTMLSelectElement): Off {
   };
 }
 
+// ---------- Combobox: the answer's suggestions in a list of ours, filtered as you type ----------
+function combobox(input: HTMLInputElement): Off | void {
+  const listId = input.getAttribute("list");
+  const data = listId ? input.ownerDocument.getElementById(listId) : null;
+  if (!listId || !(data instanceof HTMLDataListElement)) return;
+  const values = [...data.options].map((o) => o.value).filter(Boolean);
+  if (!values.length) return;
+  // The browser's own list goes (it can't be styled); the input stays the field the form sends.
+  input.dataset.msList = listId;
+  input.removeAttribute("list");
+  const wrap = h("div", "ms-pick ms-combo");
+  delete wrap.dataset.msAdded;
+  wrap.dataset.msWrap = "1";
+  input.before(wrap);
+  const menu = h("div", "ms-menu");
+  menu.setAttribute("role", "listbox");
+  menu.id = id("list");
+  menu.hidden = true;
+  wrap.append(input, chevron(), menu);
+  const aria = { role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": menu.id };
+  Object.entries(aria).forEach(([k, v]) => input.setAttribute(k, v));
+  let active = -1;
+  const items = () => [...menu.querySelectorAll<HTMLElement>(".ms-opt")];
+  const move = (k: number) => {
+    const all = items();
+    if (!all.length) return;
+    active = Math.max(0, Math.min(all.length - 1, k));
+    all.forEach((x, i) => x.classList.toggle("active", i === active));
+    all[active].scrollIntoView({ block: "nearest" });
+    input.setAttribute("aria-activedescendant", all[active].id);
+  };
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    const hits = values.filter((v) => !q || v.toLowerCase().includes(q));
+    menu.replaceChildren(
+      ...hits.map((v, k) => {
+        const o = h("div", "ms-opt");
+        o.setAttribute("role", "option");
+        o.id = `${menu.id}-${k}`;
+        o.setAttribute("aria-selected", String(v === input.value));
+        // The part that matched what was typed, in bold.
+        const at = q ? v.toLowerCase().indexOf(q) : -1;
+        const word = h("span");
+        if (at >= 0) word.append(v.slice(0, at), h("b", undefined, v.slice(at, at + q.length)), v.slice(at + q.length));
+        else word.textContent = v;
+        o.append(word);
+        o.addEventListener("pointerdown", (e) => e.preventDefault());
+        o.addEventListener("click", () => {
+          setValue(input, v);
+          close();
+        });
+        return o;
+      }),
+    );
+    active = -1;
+    input.removeAttribute("aria-activedescendant");
+    return hits.length;
+  };
+  let offDismiss: Off | null = null;
+  const open = () => {
+    if (!draw()) return close();
+    if (!menu.hidden) return;
+    menu.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    wrap.dataset.open = "1";
+    pop(menu);
+    offDismiss = dismiss(wrap, close);
+  };
+  function close() {
+    menu.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    delete wrap.dataset.open;
+    offDismiss?.();
+    offDismiss = null;
+  }
+  const onInput = () => open();
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (menu.hidden) open();
+      move(e.key === "ArrowDown" ? active + 1 : active - 1);
+    } else if (e.key === "Enter" && !menu.hidden && active >= 0) {
+      e.preventDefault();
+      items()[active]?.click();
+    } else if (e.key === "Escape" || e.key === "Tab") close();
+  };
+  const onFocus = () => open();
+  input.addEventListener("input", onInput);
+  input.addEventListener("keydown", onKey);
+  input.addEventListener("focus", onFocus);
+  input.addEventListener("blur", () => setTimeout(() => !wrap.contains(document.activeElement) && close(), 0));
+  return () => {
+    close();
+    input.removeEventListener("input", onInput);
+    input.removeEventListener("keydown", onKey);
+    input.removeEventListener("focus", onFocus);
+    for (const k of Object.keys(aria)) input.removeAttribute(k);
+    input.setAttribute("list", listId);
+    delete input.dataset.msList;
+    wrap.replaceWith(input);
+  };
+}
+
 // ---------- Date: a month to pick from ----------
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -697,6 +801,7 @@ export function enhanceControls(el: HTMLElement, type: string): Off | void {
   if (type === "Carousel") add(carousel(el));
   if (type === "Code" || type === "Diff") add(copyButton(el));
   for (const s of el.querySelectorAll<HTMLSelectElement>("select:not([data-ms-added])")) add(select(s));
+  for (const i of el.querySelectorAll<HTMLInputElement>("input[list]")) add(combobox(i));
   for (const i of el.querySelectorAll<HTMLInputElement>("input[type=date]")) add(date(i));
   for (const i of el.querySelectorAll<HTMLInputElement>("input[type=time]")) add(time(i));
   for (const i of el.querySelectorAll<HTMLInputElement>(".stepper input[type=number]")) add(stepper(i));

@@ -229,7 +229,7 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
     for (const [label, knew] of [["Got it", true], ["Again", false]] as const) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = `btn ${knew ? "secondary" : "tertiary"} small`;
+      b.className = "btn secondary small";
       b.textContent = label;
       const on = () => {
         if (knew) known.add(k);
@@ -245,6 +245,40 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
       row.appendChild(b);
     }
     card.appendChild(row);
+  });
+  // Every card as tall as the tallest one turned over, so turning one moves nothing
+  // and a row stays even. Measured on copies, off to the side, once the cards have a width.
+  const fit = () => {
+    const w = cards[0]?.getBoundingClientRect().width;
+    if (!w) return;
+    const probe = document.createElement("div");
+    probe.dataset.msAdded = "1";
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = `position:absolute;left:0;top:0;width:${w}px;visibility:hidden;pointer-events:none`;
+    el.appendChild(probe);
+    let tall = 0;
+    for (const c of cards) {
+      const copy = c.cloneNode(true) as HTMLDetailsElement;
+      copy.removeAttribute("id");
+      copy.classList.remove("known");
+      copy.open = true;
+      copy.style.minHeight = "0";
+      probe.appendChild(copy);
+      tall = Math.max(tall, copy.getBoundingClientRect().height);
+    }
+    probe.remove();
+    if (tall) el.style.setProperty("--card-h", `${Math.ceil(tall)}px`);
+  };
+  fit();
+  let soon = 0;
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => (cancelAnimationFrame(soon), (soon = requestAnimationFrame(fit)))) : null;
+  const list = el.querySelector("ol");
+  if (list) ro?.observe(list);
+  document.fonts?.ready.then(fit);
+  offs.push(() => {
+    ro?.disconnect();
+    el.style.removeProperty("--card-h");
+    if (!el.getAttribute("style")) el.removeAttribute("style");
   });
   return {
     off: () => {

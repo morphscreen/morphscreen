@@ -1238,8 +1238,9 @@ impl R<'_> {
             // Value labels on the left of a vertical chart: room for the widest one.
             let widest_tick = tl.iter().map(|t| js_len(t)).max().unwrap_or(0) as f64;
             let l = if spark { 2.0 } else if horizontal { (longest * 7.0 + 12.0).clamp(w * 0.25, w * 0.5).min(180.0) } else { (widest_tick * 7.0 + 12.0).max(40.0) };
-            // Room on the right for half of the last axis number.
-            let rr = if spark { 2.0 } else if horizontal { 16.0 } else { 8.0 };
+            // Room on the right for half of the last axis number (a scatter's last point
+            // and number can sit at the very end of its axis, so it keeps a little more).
+            let rr = if spark { 2.0 } else if horizontal || ty == "scatter" { 16.0 } else { 8.0 };
             let t = if spark { 4.0 } else { 8.0 };
             let b = if spark { 4.0 } else if horizontal { 24.0 } else { 28.0 };
             let pw = w - l - rr;
@@ -1334,7 +1335,7 @@ impl R<'_> {
                     }
                     if let Some(k) = &xticks {
                         for (i, tl) in tick_fmt(k).iter().enumerate() {
-                            let half = js_len(tl) as f64 * 3.5;
+                            let half = js_len(tl) as f64 * 3.5 + 2.0;
                             let xx = xpos(k[i]);
                             svg.push_str(&format!(
                                 "<line class=\"grid\" x1=\"{0}\" x2=\"{0}\" y1=\"{1}\" y2=\"{2}\"/><text x=\"{3}\" y=\"{4}\" text-anchor=\"middle\">{5}</text>",

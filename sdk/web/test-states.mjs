@@ -121,6 +121,26 @@ function check(state) {
     if (tr.left < fr.left - 1 || tr.right > fr.right + 1) out.push("a chart tooltip leaves its chart");
   }
   if (state.startsWith("chart hover") && !document.querySelector(".chart-tip.on")) out.push("no tooltip under the pointer");
+  // A choice's key shows one thing: its letter, or the check or cross it turned into.
+  for (const l of document.querySelectorAll("#app label:has(> .ms-key)")) {
+    const b = getComputedStyle(l, "::before");
+    if (seen(l) && b.content.includes("counter") && b.color !== "rgba(0, 0, 0, 0)") out.push(`${nm(l)} shows its letter under its mark`);
+  }
+  // A marked answer in its own colour: right in the good tone, wrong in the bad, whatever was chosen.
+  const tone = (v) => { const x = document.createElement("i"); x.style.color = `var(${v})`; document.body.append(x); const c = getComputedStyle(x).color; x.remove(); return c; };
+  for (const [cls, v] of [["right", "--good-bg"], ["wrong", "--bad-bg"]])
+    for (const l of document.querySelectorAll(`#app .question label.${cls}`)) if (seen(l) && getComputedStyle(l).backgroundColor !== tone(v)) out.push(`${nm(l)} is marked ${cls} but not in its colour`);
+  // Cards in one grid share a height, turned over or not, so a row stays even.
+  for (const list of document.querySelectorAll("#app .flashcards ol")) {
+    // (A closed card is itself a closed disclosure, so it counts as shown when it has a box.)
+    const hs = [...list.querySelectorAll(":scope > li > details.card, :scope > details.card")].map((c) => Math.round(c.getBoundingClientRect().height)).filter((h) => h > 0);
+    if (hs.length > 1 && Math.max(...hs) - Math.min(...hs) > 1) out.push(`flashcards differ in height (${Math.min(...hs)} to ${Math.max(...hs)}px)`);
+  }
+  // A carousel's two arrows sit together.
+  for (const nav of document.querySelectorAll("#app .ms-rail-nav")) {
+    const [a, b] = [...nav.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
+    if (a && b && b.left - a.right > 24) out.push(`a carousel's arrows sit ${Math.round(b.left - a.right)}px apart`);
+  }
   if (document.documentElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
   return out;
 }
@@ -147,6 +167,8 @@ const states = [
   ["quiz wrong", ["interactive-quiz-question"], click("#interactive-quiz-question li.question label")],
   ["quiz done", ["interactive-quiz-question"], async (p) => { for (const q of [1, 2]) await click(`#interactive-quiz-question li.question:nth-child(${q}) label:nth-of-type(2)`)(p); }],
   ["card turned", ["interactive-flashcards"], click("#interactive-flashcards details.card > summary")],
+  ["card known", ["interactive-flashcards"], async (p) => { await click("#interactive-flashcards details.card > summary")(p); await click("#interactive-flashcards details.card[open] .card-actions button")(p); }],
+  ["combobox typed", ["inputs-combobox"], async (p) => { await p.click("#inputs-combobox input"); await p.keyboard.type("o"); await wait(250); }],
   ["poll voted", ["interactive-poll"], click("#interactive-poll .poll label")],
   ["checklist ticked", ["interactive-checklist"], click("#interactive-checklist label:nth-child(1)")],
   ["details open", ["core-details"], click("#core-details details:not([open]) > summary")],

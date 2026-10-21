@@ -70,6 +70,18 @@ const parity = async (page) => ({
       t.content.querySelectorAll("figure.map svg circle.pin").forEach((c) => c.removeAttribute("r"));
       t.content.querySelectorAll("figure.map svg text").forEach((x) => { x.removeAttribute("y"); x.removeAttribute("style"); });
       t.content.querySelectorAll("figure.map svg .route").forEach((x) => x.removeAttribute("style"));
+      // A combobox's input lists the answer's suggestions through the SDK's own menu: its
+      // datalist link comes back and the menu's ARIA goes (controls.ts combobox).
+      t.content.querySelectorAll("input[data-ms-list]").forEach((i) => {
+        i.setAttribute("list", i.dataset.msList);
+        i.removeAttribute("data-ms-list");
+        for (const k of ["role", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) i.removeAttribute(k);
+      });
+      // Flashcards share the height of the tallest card turned over, measured by the SDK.
+      t.content.querySelectorAll(".flashcards[style]").forEach((f) => {
+        f.style.removeProperty("--card-h");
+        if (!f.getAttribute("style")) f.removeAttribute("style");
+      });
       const walk = (n) => {
         for (const c of [...n.childNodes]) {
           if (c.nodeType === 3 && !c.textContent.trim()) c.remove();
