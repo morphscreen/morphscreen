@@ -41,6 +41,34 @@ for (let i = 0; i < roadmap.length; i++) {
 }
 const ids = new Set(steps.map((s) => s.id));
 
+// The launch sequence: the launch's steps in order (milestone "1. Web launch"),
+// then the stages after it, each a milestone; a step in neither is built.
+const LAUNCH = "1. Web launch";
+const BUILT = "0. Built";
+const launchOrder = new Map(); // step -> its place ("1" to "33", or "yours, before 11")
+const stageOf = new Map(); // step -> milestone title
+const stages = [[BUILT, "Steps whose done-when held before the web-first plan (2026-10-22)"], [LAUNCH, "Everything selling on the web needs, in the launch sequence's order"]];
+{
+  const expand = (list) =>
+    list.split(",").flatMap((part) => {
+      const r = part.trim().match(/^([A-Z])(\d+) to [A-Z](\d+)$/);
+      if (!r) return [part.trim()];
+      return Array.from({ length: Number(r[3]) - Number(r[2]) + 1 }, (_, k) => `${r[1]}${Number(r[2]) + k}`);
+    });
+  const at = roadmap.findIndex((l) => l.startsWith("| Order | Step |"));
+  for (let i = at + 2; roadmap[i]?.startsWith("|"); i++) {
+    const [order, id] = cells(roadmap[i]);
+    launchOrder.set(id, order);
+    stageOf.set(id, LAUNCH);
+  }
+  const st = roadmap.findIndex((l) => l.startsWith("| Stage | Steps |"));
+  for (let i = st + 2; roadmap[i]?.startsWith("|"); i++) {
+    const [name, list, what] = cells(roadmap[i]);
+    stages.push([name, what]);
+    for (const id of expand(list)) stageOf.set(id, name);
+  }
+}
+
 /** done, partial, blocked, held or todo, read from how the roadmap's status begins. */
 function state(status) {
   const s = status.toLowerCase();
@@ -64,20 +92,20 @@ const AREAS = {
   media: "Q6",
   integrations: "Q9 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12",
   agents: "O1 O2 O3 O4 O5 R2 R3 R4 R5",
-  api: "G1 G2 G3 G4 G5 G6 G10 H3 P1 P2 P3 P5 P7 U4 U5 U9 U10 U12",
+  api: "G1 G2 G3 G4 G5 G6 G10 G11 H3 P1 P2 P3 P5 P7 U4 U5 U9 U10 U12",
   security: "G7 H12 P1",
   ops: "G8",
   docs: "F8 H1 H9 H10 H11 H12 G10 O1 O5",
   packaging: "H4 H6 H7 H8 O2 O3 P4 T6",
-  beta: "I1 I2 I3 I4",
+  beta: "I1 I2 I3 I4 I5",
   launch: "J1 J2 J3 J4 J5 J6",
-  business: "K1 K2 K3 K4 K5 K7 K9 K11 K12 K13 P4 P5 P6",
+  business: "K1 K2 K3 K4 K5 K7 K9 K11 K12 K13 P4 P5 P6 G11 I5",
   legal: "H6 K6 K8 K10 U9",
   website: "J2 N1 N2 N3 N4 N5 N6 N7 O5 P6 S1 S2",
   growth: "S1 S2 S3 S4 S5 S6 R3 R5",
 };
 // Steps that wait on something only the owner can do: money, accounts, devices, people, or a go.
-const OWNER = new Set("A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7 P1 P4 R3 S2 S3 S4 S5 U2 U11".split(" "));
+const OWNER = new Set("I1 I5 A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7 P1 P4 R3 S2 S3 S4 S5 U2 U11".split(" "));
 
 const STATUS_LABELS = {
   done: ["1d7446", "The step's done-when holds"],
@@ -93,6 +121,7 @@ for (const p of phases.values()) labels.set(phaseLabel(p), ["0b7480", `${p.weeks
 for (const [k, [color, description]] of Object.entries(STATUS_LABELS)) labels.set(`status: ${k}`, [color, description]);
 for (const a of Object.keys(AREAS)) labels.set(`area: ${a}`, ["c9e4e7", ""]);
 labels.set("needs: owner", ["f9d0c4", "Waits on money, an account, a device, people or a go from the owner"]);
+labels.set("launch", ["1d7446", "Needed to sell on the web; in the launch sequence's order"]);
 
 // Issue titles, short enough to scan in a list; a step not named here gets its opening phrase.
 const TITLES = {
@@ -141,19 +170,19 @@ const TITLES = {
   Q9: "AG-UI in the SDKs",
   Q10: "Blind preference test against OpenUI and ChatGPT",
   Q11: "Visual redesign on the web with SVG morphs",
-  G1: "API endpoints: OpenAI-compatible chat completions and AG-UI streaming",
+  G1: "API endpoints: OpenAI-compatible chat completions and AG-UI streaming, on the customer's OpenRouter key",
   G2: "API server in Rust (axum) on the core",
-  G3: "Model layer: routing, retries, fallbacks, zero retention",
+  G3: "Model layer through OpenRouter: fallbacks, retries, zero retention",
   G4: "Repair loop driven by diagnostics",
-  G5: "Accounts, API keys, rate limits, quotas and metering",
+  G5: "Accounts, API keys, rate limits, quotas and metering by calls",
   G6: "Postgres for accounts and metering, no content stored",
   G7: "API security: limits, abuse controls, audit, pen test",
   G8: "Ops: monitoring, alerts, backups, status page, load test",
   G9: "Benchmark against Thesys's API with the same model",
-  H1: "Docs site",
-  H2: "Playground with a QR code to the demo apps",
+  H1: "Docs site, web first",
+  H2: "Playground on the web (native demo apps after launch)",
   H3: "Dashboard: keys, usage, billing, components, diagnostics",
-  H4: "Publish to npm, Swift Package and Maven, with an install matrix",
+  H4: "Publish @morphscreen/web to npm (Swift and Maven after launch)",
   H5: "Demo apps on the web, TestFlight and Play",
   H6: "Choose the open-source license",
   H7: "Server packages for Node and Python",
@@ -161,32 +190,33 @@ const TITLES = {
   H9: "README, SECURITY.md and support policy",
   H10: "Docs for AI coding tools (llms.txt)",
   H11: "Migration guides and a public examples repo",
-  I1: "Recruit 10 to 20 design partners",
+  I1: "Demos (Calendly, 9 PM to 12 AM IST), notes (Fathom) and design partners",
   I2: "Measure in production, diagnostics only",
-  I3: "Fix every P0 and P1 partners find",
-  I4: "Support channels for partners",
-  J1: "Release gates: every scoreboard axis ahead or tied",
+  I3: "Fix every P0 and P1 the first customers find",
+  I4: "Support channels for customers",
+  I5: "What converts: a weekly review from Fathom's notes and the funnel",
+  J1: "Release gates for the web",
   J2: "Public benchmark page",
-  J3: "Pricing and billing live, status page up",
-  J4: "API v1 and SDK 1.0 with a deprecation policy",
+  J3: "Pricing live with Razorpay; a real payment and refund",
+  J4: "API v1 and web SDK 1.0 as a public beta",
   J5: "Launch posts with demo videos",
   J6: "Open the repository",
   K1: "Name, domain, npm and GitHub orgs",
-  K2: "Company, GST and a bank account",
-  K3: "Payments: merchant of record or gateway",
-  K4: "Model provider agreement",
-  K5: "Pricing and unit economics",
-  K6: "Terms, privacy policy, DPA and store privacy labels",
-  K7: "Developer accounts and budget",
+  K2: "Company, PAN, GST and a bank account (Razorpay's KYC)",
+  K3: "Razorpay account, KYC and international cards",
+  K4: "Model provider agreement (bundled tokens, after launch)",
+  K5: "Pricing per call",
+  K6: "Terms, privacy, refunds and cancellation, DPA (Razorpay's review needs them)",
+  K7: "Calendly and Fathom now; developer accounts and budget later",
   K8: "Trademark filing",
   K9: "Email on the domain",
   K10: "Assign the IP to the company",
   K11: "Startup India (DPIIT) recognition",
   K12: "Startup credits",
   K13: "Deck and data room (only if raising)",
-  N1: "Landing page",
+  N1: "Landing page with pricing and Book a demo",
   N2: "Live demo beside OpenUI",
-  N3: "Waitlist with a real backend",
+  N3: "Sign-up straight to a first API key (no waitlist)",
   N4: "Deploy on morphscreen.com",
   N5: "SEO and comparison pages",
   N6: "Cookieless analytics",
@@ -206,6 +236,7 @@ const TITLES = {
   L8: "Voice: a spoken track beside the UI",
   L9: "Checkout through ACP and AP2",
   L10: "OS assistants: AppFunctions and App Intents",
+  G11: "Billing with Razorpay: plans by calls, checkout, webhooks, GST invoices",
   G10: "OpenAPI description of the API",
   H12: "Security and execution model page",
   L11: "OpenUI Lang in: switch renderers without changing the prompt",
@@ -216,7 +247,7 @@ const TITLES = {
   O4: "Docs MCP server with answer checking and rendering",
   O5: "When to use MorphScreen, and when not",
   P1: "Agent trial without an account, inside a hard spend cap",
-  P2: "Bring your own model key",
+  P2: "Your own OpenRouter key (other providers after launch)",
   P3: "Repair on its own: `/v1/repair`, billed on success",
   P4: "Decide where open source ends",
   P5: "Trial, developer and production tiers",
@@ -279,10 +310,18 @@ function md(text) {
     .join("");
 }
 
+/** The milestone a step belongs to: its stage in the launch sequence, or built. */
+function milestoneOf(s) {
+  const m = stageOf.get(s.id) ?? (state(s.status) === "done" ? BUILT : null);
+  if (!m) throw new Error(`${s.id} is in no stage of the launch sequence and isn't done`);
+  return m;
+}
+
 function labelsOf(s) {
   const out = [phaseLabel(s.phase), `status: ${state(s.status)}`];
   for (const [a, list] of Object.entries(AREAS)) if (list.split(" ").includes(s.id)) out.push(`area: ${a}`);
   if (OWNER.has(s.id) && state(s.status) !== "done") out.push("needs: owner");
+  if (stageOf.get(s.id) === LAUNCH) out.push("launch");
   return out;
 }
 
@@ -290,7 +329,15 @@ function body(s, numbers) {
   const related = [...new Set([s.what, s.doneWhen, s.status].join(" ").match(/\b[A-Z]\d{1,2}\b/g) ?? [])]
     .filter((r) => r !== s.id && ids.has(r) && numbers.has(r))
     .map((r) => `#${numbers.get(r)} (${r})`);
+  const order = launchOrder.get(s.id);
+  const plan = order
+    ? /^\d+$/.test(order)
+      ? `Launch order: ${order} of ${[...launchOrder.values()].filter((o) => /^\d+$/.test(o)).length} in the web launch (the pinned launch plan).`
+      : `Launch: ${order}, alongside the launch sequence (the pinned launch plan).`
+    : `Stage: ${milestoneOf(s)}.`;
   return [
+    plan,
+    "",
     `Phase ${s.phase.id}, ${md(s.phase.heading)}. ${s.phase.after === "now" ? "It runs from now" : `Starts after ${md(s.phase.after)}`}. The phase is done when: ${md(s.phase.gate)}.`,
     "",
     md(s.what),
@@ -336,6 +383,15 @@ for (const [name, [color, description]] of labels) {
     write(`label ~ ${name}`, ["-X", "PATCH", `repos/${REPO}/labels/${encodeURIComponent(name)}`], { color, description });
 }
 
+const haveMilestones = new Map(gh(["--paginate", `repos/${REPO}/milestones?state=all&per_page=100`]).map((m) => [m.title, m]));
+for (const [title, description] of stages) {
+  const m = haveMilestones.get(title);
+  if (!m) {
+    const made = write(`milestone + ${title}`, ["-X", "POST", `repos/${REPO}/milestones`], { title, description });
+    if (made) haveMilestones.set(title, made);
+  } else if ((m.description ?? "") !== description) write(`milestone ~ ${title}`, ["-X", "PATCH", `repos/${REPO}/milestones/${m.number}`], { description });
+}
+
 const issues = gh(["--paginate", `repos/${REPO}/issues?state=all&per_page=100`]).filter((i) => !i.pull_request);
 const byStep = new Map();
 for (const i of issues) {
@@ -354,11 +410,43 @@ const numbers = new Map([...byStep].map(([id, i]) => [id, i.number]));
 for (const s of steps) {
   const i = byStep.get(s.id);
   if (!i) continue;
-  const want = { title: title(s), body: body(s, numbers), labels: labelsOf(s), state: state(s.status) === "done" ? "closed" : "open" };
-  const have = { title: i.title, body: i.body ?? "", labels: (i.labels ?? []).map((l) => l.name), state: i.state };
-  const same = want.title === have.title && want.body === have.body && want.state === have.state && [...want.labels].sort().join() === [...have.labels].sort().join();
+  const want = { title: title(s), body: body(s, numbers), labels: labelsOf(s), state: state(s.status) === "done" ? "closed" : "open", milestone: haveMilestones.get(milestoneOf(s))?.number ?? null };
+  const have = { title: i.title, body: i.body ?? "", labels: (i.labels ?? []).map((l) => l.name), state: i.state, milestone: i.milestone?.number ?? null };
+  const same = want.title === have.title && want.body === have.body && want.state === have.state && want.milestone === have.milestone && [...want.labels].sort().join() === [...have.labels].sort().join();
   if (same) continue;
   write(`issue ~ #${i.number} ${s.id} (${want.state})`, ["-X", "PATCH", `repos/${REPO}/issues/${i.number}`], { ...want, ...(want.state === "closed" ? { state_reason: "completed" } : {}) });
+}
+
+// The launch plan: one pinned issue listing the web launch's steps in order, ticked as they finish.
+{
+  const TITLE = "Launch plan: the web, in order";
+  const line = (id) => {
+    const st = steps.find((x) => x.id === id);
+    const n = numbers.get(id);
+    return `- [${state(st.status) === "done" ? "x" : " "}] ${launchOrder.get(id)}. ${n ? `#${n}` : id} ${title(st).replace(/^[A-Z]\d+: /, "")}`;
+  };
+  const ordered = [...launchOrder.keys()].filter((id) => /^\d+$/.test(launchOrder.get(id)));
+  const yours = [...launchOrder.keys()].filter((id) => !/^\d+$/.test(launchOrder.get(id)));
+  const planBody = [
+    "Decided 2026-10-22: the web goes out first, ready to sell, as a public beta. Customers bring their own OpenRouter key and we charge per call; payments through Razorpay; demos booked with Calendly (9 PM to 12 AM IST) and noted with Fathom.",
+    "",
+    "The launch, in order:",
+    "",
+    ...ordered.map(line),
+    "",
+    "Yours, alongside:",
+    "",
+    ...yours.map((id) => `- [${state(steps.find((x) => x.id === id).status) === "done" ? "x" : " "}] ${numbers.get(id) ? `#${numbers.get(id)}` : id} ${title(steps.find((x) => x.id === id)).replace(/^[A-Z]\d+: /, "")} (${launchOrder.get(id).replace(/^yours, /, "")})`),
+    "",
+    "After the launch, in this order: " + stages.slice(2).map(([t]) => t).join(", ") + " (each a milestone).",
+    "",
+    "ROADMAP.md's launch sequence is the source of truth; tools/roadmap-issues.mjs keeps this issue in step with it.",
+  ].join("\n");
+  const have = issues.find((i) => i.title === TITLE);
+  if (!have) {
+    const made = write(`issue + ${TITLE}`, ["-X", "POST", `repos/${REPO}/issues`], { title: TITLE, body: planBody, labels: ["launch"] });
+    if (made && apply) execFileSync("gh", ["issue", "pin", String(made.number), "-R", REPO]);
+  } else if (have.body !== planBody) write(`issue ~ #${have.number} ${TITLE}`, ["-X", "PATCH", `repos/${REPO}/issues/${have.number}`], { body: planBody });
 }
 
 const by = (k) => steps.filter((s) => state(s.status) === k).length;
