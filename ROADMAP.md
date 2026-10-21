@@ -67,32 +67,34 @@ step's milestone and its place in the pinned launch plan.
 | 14 | G8 | Deployed on the VPS behind Caddy, monitored, backed up, load tested | 2 days |
 | 15 | C3 | The web SDK works in Safari and Firefox, not just Chrome | 1 day left |
 | 16 | Q6 | Photos and map tiles allowed at production traffic (an Openverse client, a tile provider, or maps off at launch) | 0.5 day and yours |
-| 17 | H6 | The license, before anything is published (yours to decide) | 1 day |
-| 18 | H4 | `@morphscreen/web` on npm | 2 days |
-| 19 | H9 | READMEs, SECURITY.md and a support policy | 1 day |
-| 20 | H12 | What the SDKs run and load, and what the API keeps | 0.5 day |
-| 21 | H1 | Docs for the web and the API | 3 days |
-| 22 | H2 | The playground, on the web | 3 days |
-| 23 | N1 | The landing page, with pricing and Book a demo | 3 days |
-| 24 | N2 | The live demo | 2 days |
-| 25 | N3 | Sign-up straight to a first API key | 2 days |
-| 26 | N4 | The site deployed and secured | 1 day |
-| 27 | N5 | Search basics and the comparison pages | 2 days |
-| 28 | N6 | Analytics without cookies | 0.5 day |
-| 29 | J1 | Release gates, for the web | 2 days |
-| 30 | J2 | The public benchmark page | 1 day |
-| 31 | J3 | Pricing live; a real payment and refund through Razorpay | 1 day |
-| 32 | J4 | API v1 and the web SDK 1.0, as a public beta | 1 day |
-| 33 | J5 | The launch posts | 2 days |
+| 17 | C5 | Answers drop into any app: styles scoped to the answer, variables named `--ms-*`, in a CSS layer | 2 days |
+| 18 | C6 | A test that answers and the host app leave each other's styles alone (Tailwind and shadcn/ui, Bootstrap, MUI) | 1 day |
+| 19 | H6 | The license, before anything is published (yours to decide) | 1 day |
+| 20 | H4 | `@morphscreen/web` on npm | 2 days |
+| 21 | H9 | READMEs, SECURITY.md and a support policy | 1 day |
+| 22 | H12 | What the SDKs run and load, and what the API keeps | 0.5 day |
+| 23 | H1 | Docs for the web and the API | 3 days |
+| 24 | H2 | The playground, on the web | 3 days |
+| 25 | N1 | The landing page, with pricing and Book a demo | 3 days |
+| 26 | N2 | The live demo | 2 days |
+| 27 | N3 | Sign-up straight to a first API key | 2 days |
+| 28 | N4 | The site deployed and secured | 1 day |
+| 29 | N5 | Search basics and the comparison pages | 2 days |
+| 30 | N6 | Analytics without cookies | 0.5 day |
+| 31 | J1 | Release gates, for the web | 2 days |
+| 32 | J2 | The public benchmark page | 1 day |
+| 33 | J3 | Pricing live; a real payment and refund through Razorpay | 1 day |
+| 34 | J4 | API v1 and the web SDK 1.0, as a public beta | 1 day |
+| 35 | J5 | The launch posts | 2 days |
 | yours, before 11 | K2 | Company, PAN, bank account and GST: Razorpay's KYC asks for them | weeks 1 to 3 |
 | yours, before 11 | K3 | The Razorpay account, its KYC and international cards | weeks 1 to 3 |
 | yours, before 11 | K5 | The prices per call | week 3 |
-| yours, before 23 | K6 | Terms, privacy, refunds and cancellation, contact: the site and Razorpay need them | weeks 1 to 4 |
-| yours, before 25 | K9 | Email on the domain, for sign-up and support mail | week 4 |
+| yours, before 25 | K6 | Terms, privacy, refunds and cancellation, contact: the site and Razorpay need them | weeks 1 to 4 |
+| yours, before 27 | K9 | Email on the domain, for sign-up and support mail | week 4 |
 | yours, now | K7 | Calendly and Fathom, both free | now |
 | yours, not blocking | K8 | The trademark filed in India | when you can |
 
-About 12 focused weeks of building, with your steps alongside from now.
+About 12.5 focused weeks of building, with your steps alongside from now.
 From launch day the public beta (phase I) runs: demos, notes, fixes,
 support and a weekly look at what converts.
 
@@ -125,7 +127,7 @@ A step is done when its "Done when" holds and `node bench/scoreboard.ts`
 shows no axis got worse. A prompt or catalog change needs a fresh model run
 before its numbers count. Release is gated on the scoreboard (J1).
 
-Estimates are focused working weeks: about 12 to the web launch (the
+Estimates are focused working weeks: about 12.5 to the web launch (the
 launch sequence above), with your steps alongside; after it about 25 more
 for growth, iOS and Android and the token picker, then L and U.
 
@@ -135,7 +137,7 @@ for growth, iOS and Android and the token picker, then L and U.
 |---|---|---|---|---|---|
 | A | Format freeze | 1.5 | now | Validity at or above OpenUI on the full benchmark; spec v1.0-rc | built (A2 to A4's model runs after the launch) |
 | B | Rust core | 3 | A | Streaming 5x faster than OpenUI; conformance and fuzzing clean | built (B7 finishing, launch step 1) |
-| C | Web renderer and React SDK | 2.5 | B | Ahead of OpenUI's React renderer on every browser metric | built (C3 for the launch, C4 after) |
+| C | Web renderer and React SDK | 2.5 | B | Ahead of OpenUI's React renderer on every browser metric; answers drop into any app's page | built (C3, C5 and C6 for the launch; C4 after) |
 | F | Component packs and custom components | 4, alongside C to E | A | More components than OpenUI; every pack gated | built |
 | Q | Quality and interaction | 7 | A to F | Preferred over OpenUI in blind tests; layout defects at or below OpenUI's; interactive charts, quizzes and real images on every platform; AG-UI streams render; a designed look with SVG morphs on the web (Q11) | built (Q6's last part for the launch; Q1, Q10 after) |
 | G | The API | 4 | B, Q | 99.5% for 2 weeks; under 50 ms p95 overhead | launch (G9 after) |
@@ -164,7 +166,7 @@ phone, and Android has never been compiled for a device.
 |---|---|
 | A | Done except A2 (DeepSeek, needs paid credit); A3 and A4 ran on stand-in models (Nemotron 3 Ultra and Nano), not DeepSeek V4 and Gemma |
 | B | Done except B7: each 24-hour fuzz so far found a bug (a chart's negative width, then a code block cut inside a character; both fixed with tests); a third run on the current core died with its session after 2.5 hours (0 failures); a fourth was stopped clean (0 failures) when the core changed; a fifth started 2026-10-21 at 13:26 IST and ends 24 waking hours later |
-| C | Done in Chrome; Safari untested (C3); the size target is missed (C4) |
+| C | Done in Chrome; Safari untested (C3); the size target is missed (C4); the stylesheet styles the whole page and its variable names clash with apps' own (C5, C6, added 2026-10-22) |
 | D | SwiftUI on macOS done; never built with Xcode for iOS (D1), device features never run on an iPhone (D3), benchmark macOS only (D4) |
 | E | Partial: Compose on the desktop JVM; no Android build (E1 needs the Android SDK set up), device features not compiled (E3), no phone benchmark (E4) |
 | F | Packs done on web, macOS and the desktop JVM; Android waits on E1; the all-packs gate's "none unasked" rule fails (F1) |
@@ -232,6 +234,8 @@ memory while streaming under 2x the answer's size; WASM under 100 KB brotli.
 | C2 | React SDK: `<Answer>` with streaming, custom component registry, theming through CSS tokens | Example app streams a recording and a custom component | 3 days | done: React <Answer>, custom components, CSS tokens |
 | C3 | Device on the web: MapLibre with OpenStreetMap tiles (loaded only when a Map appears), camera capture, `BarcodeDetector`, Geolocation | Each device brief works in Chrome and Safari, with fallbacks elsewhere | 3 days | partial: Chrome (MapLibre, BarcodeDetector, Geolocation); Safari not tested |
 | C4 | Browser benchmarks against OpenUI's React renderer: time to first component, layout shifts while streaming, memory, accessibility (axe), bundle size | On the scoreboard; zero axe violations; under 40 KB brotli without MapLibre | 2 days | partial: on the scoreboard (2026-10-20, after Q11: CPU 472 vs 3,988 ms, layout shift 0.004 vs 0.914, axe 0 vs 608); size target missed and further off after Q11: 29.3 KB JS, 21.2 KB CSS and a 211.1 KB WASM core (brotli), plus about 60 KB of IBM Plex for a typical English answer, against 40 KB JS and 100 KB WASM (on 2026-10-17 it was 14 KB JS and 202 KB WASM; Q11 added the controls, the morph engine and chart growth to the JS, MathML to the WASM). Splitting the pickers and players into a chunk loaded on first use would take about 9 KB off the script. It was 145 KB on 15 October; of the 57 KB since, about 26.5 KB is the Phosphor icon table (Q6: 90 KB of paths, 22.7 KB brotli, and the name aliases) and about 31 KB new code (Q3 layout rules, Q6 photos and the image rule, Q7 formulas and the interactive pack, Q8 tables). LTO and one codegen unit were already on, and wasm-opt -Oz or --converge change it by under 0.3 KB, so the way down is structural: icons out of the WASM (fetched when an answer uses one, or sent by the API), and packs as separate builds. The AG-UI client (Q9, 36 KB) ships as a second build, morphscreen-agent.wasm (238 KB), so pages without an agent don't carry it |
+| C5 | Answers drop into any app: every rule of the stylesheet scoped to the answer's container (today bare `*`, `body`, `h1` to `h6`, `p`, `a`, `code`, `table`, `input`, `select`, `img` and `details` are styled page-wide, so importing it restyles the host app), the custom properties renamed `--ms-*` (today `--accent`, `--ink`, `--line`, `--surface`, `--font`, `--r` and `--s1` sit on `:root`, and shadcn/ui's own `--accent` is overwritten), all of it in a CSS `@layer morphscreen` so an app's styles override ours without a specificity fight; the page styles a server-rendered answer needs (body background, the page column) in a small file of their own; the theme format (T1) writing the new names | No rule in morphscreen.css reaches outside the answer's container; no custom property without the `--ms-` prefix; the web tests, the state check and the layout audit unchanged on our own pages | 2 days | todo |
+| C6 | An embedding test in CI: answers streamed into pages built with Tailwind and shadcn/ui, Bootstrap and MUI, at 390 and 1280 px, light and dark | Every host element outside the answer keeps its computed styles with and without the SDK; every answer looks the same as on our own page (the state check's rules); fails on today's stylesheet | 1 day | todo |
 
 Exit: ahead of OpenUI's React renderer on every browser metric.
 
@@ -339,10 +343,10 @@ succeeds.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| H1 | Docs site, web first: getting started on the web (plain HTML, React and Next.js) and from a Node or Python backend calling the API, bringing your OpenRouter key, the component reference generated from the catalog, custom components, the API reference (G10), pricing, the public benchmark page; iOS and Android pages after the launch | Every page reviewed; the reference regenerates from the catalog; a developer follows getting started to a streamed answer | 3 days | todo |
+| H1 | Docs site, web first: getting started on the web, a copy-paste snippet each for React and Next.js, Vue and Nuxt, Svelte and SvelteKit, Angular and plain HTML (on Next.js, Nuxt, SvelteKit, Remix and Astro the SDK runs in the browser only, so each snippet shows that framework's client-only form; a page with a strict Content Security Policy needs `'wasm-unsafe-eval'`), and from a Node or Python backend calling the API, bringing your OpenRouter key, the component reference generated from the catalog, custom components, the API reference (G10), pricing, the public benchmark page; iOS and Android pages after the launch | Every page reviewed; the reference regenerates from the catalog; a developer follows getting started to a streamed answer | 3 days | todo |
 | H2 | Playground, on the web at the launch: prompt in with your OpenRouter key, live UI out, the answer's source beside it; after the launch, a QR code that opens the same answer in the iOS and Android demo apps, and designers editing answers there to teach a project's rules (U11) | Works in Chrome, Safari and Firefox at the launch; in the iOS and Android demo apps with D and E | 3 days | todo |
 | H3 | Dashboard: keys, usage, billing, catalog and custom components, diagnostics (which answers failed, what repair did; after launch also failure rates by component and prompt version, U5, and each answer's conformance report, U12) | Usable without help by a beta partner | 4 days | todo |
-| H4 | Packaging and publishing, web first: npm `@morphscreen/web` (the DOM SDK with React and theme.js), semantic versions, a changelog and a release workflow (changesets or release-please), published from CI with npm's trusted publishing, 2FA on the npm org, a beta dist-tag before 1.0; one npm publish serves npm, pnpm, Yarn and bun, and jsDelivr and unpkg mirror it. After the launch, with D and E: the Swift Package (the core as a binary XCFramework, in a public repo of its own while this one is private) and the Android AAR on Maven Central (namespace verified by a DNS record on morphscreen.com, signed) | The web package installs clean in a fresh project with npm, pnpm, Yarn (PnP and node_modules) and bun, under Vite, Next.js (App Router, server rendering) and webpack, with types; size checked in CI | 2 days | todo |
+| H4 | Packaging and publishing, web first: npm `@morphscreen/web` (the DOM SDK with React and theme.js), semantic versions, a changelog and a release workflow (changesets or release-please), published from CI with npm's trusted publishing, 2FA on the npm org, a beta dist-tag before 1.0; one npm publish serves npm, pnpm, Yarn and bun, and jsDelivr and unpkg mirror it. After the launch, with D and E: the Swift Package (the core as a binary XCFramework, in a public repo of its own while this one is private) and the Android AAR on Maven Central (namespace verified by a DNS record on morphscreen.com, signed) | The web package installs clean in a fresh project with npm, pnpm, Yarn (PnP and node_modules) and bun, under Vite, Next.js (App Router, server rendering), webpack, the Angular CLI, Nuxt and SvelteKit, the WASM core loading in each, with types; size checked in CI | 2 days | todo |
 | H5 | Demo apps: web chat, iOS on TestFlight, Android on Play internal testing | Installed by someone outside | 1 day | todo |
 | H6 | License: MIT or Apache 2.0 (Apache adds a patent grant) for the SDKs; whether the Rust core ships as source or only compiled; LICENSE in every package, third-party notices kept current (THIRD_PARTY_NOTICES.md), an SBOM per release | Chosen; every published package carries its license and notices; a license check in CI | 1 day | todo |
 | H7 | Server packages: `@morphscreen/server` for Node (the prompt, the validator, server HTML through the WASM core) and `morphscreen` on PyPI for Python agents (LangGraph, Pydantic AI, CrewAI), native wheels built with maturin | A Node and a Python backend each build the prompt, validate an answer and render its HTML, in CI | 3 days | todo |
@@ -674,7 +678,8 @@ beta. The launch sequence near the top orders every step it needs.
 ```
 Weeks   1-3   G API: server, endpoints, the customer's OpenRouter key and format, fallbacks, repair, OpenAPI
         4-5   G accounts, keys, quotas by calls, Postgres; Razorpay billing (G11)
-        6-7   H dashboard; G security; G deploy and monitoring; Safari; photos and maps for production
+        6-7   H dashboard; G security; G deploy and monitoring; Safari; photos and maps for production;
+              styles that drop into any app (C5) and the embedding test (C6)
         8-9   H license, npm package, READMEs, security page, docs, playground
        10-11  N landing page, demo, sign-up, deploy, search basics, analytics
        12     J gates, benchmark page, a real payment and refund, v1, launch posts
