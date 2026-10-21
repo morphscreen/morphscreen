@@ -33,6 +33,7 @@ before the first publish.
 | Model tokens | Bundled in our price (needs a provider agreement, K4) |
 | Name | MorphScreen (K1, 2026-10-17) |
 | Quality bar | Benchmark every step; ahead of OpenUI on every axis at release |
+| Demos and calls | Calendly to book demos; Fathom records and transcribes the calls, and its notes and analysis feed back into the product (decided 2026-10-21) |
 
 ## Done before Phase A
 
@@ -274,7 +275,7 @@ minutes on each platform, timed with two real people.
 
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
-| I1 | Recruit 10 to 20 design partners building AI apps; free credit; weekly call or written check-in; a tracker of who, what they build, their stage and the last check-in | 10 signed up | ongoing | todo |
+| I1 | Recruit 10 to 20 design partners building AI apps; free credit; weekly call or written check-in; demos booked through Calendly; calls recorded and transcribed with Fathom, with the partner's consent asked at the start, and what they say about MorphScreen (bugs, missing components, confusion, pricing) pulled from the transcripts into the tracker and the issues; a tracker of who, what they build, their stage and the last check-in | 10 signed up; every call's notes in the tracker within a day | ongoing | todo |
 | I2 | Measure in production (diagnostics only, no content): validity, repair rate, time to first component, errors per platform | Weekly numbers on the scoreboard | ongoing | todo |
 | I3 | Fix every P0 and P1 partners find | None open | ongoing | todo |
 | I4 | Support: support@ on the domain (K9), a Discord or Slack for partners, a public issue tracker (a public feedback repo while the code is private), a first-reply target | A partner reports a bug without asking how; every report answered within the target | 1 day | todo |
@@ -325,8 +326,8 @@ Exit: at least 5 partners using it every week; no P0 open for 2 weeks.
 | K3 | Payments: merchant of record (Paddle, Lemon Squeezy, Dodo Payments; they handle VAT and sales tax for about 5%) or a gateway (Stripe, Razorpay; lower fees, tax is ours); usage billing wired to metering | Real card, refund and failed payment tested | weeks 3 to 6 | todo |
 | K4 | Model provider agreement: OpenRouter's and DeepSeek's terms forbid reselling, so bundled tokens need a written deal. Contact DeepSeek, Together, Fireworks and DeepInfra: reseller or enterprise terms, price per million tokens, zero data retention, rate limits; plus a fallback provider | Signed | start week 1, the longest lead time | todo |
 | K5 | Pricing: unit economics per response (ours about 2.6k tokens all in, OpenUI about 17.4k on the same briefs); free, starter and growth plans with bundled tokens and overage; at least 60% gross margin; a per-call plan for customers who bring their own key (P2) and the cost of the free trial (P1); compare Thesys ($49 for 25K calls plus the customer's own tokens) and Tambo ($25 for 200K messages) | Price sheet decided | weeks 4 to 8 | todo |
-| K6 | Legal: terms of service, privacy policy, acceptable use, data processing agreement, sub-processor list, SLA; India's DPDP Act and GDPR (camera, location and files make this matter); App Store and Play privacy labels | Published | weeks 6 to 10 | todo |
-| K7 | Accounts and costs: Apple Developer ($99 a year), Google Play ($25 once), budget for benchmark runs and the beta's bundled tokens | Accounts open, budget set | week 2 | todo |
+| K6 | Legal: terms of service, privacy policy, acceptable use, data processing agreement, sub-processor list (Calendly and Fathom included, since they hold partners' names and call recordings), SLA; India's DPDP Act and GDPR (camera, location and files make this matter; so does recording calls); App Store and Play privacy labels | Published | weeks 6 to 10 | todo |
+| K7 | Accounts and costs: Apple Developer ($99 a year), Google Play ($25 once), Calendly and Fathom (free plans to start), budget for benchmark runs and the beta's bundled tokens | Accounts open, budget set | week 2 | todo |
 | K8 | Trademark: search for MorphScreen, then file in India (classes 9 and 42), then the US; note MammoScreen (Therapixel, medical imaging AI) as the nearest existing mark | Filed in India; US filed or decided against | before the beta (I) | todo (yours) |
 | K9 | Email on the domain: hello@ and support@, SPF, DKIM and DMARC, a sender for product mail (Resend, Postmark or SES) | Mail from the domain lands in the inbox at Gmail and Outlook; DMARC reports arrive | before N3 | todo |
 | K10 | IP assignment: once the company exists (K2), assign the code, the name and the domain from you to it | Signed | with K2 | todo |
