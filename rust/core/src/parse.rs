@@ -975,6 +975,14 @@ impl Parser {
         if b.windows(2).any(|w| w[0] == b'<' && (w[1].is_ascii_alphabetic() || w[1] == b'/')) {
             return;
         }
+        // A link or photo shows once it has closed, never as its markdown.
+        let words = match inline::unfinished_link(words) {
+            Some(p) => words[..p].trim_end(),
+            None => words,
+        };
+        if words.is_empty() {
+            return;
+        }
         self.reinlined += words.len();
         match classify(words) {
             Prov::Wait => {}

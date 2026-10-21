@@ -313,3 +313,23 @@ fn a_quote_escaped_json_style_belongs_to_the_value() {
     assert!(v.complete, "{:?}", v.errs);
     assert!(tree.contains(r#""options":"Small (10\") | Large (14\")""#), "{tree}");
 }
+
+#[test]
+fn a_link_or_photo_still_arriving_never_shows_as_markdown() {
+    let text = "We start at ![Belem Tower](https://media.example/v1/media/images/abc \"[Dale Cruse](https://flickr.com/x), CC BY 2.0\") and take [the tram](https://example.com/tram) back, then see [1] and a[0] too.\n\nNext line.\n";
+    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
+    let mut seen_tram = false;
+    for ch in text.chars() {
+        p.push(&ch.to_string());
+        let t = p.tree_json();
+        assert!(!t.contains("![") && !t.contains("](") && !t.contains("[Dale") && !t.contains("[the"), "{t}");
+        seen_tram |= t.contains("the tram");
+    }
+    assert!(seen_tram, "the link should show once it has closed, before the line ends");
+    p.finish(false);
+    assert_eq!(p.tree_json(), parse(text, usize::MAX, &[]).0);
+    // Brackets that can't be a link don't hold the rest of the line back.
+    let mut q = Parser::new(Catalog::build(&[], &[]).unwrap());
+    q.push("See [1] and a[0] and more words here");
+    assert!(q.tree_json().contains("more words"), "{}", q.tree_json());
+}

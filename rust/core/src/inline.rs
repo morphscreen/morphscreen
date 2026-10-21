@@ -432,6 +432,38 @@ fn fmt_span(fmt: &'static str, inner: Vec<Span>) -> Span {
     }
 }
 
+/// In a line still arriving, where the first link or image that hasn't closed
+/// starts (its '[', or the '!' before it). Shown before it closes, it would be
+/// its raw markdown, and a quoted title that's still open would end it at a
+/// ')' inside the title. Brackets that can't become a link don't count.
+pub fn unfinished_link(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while let Some(p) = s[i..].find('[') {
+        let at = i + p;
+        let start = if at > 0 && b[at - 1] == b'!' { at - 1 } else { at };
+        let Some(close) = s[at + 1..].find(']').map(|c| c + at + 1) else { return Some(start) };
+        match b.get(close + 1) {
+            None => return Some(start),
+            Some(b'(') => {}
+            Some(_) => {
+                i = close + 1;
+                continue;
+            }
+        }
+        if s[close + 2..].starts_with(')') {
+            i = close + 3;
+            continue;
+        }
+        match link_at(s, at, s.len()) {
+            // An odd number of quotes: the title hasn't closed.
+            Some((_, _, _, end)) if s[close + 2..end].replace("\\\"", "").matches('"').count() % 2 == 0 => i = end,
+            _ => return Some(start),
+        }
+    }
+    None
+}
+
 /// `[label](url "title")` at `i` (which holds '['): (label, url, title, end).
 fn link_at(s: &str, i: usize, to: usize) -> Option<(&str, String, Option<String>, usize)> {
     let close = s[i + 1..to].find(']')? + i + 1;
