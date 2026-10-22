@@ -106,7 +106,12 @@ for (const a of answers) {
 
 await browser.close();
 server.close();
+// msapi logs a run after its last event, so read its output to the end first.
+const exited = new Promise((r) => child.on("close", r));
 child.kill("SIGTERM");
+const late = setTimeout(() => child.kill("SIGKILL"), 5000);
+await exited;
+clearTimeout(late);
 const runs = log.filter((l) => / run replay /.test(l));
 if (runs.length !== answers.length) failures.push(`msapi logged ${runs.length} runs for ${answers.length} answers`);
 if (failures.length) {
