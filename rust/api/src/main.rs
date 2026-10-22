@@ -5,9 +5,12 @@
 //! --origin is where apps and readers reach the API (https://api.morphscreen.com);
 //! photo and tile URLs in answers point there. --replay serves the recorded
 //! answers in DIR (a bench/raw folder) as models named replay/<folder>/<answer>.
-//! The media routes take msmedia's settings (MORPHSCREEN_MEDIA_KEY and the
-//! rest); MORPHSCREEN_TRUST_PROXY=1 behind Caddy.
+//! Models run through OpenRouter on each caller's own key
+//! (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1 by default). The
+//! media routes take msmedia's settings (MORPHSCREEN_MEDIA_KEY and the rest);
+//! MORPHSCREEN_TRUST_PROXY=1 behind Caddy.
 
+use morphscreen_api::openrouter::OpenRouter;
 use morphscreen_api::replay::{Pace, Replay};
 use morphscreen_api::{app, listen, Api};
 use morphscreen_media::{serve, Media};
@@ -75,6 +78,7 @@ async fn main() {
     });
     let mut api = Api::new(replay);
     api.media_origin = media.is_some().then(|| origin.clone());
+    api.openrouter = Some(OpenRouter::new(&std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into())));
     let router = app(Arc::new(api), media);
     let l = listen(&addr).await.expect("bind");
     eprintln!("api on {origin}");

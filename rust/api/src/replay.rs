@@ -120,7 +120,7 @@ impl Replay {
             Pace::Recorded => (Duration::from_secs_f64((ms - streaming) / 1000.0), Duration::from_secs_f64(streaming / pieces / 1000.0)),
             Pace::None => (Duration::ZERO, Duration::ZERO),
         };
-        let usage = Usage { prompt: r.prompt_tokens, completion: r.tokens };
+        let usage = Usage { prompt: r.prompt_tokens, completion: r.tokens, cost: None };
         Some(Playback { text: r.text.clone(), at: 0, first, gap, due: None, truncated: r.truncated, usage })
     }
 }

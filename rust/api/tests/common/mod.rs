@@ -20,11 +20,16 @@ pub fn every_folder() -> Vec<PathBuf> {
 
 /// The server on a free port, quiet, with the media origin set if given.
 pub async fn start(replay: Option<Replay>, media_origin: Option<&str>) -> String {
+    let mut api = Api::new(replay);
+    api.media_origin = media_origin.map(String::from);
+    serve(api).await
+}
+
+/// This server on a free port, quiet.
+pub async fn serve(mut api: Api) -> String {
     let l = listen("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", axum::serve::Listener::local_addr(&l).unwrap());
-    let mut api = Api::new(replay);
     api.log = false;
-    api.media_origin = media_origin.map(String::from);
     let router = app(Arc::new(api), None);
     tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
     at

@@ -1,13 +1,16 @@
-//! Where an answer's text comes from: a recorded answer for now, the
-//! customer's model through OpenRouter next (roadmap P2).
+//! Where an answer's text comes from: the customer's model through
+//! OpenRouter on the customer's key, or a recorded answer (`replay/...`, when
+//! the server was started with recordings).
 
 use crate::model::Call;
+use crate::openrouter;
 use crate::replay::Playback;
 use crate::{quote, Api, Failure};
 use axum::http::StatusCode;
 
 pub enum Source {
     Replay(Playback),
+    OpenRouter(openrouter::Stream),
 }
 
 /// The next thing a source has to say.
@@ -19,22 +22,27 @@ pub enum Piece {
     Failed { message: String, code: &'static str },
 }
 
-/// Tokens the model read and wrote, as the provider counted them.
+/// Tokens the model read and wrote, and what OpenRouter charged the
+/// customer's account for them, as the provider counted them.
 #[derive(Clone, Copy)]
 pub struct Usage {
     pub prompt: u64,
     pub completion: u64,
+    pub cost: Option<f64>,
 }
 
 impl Source {
-    /// The model a call asks for.
-    pub fn open(api: &Api, call: &Call) -> Result<Source, Failure> {
-        if let (Some(name), Some(replay)) = (call.model.strip_prefix("replay/"), &api.replay) {
-            if let Some(p) = replay.play(name) {
-                return Ok(Source::Replay(p));
-            }
+    /// The model a call asks for, on the customer's OpenRouter key.
+    pub async fn open(api: &Api, call: &Call, key: Option<&str>) -> Result<Source, Failure> {
+        let missing = || Failure::new(StatusCode::NOT_FOUND, "model_not_found", format!("no model named {}", quote(&call.model)));
+        if let Some(name) = call.model.strip_prefix("replay/") {
+            return api.replay.as_ref().and_then(|r| r.play(name)).map(Source::Replay).ok_or_else(missing);
         }
-        Err(Failure::new(StatusCode::NOT_FOUND, "model_not_found", format!("no model named {}", quote(&call.model))))
+        let Some(or) = &api.openrouter else { return Err(missing()) };
+        let Some(key) = key else {
+            return Err(Failure::new(StatusCode::UNAUTHORIZED, "openrouter_key_required", "send your OpenRouter key as the Authorization header: Bearer sk-or-..."));
+        };
+        Ok(Source::OpenRouter(or.open(call, key).await?))
     }
 
     /// Waits for the next piece. Dropping the future part way loses nothing,
@@ -45,6 +53,7 @@ impl Source {
                 Some(t) => Piece::Text(t),
                 None => Piece::End { truncated: p.truncated },
             },
+            Source::OpenRouter(s) => s.next().await,
         }
     }
 
@@ -52,6 +61,7 @@ impl Source {
     pub fn usage(&self) -> Option<Usage> {
         match self {
             Source::Replay(p) => p.usage(),
+            Source::OpenRouter(s) => s.usage(),
         }
     }
 
@@ -59,6 +69,7 @@ impl Source {
     pub fn kind(&self) -> &'static str {
         match self {
             Source::Replay(_) => "replay",
+            Source::OpenRouter(_) => "openrouter",
         }
     }
 }

@@ -18,13 +18,14 @@ use crate::source::Source;
 use crate::{new_id, Api, Failure, RequestId};
 use axum::body::Bytes;
 use axum::extract::{Extension, State};
+use axum::http::HeaderMap;
 use axum::response::Response;
 use morphscreen_core::agui::emit::Emitter;
 use morphscreen_core::Parser;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, body: Bytes) -> Result<Response, Failure> {
+pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Bytes) -> Result<Response, Failure> {
     let input: Value = serde_json::from_slice(&body).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
     let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is AG-UI's RunAgentInput, a JSON object")) };
     let id = |k: &str| match o.get(k) {
@@ -39,6 +40,9 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
         Some(Value::Array(m)) => m.clone(),
         _ => return Err(Failure::bad("invalid_input", "messages is a list")),
     };
+    if o.get("tools").and_then(Value::as_array).is_some_and(|t| !t.is_empty()) {
+        return Err(Failure::bad("unsupported_parameter", "tools aren't supported yet: an answer here is UI, written in one go"));
+    }
     let props = o.get("forwardedProps").and_then(Value::as_object);
     let model = match props.and_then(|p| p.get("model")) {
         Some(Value::String(m)) if !m.is_empty() => m.clone(),
@@ -47,7 +51,7 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     let opts = Options::read(props, "forwardedProps", &["agui", "ops"])?;
     let kit = api.kit(&opts)?;
     let call = Call::agui(&model, &kit.prompt, &messages)?;
-    let source = Source::open(&api, &call)?;
+    let source = Source::open(&api, &call, crate::bearer(&headers).as_deref()).await?;
     let core = Parser::shared(kit.cat.clone());
     let run_log = Run { req, endpoint: "ui", model, log: api.log };
     Ok(match opts.output {

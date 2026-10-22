@@ -11,9 +11,10 @@
 //! Each takes the same options (options.rs): the packs, the app's own
 //! components, where pictures may load from, and what comes back.
 //!
-//! The only models so far are recorded answers (`msapi serve --replay DIR`),
-//! played at the pace they were written; the customer's own OpenRouter key
-//! comes next (roadmap P2).
+//! Models run on the customer's own OpenRouter key, sent with each request as
+//! `Authorization: Bearer sk-or-...` and never kept (openrouter.rs). Our own
+//! API key will ride in `X-MorphScreen-Key` (roadmap G5). Recorded answers
+//! play as models too (`msapi serve --replay DIR`), for tests and demos.
 //!
 //! Nothing a reader or a model wrote is logged or kept. A request's log line
 //! has its id, route, status and time; a run's adds the model, the answer's
@@ -21,6 +22,7 @@
 
 pub mod chat;
 pub mod model;
+pub mod openrouter;
 pub mod options;
 pub mod pipeline;
 pub mod render;
@@ -46,6 +48,7 @@ pub const MAX_BODY: usize = 1 << 20;
 
 pub struct Api {
     pub replay: Option<replay::Replay>,
+    pub openrouter: Option<openrouter::OpenRouter>,
     /// Where our media routes are reached (the --origin), when they are mounted:
     /// the HTML's photos may load from there.
     pub media_origin: Option<String>,
@@ -66,7 +69,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, media_origin: None, log: true, kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media_origin: None, log: true, kits: Mutex::new(HashMap::new()) }
     }
 
     /// The core plus the packs and the app's own components the options name.
@@ -164,11 +167,13 @@ pub struct Failure {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: String,
+    /// Sent on as Retry-After (a rate limit upstream).
+    pub retry_after: Option<String>,
 }
 
 impl Failure {
     pub fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Failure {
-        Failure { status, code, message: message.into() }
+        Failure { status, code, message: message.into(), retry_after: None }
     }
 
     pub fn bad(code: &'static str, message: impl Into<String>) -> Failure {
@@ -180,8 +185,19 @@ impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let kind = if self.status.is_server_error() { "server_error" } else { "invalid_request_error" };
         let body = serde_json::json!({ "error": { "message": self.message, "type": kind, "code": self.code } });
-        (self.status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+        let mut res = (self.status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response();
+        if let Some(v) = self.retry_after.and_then(|r| HeaderValue::from_str(&r).ok()) {
+            res.headers_mut().insert(header::RETRY_AFTER, v);
+        }
+        res
     }
+}
+
+/// The customer's OpenRouter key, from `Authorization: Bearer ...`.
+pub fn bearer(h: &axum::http::HeaderMap) -> Option<String> {
+    let v = h.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let k = v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer "))?.trim();
+    (!k.is_empty()).then(|| k.to_string())
 }
 
 /// What a caller wrote, quoted back in an error at a bounded length.

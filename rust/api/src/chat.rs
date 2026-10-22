@@ -20,7 +20,7 @@ use crate::source::Source;
 use crate::{new_id, Api, Failure, RequestId};
 use axum::body::Bytes;
 use axum::extract::{Extension, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use morphscreen_core::{html, Parser};
@@ -31,7 +31,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Fields that are ours to read; every other one goes to the model.
 const OURS: &[&str] = &["model", "messages", "stream", "stream_options", "morphscreen"];
 
-pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, body: Bytes) -> Result<Response, Failure> {
+pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Bytes) -> Result<Response, Failure> {
     let input: Value = serde_json::from_slice(&body).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
     let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is a JSON object")) };
     let model = match o.get("model") {
@@ -58,10 +58,13 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     if stream && opts.output == "html" {
         return Err(Failure::bad("invalid_options", "morphscreen.output \"html\" comes whole: set stream to false"));
     }
+    if ["tools", "functions"].iter().any(|k| o.get(*k).is_some_and(|t| !t.is_null() && t.as_array().is_none_or(|a| !a.is_empty()))) {
+        return Err(Failure::bad("unsupported_parameter", "tools aren't supported yet: an answer here is UI, written in one go"));
+    }
     let params: Map<String, Value> = o.into_iter().filter(|(k, _)| !OURS.contains(&k.as_str())).collect();
     let kit = api.kit(&opts)?;
     let call = Call::chat(&model, &kit.prompt, &messages, params)?;
-    let source = Source::open(&api, &call)?;
+    let source = Source::open(&api, &call, crate::bearer(&headers).as_deref()).await?;
     let mut core = Parser::shared(kit.cat.clone());
     core.allow_images(api.media_origin.as_deref(), &opts.image_hosts.iter().map(String::as_str).collect::<Vec<_>>());
     let run = Run { req, endpoint: "chat", model: model.clone(), log: api.log };
@@ -84,9 +87,17 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
         "morphscreen": pipeline::verdict(&core, whole.end.truncated),
     });
     if let Some(u) = whole.end.usage {
-        out["usage"] = json!({ "prompt_tokens": u.prompt, "completion_tokens": u.completion, "total_tokens": u.prompt + u.completion });
+        out["usage"] = usage(u);
     }
     Ok(Json(out).into_response())
+}
+
+fn usage(u: crate::source::Usage) -> Value {
+    let mut v = json!({ "prompt_tokens": u.prompt, "completion_tokens": u.completion, "total_tokens": u.prompt + u.completion });
+    if let Some(c) = u.cost {
+        v["cost"] = json!(c);
+    }
+    v
 }
 
 fn finish(end: &End) -> &'static str {
@@ -127,7 +138,7 @@ impl Encoder for Chunks {
     fn end(&mut self, core: &Parser, end: &End, _ops: &str) -> String {
         let mut out = self.chunk(json!([{ "index": 0, "delta": {}, "finish_reason": finish(end) }]), Some(("morphscreen", pipeline::verdict(core, end.truncated))));
         if let (true, Some(u)) = (self.usage_chunk, end.usage) {
-            out.push_str(&self.chunk(json!([]), Some(("usage", json!({ "prompt_tokens": u.prompt, "completion_tokens": u.completion, "total_tokens": u.prompt + u.completion })))));
+            out.push_str(&self.chunk(json!([]), Some(("usage", usage(u)))));
         }
         out.push_str("data: [DONE]\n\n");
         out

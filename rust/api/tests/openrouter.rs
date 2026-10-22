@@ -1,0 +1,288 @@
+//! The customer's own key (roadmap P2), against a stand-in for OpenRouter on
+//! this machine that answers the way OpenRouter does: SSE with keep-alive
+//! comments, usage and cost in the last chunk, errors as statuses before the
+//! stream and as an `error` chunk inside it. Every error it sends repeats the
+//! key, so the tests can check the key never comes back out.
+
+mod common;
+
+use axum::body::{Body, Bytes};
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::Router;
+use common::{events, raw, serve};
+use futures::StreamExt;
+use morphscreen_api::openrouter::OpenRouter;
+use morphscreen_api::Api;
+use morphscreen_core::agui::Client;
+use morphscreen_core::{prompt, Catalog};
+use serde_json::{json, Value};
+use std::convert::Infallible;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+const GOOD: &str = "sk-or-v1-good000000000000000000";
+const BROKE: &str = "sk-or-v1-broke00000000000000000";
+const BUSY: &str = "sk-or-v1-busy000000000000000000";
+const WRONG: &str = "sk-or-v1-wrong00000000000000000";
+
+fn answer() -> String {
+    std::fs::read_to_string(raw().join("nemotron-v03/ours__b1-uptime__r1.txt")).unwrap()
+}
+
+/// What the stand-in was sent: the Authorization header and the body.
+type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+
+fn chunk(delta: &str, finish: Option<&str>) -> String {
+    format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [{ "index": 0, "delta": { "content": delta }, "finish_reason": finish }] }))
+}
+
+async fn openrouter(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -> Response {
+    let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    seen.lock().unwrap().push((auth.clone(), body.clone()));
+    let key = auth.strip_prefix("Bearer ").unwrap_or("");
+    let error = |status: u16, message: String| (StatusCode::from_u16(status).unwrap(), axum::Json(json!({ "error": { "code": status, "message": message } }))).into_response();
+    match key {
+        GOOD => {}
+        BROKE => return error(402, format!("Insufficient credits on {key}")),
+        BUSY => return ([("retry-after", "7")], error(429, "Rate limit exceeded".into())).into_response(),
+        _ => return error(401, format!("No user found for key {key}")),
+    }
+    let text = answer();
+    let pieces: Vec<String> = common::pieces(&text).into_iter().map(String::from).collect();
+    let usage = format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": { "prompt_tokens": 1180, "completion_tokens": 240, "total_tokens": 1420, "cost": 0.0012 } }));
+    let mut events: Vec<String> = vec![": OPENROUTER PROCESSING\n\n".into()];
+    let stall = match body["model"].as_str().unwrap_or("") {
+        "mock/ok" => {
+            events.extend(pieces.iter().map(|p| chunk(p, None)));
+            events.push(chunk("", Some("stop")));
+            events.push(usage);
+            events.push("data: [DONE]\n\n".into());
+            false
+        }
+        "mock/length" => {
+            events.extend(pieces[..3].iter().map(|p| chunk(p, None)));
+            events.push(chunk("", Some("length")));
+            events.push("data: [DONE]\n\n".into());
+            false
+        }
+        "mock/midfail" => {
+            events.extend(pieces[..3].iter().map(|p| chunk(p, None)));
+            events.push(format!("data: {}\n\n", json!({ "error": { "code": "server_error", "message": format!("Provider crashed serving {key}") }, "choices": [{ "index": 0, "delta": { "content": "" }, "finish_reason": "error" }] })));
+            false
+        }
+        "mock/cut" => {
+            events.extend(pieces[..3].iter().map(|p| chunk(p, None)));
+            false
+        }
+        "mock/stall" => {
+            events.extend(pieces[..3].iter().map(|p| chunk(p, None)));
+            true
+        }
+        "mock/down" => return error(502, "Provider returned error".into()),
+        m => return error(400, format!("{m} is not a valid model ID")),
+    };
+    // Each event in two writes cut at its middle byte, through a character
+    // at times, as a network may deliver them.
+    let bytes: Vec<Result<Bytes, Infallible>> = events
+        .into_iter()
+        .flat_map(|e| {
+            let b = Bytes::from(e);
+            let half = b.len() / 2;
+            [Ok(b.slice(..half)), Ok(b.slice(half..))]
+        })
+        .collect();
+    let s = futures::stream::iter(bytes);
+    let body = if stall { Body::from_stream(s.chain(futures::stream::pending())) } else { Body::from_stream(s) };
+    ([("content-type", "text/event-stream")], body).into_response()
+}
+
+/// The stand-in on a free port: where it is, and what it was sent.
+async fn stand_in() -> (String, Seen) {
+    let seen: Seen = Arc::default();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}/api/v1", l.local_addr().unwrap());
+    let router = Router::new().route("/api/v1/chat/completions", post(openrouter)).with_state(seen.clone());
+    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
+    (at, seen)
+}
+
+async fn ours(base: &str) -> String {
+    let mut api = Api::new(None);
+    let mut or = OpenRouter::new(base);
+    or.idle = Duration::from_secs(1);
+    api.openrouter = Some(or);
+    serve(api).await
+}
+
+async fn call(at: &str, path: &str, key: Option<&str>, body: Value) -> (u16, HeaderMap, String) {
+    let mut r = reqwest::Client::new().post(format!("{at}{path}")).body(body.to_string());
+    if let Some(k) = key {
+        r = r.header("authorization", format!("Bearer {k}"));
+    }
+    let res = r.send().await.unwrap();
+    let (status, headers) = (res.status().as_u16(), res.headers().clone());
+    (status, headers, res.text().await.unwrap())
+}
+
+fn chat(model: &str, stream: bool) -> Value {
+    json!({
+        "model": model, "stream": stream,
+        "messages": [{ "role": "user", "content": "How's uptime this month?" }],
+        "temperature": 0.2, "models": ["a/one", "b/two"], "provider": { "order": ["x"] },
+        "morphscreen": { "packs": [] },
+    })
+}
+
+#[tokio::test]
+async fn a_chat_completion_runs_on_the_customers_key() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    let (status, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/ok", false)).await;
+    assert_eq!(status, 200, "{out}");
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(r["choices"][0]["message"]["content"], answer());
+    assert_eq!(r["usage"], json!({ "prompt_tokens": 1180, "completion_tokens": 240, "total_tokens": 1420, "cost": 0.0012 }));
+    assert_eq!(r["morphscreen"]["valid"], true);
+    let (auth, sent) = seen.lock().unwrap()[0].clone();
+    assert_eq!(auth, format!("Bearer {GOOD}"));
+    assert_eq!(sent["model"], "mock/ok");
+    assert_eq!(sent["stream"], true, "we always stream from the model");
+    assert_eq!(sent["usage"], json!({ "include": true }));
+    assert_eq!(sent["messages"][0], json!({ "role": "system", "content": prompt::system_prompt(&Catalog::core()) }));
+    assert_eq!(sent["messages"][1], json!({ "role": "user", "content": "How's uptime this month?" }));
+    assert_eq!((&sent["temperature"], &sent["models"], &sent["provider"]), (&json!(0.2), &json!(["a/one", "b/two"]), &json!({ "order": ["x"] })), "the app's own fields go through as written");
+    assert!(sent.get("morphscreen").is_none() && sent.get("stream_options").is_none(), "our own fields stay with us");
+}
+
+#[tokio::test]
+async fn it_streams_as_chunks_and_as_agui() {
+    let (base, _) = stand_in().await;
+    let at = ours(&base).await;
+    let (status, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/ok", true)).await;
+    assert_eq!(status, 200);
+    let ev = events(&out);
+    assert_eq!(ev.last().unwrap().1, "[DONE]");
+    let text: String = ev[..ev.len() - 1].iter().filter_map(|e| serde_json::from_str::<Value>(&e.1).ok()).filter_map(|c| c["choices"][0]["delta"]["content"].as_str().map(String::from)).collect();
+    assert_eq!(text, answer());
+    let run = json!({ "threadId": "t", "runId": "r", "messages": [{ "id": "u1", "role": "user", "content": "How's uptime?" }], "forwardedProps": { "model": "mock/ok" } });
+    let (status, _, out) = call(&at, "/v1/ui", Some(GOOD), run).await;
+    assert_eq!(status, 200);
+    let mut c = Client::new();
+    c.feed(out.as_bytes());
+    c.close();
+    assert!(c.take().contains("\"outcome\":\"success\""));
+    assert_eq!(c.messages().iter().find(|m| m.get("role").and_then(|r| r.as_str()) == Some("assistant")).and_then(|m| m.get("content")).and_then(|t| t.as_str()), Some(answer().as_str()));
+}
+
+#[tokio::test]
+async fn openrouters_refusals_come_back_as_statuses_without_the_key() {
+    let (base, _) = stand_in().await;
+    let at = ours(&base).await;
+    let cases = [
+        ("no key", None, "mock/ok", 401, "openrouter_key_required"),
+        ("a key OpenRouter doesn't know", Some(WRONG), "mock/ok", 401, "openrouter_key_invalid"),
+        ("an account out of credit", Some(BROKE), "mock/ok", 402, "openrouter_out_of_credit"),
+        ("a rate-limited key", Some(BUSY), "mock/ok", 429, "openrouter_rate_limited"),
+        ("a model that isn't there", Some(GOOD), "mock/nothing", 400, "model_request_invalid"),
+        ("a provider that's down", Some(GOOD), "mock/down", 502, "model_unavailable"),
+    ];
+    for (what, key, model, status, code) in cases {
+        for path in ["/v1/chat/completions", "/v1/ui"] {
+            let body = if path == "/v1/ui" { json!({ "messages": [], "forwardedProps": { "model": model } }) } else { chat(model, true) };
+            let (s, headers, out) = call(&at, path, key, body).await;
+            assert_eq!(s, status, "{what} on {path}: {out}");
+            assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["error"]["code"], code, "{what} on {path}");
+            assert!(!out.contains("sk-or-v1-"), "{what} on {path}: the key came back: {out}");
+            if status == 429 {
+                assert_eq!(headers["retry-after"], "7", "{what}: OpenRouter's Retry-After is passed on");
+            }
+        }
+    }
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(WRONG), chat("mock/ok", false)).await;
+    assert!(out.contains("[your key]"), "{out}");
+    let nowhere = ours("http://127.0.0.1:1/api/v1").await;
+    let (s, _, out) = call(&nowhere, "/v1/chat/completions", Some(GOOD), chat("mock/ok", false)).await;
+    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["error"]["code"].clone()), (502, json!("model_unavailable")));
+}
+
+#[tokio::test]
+async fn a_model_that_fails_part_way_says_so_in_the_stream() {
+    let (base, _) = stand_in().await;
+    let at = ours(&base).await;
+    for (model, code) in [("mock/midfail", "model_error"), ("mock/cut", "model_stream_ended"), ("mock/stall", "model_timeout")] {
+        let t0 = std::time::Instant::now();
+        let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat(model, true)).await;
+        assert_eq!(s, 200, "{model}: the stream had started");
+        let ev = events(&out);
+        assert_eq!(ev.last().unwrap().1, "[DONE]", "{model}");
+        let err: Value = serde_json::from_str(&ev[ev.len() - 2].1).unwrap();
+        assert_eq!((&err["error"]["code"], &err["choices"][0]["finish_reason"]), (&json!(code), &json!("error")), "{model}: {out}");
+        assert!(!out.contains("sk-or-v1-"), "{model}: the key came back");
+        let (_, _, ag) = call(&at, "/v1/ui", Some(GOOD), json!({ "messages": [], "forwardedProps": { "model": model } })).await;
+        let last: Value = serde_json::from_str(&events(&ag).last().unwrap().1).unwrap();
+        assert_eq!((&last["type"], &last["code"]), (&json!("RUN_ERROR"), &json!(code)), "{model}");
+        let (s, _, whole) = call(&at, "/v1/chat/completions", Some(GOOD), chat(model, false)).await;
+        assert_eq!((s, serde_json::from_str::<Value>(&whole).unwrap()["error"]["code"].clone()), (502, json!(code)), "{model}");
+        if model == "mock/stall" {
+            assert!(t0.elapsed() < Duration::from_secs(8), "a silent model fails after its deadline, {:?}", t0.elapsed());
+        }
+    }
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/length", false)).await;
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((&r["choices"][0]["finish_reason"], &r["morphscreen"]["truncated"]), (&json!("length"), &json!(true)));
+}
+
+#[tokio::test]
+async fn tools_are_turned_down_until_they_work() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    let mut body = chat("mock/ok", false);
+    body["tools"] = json!([{ "type": "function", "function": { "name": "f" } }]);
+    let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), body).await;
+    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["error"]["code"].clone()), (400, json!("unsupported_parameter")));
+    let run = json!({ "messages": [], "tools": [{ "name": "f", "description": "x" }], "forwardedProps": { "model": "mock/ok" } });
+    let (s, _, _) = call(&at, "/v1/ui", Some(GOOD), run).await;
+    assert_eq!(s, 400);
+    assert!(seen.lock().unwrap().is_empty(), "nothing reached the model");
+}
+
+/// The real server, its log read: the key is in no line of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_key_never_reaches_the_log() {
+    let (base, _) = stand_in().await;
+    let port = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let child = tokio::process::Command::new(env!("CARGO_BIN_EXE_msapi"))
+        .args(["serve", "--addr", &format!("127.0.0.1:{port}"), "--no-media"])
+        .env("MORPHSCREEN_OPENROUTER_URL", &base)
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let at = format!("http://127.0.0.1:{port}");
+    for _ in 0..100 {
+        if reqwest::get(format!("{at}/v1/health")).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let mut bodies = String::new();
+    for (key, model, stream) in [(GOOD, "mock/ok", true), (GOOD, "mock/ok", false), (WRONG, "mock/ok", false), (BROKE, "mock/ok", true), (GOOD, "mock/midfail", true), (GOOD, "mock/midfail", false)] {
+        bodies.push_str(&call(&at, "/v1/chat/completions", Some(key), chat(model, stream)).await.2);
+    }
+    terminate(child.id().unwrap());
+    let out = child.wait_with_output().await.unwrap();
+    let log = String::from_utf8_lossy(&out.stderr);
+    assert!(log.contains("chat openrouter mock/ok"), "{log}");
+    for k in [GOOD, WRONG, BROKE] {
+        assert!(!log.contains(k), "the key is in the log:\n{log}");
+        assert!(!bodies.contains(k), "the key came back in a response");
+    }
+}
+
+fn terminate(pid: u32) {
+    let _ = std::process::Command::new("kill").args(["-TERM", &pid.to_string()]).status();
+}

@@ -1,0 +1,203 @@
+//! The customer's own model through OpenRouter, on the customer's own key
+//! (decided 2026-10-22). The key comes with each request, as the app already
+//! sends it to OpenRouter (`Authorization: Bearer sk-or-...`), goes to
+//! OpenRouter and nowhere else: it is never stored, never logged, and taken
+//! out of any error text before that text is passed on.
+//!
+//! The request is opened before our response starts, so a refused key, an
+//! empty account or a model that doesn't exist comes back as an HTTP status;
+//! once the answer is streaming, a failure arrives in the stream instead.
+
+use crate::model::Call;
+use crate::source::{Piece, Usage};
+use crate::Failure;
+use axum::body::Bytes;
+use axum::http::StatusCode;
+use futures::stream::BoxStream;
+use futures::StreamExt;
+use serde_json::{json, Value};
+use std::collections::VecDeque;
+use std::time::Duration;
+use tokio::time::Instant;
+
+pub struct OpenRouter {
+    /// Where OpenRouter's API is: https://openrouter.ai/api/v1, or a stand-in for tests.
+    pub base: String,
+    http: reqwest::Client,
+    /// How long a model may go without sending anything before the run fails.
+    pub idle: Duration,
+}
+
+impl OpenRouter {
+    pub fn new(base: &str) -> OpenRouter {
+        let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).build().expect("HTTP client");
+        OpenRouter { base: base.trim_end_matches('/').to_string(), http, idle: Duration::from_secs(120) }
+    }
+
+    /// Starts the model on the customer's key; the answer is then read from the stream.
+    pub async fn open(&self, call: &Call, key: &str) -> Result<Stream, Failure> {
+        let mut body = serde_json::Map::new();
+        body.extend(call.params.clone());
+        body.insert("model".into(), json!(call.model));
+        body.insert("messages".into(), Value::Array(call.messages.clone()));
+        body.insert("stream".into(), json!(true));
+        // OpenRouter's usage accounting: tokens and cost in the last chunk.
+        body.entry("usage").or_insert(json!({ "include": true }));
+        let res = self
+            .http
+            .post(format!("{}/chat/completions", self.base))
+            .bearer_auth(key)
+            .header("HTTP-Referer", "https://morphscreen.com")
+            .header("X-Title", "MorphScreen")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|_| Failure::new(StatusCode::BAD_GATEWAY, "model_unavailable", "OpenRouter couldn't be reached; try again"))?;
+        let status = res.status();
+        if !status.is_success() {
+            let retry = res.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(String::from);
+            let said = res.bytes().await.ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+            let said = said.as_ref().and_then(|v| v["error"]["message"].as_str()).map(|m| hide(m, key)).unwrap_or_default();
+            let (ours, code, what) = match status.as_u16() {
+                400 => (StatusCode::BAD_REQUEST, "model_request_invalid", "OpenRouter turned the request down"),
+                401 => (StatusCode::UNAUTHORIZED, "openrouter_key_invalid", "OpenRouter turned the key down"),
+                402 => (StatusCode::PAYMENT_REQUIRED, "openrouter_out_of_credit", "the OpenRouter account is out of credit"),
+                403 => (StatusCode::FORBIDDEN, "model_refused", "the model's moderation refused the request"),
+                404 => (StatusCode::NOT_FOUND, "model_not_found", "OpenRouter has no such model"),
+                408 => (StatusCode::GATEWAY_TIMEOUT, "model_timeout", "the model took too long to start"),
+                429 => (StatusCode::TOO_MANY_REQUESTS, "openrouter_rate_limited", "OpenRouter is rate limiting this key"),
+                _ => (StatusCode::BAD_GATEWAY, "model_unavailable", "the model is unavailable"),
+            };
+            let mut f = Failure::new(ours, code, if said.is_empty() { what.to_string() } else { format!("{what}: {said}") });
+            f.retry_after = retry;
+            return Err(f);
+        }
+        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, ended: false, idle: self.idle, due: None, key: key.to_string() })
+    }
+}
+
+/// The key, wherever it shows up in text, replaced.
+pub fn hide(text: &str, key: &str) -> String {
+    let t: String = text.chars().take(500).collect();
+    if key.len() >= 8 {
+        t.replace(key, "[your key]")
+    } else {
+        t
+    }
+}
+
+/// OpenRouter's server-sent events, read into pieces.
+pub struct Stream {
+    body: BoxStream<'static, reqwest::Result<Bytes>>,
+    /// Bytes of a line not yet complete.
+    buf: Vec<u8>,
+    ready: VecDeque<Piece>,
+    finish: Option<String>,
+    usage: Option<Usage>,
+    ended: bool,
+    idle: Duration,
+    /// When the model must have sent something by, once something is waiting.
+    due: Option<Instant>,
+    key: String,
+}
+
+impl Stream {
+    /// The next piece. Nothing is lost if the call is dropped part way (a
+    /// keep-alive won the race), and the deadline for the model to send
+    /// something stays where it was.
+    pub async fn next(&mut self) -> Piece {
+        loop {
+            if let Some(p) = self.ready.pop_front() {
+                return p;
+            }
+            if self.ended {
+                return match self.finish.as_deref() {
+                    Some(f) => Piece::End { truncated: f == "length" || f == "content_filter" },
+                    None => Piece::Failed { message: "the model's stream ended before the answer did".into(), code: "model_stream_ended" },
+                };
+            }
+            let due = *self.due.get_or_insert_with(|| Instant::now() + self.idle);
+            let got = tokio::select! {
+                b = self.body.next() => b,
+                _ = tokio::time::sleep_until(due) => {
+                    self.ended = true;
+                    self.finish = None;
+                    return Piece::Failed { message: format!("the model sent nothing for {} s", self.idle.as_secs()), code: "model_timeout" };
+                }
+            };
+            self.due = None;
+            match got {
+                Some(Ok(bytes)) => self.read(&bytes),
+                Some(Err(_)) => {
+                    self.ended = true;
+                    return Piece::Failed { message: "the connection to the model broke".into(), code: "model_stream_failed" };
+                }
+                None => self.ended = true,
+            }
+        }
+    }
+
+    pub fn usage(&self) -> Option<Usage> {
+        self.usage
+    }
+
+    fn read(&mut self, bytes: &[u8]) {
+        self.buf.extend_from_slice(bytes);
+        while let Some(nl) = self.buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = self.buf.drain(..=nl).collect();
+            let line = String::from_utf8_lossy(&line);
+            let line = line.trim_end_matches(['\n', '\r']);
+            // Comments (": OPENROUTER PROCESSING") keep the connection open; nothing to read.
+            let Some(data) = line.strip_prefix("data:") else { continue };
+            let data = data.trim_start();
+            if data == "[DONE]" {
+                self.ended = true;
+                continue;
+            }
+            let Ok(chunk) = serde_json::from_str::<Value>(data) else { continue };
+            if let Some(e) = chunk.get("error") {
+                let message = e.get("message").and_then(Value::as_str).map(|m| hide(m, &self.key)).unwrap_or_else(|| "the model failed".into());
+                self.ready.push_back(Piece::Failed { message, code: "model_error" });
+                self.ended = true;
+                self.finish = None;
+                return;
+            }
+            let choice = &chunk["choices"][0];
+            if let Some(t) = choice["delta"]["content"].as_str().filter(|t| !t.is_empty()) {
+                self.ready.push_back(Piece::Text(t.to_string()));
+            }
+            if let Some(f) = choice["finish_reason"].as_str() {
+                self.finish = Some(f.to_string());
+            }
+            if let Some(u) = chunk.get("usage").filter(|u| u.is_object()) {
+                self.usage = Some(Usage {
+                    prompt: u["prompt_tokens"].as_u64().unwrap_or(0),
+                    completion: u["completion_tokens"].as_u64().unwrap_or(0),
+                    cost: u["cost"].as_f64(),
+                });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_character_cut_between_two_reads_arrives_whole() {
+        let event = format!("data: {}\n\n", json!({ "choices": [{ "index": 0, "delta": { "content": "15:05 \u{2014} closed" }, "finish_reason": null }] }));
+        let at = event.find('\u{2014}').unwrap() + 1;
+        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, ended: false, idle: Duration::from_secs(1), due: None, key: String::new() };
+        s.read(&event.as_bytes()[..at]);
+        assert!(s.ready.is_empty(), "half a line waits for the rest");
+        s.read(&event.as_bytes()[at..]);
+        assert!(matches!(s.ready.pop_front(), Some(Piece::Text(t)) if t == "15:05 \u{2014} closed"));
+    }
+
+    #[test]
+    fn the_key_never_passes_through_in_error_text() {
+        assert_eq!(hide("Invalid key sk-or-v1-abcdef123456 for user", "sk-or-v1-abcdef123456"), "Invalid key [your key] for user");
+        assert!(hide(&"x".repeat(2000), "sk-or-v1-abcdef123456").len() <= 500);
+    }
+}
