@@ -334,13 +334,14 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
 }
 
 // ---- Repair (G4): answers with errors, repaired by the model that wrote them (bench/repair.mjs) ----
-if (existsSync(join(here, "results/repair.json"))) {
-  const r = JSON.parse(readFileSync(join(here, "results/repair.json"), "utf8"));
+for (const file of readdirSync(join(here, "results")).filter((f) => /^repair(-[\w.-]+)?\.json$/.test(f)).sort()) {
+  const r = JSON.parse(readFileSync(join(here, "results", file), "utf8"));
+  const by = r.label ? `, ${r.model}` : "";
   const models = Object.entries(r.byModel as Record<string, { tried: number; repaired: number }>).map(([m, v]) => `${m.split("/")[1].replace(/:free$/, "")} ${v.repaired} of ${v.tried}`).join(", ");
   const tried = (r.answers as { errors_before: number; repaired?: boolean; why?: string }[]).filter((a) => a.errors_before > 0);
   const late = tried.filter((a) => a.why === "the model took too long" || a.why === "the model couldn't be reached").length;
-  rows.push({ axis: "Answers with errors repaired by one repair call", ours: `${r.repaired} of ${r.tried} (${((r.repaired / r.tried) * 100).toFixed(0)}%)`, openui: "no repair in its open-source SDK; Autofix, in its paid gateway, not measured", winner: "not measured", how: `every recorded answer with errors in ${r.runs.length} runs, repaired through OpenRouter by the model that wrote it (${models}); a repair is kept only when the core finds fewer errors. ${late} stopped at the time limit or couldn't reach the model: these free models reason for thousands of tokens first and were slow that night; of the ${tried.length - late} that replied in time, ${r.repaired} were repaired; ${r.date}, ${r.commit}` });
-  rows.push({ axis: "Time a repair adds", ours: `${(r.p50_ms / 1000).toFixed(1)} s median, ${(r.p95_ms / 1000).toFixed(1)} s p95`, openui: "not measured", winner: "not measured", how: "the repair call alone, after the answer has streamed; only answers with errors pay it" });
+  rows.push({ axis: `Answers with errors repaired by one repair call${by}`, ours: `${r.repaired} of ${r.tried} (${((r.repaired / r.tried) * 100).toFixed(0)}%)`, openui: "no repair in its open-source SDK; Autofix, in its paid gateway, not measured", winner: "not measured", how: `every recorded answer with errors in ${r.runs.length} runs, repaired through OpenRouter by the model that wrote it (${models}); a repair is kept only when the core finds fewer errors. ${late} stopped at the time limit or couldn't reach the model: these free models reason for thousands of tokens first and were slow that night; of the ${tried.length - late} that replied in time, ${r.repaired} were repaired; ${r.date}, ${r.commit}` });
+  rows.push({ axis: `Time a repair adds${by}`, ours: `${(r.p50_ms / 1000).toFixed(1)} s median, ${(r.p95_ms / 1000).toFixed(1)} s p95`, openui: "not measured", winner: "not measured", how: "the repair call alone, after the answer has streamed; only answers with errors pay it" });
 }
 
 // ---- Platforms and components (facts) ----

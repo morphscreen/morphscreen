@@ -11,7 +11,9 @@
 //! (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1 by default). The
 //! media routes take msmedia's settings (MORPHSCREEN_MEDIA_KEY and the rest);
 //! MORPHSCREEN_TRUST_PROXY=1 behind Caddy. MORPHSCREEN_REPAIR_LIMIT is the
-//! longest a repair may take, in seconds (30).
+//! longest a repair may take, in seconds (30). MORPHSCREEN_MODEL_API=openai
+//! for an OpenAI-compatible server at MORPHSCREEN_OPENROUTER_URL that isn't
+//! OpenRouter (a measurement on Google's, say): no OpenRouter-only fields.
 
 use morphscreen_api::openrouter::OpenRouter;
 use morphscreen_api::replay::{Pace, Replay};
@@ -32,6 +34,13 @@ fn switch(args: &mut Vec<String>, name: &str) -> bool {
         args.remove(i);
     }
     i.is_some()
+}
+
+/// OpenRouter, or the OpenAI-compatible server the environment names.
+fn model_api() -> OpenRouter {
+    let mut or = OpenRouter::new(&std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into()));
+    or.openrouter_fields = std::env::var("MORPHSCREEN_MODEL_API").map_or(true, |v| v != "openai");
+    or
 }
 
 fn repair_limit() -> std::time::Duration {
@@ -89,7 +98,7 @@ async fn main() {
     let mut api = Api::new(replay);
     api.repair_limit = repair_limit();
     api.media_origin = media.is_some().then(|| origin.clone());
-    api.openrouter = Some(OpenRouter::new(&std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into())));
+    api.openrouter = Some(model_api());
     let router = app(Arc::new(api), media);
     let l = listen(&addr).await.expect("bind");
     eprintln!("api on {origin}");
@@ -106,7 +115,7 @@ async fn repair(mut args: Vec<String>) {
     let mut api = Api::new(None);
     api.log = false;
     api.repair_limit = repair_limit();
-    api.openrouter = Some(OpenRouter::new(&std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into())));
+    api.openrouter = Some(model_api());
     let api = Arc::new(api);
     let opts = Options { packs, components: Vec::new(), image_hosts: Vec::new(), output: "text", repair: true };
     let kit = api.kit(&opts).map_err(|f| f.message).expect("packs");

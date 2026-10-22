@@ -39,6 +39,10 @@ pub struct OpenRouter {
     pub idle: Duration,
     /// The wait before each retry: one retry per entry.
     pub waits: Vec<Duration>,
+    /// False for an OpenAI-compatible server that isn't OpenRouter (Google's,
+    /// for a measurement): no OpenRouter-only fields or headers, which such a
+    /// server turns down, and reasoning effort asked the OpenAI way.
+    pub openrouter_fields: bool,
 }
 
 /// The longest Retry-After we wait out ourselves; a longer one goes back to the app.
@@ -47,7 +51,7 @@ const LONGEST_WAIT: u64 = 5;
 impl OpenRouter {
     pub fn new(base: &str) -> OpenRouter {
         let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).build().expect("HTTP client");
-        OpenRouter { base: base.trim_end_matches('/').to_string(), http, idle: Duration::from_secs(120), waits: vec![Duration::from_millis(500), Duration::from_millis(1500)] }
+        OpenRouter { base: base.trim_end_matches('/').to_string(), http, idle: Duration::from_secs(120), waits: vec![Duration::from_millis(500), Duration::from_millis(1500)], openrouter_fields: true }
     }
 
     /// Starts the model on the customer's key; the answer is then read from
@@ -73,9 +77,17 @@ impl OpenRouter {
         body.insert("model".into(), json!(call.model));
         body.insert("messages".into(), Value::Array(messages));
         body.insert("stream".into(), json!(true));
+        let mut req = self.http.post(format!("{}/chat/completions", self.base)).bearer_auth(key);
+        if !self.openrouter_fields {
+            body.insert("stream_options".into(), json!({ "include_usage": true }));
+            if let Some(effort) = body.remove("reasoning").and_then(|r| r.get("effort").cloned()) {
+                body.insert("reasoning_effort".into(), effort);
+            }
+            body.remove("usage");
+            return self.send(req.json(&body), key).await;
+        }
         // OpenRouter's usage accounting: tokens and cost in the last chunk.
         body.entry("usage").or_insert(json!({ "include": true }));
-        let mut req = self.http.post(format!("{}/chat/completions", self.base)).bearer_auth(key);
         for name in CREDIT {
             if let Some(v) = app.get(*name) {
                 req = req.header(*name, v.clone());
@@ -87,11 +99,12 @@ impl OpenRouter {
         if !app.contains_key("x-openrouter-title") && !app.contains_key("x-title") {
             req = req.header("x-openrouter-title", "MorphScreen");
         }
-        let res = req
-            .json(&body)
-            .send()
-            .await
-            .map_err(|_| Failure::new(StatusCode::BAD_GATEWAY, "model_unavailable", "OpenRouter couldn't be reached; try again"))?;
+        self.send(req.json(&body), key).await
+    }
+
+    /// Sends the request; its refusal as one of our errors, or its stream.
+    async fn send(&self, req: reqwest::RequestBuilder, key: &str) -> Result<Stream, Failure> {
+        let res = req.send().await.map_err(|_| Failure::new(StatusCode::BAD_GATEWAY, "model_unavailable", "OpenRouter couldn't be reached; try again"))?;
         let status = res.status();
         if !status.is_success() {
             let retry = res.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(String::from);
@@ -111,7 +124,7 @@ impl OpenRouter {
             f.retry_after = retry;
             return Err(f);
         }
-        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: self.idle, due: None, key: key.to_string(), again: None, said: false, wrote: false })
+        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: self.idle, due: None, key: key.to_string(), again: None, said: false, wrote: false, thinking: false })
     }
 }
 
@@ -199,6 +212,9 @@ pub struct Stream {
     said: bool,
     /// Whether any of the answer itself has.
     wrote: bool,
+    /// Inside the thinking a Google model streams as content, flagged and
+    /// wrapped in <thought>...</thought>.
+    thinking: bool,
 }
 
 impl Stream {
@@ -312,7 +328,19 @@ impl Stream {
                 self.ready.push_back(Piece::Reasoning(t.to_string()));
             }
             if let Some(t) = choice["delta"]["content"].as_str().filter(|t| !t.is_empty()) {
-                self.ready.push_back(Piece::Text(t.to_string()));
+                if choice["delta"]["extra_content"]["google"]["thought"].as_bool() == Some(true) {
+                    // Google's OpenAI-compatible stream: thinking as flagged content.
+                    self.thinking = true;
+                    let t = t.strip_prefix("<thought>").unwrap_or(t);
+                    if !t.is_empty() {
+                        self.ready.push_back(Piece::Reasoning(t.to_string()));
+                    }
+                } else {
+                    let t = if std::mem::take(&mut self.thinking) { t.strip_prefix("</thought>").unwrap_or(t) } else { t };
+                    if !t.is_empty() {
+                        self.ready.push_back(Piece::Text(t.to_string()));
+                    }
+                }
             }
             if let Some(f) = choice["finish_reason"].as_str() {
                 self.finish = Some(f.to_string());
@@ -337,11 +365,35 @@ mod tests {
     fn a_character_cut_between_two_reads_arrives_whole() {
         let event = format!("data: {}\n\n", json!({ "choices": [{ "index": 0, "delta": { "content": "15:05 \u{2014} closed" }, "finish_reason": null }] }));
         let at = event.find('\u{2014}').unwrap() + 1;
-        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: Duration::from_secs(1), due: None, key: String::new(), again: None, said: false, wrote: false };
+        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: Duration::from_secs(1), due: None, key: String::new(), again: None, said: false, wrote: false, thinking: false };
         s.read(&event.as_bytes()[..at]);
         assert!(s.ready.is_empty(), "half a line waits for the rest");
         s.read(&event.as_bytes()[at..]);
         assert!(matches!(s.ready.pop_front(), Some(Piece::Text(t)) if t == "15:05 \u{2014} closed"));
+    }
+
+    #[test]
+    fn a_google_models_thinking_stays_out_of_the_answer() {
+        let chunk = |content: &str, thought: bool| {
+            let mut delta = json!({ "content": content });
+            if thought {
+                delta["extra_content"] = json!({ "google": { "thought": true } });
+            }
+            format!("data: {}\n\n", json!({ "choices": [{ "index": 0, "delta": delta }] }))
+        };
+        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: Duration::from_secs(1), due: None, key: String::new(), again: None, said: false, wrote: false, thinking: false };
+        for c in [chunk("<thought>Line 3 has style.", true), chunk(" Drop it.", true), chunk("</thought>@@ 3\n", false), chunk("<Button>Pay</Button>", false)] {
+            s.read(c.as_bytes());
+        }
+        let (mut thought, mut text) = (String::new(), String::new());
+        for p in s.ready.drain(..) {
+            match p {
+                Piece::Reasoning(t) => thought.push_str(&t),
+                Piece::Text(t) => text.push_str(&t),
+                _ => {}
+            }
+        }
+        assert_eq!((thought.as_str(), text.as_str()), ("Line 3 has style. Drop it.", "@@ 3\n<Button>Pay</Button>"));
     }
 
     #[test]

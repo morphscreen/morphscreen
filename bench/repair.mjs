@@ -1,8 +1,10 @@
 // Repair (roadmap G4) measured: every recorded answer with errors in these
-// runs, repaired by the model that wrote it through OpenRouter (the free
-// Nemotron models, so nothing is spent), the way the API repairs a live one.
-// Writes bench/results/repair.json for the scoreboard.
-//   cargo build --release -p morphscreen-api && OPENROUTER_API_KEY=... node bench/repair.mjs
+// runs, repaired the way the API repairs a live one, by the model that wrote
+// it through OpenRouter (the free Nemotron models), or by the one --model
+// names (with MORPHSCREEN_OPENROUTER_URL and MORPHSCREEN_MODEL_API=openai for
+// another OpenAI-compatible server). Writes bench/results/repair.json, or
+// repair-LABEL.json with --label, for the scoreboard.
+//   cargo build --release -p morphscreen-api && OPENROUTER_API_KEY=... node bench/repair.mjs [--model M --label L]
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,6 +12,8 @@ import { fileURLToPath } from "node:url";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bin = (name) => join(repo, "rust/target.nosync/release", name);
+const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const only = arg("--model"), label = arg("--label");
 const runs = ["nemotron-full-v09", "gate-allpacks", "gate-interactive", "nemotron-v03", "nemotron-device", "packs-media-v09", "nano30-v05"];
 if (!process.env.OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY");
 
@@ -24,7 +28,7 @@ for (const run of runs) {
     const packs = (m.packs ?? []).join(",");
     const verdict = execFileSync(bin("mscore"), ["verdict", file, ...(packs ? ["--packs", packs] : [])], { encoding: "utf8" });
     if (verdict.startsWith("complete=true") || m.truncated) continue;
-    const k = `${m.model} ${packs}`;
+    const k = `${only ?? m.model} ${packs}`;
     groups.set(k, [...(groups.get(k) ?? []), file]);
   }
   for (const [k, files] of groups) {
@@ -53,7 +57,7 @@ for (const a of tried) {
 }
 const cost = tried.reduce((s, a) => s + (a.usage?.cost ?? 0), 0);
 const commit = execFileSync("git", ["-C", repo, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
-const result = { date: new Date().toISOString().slice(0, 10), commit, runs, tried: tried.length, repaired: repaired.length, p50_ms: q(0.5), p95_ms: q(0.95), cost, byModel, answers };
-writeFileSync(join(repo, "bench/results/repair.json"), JSON.stringify(result, null, 1) + "\n");
+const result = { date: new Date().toISOString().slice(0, 10), commit, label: label ?? null, model: only ?? "the model that wrote each answer", limit_s: Number(process.env.MORPHSCREEN_REPAIR_LIMIT ?? 30), runs, tried: tried.length, repaired: repaired.length, p50_ms: q(0.5), p95_ms: q(0.95), cost, byModel, answers };
+writeFileSync(join(repo, `bench/results/repair${label ? `-${label}` : ""}.json`), JSON.stringify(result, null, 1) + "\n");
 console.log(`\n${repaired.length} of ${tried.length} answers with errors repaired; a repair took ${q(0.5)} ms at the median, ${q(0.95)} ms at p95; $${cost.toFixed(4)} spent.`);
 for (const [m, v] of Object.entries(byModel)) console.log(`  ${m}: ${v.repaired} of ${v.tried}`);

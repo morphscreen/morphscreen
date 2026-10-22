@@ -198,23 +198,30 @@ impl Repairer {
         }
         params.insert("temperature".into(), json!(0));
         params.insert("max_tokens".into(), json!(4000));
-        // A few lines to fix: little to think about, unless the app asked for more.
-        params.entry("reasoning").or_insert(json!({ "effort": "low" }));
+        // A few lines to fix: little to think about, unless the app asked for
+        // more. Only through OpenRouter, which ignores it for a model that
+        // doesn't reason; other servers turn such a model's request down.
+        if self.api.openrouter.as_ref().is_some_and(|o| o.openrouter_fields) {
+            params.entry("reasoning").or_insert(json!({ "effort": "low" }));
+        }
         let call = Call {
             model: self.call.model.clone(),
             messages: vec![json!({ "role": "system", "content": self.kit.prompt }), json!({ "role": "user", "content": ask(text, &errors) })],
             params,
             blank_retry: false,
         };
-        let source = match Source::open(&self.api, &call, &self.headers).await {
-            Ok(s) => s,
-            Err(_) => return done(report, "the model couldn't be reached"),
-        };
         let run = Run { req: self.req.clone(), endpoint: "repair", model: call.model.clone(), log: self.api.log };
-        let mut scratch = Parser::shared(self.kit.cat.clone());
+        // The limit holds from the moment the model is asked: a server slow to
+        // start answering counts against it as much as a slow answer.
+        let work = async {
+            let source = Source::open(&self.api, &call, &self.headers).await.map_err(|_| "the model couldn't be reached")?;
+            let mut scratch = Parser::shared(self.kit.cat.clone());
+            Ok::<_, &'static str>(pipeline::collect(&run, &mut scratch, source, None).await)
+        };
         // Boxed: a whole answer's run may call this, and this calls a run.
-        let whole = match tokio::time::timeout(self.api.repair_limit, Box::pin(pipeline::collect(&run, &mut scratch, source, None))).await {
-            Ok(w) => w,
+        let whole = match tokio::time::timeout(self.api.repair_limit, Box::pin(work)).await {
+            Ok(Ok(w)) => w,
+            Ok(Err(why)) => return done(report, why),
             Err(_) => return done(report, "the model took too long"),
         };
         report.usage = whole.end.usage.clone();

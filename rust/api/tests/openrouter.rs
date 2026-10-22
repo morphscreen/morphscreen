@@ -107,7 +107,13 @@ async fn openrouter(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -
             events.extend(reply("mock/fixable-bad-fix", "Sure! The Button should not have a style attribute."));
             false
         }
-        "mock/fixable" | "mock/fixable-bad-fix" => {
+        // Slow to start answering a repair: nothing, not even headers, for 3 s.
+        "mock/fixable-slow" if is_repair(&body) => {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            events.extend(reply("mock/fixable-slow", "@@ 3\n<Button>Pay</Button>\n"));
+            false
+        }
+        "mock/fixable" | "mock/fixable-bad-fix" | "mock/fixable-slow" => {
             events.extend(reply(&model_name, FIXABLE));
             false
         }
@@ -573,4 +579,47 @@ async fn a_blank_answer_gets_one_fresh_try() {
     let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), off).await;
     assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["choices"][0]["message"]["content"], "", "with repair off, the blank answer stands");
     assert_eq!(tries(&seen, "mock/blank-once"), 1);
+}
+
+/// Against an OpenAI-compatible server that isn't OpenRouter (Google's, for
+/// a measurement): none of OpenRouter's own fields, which it turns down.
+#[tokio::test]
+async fn an_openai_compatible_server_gets_no_openrouter_fields() {
+    let (base, seen) = stand_in().await;
+    let mut api = Api::new(None);
+    let mut or = OpenRouter::new(&base);
+    or.openrouter_fields = false;
+    or.waits = vec![];
+    api.openrouter = Some(or);
+    let at = serve(api).await;
+    let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/fixable", false)).await;
+    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["morphscreen"]["repair"]["repaired"].clone()), (200, json!(true)), "{out}");
+    let seen = seen.lock().unwrap();
+    for (_, body) in seen.iter() {
+        assert!(body.get("usage").is_none() && body.get("reasoning").is_none(), "{body}");
+        assert_eq!(body["stream_options"], json!({ "include_usage": true }));
+        assert_eq!(body["_headers"]["referer"], Value::Null, "no OpenRouter credit headers either");
+    }
+    assert!(repairs_in(&seen)[0].get("reasoning_effort").is_none(), "no effort the model might not take");
+}
+
+fn repairs_in(seen: &[(String, Value)]) -> Vec<Value> {
+    seen.iter().filter(|(_, b)| is_repair(b)).map(|(_, b)| b.clone()).collect()
+}
+
+/// The repair's time limit counts from asking, not from the first byte back.
+#[tokio::test]
+async fn a_repair_slow_to_start_stops_at_its_limit() {
+    let (base, _) = stand_in().await;
+    let mut api = Api::new(None);
+    let mut or = OpenRouter::new(&base);
+    or.waits = vec![];
+    api.openrouter = Some(or);
+    api.repair_limit = Duration::from_secs(1);
+    let at = serve(api).await;
+    let t0 = std::time::Instant::now();
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/fixable-slow", false)).await;
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((&r["choices"][0]["message"]["content"], &r["morphscreen"]["repair"]["why"]), (&json!(FIXABLE), &json!("the model took too long")));
+    assert!(t0.elapsed() < Duration::from_millis(2500), "stopped at the limit: {:?}", t0.elapsed());
 }
