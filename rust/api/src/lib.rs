@@ -26,6 +26,7 @@ pub mod openrouter;
 pub mod options;
 pub mod pipeline;
 pub mod render;
+pub mod repair;
 pub mod replay;
 pub mod source;
 pub mod ui;
@@ -54,6 +55,8 @@ pub struct Api {
     pub media_origin: Option<String>,
     /// A line on stderr per request and per run (on unless a test turns it off).
     pub log: bool,
+    /// The longest a repair may take; past it the answer stands as it was.
+    pub repair_limit: std::time::Duration,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -69,7 +72,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media_origin: None, log: true, kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), kits: Mutex::new(HashMap::new()) }
     }
 
     /// The core plus the packs and the app's own components the options name.

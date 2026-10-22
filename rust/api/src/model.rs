@@ -11,6 +11,8 @@ pub struct Call {
     pub messages: Vec<Value>,
     /// temperature, max_tokens, provider, models... whatever the app set.
     pub params: Map<String, Value>,
+    /// A blank answer gets one fresh try (with repair, on unless turned off).
+    pub blank_retry: bool,
 }
 
 const ROLES: &[&str] = &["system", "developer", "user", "assistant", "tool"];
@@ -26,7 +28,7 @@ impl Call {
         }
         let mut all = vec![json!({ "role": "system", "content": prompt })];
         all.extend(messages.iter().cloned());
-        Ok(Call { model: model.to_string(), messages: all, params })
+        Ok(Call { model: model.to_string(), messages: all, params, blank_retry: true })
     }
 
     /// An AG-UI run's messages, turned into chat messages, after our prompt.
@@ -38,7 +40,7 @@ impl Call {
                 all.push(c);
             }
         }
-        Ok(Call { model: model.to_string(), messages: all, params: Map::new() })
+        Ok(Call { model: model.to_string(), messages: all, params: Map::new(), blank_retry: true })
     }
 }
 

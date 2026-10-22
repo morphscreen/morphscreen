@@ -1,6 +1,8 @@
 //! msapi: the API server.
 //!
 //!   msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none] [--no-media]
+//!   msapi repair --model M [--packs a,b] FILE...    repair saved answers, one JSON line each
+//!                                                   (the key from OPENROUTER_API_KEY; for bench/repair.mjs)
 //!
 //! --origin is where apps and readers reach the API (https://api.morphscreen.com);
 //! photo and tile URLs in answers point there. --replay serves the recorded
@@ -45,6 +47,9 @@ async fn stopped() {
 async fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = if args.is_empty() { String::new() } else { args.remove(0) };
+    if cmd == "repair" {
+        return repair(args).await;
+    }
     if cmd != "serve" {
         eprintln!("msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none] [--no-media]");
         std::process::exit(2);
@@ -83,4 +88,39 @@ async fn main() {
     let l = listen(&addr).await.expect("bind");
     eprintln!("api on {origin}");
     axum::serve(l, router.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(stopped()).await.expect("serve");
+}
+
+/// Repairs saved answers the way a run would, and says how each went.
+async fn repair(mut args: Vec<String>) {
+    use morphscreen_api::options::Options;
+    use morphscreen_api::repair::Repairer;
+    let model = flag(&mut args, "--model").expect("--model M");
+    let packs: Vec<String> = flag(&mut args, "--packs").map(|p| p.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default();
+    let key = std::env::var("OPENROUTER_API_KEY").expect("OPENROUTER_API_KEY");
+    let mut api = Api::new(None);
+    api.log = false;
+    api.openrouter = Some(OpenRouter::new(&std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into())));
+    let api = Arc::new(api);
+    let opts = Options { packs, components: Vec::new(), image_hosts: Vec::new(), output: "text", repair: true };
+    let kit = api.kit(&opts).map_err(|f| f.message).expect("packs");
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(axum::http::header::AUTHORIZATION, format!("Bearer {key}").parse().expect("key"));
+    let call = morphscreen_api::model::Call { model: model.clone(), messages: Vec::new(), params: Default::default(), blank_retry: false };
+    let r = Repairer { api: api.clone(), call, headers, kit: kit.clone(), req: "bench".into() };
+    for file in &args {
+        let text = std::fs::read_to_string(file).expect("read");
+        let mut core = morphscreen_core::Parser::shared(kit.cat.clone());
+        core.push(&text);
+        core.finish(false);
+        let line = match r.run(&text, &core).await {
+            None => serde_json::json!({ "file": file, "errors_before": 0 }),
+            Some(rep) => {
+                let mut v = rep.json();
+                v["file"] = serde_json::json!(file);
+                v["errors_after"] = serde_json::json!(rep.fixed.as_ref().map(|f| morphscreen_api::repair::errors(&f.core).len()));
+                v
+            }
+        };
+        println!("{line}");
+    }
 }

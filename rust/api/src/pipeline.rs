@@ -1,6 +1,7 @@
 //! The run every model endpoint shares: the source's pieces read by the core
 //! as they come, and the endpoint's encoder writing them out.
 
+use crate::repair::{Repairer, Report};
 use crate::source::{Piece, Source, Upstream, Usage};
 use axum::body::{Body, Bytes};
 use axum::http::header;
@@ -24,10 +25,11 @@ pub struct Run {
     pub log: bool,
 }
 
-/// How a source ended.
+/// How a source ended, and the repair that followed, if one was needed.
 pub struct End {
     pub truncated: bool,
     pub usage: Option<Usage>,
+    pub repair: Option<Report>,
 }
 
 /// Writes a run out, one piece at a time, in an endpoint's format. `up` is
@@ -58,10 +60,10 @@ pub fn verdict(core: &Parser, truncated: bool) -> Value {
     json!({ "valid": v.complete, "truncated": truncated, "components": v.n, "diagnostics": diagnostics })
 }
 
-/// A run streamed as server-sent events.
-pub fn stream(run: Run, core: Parser, source: Source, enc: impl Encoder) -> Response {
+/// A run streamed as server-sent events; `repair`, when there's a model to ask.
+pub fn stream(run: Run, core: Parser, source: Source, enc: impl Encoder, repair: Option<Repairer>) -> Response {
     let (tx, rx) = mpsc::channel::<Bytes>(64);
-    tokio::spawn(pump(run, core, source, enc, tx));
+    tokio::spawn(pump(run, core, source, enc, tx, repair));
     let body = Body::from_stream(futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, Infallible>(b), rx)) }));
     Response::builder()
         .header(header::CONTENT_TYPE, "text/event-stream")
@@ -72,9 +74,27 @@ pub fn stream(run: Run, core: Parser, source: Source, enc: impl Encoder) -> Resp
         .unwrap()
 }
 
-async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Encoder, tx: mpsc::Sender<Bytes>) {
+/// Waits for `fut`, with a keep-alive to the reader every so often; None
+/// when the reader has gone (and `fut` is dropped with it).
+async fn held<F: std::future::Future>(fut: F, tx: &mpsc::Sender<Bytes>) -> Option<F::Output> {
+    tokio::pin!(fut);
+    loop {
+        tokio::select! {
+            v = &mut fut => return Some(v),
+            _ = tokio::time::sleep(PING) => {
+                if tx.send(Bytes::from_static(b": ping\n\n")).await.is_err() {
+                    return None;
+                }
+            }
+            _ = tx.closed() => return None,
+        }
+    }
+}
+
+async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Encoder, tx: mpsc::Sender<Bytes>, repair: Option<Repairer>) {
     let t0 = Instant::now();
-    let (mut bytes, mut truncated) = (0usize, false);
+    let mut truncated = false;
+    let mut text = String::new();
     let mut sent = tx.send(enc.start().into()).await.is_ok();
     let outcome = loop {
         if !sent {
@@ -82,26 +102,11 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
         }
         // One wait for the next piece, kept across keep-alives: only the
         // reader going away ends it part way.
-        let piece = {
-            let next = source.next();
-            tokio::pin!(next);
-            loop {
-                tokio::select! {
-                    p = &mut next => break Some(p),
-                    _ = tokio::time::sleep(PING) => {
-                        if tx.send(Bytes::from_static(b": ping\n\n")).await.is_err() {
-                            break None;
-                        }
-                    }
-                    _ = tx.closed() => break None,
-                }
-            }
-        };
-        let Some(piece) = piece else { break "gone" };
+        let Some(piece) = held(source.next(), &tx).await else { break "gone" };
         match piece {
             Piece::Text(t) => {
                 core.push(&t);
-                bytes += t.len();
+                text.push_str(&t);
                 let ops = core.take_ops();
                 sent = tx.send(enc.piece(&t, &ops, source.upstream()).into()).await.is_ok();
             }
@@ -115,7 +120,15 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
                 truncated = cut;
                 core.finish(cut);
                 let ops = core.take_ops();
-                let _ = tx.send(enc.end(&core, &End { truncated: cut, usage: source.usage() }, &ops, source.upstream()).into()).await;
+                // A cut answer is left as it is: finishing it is more than a repair.
+                let report = match (&repair, cut) {
+                    (Some(r), false) => match held(r.run(&text, &core), &tx).await {
+                        Some(report) => report,
+                        None => break "gone",
+                    },
+                    _ => None,
+                };
+                let _ = tx.send(enc.end(&core, &End { truncated: cut, usage: source.usage(), repair: report }, &ops, source.upstream()).into()).await;
                 break if cut { "cut" } else { "done" };
             }
             Piece::Failed { message, code } => {
@@ -131,7 +144,7 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
         truncated = true;
         core.finish(true);
     }
-    log(&run, &source, bytes, t0, outcome, &core, truncated);
+    log(&run, &source, text.len(), t0, outcome, &core, truncated);
 }
 
 /// A run read to its end before anything is sent back.
@@ -143,7 +156,7 @@ pub struct Whole {
     pub upstream: Option<Upstream>,
 }
 
-pub async fn collect(run: &Run, core: &mut Parser, mut source: Source) -> Whole {
+pub async fn collect(run: &Run, core: &mut Parser, mut source: Source, repair: Option<&Repairer>) -> Whole {
     let t0 = Instant::now();
     let (mut text, mut reasoning) = (String::new(), String::new());
     let (end, failed) = loop {
@@ -154,12 +167,16 @@ pub async fn collect(run: &Run, core: &mut Parser, mut source: Source) -> Whole 
                 text.push_str(&t);
             }
             Piece::Reasoning(t) => reasoning.push_str(&t),
-            Piece::End { truncated } => break (End { truncated, usage: source.usage() }, None),
-            Piece::Failed { message, code } => break (End { truncated: true, usage: None }, Some((code, message))),
+            Piece::End { truncated } => break (End { truncated, usage: source.usage(), repair: None }, None),
+            Piece::Failed { message, code } => break (End { truncated: true, usage: None, repair: None }, Some((code, message))),
         }
     };
     core.finish(end.truncated);
     let _ = core.take_ops();
+    let mut end = end;
+    if let (Some(r), false, None) = (repair, end.truncated, &failed) {
+        end.repair = r.run(&text, core).await;
+    }
     let outcome = if failed.is_some() { "failed" } else if end.truncated { "cut" } else { "done" };
     log(run, &source, text.len(), t0, outcome, core, end.truncated);
     Whole { text, reasoning, end, failed, upstream: source.upstream().cloned() }
@@ -174,12 +191,13 @@ fn log(run: &Run, source: &Source, bytes: usize, t0: Instant, outcome: &str, cor
     let v = core.verdict(truncated, 0, false);
     let classes: Vec<&str> = v.errs.iter().map(|(c, _)| c.as_str()).collect();
     eprintln!(
-        "{} {} {kind} {} {bytes}B {}ms {outcome}{} valid={}{}",
+        "{} {} {kind} {} {bytes}B {}ms {outcome}{}{} valid={}{}",
         run.req,
         run.endpoint,
         run.model,
         t0.elapsed().as_millis(),
         if retries > 0 { format!(" retries={retries}") } else { String::new() },
+        if source.upstream().is_some_and(|u| u.fresh) { " fresh-try" } else { "" },
         v.complete,
         if classes.is_empty() { String::new() } else { format!(" errors={}", classes.join(",")) }
     );

@@ -12,10 +12,17 @@
 //! by the core as HTML, for email and pages without JavaScript (not streamed).
 //! The response, or its last chunk, carries `morphscreen`: the core's word on
 //! the answer (valid, truncated, its diagnostics).
+//!
+//! An answer with errors is repaired (repair.rs) unless `morphscreen.repair`
+//! is false: a whole response comes back repaired, with `morphscreen.repair`
+//! saying what changed; a streamed one has already sent the answer as
+//! written, so its last chunk carries the repaired text in
+//! `morphscreen.repair.text` for the apps that want it.
 
 use crate::model::Call;
 use crate::options::Options;
 use crate::pipeline::{self, Encoder, End, Run};
+use crate::repair::Repairer;
 use crate::source::{Source, Upstream, Usage};
 use crate::{new_id, Api, Failure, RequestId};
 use axum::body::Bytes;
@@ -64,8 +71,11 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     }
     let params: Map<String, Value> = o.into_iter().filter(|(k, _)| !OURS.contains(&k.as_str())).collect();
     let kit = api.kit(&opts)?;
-    let call = Call::chat(&model, &kit.prompt, &messages, params)?;
+    let mut call = Call::chat(&model, &kit.prompt, &messages, params)?;
+    call.blank_retry = opts.repair;
     let source = Source::open(&api, &call, &headers).await?;
+    // A recording isn't a model to ask again.
+    let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), kit: kit.clone(), req: req.clone() });
     let mut core = Parser::shared(kit.cat.clone());
     core.allow_images(api.media_origin.as_deref(), &opts.image_hosts.iter().map(String::as_str).collect::<Vec<_>>());
     let run = Run { req, endpoint: "chat", model: model.clone(), log: api.log };
@@ -73,13 +83,22 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let head = Head { id, created, model };
     if stream {
-        return Ok(pipeline::stream(run, core, source, Chunks { head, usage_chunk, started: false }));
+        return Ok(pipeline::stream(run, core, source, Chunks { head, usage_chunk, started: false }, repairer));
     }
-    let whole = pipeline::collect(&run, &mut core, source).await;
+    let whole = pipeline::collect(&run, &mut core, source, repairer.as_ref()).await;
     if let Some((code, message)) = whole.failed {
         return Err(Failure::new(StatusCode::BAD_GATEWAY, code, message));
     }
-    let content = if opts.output == "html" { html::render(&core) } else { whole.text };
+    // The repaired answer, when the repair kept one, read again with the app's picture rule.
+    let fixed = whole.end.repair.as_ref().and_then(|r| r.fixed.as_ref());
+    if let Some(f) = fixed {
+        core = Parser::shared(kit.cat.clone());
+        core.allow_images(api.media_origin.as_deref(), &opts.image_hosts.iter().map(String::as_str).collect::<Vec<_>>());
+        core.push(&f.text);
+        core.finish(false);
+    }
+    let text = fixed.map(|f| f.text.clone()).unwrap_or(whole.text);
+    let content = if opts.output == "html" { html::render(&core) } else { text };
     let mut message = json!({ "role": "assistant", "content": content });
     if !whole.reasoning.is_empty() {
         message["reasoning"] = json!(whole.reasoning);
@@ -87,6 +106,9 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     let mut out = head.fields(whole.upstream.as_ref(), "chat.completion");
     out["choices"] = json!([{ "index": 0, "message": message, "finish_reason": finish(&whole.end) }]);
     out["morphscreen"] = pipeline::verdict(&core, whole.end.truncated);
+    if let Some(r) = &whole.end.repair {
+        out["morphscreen"]["repair"] = r.json();
+    }
     if let Some(u) = whole.end.usage {
         out["usage"] = usage(u);
     }
@@ -189,7 +211,17 @@ impl Encoder for Chunks {
 
     fn end(&mut self, core: &Parser, end: &End, _ops: &str, up: Option<&Upstream>) -> String {
         let mut out = self.begin(up);
-        out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": {}, "finish_reason": finish(end) }]), Some(("morphscreen", pipeline::verdict(core, end.truncated)))));
+        // The verdict on the answer as streamed; a repair's fixed answer rides beside it.
+        let mut ours = pipeline::verdict(core, end.truncated);
+        if let Some(r) = &end.repair {
+            let mut rj = r.json();
+            if let Some(f) = &r.fixed {
+                rj["text"] = json!(f.text);
+                rj["valid"] = pipeline::verdict(&f.core, false)["valid"].clone();
+            }
+            ours["repair"] = rj;
+        }
+        out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": {}, "finish_reason": finish(end) }]), Some(("morphscreen", ours))));
         if let (true, Some(u)) = (self.usage_chunk, end.usage.clone()) {
             out.push_str(&self.chunk(up, json!([]), Some(("usage", usage(u)))));
         }

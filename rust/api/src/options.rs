@@ -6,6 +6,7 @@
 //!   components   [{"name": "crm", ...}, ...]   the app's own packs (pack JSON, spec/packs/*.json's shape)
 //!   image_hosts  ["cdn.example.com"]            where the HTML's pictures may load from, besides our media origin
 //!   output       what comes back; each endpoint has its own choices
+//!   repair       false turns off repair and the fresh try for a blank answer (on by default)
 
 use crate::Failure;
 use serde_json::{Map, Value};
@@ -20,6 +21,7 @@ pub struct Options {
     pub components: Vec<String>,
     pub image_hosts: Vec<String>,
     pub output: &'static str,
+    pub repair: bool,
 }
 
 fn names(v: Option<&Value>, at: &str, what: &str) -> Result<Vec<String>, Failure> {
@@ -55,6 +57,11 @@ impl Options {
             Some(Value::String(s)) => *outputs.iter().find(|o| **o == s.as_str()).ok_or_else(|| Failure::bad("invalid_options", format!("{} is one of {}", key("output"), outputs.join(", "))))?,
             _ => return Err(Failure::bad("invalid_options", format!("{} is one of {}", key("output"), outputs.join(", ")))),
         };
-        Ok(Options { packs, components, image_hosts, output })
+        let repair = match get("repair") {
+            None | Some(Value::Null) => true,
+            Some(Value::Bool(b)) => *b,
+            _ => return Err(Failure::bad("invalid_options", format!("{} is true or false", key("repair")))),
+        };
+        Ok(Options { packs, components, image_hosts, output, repair })
     }
 }

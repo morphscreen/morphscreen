@@ -54,7 +54,7 @@ impl OpenRouter {
     /// the stream. `app` holds the headers OpenRouter credits an app by, as
     /// the app sent them; we fill in only what it didn't send.
     pub async fn open(&self, call: &Call, key: &str, app: &axum::http::HeaderMap) -> Result<Stream, Failure> {
-        Again { or: self.clone(), call: call.clone(), key: key.to_string(), app: app.clone(), tries: 0 }.start().await
+        Again { or: self.clone(), call: call.clone(), key: key.to_string(), app: app.clone(), tries: 0, fresh: false }.start().await
     }
 
     /// One try at starting the model.
@@ -111,7 +111,7 @@ impl OpenRouter {
             f.retry_after = retry;
             return Err(f);
         }
-        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: self.idle, due: None, key: key.to_string(), again: None, said: false })
+        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: self.idle, due: None, key: key.to_string(), again: None, said: false, wrote: false })
     }
 }
 
@@ -122,6 +122,8 @@ struct Again {
     key: String,
     app: axum::http::HeaderMap,
     tries: usize,
+    /// Whether the fresh try after a blank answer has been used.
+    fresh: bool,
 }
 
 impl Again {
@@ -132,6 +134,7 @@ impl Again {
             match self.or.attempt(&self.call, &self.key, &self.app).await {
                 Ok(mut s) => {
                     s.up.retries = self.tries as u32;
+                    s.up.fresh = self.fresh;
                     s.again = Some(Box::new(self));
                     return Ok(s);
                 }
@@ -194,6 +197,8 @@ pub struct Stream {
     again: Option<Box<Again>>,
     /// Whether any of the answer (or its reasoning) has been passed on.
     said: bool,
+    /// Whether any of the answer itself has.
+    wrote: bool,
 }
 
 impl Stream {
@@ -203,7 +208,20 @@ impl Stream {
         loop {
             let p = self.read_next().await;
             match p {
-                Piece::Text(_) | Piece::Reasoning(_) => self.said = true,
+                Piece::Text(_) => (self.said, self.wrote) = (true, true),
+                Piece::Reasoning(_) => self.said = true,
+                // A blank answer: one fresh try, the whole call again.
+                Piece::End { .. } if !self.wrote && self.again.as_ref().is_some_and(|a| a.call.blank_retry && !a.fresh) => {
+                    let mut again = self.again.take().unwrap();
+                    again.fresh = true;
+                    match again.start().await {
+                        Ok(s) => {
+                            *self = s;
+                            continue;
+                        }
+                        Err(f) => return Piece::Failed { message: f.message, code: f.code },
+                    }
+                }
                 Piece::Failed { .. } if !self.said => {
                     if let Some(mut again) = self.again.take() {
                         if let Some(w) = again.wait(StatusCode::BAD_GATEWAY, None) {
@@ -319,7 +337,7 @@ mod tests {
     fn a_character_cut_between_two_reads_arrives_whole() {
         let event = format!("data: {}\n\n", json!({ "choices": [{ "index": 0, "delta": { "content": "15:05 \u{2014} closed" }, "finish_reason": null }] }));
         let at = event.find('\u{2014}').unwrap() + 1;
-        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: Duration::from_secs(1), due: None, key: String::new(), again: None, said: false };
+        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: Duration::from_secs(1), due: None, key: String::new(), again: None, said: false, wrote: false };
         s.read(&event.as_bytes()[..at]);
         assert!(s.ready.is_empty(), "half a line waits for the rest");
         s.read(&event.as_bytes()[at..]);

@@ -39,6 +39,23 @@ fn usage_object() -> Value {
     json!({ "prompt_tokens": 1180, "completion_tokens": 240, "total_tokens": 1420, "cost": 0.0012, "is_byok": false, "prompt_tokens_details": { "cached_tokens": 0 }, "completion_tokens_details": { "reasoning_tokens": 12 }, "cost_details": { "upstream_inference_cost": null } })
 }
 
+/// An answer with one error: Button has no `style` (line 3).
+const FIXABLE: &str = "<Card title=\"Invoice\">\n<Stat label=\"Due\" value=\"$4,750\" />\n<Button style=\"wide\">Pay</Button>\n</Card>\n";
+const FIXED: &str = "<Card title=\"Invoice\">\n<Stat label=\"Due\" value=\"$4,750\" />\n<Button>Pay</Button>\n</Card>\n";
+
+/// A whole reply as OpenRouter streams it.
+fn reply(model: &str, text: &str) -> Vec<String> {
+    let mut e: Vec<String> = common::pieces(text).into_iter().map(|p| chunk_from(model, json!({ "content": p }), None)).collect();
+    e.push(chunk_from(model, json!({ "content": "" }), Some("stop")));
+    e.push(format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": { "prompt_tokens": 1300, "completion_tokens": 20, "total_tokens": 1320, "cost": 0.0001 } })));
+    e.push("data: [DONE]\n\n".into());
+    e
+}
+
+fn is_repair(body: &Value) -> bool {
+    body["messages"][1]["content"].as_str().is_some_and(|c| c.starts_with("The answer below breaks"))
+}
+
 /// What the stand-in was sent: the Authorization header and the body.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
@@ -81,6 +98,29 @@ async fn openrouter(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -
     let usage = format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": usage_object() }));
     let mut events: Vec<String> = vec![": OPENROUTER PROCESSING\n\n".into()];
     let stall = match model_name.as_str() {
+        // Asked to repair: the fixed line, or prose that isn't one.
+        "mock/fixable" if is_repair(&body) => {
+            events.extend(reply("mock/fixable", "@@ 3\n<Button>Pay</Button>\n"));
+            false
+        }
+        "mock/fixable-bad-fix" if is_repair(&body) => {
+            events.extend(reply("mock/fixable-bad-fix", "Sure! The Button should not have a style attribute."));
+            false
+        }
+        "mock/fixable" | "mock/fixable-bad-fix" => {
+            events.extend(reply(&model_name, FIXABLE));
+            false
+        }
+        // Nothing written, the first time.
+        "mock/blank-once" if try_no == 1 => {
+            events.push(chunk_from("mock/blank-once", json!({ "content": "" }), Some("stop")));
+            events.push("data: [DONE]\n\n".into());
+            false
+        }
+        "mock/blank-once" => {
+            events.extend(reply("mock/blank-once", &answer()));
+            false
+        }
         // A stream that fails before its first word, the first time.
         "mock/early-fail" if try_no == 1 => {
             events.push(format!("data: {}\n\n", json!({ "error": { "code": 502, "message": "Provider disconnected" }, "choices": [{ "index": 0, "delta": { "content": "" }, "finish_reason": "error" }] })));
@@ -445,4 +485,92 @@ async fn our_prompt_is_marked_for_caching_where_a_model_needs_it() {
     assert_eq!(first(2), json!(prompt), "OpenAI's models cache by themselves: left as text");
     assert_eq!(first(3), marked, "marked when a fallback would need it");
     assert_eq!(seen[0].1["messages"][1]["content"], "How's uptime this month?", "the app's messages left as they came");
+}
+
+fn repairs(seen: &Seen) -> Vec<Value> {
+    seen.lock().unwrap().iter().filter(|(_, b)| is_repair(b)).map(|(_, b)| b.clone()).collect()
+}
+
+/// G4: an answer with errors is repaired by the same model, on every output.
+#[tokio::test]
+async fn an_answer_with_errors_comes_back_repaired() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    // Whole: the repaired answer itself.
+    let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/fixable", false)).await;
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((s, &r["choices"][0]["message"]["content"]), (200, &json!(FIXED)), "{out}");
+    assert_eq!(r["morphscreen"]["valid"], true);
+    assert_eq!((&r["morphscreen"]["repair"]["repaired"], &r["morphscreen"]["repair"]["lines"], &r["morphscreen"]["repair"]["errors_before"]), (&json!(true), &json!([3]), &json!(1)));
+    let asked = &repairs(&seen)[0];
+    assert_eq!((&asked["temperature"], &asked["max_tokens"], &asked["models"], &asked["provider"]), (&json!(0), &json!(4000), &json!(["a/one", "b/two"]), &json!({ "order": ["x"] })), "a steady, short reply, the app's routing kept");
+    assert_eq!(asked["messages"][0]["role"], "system", "our prompt first, so the model knows the format");
+    assert!(asked["messages"][1]["content"].as_str().unwrap().contains("- line 3: Button has no attribute `style`"));
+    // Streamed: the answer as written, the repaired one beside the verdict at the end.
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/fixable", true)).await;
+    let ev = events(&out);
+    let chunks: Vec<Value> = ev[..ev.len() - 1].iter().map(|e| serde_json::from_str(&e.1).unwrap()).collect();
+    let text: String = chunks.iter().filter_map(|c| c["choices"][0]["delta"]["content"].as_str()).collect();
+    let last = chunks.iter().rev().find(|c| c.get("morphscreen").is_some()).unwrap();
+    assert_eq!(text, FIXABLE, "what was streamed stays as it was");
+    assert_eq!((&last["morphscreen"]["valid"], &last["morphscreen"]["repair"]["text"], &last["morphscreen"]["repair"]["valid"]), (&json!(false), &json!(FIXED), &json!(true)));
+    // AG-UI: a snapshot puts the repaired answer in place, and the client reads it so.
+    let run = json!({ "threadId": "t", "runId": "r", "messages": [{ "id": "u1", "role": "user", "content": "Invoice" }], "forwardedProps": { "model": "mock/fixable" } });
+    let (_, _, out) = call(&at, "/v1/ui", Some(GOOD), run).await;
+    let types: Vec<Value> = events(&out).iter().map(|e| serde_json::from_str(&e.1).unwrap()).collect();
+    let names: Vec<String> = types.iter().map(|t| format!("{}{}", t["type"].as_str().unwrap(), t["name"].as_str().map(|n| format!(":{n}")).unwrap_or_default())).collect();
+    let tail: Vec<&str> = names[names.len() - 5..].iter().map(String::as_str).collect();
+    assert_eq!(tail, ["TEXT_MESSAGE_END", "MESSAGES_SNAPSHOT", "CUSTOM:morphscreen.verdict", "CUSTOM:morphscreen.repair", "RUN_FINISHED"]);
+    let mut c = Client::new();
+    c.feed(out.as_bytes());
+    c.close();
+    assert_eq!(c.messages().iter().find(|m| m.get("role").and_then(|r| r.as_str()) == Some("assistant")).and_then(|m| m.get("content")).and_then(|t| t.as_str()), Some(FIXED));
+    assert_eq!(c.messages().len(), 2, "the app's own message kept");
+    // The op stream: a reset, then the repaired answer's ops.
+    let (_, _, out) = call(&at, "/v1/ui", Some(GOOD), json!({ "messages": [], "forwardedProps": { "model": "mock/fixable", "output": "ops" } })).await;
+    let ev = events(&out);
+    let reset = ev.iter().position(|e| e.0.as_deref() == Some("reset")).expect("a reset event");
+    assert_eq!(ev.last().unwrap().1, "{\"op\":\"end\",\"complete\":true,\"truncated\":false}");
+    assert!(ev[..reset].iter().any(|e| e.1.contains("\"op\":\"diag\"")), "the answer as written had its error");
+}
+
+#[tokio::test]
+async fn repair_turned_off_a_valid_answer_and_a_bad_fix_all_leave_the_answer_as_it_was() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    let mut off = chat("mock/fixable", false);
+    off["morphscreen"]["repair"] = json!(false);
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), off).await;
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((&r["choices"][0]["message"]["content"], &r["morphscreen"]["valid"]), (&json!(FIXABLE), &json!(false)));
+    assert!(r["morphscreen"].get("repair").is_none() && repairs(&seen).is_empty(), "repair off: no second call");
+    call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/ok", false)).await;
+    assert!(repairs(&seen).is_empty(), "a valid answer needs no repair");
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/fixable-bad-fix", false)).await;
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((&r["choices"][0]["message"]["content"], &r["morphscreen"]["repair"]["repaired"]), (&json!(FIXABLE), &json!(false)));
+    assert!(r["morphscreen"]["repair"]["why"].as_str().unwrap().contains("fixed lines"), "{}", r["morphscreen"]["repair"]);
+}
+
+#[tokio::test]
+async fn a_blank_answer_gets_one_fresh_try() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    for stream in [false, true] {
+        let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/blank-once", stream)).await;
+        let text: String = if stream {
+            events(&out).iter().filter_map(|e| serde_json::from_str::<Value>(&e.1).ok()).filter_map(|c| c["choices"][0]["delta"]["content"].as_str().map(String::from)).collect()
+        } else {
+            serde_json::from_str::<Value>(&out).unwrap()["choices"][0]["message"]["content"].as_str().unwrap().to_string()
+        };
+        assert_eq!(text, answer(), "stream {stream}: the fresh try's answer");
+    }
+    assert_eq!(tries(&seen, "mock/blank-once"), 3, "the first try was blank; the later ones answered");
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    let mut off = chat("mock/blank-once", false);
+    off["morphscreen"]["repair"] = json!(false);
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), off).await;
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["choices"][0]["message"]["content"], "", "with repair off, the blank answer stands");
+    assert_eq!(tries(&seen, "mock/blank-once"), 1);
 }

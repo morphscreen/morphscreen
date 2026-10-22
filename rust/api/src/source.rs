@@ -47,6 +47,8 @@ pub struct Upstream {
     pub fingerprint: Option<String>,
     /// How many times the model was started again before this answer came.
     pub retries: u32,
+    /// Whether this answer is the fresh try after a blank one.
+    pub fresh: bool,
 }
 
 impl Source {

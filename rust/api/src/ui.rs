@@ -6,14 +6,18 @@
 //!
 //! output "agui" (the default, what the SDKs read): the answer as
 //! TEXT_MESSAGE events, then a CUSTOM event "morphscreen.verdict" with the
-//! core's word on it, then RUN_FINISHED.
+//! core's word on it, then RUN_FINISHED. When the answer had errors and was
+//! repaired, a MESSAGES_SNAPSHOT puts the repaired answer in its place before
+//! the verdict, and a CUSTOM "morphscreen.repair" says what changed.
 //!
 //! output "ops": the core's op stream (spec/format.md), one op per event, for
-//! a client without the core; a failed model ends it with an `error` event.
+//! a client without the core; a failed model ends it with an `error` event,
+//! and a repaired answer follows a `reset` event with its ops from the top.
 
 use crate::model::Call;
 use crate::options::Options;
 use crate::pipeline::{self, Encoder, End, Run};
+use crate::repair::Repairer;
 use crate::source::{Source, Upstream};
 use crate::{new_id, Api, Failure, RequestId};
 use axum::body::Bytes;
@@ -50,19 +54,25 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     };
     let opts = Options::read(props, "forwardedProps", &["agui", "ops"])?;
     let kit = api.kit(&opts)?;
-    let call = Call::agui(&model, &kit.prompt, &messages)?;
+    let mut call = Call::agui(&model, &kit.prompt, &messages)?;
+    call.blank_retry = opts.repair;
     let source = Source::open(&api, &call, &headers).await?;
     let core = Parser::shared(kit.cat.clone());
+    // A recording isn't a model to ask again.
+    let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), kit: kit.clone(), req: req.clone() });
     let run_log = Run { req, endpoint: "ui", model, log: api.log };
     Ok(match opts.output {
-        "ops" => pipeline::stream(run_log, core, source, Ops),
-        _ => pipeline::stream(run_log, core, source, Agui { events: Emitter::new(&thread, &run), message: new_id("msg") }),
+        "ops" => pipeline::stream(run_log, core, source, Ops, repairer),
+        _ => pipeline::stream(run_log, core, source, Agui { events: Emitter::new(&thread, &run), message: new_id("msg"), messages }, repairer),
     })
 }
 
 struct Agui {
     events: Emitter,
     message: String,
+    /// The conversation as the app sent it: a repair replaces the answer
+    /// with a snapshot of all of it.
+    messages: Vec<Value>,
 }
 
 impl Encoder for Agui {
@@ -78,8 +88,18 @@ impl Encoder for Agui {
 
     fn end(&mut self, core: &Parser, end: &End, _ops: &str, _up: Option<&Upstream>) -> String {
         let mut out = self.events.close();
-        let custom = json!({ "type": "CUSTOM", "name": "morphscreen.verdict", "value": pipeline::verdict(core, end.truncated) });
-        out.push_str(&format!("data: {custom}\n\n"));
+        let fixed = end.repair.as_ref().and_then(|r| r.fixed.as_ref());
+        if let Some(f) = fixed {
+            // The repaired answer in place of the one streamed: the SDKs redraw only what changed.
+            let mut all = self.messages.clone();
+            all.push(json!({ "id": self.message, "role": "assistant", "content": f.text }));
+            out.push_str(&format!("data: {}\n\n", json!({ "type": "MESSAGES_SNAPSHOT", "messages": all })));
+        }
+        let verdict = pipeline::verdict(fixed.map_or(core, |f| &f.core), end.truncated);
+        out.push_str(&format!("data: {}\n\n", json!({ "type": "CUSTOM", "name": "morphscreen.verdict", "value": verdict })));
+        if let Some(r) = &end.repair {
+            out.push_str(&format!("data: {}\n\n", json!({ "type": "CUSTOM", "name": "morphscreen.repair", "value": r.json() })));
+        }
         out.push_str(&self.events.finish());
         out
     }
@@ -104,8 +124,14 @@ impl Encoder for Ops {
         frames(ops)
     }
 
-    fn end(&mut self, _core: &Parser, _end: &End, ops: &str, _up: Option<&Upstream>) -> String {
-        frames(ops)
+    fn end(&mut self, _core: &Parser, end: &End, ops: &str, _up: Option<&Upstream>) -> String {
+        let mut out = frames(ops);
+        // A repaired answer starts over: a `reset` event, then its ops from the top.
+        if let Some(f) = end.repair.as_ref().and_then(|r| r.fixed.as_ref()) {
+            out.push_str("event: reset\ndata: {}\n\n");
+            out.push_str(&frames(&f.ops));
+        }
+        out
     }
 
     fn failed(&mut self, code: &str, message: &str, ops: &str, _up: Option<&Upstream>) -> String {
