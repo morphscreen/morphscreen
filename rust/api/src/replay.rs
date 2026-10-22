@@ -5,6 +5,7 @@
 //! answer is named `<folder>/<brief>__r<n>` and asked for as the model
 //! `replay/<folder>/<brief>__r<n>`.
 
+use crate::source::Usage;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -31,6 +32,8 @@ pub struct Recording {
     /// (its reasoning included).
     pub ms: u64,
     pub tokens: u64,
+    /// How many tokens its prompt was.
+    pub prompt_tokens: u64,
     pub truncated: bool,
     /// The packs its prompt had.
     pub packs: Vec<String>,
@@ -79,6 +82,7 @@ impl Replay {
                         text,
                         ms: m.and_then(|m| m.get("ms")).and_then(|v| v.as_u64()).unwrap_or(0),
                         tokens: m.and_then(|m| m.get("outputTokens")).and_then(|v| v.as_u64()).unwrap_or(0),
+                        prompt_tokens: m.and_then(|m| m.get("promptTokens")).and_then(|v| v.as_u64()).unwrap_or(0),
                         truncated: m.and_then(|m| m.get("truncated")).and_then(|v| v.as_bool()).unwrap_or(false),
                         packs: m.and_then(|m| m.get("packs")).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|p| p.as_str().map(String::from)).collect()).unwrap_or_default(),
                     },
@@ -116,7 +120,8 @@ impl Replay {
             Pace::Recorded => (Duration::from_secs_f64((ms - streaming) / 1000.0), Duration::from_secs_f64(streaming / pieces / 1000.0)),
             Pace::None => (Duration::ZERO, Duration::ZERO),
         };
-        Some(Playback { text: r.text.clone(), at: 0, first, gap, due: None, truncated: r.truncated })
+        let usage = Usage { prompt: r.prompt_tokens, completion: r.tokens };
+        Some(Playback { text: r.text.clone(), at: 0, first, gap, due: None, truncated: r.truncated, usage })
     }
 }
 
@@ -129,9 +134,15 @@ pub struct Playback {
     /// When the next piece is due, once something has waited for it.
     due: Option<Instant>,
     pub truncated: bool,
+    usage: Usage,
 }
 
 impl Playback {
+    /// The recording's tokens, once it has played to the end.
+    pub fn usage(&self) -> Option<Usage> {
+        (self.at >= self.text.len()).then_some(self.usage)
+    }
+
     /// The next piece, when it is due; None at the end. The time it is due
     /// is kept, so a call dropped part way (a keep-alive won the race) loses
     /// nothing and the next call waits only for what is left.
@@ -162,7 +173,7 @@ mod tests {
 
     fn one(text: &str, ms: u64, tokens: u64, pace: Pace) -> Playback {
         let mut r = Replay::new(pace);
-        r.add("a", Recording { text: text.into(), ms, tokens, truncated: false, packs: Vec::new() });
+        r.add("a", Recording { text: text.into(), ms, tokens, prompt_tokens: 0, truncated: false, packs: Vec::new() });
         r.play("a").unwrap()
     }
 

@@ -2,26 +2,12 @@
 //! recorded answer of ours in bench/raw streamed through POST /v1/ui and read
 //! back with the core's AG-UI client, plus the requests it must turn down.
 
+mod common;
+
+use common::{every_folder, raw, start};
 use futures::StreamExt;
 use morphscreen_api::replay::{Pace, Replay};
-use morphscreen_api::{app, listen, Api};
 use morphscreen_core::agui::Client;
-use std::path::PathBuf;
-use std::sync::Arc;
-
-fn raw() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bench/raw")
-}
-
-async fn start(replay: Option<Replay>) -> String {
-    let l = listen("127.0.0.1:0").await.unwrap();
-    let at = format!("http://{}", axum::serve::Listener::local_addr(&l).unwrap());
-    let mut api = Api::new(replay);
-    api.log = false;
-    let router = app(Arc::new(api), None);
-    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
-    at
-}
 
 fn input(model: &str, packs: &[String]) -> String {
     serde_json::json!({
@@ -34,12 +20,11 @@ fn input(model: &str, packs: &[String]) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_recording_comes_back_as_it_was_written() {
-    let dirs: Vec<PathBuf> = std::fs::read_dir(raw()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
-    let replay = Replay::load(&dirs, Pace::None).unwrap();
+    let replay = Replay::load(&every_folder(), Pace::None).unwrap();
     let names: Vec<(String, Vec<String>, String)> = replay.iter().map(|(n, r)| (n.to_string(), r.packs.clone(), r.text.to_string())).collect();
     assert!(names.len() > 1500, "only {} recordings found", names.len());
     eprintln!("{} recordings", names.len());
-    let at = start(Some(replay)).await;
+    let at = start(Some(replay), None).await;
     let http = reqwest::Client::new();
     // Sixteen runs at a time, as a busy backend would send them.
     let failures: Vec<String> = futures::stream::iter(names.iter())
@@ -78,7 +63,7 @@ async fn every_recording_comes_back_as_it_was_written() {
 async fn requests_it_cant_run_get_json_errors() {
     let replay = Replay::load(&[raw().join("smoke")], Pace::None).unwrap();
     assert!(!replay.is_empty());
-    let at = start(Some(replay)).await;
+    let at = start(Some(replay), None).await;
     let http = reqwest::Client::new();
     let cases: Vec<(&str, String, u16, &str)> = vec![
         ("not JSON", "{nope".into(), 400, "invalid_json"),
@@ -86,8 +71,9 @@ async fn requests_it_cant_run_get_json_errors() {
         ("no model", r#"{"forwardedProps":{}}"#.into(), 400, "model_required"),
         ("a model we don't have", r#"{"forwardedProps":{"model":"openai/gpt-x"}}"#.into(), 404, "model_not_found"),
         ("a recording we don't have", r#"{"forwardedProps":{"model":"replay/smoke/nothing"}}"#.into(), 404, "model_not_found"),
-        ("a pack we don't have", r#"{"forwardedProps":{"model":"replay/smoke/x","packs":["nope"]}}"#.into(), 400, "unknown_pack"),
-        ("packs not a list", r#"{"forwardedProps":{"model":"replay/smoke/x","packs":"data"}}"#.into(), 400, "invalid_packs"),
+        ("a pack we don't have", r#"{"forwardedProps":{"model":"replay/smoke/x","packs":["nope"]}}"#.into(), 400, "invalid_catalog"),
+        ("packs not a list", r#"{"forwardedProps":{"model":"replay/smoke/x","packs":"data"}}"#.into(), 400, "invalid_options"),
+        ("an output it doesn't have", r#"{"forwardedProps":{"model":"replay/smoke/x","output":"html"}}"#.into(), 400, "invalid_options"),
         ("messages not a list", r#"{"messages":"hi","forwardedProps":{"model":"replay/smoke/x"}}"#.into(), 400, "invalid_input"),
         ("a run id too long", format!(r#"{{"runId":"{}","forwardedProps":{{"model":"replay/smoke/x"}}}}"#, "r".repeat(201)), 400, "invalid_input"),
     ];
@@ -109,7 +95,7 @@ async fn requests_it_cant_run_get_json_errors() {
 
 #[tokio::test]
 async fn without_recordings_no_replay_model_exists() {
-    let at = start(None).await;
+    let at = start(None, None).await;
     let res = reqwest::Client::new().post(format!("{at}/v1/ui")).body(r#"{"forwardedProps":{"model":"replay/smoke/x"}}"#).send().await.unwrap();
     assert_eq!(res.status().as_u16(), 404);
 }
@@ -121,10 +107,9 @@ async fn without_recordings_no_replay_model_exists() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
 async fn overhead() {
-    let dirs: Vec<PathBuf> = std::fs::read_dir(raw()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
-    let replay = Replay::load(&dirs, Pace::None).unwrap();
+    let replay = Replay::load(&every_folder(), Pace::None).unwrap();
     let runs: Vec<(String, Vec<String>)> = replay.iter().map(|(n, r)| (n.to_string(), r.packs.clone())).collect();
-    let at = start(Some(replay)).await;
+    let at = start(Some(replay), None).await;
     let http = reqwest::Client::new();
     for at_once in [1, 50] {
         let mut ms: Vec<f64> = futures::stream::iter(runs.iter())

@@ -1,8 +1,8 @@
-// The API end to end (roadmap G2): recorded answers served by msapi, sent on
-// by a backend the way an app's own server would (it adds the model and the
-// packs to the run), and drawn by the web SDK's AG-UI conversation in Chrome.
-// Each answer must arrive as it was written and end on the page as the
-// core's HTML.
+// The API end to end (roadmap G2 and G1): recorded answers served by msapi,
+// sent on by a backend the way an app's own server would (it adds the model
+// and the packs to the run), and drawn by the web SDK's AG-UI conversation in
+// Chrome. Each answer must arrive as it was written, end on the page as the
+// core's HTML, and bring the core's verdict with it.
 //   cargo build --release -p morphscreen-api && node sdk/web/build.mjs && node sdk/web/test-api.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -38,11 +38,11 @@ const free = await new Promise((r) => {
 });
 const api = `http://127.0.0.1:${free}`;
 const child = spawn(msapi, ["serve", "--addr", `127.0.0.1:${free}`, "--no-media", "--replay-pace", "none", ...folders.flatMap((f) => ["--replay", join(repo, "bench/raw", f)])], { stdio: ["ignore", "ignore", "pipe"] });
-const log = [];
-child.stderr.on("data", (d) => log.push(...d.toString().trim().split("\n")));
+let log = "";
+child.stderr.on("data", (d) => (log += d));
 for (let k = 0; ; k++) {
   if ((await fetch(`${api}/v1/health`).then((r) => r.text()).catch(() => "")) === "ok") break;
-  if (k > 100) throw new Error(`msapi didn't start:\n${log.join("\n")}`);
+  if (k > 100) throw new Error(`msapi didn't start:\n${log}`);
   await new Promise((r) => setTimeout(r, 50));
 }
 
@@ -80,7 +80,8 @@ for (const a of answers) {
     const { loadCore, connectAgent, createAnswer } = await import("/sdk/web/dist/index.js");
     const core = await loadCore("/sdk/web/dist/morphscreen-agent.wasm");
     const chat = document.getElementById("answer");
-    const conversation = connectAgent(chat, { core, url: "/agent", packs, sendActions: false });
+    const updates = [];
+    const conversation = connectAgent(chat, { core, url: "/agent", packs, sendActions: false, onUpdate: (u) => updates.push(u) });
     const result = await conversation.send("Show it");
     // Let the motion finish: until the page stops changing (at most 3 s).
     await Promise.all(document.getAnimations().map((x) => x.finished.catch(() => {})));
@@ -94,12 +95,14 @@ for (const a of answers) {
     const whole = createAnswer(document.createElement("div"), { core: await loadCore("/sdk/web/dist/morphscreen.wasm"), packs, onAction: () => {} });
     whole.push(text);
     whole.end();
-    return { result, text, drawn: chat.querySelector(".turn.assistant")?.innerHTML ?? "", html: whole.html() };
+    const verdict = updates.find((u) => u.t === "custom" && u.name === "morphscreen.verdict")?.value;
+    return { result, text, verdict, drawn: chat.querySelector(".turn.assistant")?.innerHTML ?? "", html: whole.html() };
   }, a.packs);
   const same = r.drawn && (await page.evaluate(`(${samePage})(${JSON.stringify(r.drawn)}, ${JSON.stringify(r.html)})`));
   if (r.result.error || r.result.rejected || r.result.truncated || r.result.outcome !== "success") failures.push(`${a.name}: the run ended ${JSON.stringify(r.result)}`);
   if (r.text !== a.text) failures.push(`${a.name}: the answer arrived different (${r.text.length} of ${a.text.length} characters)`);
   if (!same) failures.push(`${a.name}: the page doesn't end as the core's HTML`);
+  if (typeof r.verdict?.valid !== "boolean") failures.push(`${a.name}: no morphscreen.verdict event reached the page`);
   console.log(`${a.name.padEnd(36)} ${r.result.outcome ?? "failed"}  ${r.text === a.text ? "as written" : "DIFFERENT TEXT"}  ${same ? "same page" : "DIFFERENT PAGE"}`);
   await page.close();
 }
@@ -112,10 +115,10 @@ child.kill("SIGTERM");
 const late = setTimeout(() => child.kill("SIGKILL"), 5000);
 await exited;
 clearTimeout(late);
-const runs = log.filter((l) => / run replay /.test(l));
+const runs = log.split("\n").filter((l) => / ui replay /.test(l));
 if (runs.length !== answers.length) failures.push(`msapi logged ${runs.length} runs for ${answers.length} answers`);
 if (failures.length) {
   console.error(`\n${failures.length} failures:\n${failures.join("\n")}`);
   process.exit(1);
 }
-console.log(`\n${answers.length} recorded answers served by msapi and drawn by the web SDK: each arrived as written and ended as the core's HTML.`);
+console.log(`\n${answers.length} recorded answers served by msapi and drawn by the web SDK: each arrived as written, ended as the core's HTML and brought its verdict.`);

@@ -2,13 +2,14 @@
 //! and the core reads the answer as it streams, so what reaches the app has
 //! been checked on the way.
 //!
-//!   POST /v1/ui                  an AG-UI run (protocol 1.0): RunAgentInput in, events out as SSE
+//!   POST /v1/chat/completions    OpenAI's chat completions, answering in our format (chat.rs)
+//!   POST /v1/ui                  an AG-UI run (protocol 1.0), what the SDKs read (ui.rs)
+//!   POST /v1/render              an answer the app already has, drawn again with no model (render.rs)
 //!   GET  /v1/health              "ok"
 //!   GET  /v1/media/...           photos and map tiles (morphscreen-media), when mounted
 //!
-//! A run's options ride in AG-UI's `forwardedProps`:
-//!
-//!   {"model": "replay/nemotron-v03/b1-invoice__r1", "packs": ["data"]}
+//! Each takes the same options (options.rs): the packs, the app's own
+//! components, where pictures may load from, and what comes back.
 //!
 //! The only models so far are recorded answers (`msapi serve --replay DIR`),
 //! played at the pace they were written; the customer's own OpenRouter key
@@ -18,9 +19,14 @@
 //! has its id, route, status and time; a run's adds the model, the answer's
 //! size, how the run ended and the core's verdict.
 
+pub mod chat;
+pub mod model;
+pub mod options;
+pub mod pipeline;
+pub mod render;
 pub mod replay;
-pub mod run;
 pub mod source;
+pub mod ui;
 
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
@@ -40,37 +46,52 @@ pub const MAX_BODY: usize = 1 << 20;
 
 pub struct Api {
     pub replay: Option<replay::Replay>,
+    /// Where our media routes are reached (the --origin), when they are mounted:
+    /// the HTML's photos may load from there.
+    pub media_origin: Option<String>,
     /// A line on stderr per request and per run (on unless a test turns it off).
     pub log: bool,
-    /// Catalogs built so far, by the packs a run asked for.
-    catalogs: Mutex<HashMap<Vec<String>, Arc<Catalog>>>,
+    /// Kits built so far.
+    kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
+}
+
+/// A kit's packs and the app's own components (each as JSON text).
+type KitKey = (Vec<String>, Vec<String>);
+
+/// A catalog and the system prompt it teaches, built once and shared by every run.
+pub struct Kit {
+    pub cat: Arc<Catalog>,
+    pub prompt: String,
 }
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, log: true, catalogs: Mutex::new(HashMap::new()) }
+        Api { replay, media_origin: None, log: true, kits: Mutex::new(HashMap::new()) }
     }
 
-    /// The core plus the named packs, built once and shared by every run.
-    pub fn catalog(&self, packs: &[String]) -> Result<Arc<Catalog>, String> {
-        let mut key: Vec<String> = Vec::new();
-        for p in packs {
-            if !key.contains(p) {
-                key.push(p.clone());
+    /// The core plus the packs and the app's own components the options name.
+    pub fn kit(&self, opts: &options::Options) -> Result<Arc<Kit>, Failure> {
+        let mut packs: Vec<String> = Vec::new();
+        for p in &opts.packs {
+            if !packs.contains(p) {
+                packs.push(p.clone());
             }
         }
-        if let Some(c) = self.catalogs.lock().unwrap().get(&key) {
-            return Ok(c.clone());
+        let key = (packs, opts.components.clone());
+        if let Some(k) = self.kits.lock().unwrap().get(&key) {
+            return Ok(k.clone());
         }
-        let names: Vec<&str> = key.iter().map(String::as_str).collect();
-        let cat = Arc::new(Catalog::build(&names, &[])?);
-        let mut built = self.catalogs.lock().unwrap();
-        // There are only so many sets of packs; this only bounds a caller cycling through them.
+        let names: Vec<&str> = key.0.iter().map(String::as_str).collect();
+        let custom: Vec<&str> = key.1.iter().map(String::as_str).collect();
+        let cat = Catalog::build(&names, &custom).map_err(|e| Failure::bad("invalid_catalog", e))?;
+        let kit = Arc::new(Kit { prompt: morphscreen_core::prompt::system_prompt(&cat), cat: Arc::new(cat) });
+        let mut built = self.kits.lock().unwrap();
+        // Apps use a few; this only bounds a caller cycling through many.
         if built.len() >= 64 {
             built.clear();
         }
-        built.insert(key, cat.clone());
-        Ok(cat)
+        built.insert(key, kit.clone());
+        Ok(kit)
     }
 }
 
@@ -89,7 +110,9 @@ pub async fn listen(addr: &str) -> std::io::Result<axum::serve::TapIo<tokio::net
 /// logged and its body bounded.
 pub fn app(api: Arc<Api>, extra: Option<Router>) -> Router {
     let mut r = Router::new()
-        .route("/v1/ui", post(run::ui))
+        .route("/v1/chat/completions", post(chat::completions))
+        .route("/v1/ui", post(ui::ui))
+        .route("/v1/render", post(render::render))
         .route("/v1/health", get(|| async { ([(header::CACHE_CONTROL, "no-store")], "ok") }))
         .with_state(api.clone());
     if let Some(m) = extra {

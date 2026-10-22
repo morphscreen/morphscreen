@@ -73,7 +73,9 @@ async fn main() {
         serve::keep_pruned(m.cache.clone());
         serve::router(m, serve::Config::from_env())
     });
-    let router = app(Arc::new(Api::new(replay)), media);
+    let mut api = Api::new(replay);
+    api.media_origin = media.is_some().then(|| origin.clone());
+    let router = app(Arc::new(api), media);
     let l = listen(&addr).await.expect("bind");
     eprintln!("api on {origin}");
     axum::serve(l, router.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(stopped()).await.expect("serve");
