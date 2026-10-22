@@ -18,8 +18,8 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Instant;
 
-pub async fn render(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, body: Bytes) -> Result<Json<Value>, Failure> {
-    let input: Value = serde_json::from_slice(&body).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
+pub async fn render(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Json<Value>, Failure> {
+    let input: Value = serde_json::from_slice(&crate::body(body)?).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
     let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is a JSON object")) };
     let Some(Value::String(text)) = o.get("text") else { return Err(Failure::bad("text_required", "text is the answer to draw, in our format")) };
     let opts = Options::read(Some(&o), "", &["html", "ops", "tree"])?;

@@ -16,7 +16,7 @@
 use crate::model::Call;
 use crate::options::Options;
 use crate::pipeline::{self, Encoder, End, Run};
-use crate::source::Source;
+use crate::source::{Source, Upstream, Usage};
 use crate::{new_id, Api, Failure, RequestId};
 use axum::body::Bytes;
 use axum::extract::{Extension, State};
@@ -31,8 +31,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Fields that are ours to read; every other one goes to the model.
 const OURS: &[&str] = &["model", "messages", "stream", "stream_options", "morphscreen"];
 
-pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Bytes) -> Result<Response, Failure> {
-    let input: Value = serde_json::from_slice(&body).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
+pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
+    let input: Value = serde_json::from_slice(&crate::body(body)?).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
     let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is a JSON object")) };
     let model = match o.get("model") {
         Some(Value::String(m)) if !m.is_empty() => m.clone(),
@@ -50,7 +50,8 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     if o.get("n").is_some_and(|n| n.as_u64() != Some(1)) {
         return Err(Failure::bad("invalid_input", "n is 1: each call writes one answer"));
     }
-    let usage_chunk = o.get("stream_options").and_then(|s| s.get("include_usage")).and_then(Value::as_bool).unwrap_or(false);
+    // OpenAI's way to ask for usage in a stream, or OpenRouter's.
+    let usage_chunk = [o.get("stream_options").and_then(|s| s.get("include_usage")), o.get("usage").and_then(|u| u.get("include"))].iter().any(|v| v.and_then(Value::as_bool) == Some(true));
     if o.get("morphscreen").is_some_and(|m| !m.is_object() && !m.is_null()) {
         return Err(Failure::bad("invalid_options", "morphscreen is an object"));
     }
@@ -64,35 +65,40 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     let params: Map<String, Value> = o.into_iter().filter(|(k, _)| !OURS.contains(&k.as_str())).collect();
     let kit = api.kit(&opts)?;
     let call = Call::chat(&model, &kit.prompt, &messages, params)?;
-    let source = Source::open(&api, &call, crate::bearer(&headers).as_deref()).await?;
+    let source = Source::open(&api, &call, &headers).await?;
     let mut core = Parser::shared(kit.cat.clone());
     core.allow_images(api.media_origin.as_deref(), &opts.image_hosts.iter().map(String::as_str).collect::<Vec<_>>());
     let run = Run { req, endpoint: "chat", model: model.clone(), log: api.log };
     let id = new_id("chatcmpl");
     let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let head = Head { id, created, model };
     if stream {
-        return Ok(pipeline::stream(run, core, source, Chunks { id, created, model, usage_chunk }));
+        return Ok(pipeline::stream(run, core, source, Chunks { head, usage_chunk, started: false }));
     }
     let whole = pipeline::collect(&run, &mut core, source).await;
     if let Some((code, message)) = whole.failed {
         return Err(Failure::new(StatusCode::BAD_GATEWAY, code, message));
     }
     let content = if opts.output == "html" { html::render(&core) } else { whole.text };
-    let mut out = json!({
-        "id": id,
-        "object": "chat.completion",
-        "created": created,
-        "model": model,
-        "choices": [{ "index": 0, "message": { "role": "assistant", "content": content }, "finish_reason": finish(&whole.end) }],
-        "morphscreen": pipeline::verdict(&core, whole.end.truncated),
-    });
+    let mut message = json!({ "role": "assistant", "content": content });
+    if !whole.reasoning.is_empty() {
+        message["reasoning"] = json!(whole.reasoning);
+    }
+    let mut out = head.fields(whole.upstream.as_ref(), "chat.completion");
+    out["choices"] = json!([{ "index": 0, "message": message, "finish_reason": finish(&whole.end) }]);
+    out["morphscreen"] = pipeline::verdict(&core, whole.end.truncated);
     if let Some(u) = whole.end.usage {
         out["usage"] = usage(u);
     }
     Ok(Json(out).into_response())
 }
 
-fn usage(u: crate::source::Usage) -> Value {
+/// OpenRouter's usage object as it came (cost and token details included),
+/// or the counts we have.
+fn usage(u: Usage) -> Value {
+    if let Some(raw) = u.raw {
+        return raw;
+    }
     let mut v = json!({ "prompt_tokens": u.prompt, "completion_tokens": u.completion, "total_tokens": u.prompt + u.completion });
     if let Some(c) = u.cost {
         v["cost"] = json!(c);
@@ -108,45 +114,96 @@ fn finish(end: &End) -> &'static str {
     }
 }
 
-/// The answer as OpenAI's `chat.completion.chunk`s, then `[DONE]`.
-struct Chunks {
+/// The fields every response and chunk starts with. Through OpenRouter they
+/// are OpenRouter's: its generation id, the model that answered (a fallback
+/// from `models`, it may be) and the provider; for a recording, our own.
+struct Head {
     id: String,
     created: u64,
     model: String,
+}
+
+impl Head {
+    fn fields(&self, up: Option<&Upstream>, object: &str) -> Value {
+        let up = up.cloned().unwrap_or_default();
+        let mut v = json!({
+            "id": up.id.unwrap_or_else(|| self.id.clone()),
+            "object": object,
+            "created": self.created,
+            "model": up.model.unwrap_or_else(|| self.model.clone()),
+        });
+        if let Some(p) = up.provider {
+            v["provider"] = json!(p);
+        }
+        // A whole response always has one (OpenRouter's SDK requires the field); a chunk when OpenRouter sent one.
+        if object == "chat.completion" || up.fingerprint.is_some() {
+            v["system_fingerprint"] = json!(up.fingerprint);
+        }
+        v
+    }
+}
+
+/// The answer as `chat.completion.chunk`s, then `[DONE]`. The first chunk
+/// waits for the model's first, so it carries OpenRouter's id and model too.
+struct Chunks {
+    head: Head,
     usage_chunk: bool,
+    started: bool,
 }
 
 impl Chunks {
-    fn chunk(&self, choices: Value, extra: Option<(&str, Value)>) -> String {
-        let mut c = json!({ "id": self.id, "object": "chat.completion.chunk", "created": self.created, "model": self.model, "choices": choices });
+    fn chunk(&self, up: Option<&Upstream>, choices: Value, extra: Option<(&str, Value)>) -> String {
+        let mut c = self.head.fields(up, "chat.completion.chunk");
+        c["choices"] = choices;
         if let Some((k, v)) = extra {
             c[k] = v;
         }
         format!("data: {c}\n\n")
     }
+
+    /// The role chunk, before anything else is sent.
+    fn begin(&mut self, up: Option<&Upstream>) -> String {
+        if std::mem::replace(&mut self.started, true) {
+            return String::new();
+        }
+        self.chunk(up, json!([{ "index": 0, "delta": { "role": "assistant", "content": "" }, "finish_reason": null }]), None)
+    }
 }
 
 impl Encoder for Chunks {
     fn start(&mut self) -> String {
-        self.chunk(json!([{ "index": 0, "delta": { "role": "assistant", "content": "" }, "finish_reason": null }]), None)
+        String::new()
     }
 
-    fn piece(&mut self, text: &str, _ops: &str) -> String {
-        self.chunk(json!([{ "index": 0, "delta": { "content": text }, "finish_reason": null }]), None)
+    fn piece(&mut self, text: &str, _ops: &str, up: Option<&Upstream>) -> String {
+        let mut out = self.begin(up);
+        out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": { "content": text }, "finish_reason": null }]), None));
+        out
     }
 
-    fn end(&mut self, core: &Parser, end: &End, _ops: &str) -> String {
-        let mut out = self.chunk(json!([{ "index": 0, "delta": {}, "finish_reason": finish(end) }]), Some(("morphscreen", pipeline::verdict(core, end.truncated))));
-        if let (true, Some(u)) = (self.usage_chunk, end.usage) {
-            out.push_str(&self.chunk(json!([]), Some(("usage", usage(u)))));
+    fn reasoning(&mut self, text: &str, up: Option<&Upstream>) -> String {
+        let mut out = self.begin(up);
+        out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": { "reasoning": text }, "finish_reason": null }]), None));
+        out
+    }
+
+    fn end(&mut self, core: &Parser, end: &End, _ops: &str, up: Option<&Upstream>) -> String {
+        let mut out = self.begin(up);
+        out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": {}, "finish_reason": finish(end) }]), Some(("morphscreen", pipeline::verdict(core, end.truncated)))));
+        if let (true, Some(u)) = (self.usage_chunk, end.usage.clone()) {
+            out.push_str(&self.chunk(up, json!([]), Some(("usage", usage(u)))));
         }
         out.push_str("data: [DONE]\n\n");
         out
     }
 
-    fn failed(&mut self, code: &str, message: &str, _ops: &str) -> String {
-        let error = json!({ "message": message, "type": "server_error", "code": code });
-        let mut out = self.chunk(json!([{ "index": 0, "delta": {}, "finish_reason": "error" }]), Some(("error", error)));
+    fn failed(&mut self, code: &str, message: &str, _ops: &str, up: Option<&Upstream>) -> String {
+        let mut out = self.begin(up);
+        // The same shape as an error before the stream: a status as `code`
+        // (OpenRouter's SDK requires a number here too), our reason as `type`.
+        let status = if code == "model_timeout" { 504 } else { 502 };
+        let error = crate::error_body(status, code, message);
+        out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": {}, "finish_reason": "error" }]), Some(("error", error))));
         out.push_str("data: [DONE]\n\n");
         out
     }

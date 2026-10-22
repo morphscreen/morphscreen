@@ -265,7 +265,7 @@ async fn the_apps_own_components_join_the_catalog() {
     assert_eq!(with["morphscreen"]["valid"], true, "{with}");
     assert_eq!(without["morphscreen"]["valid"], false, "{without}");
     let (status, bad) = post(&http, format!("{at}/v1/render"), json!({ "text": text, "components": [{ "name": "x", "components": { "Bad": { "content": "nonsense" } } }] })).await;
-    assert_eq!((status, serde_json::from_str::<Value>(&bad).unwrap()["error"]["code"].clone()), (400, json!("invalid_catalog")));
+    assert_eq!((status, serde_json::from_str::<Value>(&bad).unwrap()["error"]["type"].clone()), (400, json!("invalid_catalog")));
 }
 
 #[tokio::test]
@@ -293,11 +293,11 @@ async fn chat_requests_it_cant_run_get_json_errors() {
     for (what, body, status, code) in cases {
         let (s, out) = post(&http, format!("{at}/v1/chat/completions"), body).await;
         assert_eq!(s, status, "{what}: {out}");
-        assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["error"]["code"], code, "{what}");
+        assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["error"]["type"], code, "{what}");
     }
     // Fields that aren't ours go to the model; they don't stop the call.
     let (s, _) = post(&http, format!("{at}/v1/chat/completions"), with("temperature", json!(0.2))).await;
     assert_eq!(s, 200);
     let (s, out) = post(&http, format!("{at}/v1/render"), json!({ "packs": [] })).await;
-    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["error"]["code"].clone()), (400, json!("text_required")));
+    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["error"]["type"].clone()), (400, json!("text_required")));
 }

@@ -120,7 +120,7 @@ impl Replay {
             Pace::Recorded => (Duration::from_secs_f64((ms - streaming) / 1000.0), Duration::from_secs_f64(streaming / pieces / 1000.0)),
             Pace::None => (Duration::ZERO, Duration::ZERO),
         };
-        let usage = Usage { prompt: r.prompt_tokens, completion: r.tokens, cost: None };
+        let usage = Usage { prompt: r.prompt_tokens, completion: r.tokens, cost: None, raw: None };
         Some(Playback { text: r.text.clone(), at: 0, first, gap, due: None, truncated: r.truncated, usage })
     }
 }
@@ -140,7 +140,7 @@ pub struct Playback {
 impl Playback {
     /// The recording's tokens, once it has played to the end.
     pub fn usage(&self) -> Option<Usage> {
-        (self.at >= self.text.len()).then_some(self.usage)
+        (self.at >= self.text.len()).then(|| self.usage.clone())
     }
 
     /// The next piece, when it is due; None at the end. The time it is due

@@ -9,7 +9,7 @@
 //! once the answer is streaming, a failure arrives in the stream instead.
 
 use crate::model::Call;
-use crate::source::{Piece, Usage};
+use crate::source::{Piece, Upstream, Usage};
 use crate::Failure;
 use axum::body::Bytes;
 use axum::http::StatusCode;
@@ -34,8 +34,10 @@ impl OpenRouter {
         OpenRouter { base: base.trim_end_matches('/').to_string(), http, idle: Duration::from_secs(120) }
     }
 
-    /// Starts the model on the customer's key; the answer is then read from the stream.
-    pub async fn open(&self, call: &Call, key: &str) -> Result<Stream, Failure> {
+    /// Starts the model on the customer's key; the answer is then read from
+    /// the stream. `app` holds the headers OpenRouter credits an app by, as
+    /// the app sent them; we fill in only what it didn't send.
+    pub async fn open(&self, call: &Call, key: &str, app: &axum::http::HeaderMap) -> Result<Stream, Failure> {
         let mut body = serde_json::Map::new();
         body.extend(call.params.clone());
         body.insert("model".into(), json!(call.model));
@@ -43,12 +45,19 @@ impl OpenRouter {
         body.insert("stream".into(), json!(true));
         // OpenRouter's usage accounting: tokens and cost in the last chunk.
         body.entry("usage").or_insert(json!({ "include": true }));
-        let res = self
-            .http
-            .post(format!("{}/chat/completions", self.base))
-            .bearer_auth(key)
-            .header("HTTP-Referer", "https://morphscreen.com")
-            .header("X-Title", "MorphScreen")
+        let mut req = self.http.post(format!("{}/chat/completions", self.base)).bearer_auth(key);
+        for name in CREDIT {
+            if let Some(v) = app.get(*name) {
+                req = req.header(*name, v.clone());
+            }
+        }
+        if !app.contains_key("http-referer") {
+            req = req.header("http-referer", "https://morphscreen.com");
+        }
+        if !app.contains_key("x-openrouter-title") && !app.contains_key("x-title") {
+            req = req.header("x-openrouter-title", "MorphScreen");
+        }
+        let res = req
             .json(&body)
             .send()
             .await
@@ -72,9 +81,13 @@ impl OpenRouter {
             f.retry_after = retry;
             return Err(f);
         }
-        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, ended: false, idle: self.idle, due: None, key: key.to_string() })
+        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: self.idle, due: None, key: key.to_string() })
     }
 }
+
+/// The headers OpenRouter credits an app by (X-Title is the older name of
+/// X-OpenRouter-Title), passed on as the app sent them.
+const CREDIT: &[&str] = &["http-referer", "x-openrouter-title", "x-title", "x-openrouter-categories"];
 
 /// The key, wherever it shows up in text, replaced.
 pub fn hide(text: &str, key: &str) -> String {
@@ -94,6 +107,7 @@ pub struct Stream {
     ready: VecDeque<Piece>,
     finish: Option<String>,
     usage: Option<Usage>,
+    pub up: Upstream,
     ended: bool,
     idle: Duration,
     /// When the model must have sent something by, once something is waiting.
@@ -138,7 +152,7 @@ impl Stream {
     }
 
     pub fn usage(&self) -> Option<Usage> {
-        self.usage
+        self.usage.clone()
     }
 
     fn read(&mut self, bytes: &[u8]) {
@@ -162,7 +176,15 @@ impl Stream {
                 self.finish = None;
                 return;
             }
+            for (field, into) in [("id", &mut self.up.id), ("model", &mut self.up.model), ("provider", &mut self.up.provider), ("system_fingerprint", &mut self.up.fingerprint)] {
+                if let Some(v) = chunk[field].as_str().filter(|v| !v.is_empty()) {
+                    *into = Some(v.to_string());
+                }
+            }
             let choice = &chunk["choices"][0];
+            if let Some(t) = choice["delta"]["reasoning"].as_str().filter(|t| !t.is_empty()) {
+                self.ready.push_back(Piece::Reasoning(t.to_string()));
+            }
             if let Some(t) = choice["delta"]["content"].as_str().filter(|t| !t.is_empty()) {
                 self.ready.push_back(Piece::Text(t.to_string()));
             }
@@ -174,6 +196,7 @@ impl Stream {
                     prompt: u["prompt_tokens"].as_u64().unwrap_or(0),
                     completion: u["completion_tokens"].as_u64().unwrap_or(0),
                     cost: u["cost"].as_f64(),
+                    raw: Some(u.clone()),
                 });
             }
         }
@@ -188,7 +211,7 @@ mod tests {
     fn a_character_cut_between_two_reads_arrives_whole() {
         let event = format!("data: {}\n\n", json!({ "choices": [{ "index": 0, "delta": { "content": "15:05 \u{2014} closed" }, "finish_reason": null }] }));
         let at = event.find('\u{2014}').unwrap() + 1;
-        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, ended: false, idle: Duration::from_secs(1), due: None, key: String::new() };
+        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: Duration::from_secs(1), due: None, key: String::new() };
         s.read(&event.as_bytes()[..at]);
         assert!(s.ready.is_empty(), "half a line waits for the rest");
         s.read(&event.as_bytes()[at..]);

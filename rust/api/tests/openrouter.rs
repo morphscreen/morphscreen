@@ -32,16 +32,29 @@ fn answer() -> String {
     std::fs::read_to_string(raw().join("nemotron-v03/ours__b1-uptime__r1.txt")).unwrap()
 }
 
+/// OpenRouter's usage object, its detail fields and all.
+fn usage_object() -> Value {
+    json!({ "prompt_tokens": 1180, "completion_tokens": 240, "total_tokens": 1420, "cost": 0.0012, "is_byok": false, "prompt_tokens_details": { "cached_tokens": 0 }, "completion_tokens_details": { "reasoning_tokens": 12 }, "cost_details": { "upstream_inference_cost": null } })
+}
+
 /// What the stand-in was sent: the Authorization header and the body.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
+/// A chunk as OpenRouter sends it, from the model that answered.
+fn chunk_from(model: &str, delta: Value, finish: Option<&str>) -> String {
+    format!("data: {}\n\n", json!({ "id": "gen-1", "provider": "Nvidia", "model": model, "object": "chat.completion.chunk", "created": 1, "choices": [{ "index": 0, "delta": delta, "finish_reason": finish }] }))
+}
+
 fn chunk(delta: &str, finish: Option<&str>) -> String {
-    format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [{ "index": 0, "delta": { "content": delta }, "finish_reason": finish }] }))
+    chunk_from("mock/ok", json!({ "content": delta }), finish)
 }
 
 async fn openrouter(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -> Response {
     let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let body: Value = serde_json::from_slice(&body).unwrap();
+    let mut body: Value = serde_json::from_slice(&body).unwrap();
+    // Kept with the body for the tests: who OpenRouter would credit, and any key of ours.
+    let h = |n: &str| headers.get(n).and_then(|v| v.to_str().ok()).map(String::from);
+    body["_headers"] = json!({ "referer": h("http-referer"), "title": h("x-openrouter-title").or(h("x-title")), "categories": h("x-openrouter-categories"), "ours": headers.get("x-morphscreen-key").is_some() });
     seen.lock().unwrap().push((auth.clone(), body.clone()));
     let key = auth.strip_prefix("Bearer ").unwrap_or("");
     let error = |status: u16, message: String| (StatusCode::from_u16(status).unwrap(), axum::Json(json!({ "error": { "code": status, "message": message } }))).into_response();
@@ -53,12 +66,23 @@ async fn openrouter(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -
     }
     let text = answer();
     let pieces: Vec<String> = common::pieces(&text).into_iter().map(String::from).collect();
-    let usage = format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": { "prompt_tokens": 1180, "completion_tokens": 240, "total_tokens": 1420, "cost": 0.0012 } }));
+    let usage = format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": usage_object() }));
     let mut events: Vec<String> = vec![": OPENROUTER PROCESSING\n\n".into()];
     let stall = match body["model"].as_str().unwrap_or("") {
         "mock/ok" => {
             events.extend(pieces.iter().map(|p| chunk(p, None)));
             events.push(chunk("", Some("stop")));
+            events.push(usage);
+            events.push("data: [DONE]\n\n".into());
+            false
+        }
+        // OpenRouter fell back to the second of `models`, and the model reasoned first.
+        "mock/fallback" => {
+            let second = body["models"][1].as_str().unwrap_or("").to_string();
+            events.push(chunk_from(&second, json!({ "reasoning": "Uptime first, " }), None));
+            events.push(chunk_from(&second, json!({ "reasoning": "then incidents." }), None));
+            events.extend(pieces.iter().map(|p| chunk_from(&second, json!({ "content": p }), None)));
+            events.push(chunk_from(&second, json!({ "content": "" }), Some("stop")));
             events.push(usage);
             events.push("data: [DONE]\n\n".into());
             false
@@ -119,7 +143,14 @@ async fn ours(base: &str) -> String {
 }
 
 async fn call(at: &str, path: &str, key: Option<&str>, body: Value) -> (u16, HeaderMap, String) {
+    call_as(at, path, key, body, &[]).await
+}
+
+async fn call_as(at: &str, path: &str, key: Option<&str>, body: Value, headers: &[(&str, &str)]) -> (u16, HeaderMap, String) {
     let mut r = reqwest::Client::new().post(format!("{at}{path}")).body(body.to_string());
+    for (k, v) in headers {
+        r = r.header(*k, *v);
+    }
     if let Some(k) = key {
         r = r.header("authorization", format!("Bearer {k}"));
     }
@@ -145,7 +176,8 @@ async fn a_chat_completion_runs_on_the_customers_key() {
     assert_eq!(status, 200, "{out}");
     let r: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(r["choices"][0]["message"]["content"], answer());
-    assert_eq!(r["usage"], json!({ "prompt_tokens": 1180, "completion_tokens": 240, "total_tokens": 1420, "cost": 0.0012 }));
+    assert_eq!(r["usage"], usage_object(), "OpenRouter's usage, every field of it");
+    assert_eq!((&r["id"], &r["model"], &r["provider"]), (&json!("gen-1"), &json!("mock/ok"), &json!("Nvidia")), "OpenRouter's generation id, model and provider");
     assert_eq!(r["morphscreen"]["valid"], true);
     let (auth, sent) = seen.lock().unwrap()[0].clone();
     assert_eq!(auth, format!("Bearer {GOOD}"));
@@ -195,7 +227,7 @@ async fn openrouters_refusals_come_back_as_statuses_without_the_key() {
             let body = if path == "/v1/ui" { json!({ "messages": [], "forwardedProps": { "model": model } }) } else { chat(model, true) };
             let (s, headers, out) = call(&at, path, key, body).await;
             assert_eq!(s, status, "{what} on {path}: {out}");
-            assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["error"]["code"], code, "{what} on {path}");
+            assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["error"]["type"], code, "{what} on {path}");
             assert!(!out.contains("sk-or-v1-"), "{what} on {path}: the key came back: {out}");
             if status == 429 {
                 assert_eq!(headers["retry-after"], "7", "{what}: OpenRouter's Retry-After is passed on");
@@ -206,7 +238,7 @@ async fn openrouters_refusals_come_back_as_statuses_without_the_key() {
     assert!(out.contains("[your key]"), "{out}");
     let nowhere = ours("http://127.0.0.1:1/api/v1").await;
     let (s, _, out) = call(&nowhere, "/v1/chat/completions", Some(GOOD), chat("mock/ok", false)).await;
-    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["error"]["code"].clone()), (502, json!("model_unavailable")));
+    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["error"]["type"].clone()), (502, json!("model_unavailable")));
 }
 
 #[tokio::test]
@@ -220,13 +252,14 @@ async fn a_model_that_fails_part_way_says_so_in_the_stream() {
         let ev = events(&out);
         assert_eq!(ev.last().unwrap().1, "[DONE]", "{model}");
         let err: Value = serde_json::from_str(&ev[ev.len() - 2].1).unwrap();
-        assert_eq!((&err["error"]["code"], &err["choices"][0]["finish_reason"]), (&json!(code), &json!("error")), "{model}: {out}");
+        let status = if code == "model_timeout" { 504 } else { 502 };
+        assert_eq!((&err["error"]["type"], &err["error"]["code"], &err["choices"][0]["finish_reason"]), (&json!(code), &json!(status), &json!("error")), "{model}: {out}");
         assert!(!out.contains("sk-or-v1-"), "{model}: the key came back");
         let (_, _, ag) = call(&at, "/v1/ui", Some(GOOD), json!({ "messages": [], "forwardedProps": { "model": model } })).await;
         let last: Value = serde_json::from_str(&events(&ag).last().unwrap().1).unwrap();
         assert_eq!((&last["type"], &last["code"]), (&json!("RUN_ERROR"), &json!(code)), "{model}");
         let (s, _, whole) = call(&at, "/v1/chat/completions", Some(GOOD), chat(model, false)).await;
-        assert_eq!((s, serde_json::from_str::<Value>(&whole).unwrap()["error"]["code"].clone()), (502, json!(code)), "{model}");
+        assert_eq!((s, serde_json::from_str::<Value>(&whole).unwrap()["error"]["type"].clone()), (502, json!(code)), "{model}");
         if model == "mock/stall" {
             assert!(t0.elapsed() < Duration::from_secs(8), "a silent model fails after its deadline, {:?}", t0.elapsed());
         }
@@ -243,7 +276,7 @@ async fn tools_are_turned_down_until_they_work() {
     let mut body = chat("mock/ok", false);
     body["tools"] = json!([{ "type": "function", "function": { "name": "f" } }]);
     let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), body).await;
-    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["error"]["code"].clone()), (400, json!("unsupported_parameter")));
+    assert_eq!((s, serde_json::from_str::<Value>(&out).unwrap()["error"]["type"].clone()), (400, json!("unsupported_parameter")));
     let run = json!({ "messages": [], "tools": [{ "name": "f", "description": "x" }], "forwardedProps": { "model": "mock/ok" } });
     let (s, _, _) = call(&at, "/v1/ui", Some(GOOD), run).await;
     assert_eq!(s, 400);
@@ -285,4 +318,43 @@ async fn the_key_never_reaches_the_log() {
 
 fn terminate(pid: u32) {
     let _ = std::process::Command::new("kill").args(["-TERM", &pid.to_string()]).status();
+}
+
+/// OpenRouter's format both ways (P7): a fallback from `models` shows as the
+/// model that answered, reasoning comes through for apps that show it, and
+/// the whole stream carries OpenRouter's id, model and provider.
+#[tokio::test]
+async fn openrouters_own_fields_come_back_as_it_sends_them() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/fallback", false)).await;
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(seen.lock().unwrap()[0].1["models"], json!(["a/one", "b/two"]), "the fallback list went to OpenRouter as written");
+    assert_eq!(r["model"], "b/two", "the model that answered");
+    assert_eq!(r["choices"][0]["message"]["reasoning"], "Uptime first, then incidents.");
+    assert_eq!(r["choices"][0]["message"]["content"], answer(), "reasoning stays out of the answer");
+    assert_eq!(r["morphscreen"]["valid"], true);
+    let mut body = chat("mock/fallback", true);
+    body["usage"] = json!({ "include": true });
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), body).await;
+    let ev = events(&out);
+    let chunks: Vec<Value> = ev[..ev.len() - 1].iter().map(|e| serde_json::from_str(&e.1).unwrap()).collect();
+    assert!(chunks.iter().all(|c| c["id"] == "gen-1" && c["model"] == "b/two" && c["provider"] == "Nvidia"), "every chunk carries OpenRouter's id, model and provider");
+    assert_eq!(chunks[0]["choices"][0]["delta"]["role"], "assistant");
+    let reasoning: String = chunks.iter().filter_map(|c| c["choices"][0]["delta"]["reasoning"].as_str()).collect();
+    assert_eq!(reasoning, "Uptime first, then incidents.");
+    assert_eq!(chunks.last().unwrap()["usage"], usage_object(), "OpenRouter's own usage flag asks for the usage chunk");
+}
+
+#[tokio::test]
+async fn the_app_keeps_its_credit_on_openrouter_and_our_key_stays_with_us() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/ok", false)).await;
+    call_as(&at, "/v1/chat/completions", Some(GOOD), chat("mock/ok", false), &[("http-referer", "https://shop.test"), ("x-openrouter-title", "Shop"), ("x-openrouter-categories", "cli-agent"), ("x-morphscreen-key", "ms_test_1")]).await;
+    call_as(&at, "/v1/chat/completions", Some(GOOD), chat("mock/ok", false), &[("x-title", "Old shop")]).await;
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0].1["_headers"], json!({ "referer": "https://morphscreen.com", "title": "MorphScreen", "categories": null, "ours": false }), "with none of its own, we are credited");
+    assert_eq!(seen[1].1["_headers"], json!({ "referer": "https://shop.test", "title": "Shop", "categories": "cli-agent", "ours": false }), "the app's own credit, and our key not passed on");
+    assert_eq!(seen[2].1["_headers"]["title"], "Old shop", "the older X-Title too");
 }

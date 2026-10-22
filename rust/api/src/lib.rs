@@ -160,8 +160,12 @@ pub fn new_id(kind: &str) -> String {
     format!("{kind}_{:016x}", z ^ (z >> 31))
 }
 
-/// A request the API turned down, as OpenAI-style JSON:
-/// `{"error": {"message": "...", "type": "invalid_request_error", "code": "..."}}`.
+/// A request the API turned down, as JSON both OpenRouter's SDK and OpenAI's
+/// read: `{"error": {"code": 401, "message": "...", "type": "openrouter_key_invalid",
+/// "metadata": {"error_type": "authentication", "reason": "openrouter_key_invalid"}}}`.
+/// `code` is the HTTP status (OpenRouter's SDK requires a number there),
+/// `type` our reason (what OpenAI's SDK shows), and `metadata` OpenRouter's
+/// category with our reason beside it (what OpenRouter's SDK keeps).
 #[derive(Debug)]
 pub struct Failure {
     pub status: StatusCode,
@@ -183,14 +187,42 @@ impl Failure {
 
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
-        let kind = if self.status.is_server_error() { "server_error" } else { "invalid_request_error" };
-        let body = serde_json::json!({ "error": { "message": self.message, "type": kind, "code": self.code } });
+        let body = serde_json::json!({ "error": error_body(self.status.as_u16(), self.code, &self.message) });
         let mut res = (self.status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response();
         if let Some(v) = self.retry_after.and_then(|r| HeaderValue::from_str(&r).ok()) {
             res.headers_mut().insert(header::RETRY_AFTER, v);
         }
         res
     }
+}
+
+/// An error's fields, the same before a stream and inside one.
+pub fn error_body(status: u16, reason: &str, message: &str) -> serde_json::Value {
+    serde_json::json!({ "code": status, "message": message, "type": reason, "metadata": { "error_type": category(reason), "reason": reason } })
+}
+
+/// OpenRouter's category for each of our reasons (its `metadata.error_type`).
+fn category(reason: &str) -> &'static str {
+    match reason {
+        "openrouter_key_required" | "openrouter_key_invalid" => "authentication",
+        "openrouter_out_of_credit" => "payment_required",
+        "openrouter_rate_limited" => "rate_limit_exceeded",
+        "model_refused" => "content_policy_violation",
+        "model_not_found" | "not_found" => "not_found",
+        "model_timeout" => "timeout",
+        "payload_too_large" => "payload_too_large",
+        "model_unavailable" | "model_error" | "model_stream_failed" | "model_stream_ended" => "provider_unavailable",
+        _ if reason.starts_with("invalid_") || matches!(reason, "model_required" | "text_required" | "unsupported_parameter" | "model_request_invalid") => "invalid_request",
+        _ => "server",
+    }
+}
+
+/// The body, or why it couldn't be read (over the limit, mostly) as one of our errors.
+pub fn body(b: Result<axum::body::Bytes, axum::extract::rejection::BytesRejection>) -> Result<axum::body::Bytes, Failure> {
+    b.map_err(|r| match r.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => Failure::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large", format!("the body is over {} KB", MAX_BODY >> 10)),
+        s => Failure::new(s, "invalid_body", "the body couldn't be read"),
+    })
 }
 
 /// The customer's OpenRouter key, from `Authorization: Bearer ...`.

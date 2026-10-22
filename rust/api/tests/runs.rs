@@ -82,11 +82,14 @@ async fn requests_it_cant_run_get_json_errors() {
         assert_eq!(res.status().as_u16(), status, "{what}");
         assert!(res.headers().contains_key("x-request-id"), "{what}");
         let v: serde_json::Value = serde_json::from_slice(&res.bytes().await.unwrap()).unwrap();
-        assert_eq!(v["error"]["code"], code, "{what}");
-        assert_eq!(v["error"]["type"], "invalid_request_error", "{what}");
+        assert_eq!(v["error"]["type"], code, "{what}");
+        assert_eq!(v["error"]["code"], status, "{what}: the status as a number, as OpenRouter's SDK reads it");
+        assert_eq!(v["error"]["metadata"]["reason"], code, "{what}: our reason where OpenRouter's SDK keeps it");
     }
     let big = http.post(format!("{at}/v1/ui")).body(vec![b' '; morphscreen_api::MAX_BODY + 1]).send().await.unwrap();
     assert_eq!(big.status().as_u16(), 413, "a body over the limit");
+    let v: serde_json::Value = serde_json::from_slice(&big.bytes().await.unwrap()).unwrap();
+    assert_eq!((&v["error"]["type"], &v["error"]["metadata"]["error_type"]), (&serde_json::json!("payload_too_large"), &serde_json::json!("payload_too_large")), "as JSON like every other error");
     let nowhere = http.get(format!("{at}/v1/nowhere")).send().await.unwrap();
     assert_eq!(nowhere.status().as_u16(), 404);
     let health = http.get(format!("{at}/v1/health")).send().await.unwrap();

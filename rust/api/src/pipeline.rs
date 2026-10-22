@@ -1,7 +1,7 @@
 //! The run every model endpoint shares: the source's pieces read by the core
 //! as they come, and the endpoint's encoder writing them out.
 
-use crate::source::{Piece, Source, Usage};
+use crate::source::{Piece, Source, Upstream, Usage};
 use axum::body::{Body, Bytes};
 use axum::http::header;
 use axum::response::Response;
@@ -30,16 +30,21 @@ pub struct End {
     pub usage: Option<Usage>,
 }
 
-/// Writes a run out, one piece at a time, in an endpoint's format.
+/// Writes a run out, one piece at a time, in an endpoint's format. `up` is
+/// what OpenRouter has said about the run so far (nothing for a recording).
 pub trait Encoder: Send + 'static {
     /// Before the first piece.
     fn start(&mut self) -> String;
     /// A piece of the answer, and the ops the core made of it.
-    fn piece(&mut self, text: &str, ops: &str) -> String;
+    fn piece(&mut self, text: &str, ops: &str, up: Option<&Upstream>) -> String;
+    /// The model's reasoning: most formats leave it out.
+    fn reasoning(&mut self, _text: &str, _up: Option<&Upstream>) -> String {
+        String::new()
+    }
     /// The source finished; `ops` close what was open.
-    fn end(&mut self, core: &Parser, end: &End, ops: &str) -> String;
+    fn end(&mut self, core: &Parser, end: &End, ops: &str, up: Option<&Upstream>) -> String;
     /// The source failed.
-    fn failed(&mut self, code: &str, message: &str, ops: &str) -> String;
+    fn failed(&mut self, code: &str, message: &str, ops: &str, up: Option<&Upstream>) -> String;
 }
 
 /// The core's word on an answer, as every endpoint reports it.
@@ -88,20 +93,26 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
                 core.push(&t);
                 bytes += t.len();
                 let ops = core.take_ops();
-                sent = tx.send(enc.piece(&t, &ops).into()).await.is_ok();
+                sent = tx.send(enc.piece(&t, &ops, source.upstream()).into()).await.is_ok();
+            }
+            Piece::Reasoning(t) => {
+                let out = enc.reasoning(&t, source.upstream());
+                if !out.is_empty() {
+                    sent = tx.send(out.into()).await.is_ok();
+                }
             }
             Piece::End { truncated: cut } => {
                 truncated = cut;
                 core.finish(cut);
                 let ops = core.take_ops();
-                let _ = tx.send(enc.end(&core, &End { truncated: cut, usage: source.usage() }, &ops).into()).await;
+                let _ = tx.send(enc.end(&core, &End { truncated: cut, usage: source.usage() }, &ops, source.upstream()).into()).await;
                 break if cut { "cut" } else { "done" };
             }
             Piece::Failed { message, code } => {
                 truncated = true;
                 core.finish(true);
                 let ops = core.take_ops();
-                let _ = tx.send(enc.failed(code, &message, &ops).into()).await;
+                let _ = tx.send(enc.failed(code, &message, &ops, source.upstream()).into()).await;
                 break "failed";
             }
         }
@@ -116,13 +127,15 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
 /// A run read to its end before anything is sent back.
 pub struct Whole {
     pub text: String,
+    pub reasoning: String,
     pub end: End,
     pub failed: Option<(&'static str, String)>,
+    pub upstream: Option<Upstream>,
 }
 
 pub async fn collect(run: &Run, core: &mut Parser, mut source: Source) -> Whole {
     let t0 = Instant::now();
-    let mut text = String::new();
+    let (mut text, mut reasoning) = (String::new(), String::new());
     let (end, failed) = loop {
         match source.next().await {
             Piece::Text(t) => {
@@ -130,6 +143,7 @@ pub async fn collect(run: &Run, core: &mut Parser, mut source: Source) -> Whole 
                 let _ = core.take_ops();
                 text.push_str(&t);
             }
+            Piece::Reasoning(t) => reasoning.push_str(&t),
             Piece::End { truncated } => break (End { truncated, usage: source.usage() }, None),
             Piece::Failed { message, code } => break (End { truncated: true, usage: None }, Some((code, message))),
         }
@@ -138,7 +152,7 @@ pub async fn collect(run: &Run, core: &mut Parser, mut source: Source) -> Whole 
     let _ = core.take_ops();
     let outcome = if failed.is_some() { "failed" } else if end.truncated { "cut" } else { "done" };
     log(run, source.kind(), text.len(), t0, outcome, core, end.truncated);
-    Whole { text, end, failed }
+    Whole { text, reasoning, end, failed, upstream: source.upstream().cloned() }
 }
 
 /// One line per run: never what was written, only how it went.

@@ -14,7 +14,7 @@
 use crate::model::Call;
 use crate::options::Options;
 use crate::pipeline::{self, Encoder, End, Run};
-use crate::source::Source;
+use crate::source::{Source, Upstream};
 use crate::{new_id, Api, Failure, RequestId};
 use axum::body::Bytes;
 use axum::extract::{Extension, State};
@@ -25,8 +25,8 @@ use morphscreen_core::Parser;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Bytes) -> Result<Response, Failure> {
-    let input: Value = serde_json::from_slice(&body).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
+pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
+    let input: Value = serde_json::from_slice(&crate::body(body)?).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
     let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is AG-UI's RunAgentInput, a JSON object")) };
     let id = |k: &str| match o.get(k) {
         None | Some(Value::Null) => Ok(None),
@@ -51,7 +51,7 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     let opts = Options::read(props, "forwardedProps", &["agui", "ops"])?;
     let kit = api.kit(&opts)?;
     let call = Call::agui(&model, &kit.prompt, &messages)?;
-    let source = Source::open(&api, &call, crate::bearer(&headers).as_deref()).await?;
+    let source = Source::open(&api, &call, &headers).await?;
     let core = Parser::shared(kit.cat.clone());
     let run_log = Run { req, endpoint: "ui", model, log: api.log };
     Ok(match opts.output {
@@ -72,11 +72,11 @@ impl Encoder for Agui {
         out
     }
 
-    fn piece(&mut self, text: &str, _ops: &str) -> String {
+    fn piece(&mut self, text: &str, _ops: &str, _up: Option<&Upstream>) -> String {
         self.events.text(&self.message, text)
     }
 
-    fn end(&mut self, core: &Parser, end: &End, _ops: &str) -> String {
+    fn end(&mut self, core: &Parser, end: &End, _ops: &str, _up: Option<&Upstream>) -> String {
         let mut out = self.events.close();
         let custom = json!({ "type": "CUSTOM", "name": "morphscreen.verdict", "value": pipeline::verdict(core, end.truncated) });
         out.push_str(&format!("data: {custom}\n\n"));
@@ -84,7 +84,7 @@ impl Encoder for Agui {
         out
     }
 
-    fn failed(&mut self, code: &str, message: &str, _ops: &str) -> String {
+    fn failed(&mut self, code: &str, message: &str, _ops: &str, _up: Option<&Upstream>) -> String {
         self.events.error(message, Some(code))
     }
 }
@@ -100,15 +100,15 @@ impl Encoder for Ops {
         String::new()
     }
 
-    fn piece(&mut self, _text: &str, ops: &str) -> String {
+    fn piece(&mut self, _text: &str, ops: &str, _up: Option<&Upstream>) -> String {
         frames(ops)
     }
 
-    fn end(&mut self, _core: &Parser, _end: &End, ops: &str) -> String {
+    fn end(&mut self, _core: &Parser, _end: &End, ops: &str, _up: Option<&Upstream>) -> String {
         frames(ops)
     }
 
-    fn failed(&mut self, code: &str, message: &str, ops: &str) -> String {
+    fn failed(&mut self, code: &str, message: &str, ops: &str, _up: Option<&Upstream>) -> String {
         let mut out = frames(ops);
         out.push_str(&format!("event: error\ndata: {}\n\n", json!({ "code": code, "message": message })));
         out
