@@ -1,7 +1,8 @@
 //! msapi: the API server.
 //!
 //!   msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none] [--no-media]
-//!   msapi repair --model M [--packs a,b] FILE...    repair saved answers, one JSON line each
+//!   msapi repair --model M [--packs a,b] [--provider JSON] [--replies] FILE...
+//!                                                   repair saved answers, one JSON line each
 //!                                                   (the key from OPENROUTER_API_KEY; for bench/repair.mjs)
 //!
 //! --origin is where apps and readers reach the API (https://api.morphscreen.com);
@@ -111,6 +112,10 @@ async fn repair(mut args: Vec<String>) {
     use morphscreen_api::repair::Repairer;
     let model = flag(&mut args, "--model").expect("--model M");
     let packs: Vec<String> = flag(&mut args, "--packs").map(|p| p.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default();
+    // OpenRouter's routing preferences, as an app would send them.
+    let provider: Option<serde_json::Value> = flag(&mut args, "--provider").map(|p| serde_json::from_str(&p).expect("--provider: JSON"));
+    // The model's own replies beside each result, to see why one was turned down.
+    let replies = switch(&mut args, "--replies");
     let key = std::env::var("OPENROUTER_API_KEY").expect("OPENROUTER_API_KEY");
     let mut api = Api::new(None);
     api.log = false;
@@ -121,7 +126,11 @@ async fn repair(mut args: Vec<String>) {
     let kit = api.kit(&opts).map_err(|f| f.message).expect("packs");
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(axum::http::header::AUTHORIZATION, format!("Bearer {key}").parse().expect("key"));
-    let call = morphscreen_api::model::Call { model: model.clone(), messages: Vec::new(), params: Default::default(), blank_retry: false };
+    let mut params = serde_json::Map::new();
+    if let Some(p) = provider {
+        params.insert("provider".into(), p);
+    }
+    let call = morphscreen_api::model::Call { model: model.clone(), messages: Vec::new(), params, blank_retry: false };
     let r = Repairer { api: api.clone(), call, headers, kit: kit.clone(), req: "bench".into() };
     for file in &args {
         let text = std::fs::read_to_string(file).expect("read");
@@ -134,6 +143,10 @@ async fn repair(mut args: Vec<String>) {
                 let mut v = rep.json();
                 v["file"] = serde_json::json!(file);
                 v["errors_after"] = serde_json::json!(rep.fixed.as_ref().map(|f| morphscreen_api::repair::errors(&f.core).len()));
+                if replies {
+                    v["reply"] = serde_json::json!(rep.reply);
+                    v["problems"] = serde_json::json!(morphscreen_api::repair::errors(&core).iter().map(|(l, c, d)| format!("{l} {c} {d}")).collect::<Vec<_>>());
+                }
                 v
             }
         };

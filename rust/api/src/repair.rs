@@ -1,9 +1,10 @@
 //! Repair (roadmap G4): when an answer ends with errors, the same model, on
 //! the customer's key, is shown the answer with its lines numbered and what
 //! the core found wrong on which line, and asked for the fixed lines only.
-//! Each fix must stay near a line the core flagged (or add to the end, where
-//! a closing tag goes); the result is read by the core again and kept only
-//! when it has fewer errors than before. One round, within a time limit. On
+//! Each fix must overlap the lines around one the core flagged and stay short
+//! (a table, not the answer), or add to the end, where a closing tag goes; a
+//! reply cut off by its token limit is not used; the result is read by the
+//! core again and kept only when it has fewer errors than before. One round, within a time limit. On
 //! by default (decided 2026-10-23); `repair: false` in the options turns it
 //! off, and the fresh try for a blank answer with it.
 
@@ -18,8 +19,10 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Instant;
 
-/// How far from a flagged line a fix may reach, on either side.
+/// How far from a flagged line a fix must reach, on either side, and the most
+/// lines one fix may replace (a table or a list, never the whole answer).
 const NEAR: usize = 5;
+const LONGEST: usize = 30;
 
 /// What it takes to ask the model again.
 pub struct Repairer {
@@ -37,6 +40,11 @@ pub struct Report {
     pub errors: usize,
     pub ms: u128,
     pub usage: Option<Usage>,
+    /// Who served the repair, through OpenRouter.
+    pub provider: Option<String>,
+    /// The model's reply as it came, for the bench tool to show; never logged
+    /// or sent back by the server.
+    pub reply: Option<String>,
     /// Why nothing was kept, when nothing was.
     pub why: &'static str,
 }
@@ -62,6 +70,9 @@ impl Report {
         }
         if let Some(u) = &self.usage {
             v["usage"] = json!({ "prompt_tokens": u.prompt, "completion_tokens": u.completion, "cost": u.cost });
+        }
+        if let Some(p) = &self.provider {
+            v["provider"] = json!(p);
         }
         v
     }
@@ -134,7 +145,7 @@ pub fn read(reply: &str, total: usize, flagged: &[usize]) -> Option<Vec<(usize, 
             if a == 0 || b < a || (b > total && !at_end) {
                 return None;
             }
-            if !at_end && !flagged.iter().any(|&f| a + NEAR >= f && b <= f + NEAR) {
+            if !at_end && (b - a + 1 > LONGEST || !flagged.iter().any(|&f| a <= f + NEAR && b + NEAR >= f)) {
                 return None;
             }
             fixes.push((a, b, Vec::new()));
@@ -183,7 +194,7 @@ impl Repairer {
             return None;
         }
         let t0 = Instant::now();
-        let mut report = Report { fixed: None, errors: errors.len(), ms: 0, usage: None, why: "" };
+        let mut report = Report { fixed: None, errors: errors.len(), ms: 0, usage: None, provider: None, reply: None, why: "" };
         let done = |mut r: Report, why: &'static str| {
             r.why = why;
             r.ms = t0.elapsed().as_millis();
@@ -198,11 +209,13 @@ impl Repairer {
         }
         params.insert("temperature".into(), json!(0));
         params.insert("max_tokens".into(), json!(4000));
-        // A few lines to fix: little to think about, unless the app asked for
-        // more. Only through OpenRouter, which ignores it for a model that
-        // doesn't reason; other servers turn such a model's request down.
+        // A few lines to fix: nothing to think about, unless the app asked
+        // for reasoning. A model left to think spent its whole allowance on
+        // it and wrote no fix (DeepSeek V4 Flash, 2026-10-23). Only through
+        // OpenRouter, which adapts it per model; other servers turn the field
+        // down for a model that doesn't reason.
         if self.api.openrouter.as_ref().is_some_and(|o| o.openrouter_fields) {
-            params.entry("reasoning").or_insert(json!({ "effort": "low" }));
+            params.entry("reasoning").or_insert(json!({ "effort": "none" }));
         }
         let call = Call {
             model: self.call.model.clone(),
@@ -225,8 +238,14 @@ impl Repairer {
             Err(_) => return done(report, "the model took too long"),
         };
         report.usage = whole.end.usage.clone();
+        report.provider = whole.upstream.as_ref().and_then(|u| u.provider.clone());
+        report.reply = Some(whole.text.clone());
         if whole.failed.is_some() {
             return done(report, "the model failed");
+        }
+        // Its last fix may be cut through a line: none of it is used.
+        if whole.end.truncated {
+            return done(report, "the model ran out of room before the fix was written");
         }
         let flagged: Vec<usize> = errors.iter().map(|e| e.0).collect();
         let total = text.lines().count();
@@ -273,6 +292,7 @@ mod tests {
         assert!(read("@@ 3\nx\n@@ 3\ny", 4, &[3]).is_none(), "overlapping");
         assert!(read("@@ 9\nx", 4, &[3]).is_none(), "past the end");
         assert!(read("@@ 1-8\nx", 40, &[3]).is_some(), "a range around the flagged line");
+        assert!(read("@@ 74-81\nx", 200, &[74]).is_some(), "a chart and its table, from the flagged opening line");
         assert!(read("@@ 1-40\nx", 40, &[3]).is_none(), "the whole answer rewritten");
         assert!(read("@@ 20\nx", 40, &[3]).is_none(), "far from anything flagged");
     }
