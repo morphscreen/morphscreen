@@ -10,7 +10,8 @@
 //! Models run through OpenRouter on each caller's own key
 //! (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1 by default). The
 //! media routes take msmedia's settings (MORPHSCREEN_MEDIA_KEY and the rest);
-//! MORPHSCREEN_TRUST_PROXY=1 behind Caddy.
+//! MORPHSCREEN_TRUST_PROXY=1 behind Caddy. MORPHSCREEN_REPAIR_LIMIT is the
+//! longest a repair may take, in seconds (30).
 
 use morphscreen_api::openrouter::OpenRouter;
 use morphscreen_api::replay::{Pace, Replay};
@@ -31,6 +32,10 @@ fn switch(args: &mut Vec<String>, name: &str) -> bool {
         args.remove(i);
     }
     i.is_some()
+}
+
+fn repair_limit() -> std::time::Duration {
+    std::time::Duration::from_secs(std::env::var("MORPHSCREEN_REPAIR_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(30))
 }
 
 /// Ctrl-C, or SIGTERM from podman or systemd.
@@ -82,6 +87,7 @@ async fn main() {
         serve::router(m, serve::Config::from_env())
     });
     let mut api = Api::new(replay);
+    api.repair_limit = repair_limit();
     api.media_origin = media.is_some().then(|| origin.clone());
     api.openrouter = Some(OpenRouter::new(&std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into())));
     let router = app(Arc::new(api), media);
@@ -99,6 +105,7 @@ async fn repair(mut args: Vec<String>) {
     let key = std::env::var("OPENROUTER_API_KEY").expect("OPENROUTER_API_KEY");
     let mut api = Api::new(None);
     api.log = false;
+    api.repair_limit = repair_limit();
     api.openrouter = Some(OpenRouter::new(&std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into())));
     let api = Arc::new(api);
     let opts = Options { packs, components: Vec::new(), image_hosts: Vec::new(), output: "text", repair: true };

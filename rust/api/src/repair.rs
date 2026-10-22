@@ -198,6 +198,8 @@ impl Repairer {
         }
         params.insert("temperature".into(), json!(0));
         params.insert("max_tokens".into(), json!(4000));
+        // A few lines to fix: little to think about, unless the app asked for more.
+        params.entry("reasoning").or_insert(json!({ "effort": "low" }));
         let call = Call {
             model: self.call.model.clone(),
             messages: vec![json!({ "role": "system", "content": self.kit.prompt }), json!({ "role": "user", "content": ask(text, &errors) })],
