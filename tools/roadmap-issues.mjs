@@ -92,20 +92,21 @@ const AREAS = {
   media: "Q6",
   integrations: "Q9 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12",
   agents: "O1 O2 O3 O4 O5 R2 R3 R4 R5",
-  api: "G1 G2 G3 G4 G5 G6 G10 G11 H3 P1 P2 P3 P5 P7 U4 U5 U9 U10 U12",
-  security: "G7 H12 P1",
+  api: "G1 G2 G3 G4 G5 G6 G10 G11 H3 V1 V2 V3 V4 P1 P2 P3 P5 P7 U4 U5 U9 U10 U12",
+  security: "G7 H12 P1 V2",
   ops: "G8",
   docs: "F8 H1 H9 H10 H11 H12 G10 O1 O5",
   packaging: "H4 H6 H7 H8 O2 O3 P4 T6",
   beta: "I1 I2 I3 I4 I5",
   launch: "J1 J2 J3 J4 J5 J6",
   business: "K1 K2 K3 K4 K5 K7 K9 K11 K12 K13 P4 P5 P6 G11 I5",
-  legal: "H6 K6 K8 K10 U9",
-  website: "J2 N1 N2 N3 N4 N5 N6 N7 O5 P6 S1 S2",
+  legal: "H6 K6 K8 K10 U9 V5",
+  website: "J2 N1 N2 N3 N4 N5 N6 N7 O5 P6 S1 S2 V5 V7",
   growth: "S1 S2 S3 S4 S5 S6 R3 R5",
+  analytics: "I2 I5 N6 V1 V4 V5 V6 V7",
 };
 // Steps that wait on something only the owner can do: money, accounts, devices, people, or a go.
-const OWNER = new Set("I1 I5 A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7 P1 P4 R3 S2 S3 S4 S5 U2 U11".split(" "));
+const OWNER = new Set("I1 I5 A2 D1 D3 D4 E1 E3 E4 Q1 Q6 Q10 H5 M5 J5 J6 K2 K3 K4 K5 K6 K7 K8 K9 K10 K11 K12 K13 N1 N2 N3 N4 N5 N6 N7 P1 P4 R3 S2 S3 S4 S5 U2 U11 V5".split(" "));
 
 const STATUS_LABELS = {
   done: ["1d7446", "The step's done-when holds"],
@@ -223,6 +224,13 @@ const TITLES = {
   N5: "SEO and comparison pages",
   N6: "Cookieless analytics",
   N7: "Blog and changelog",
+  V1: "Tracking plan: the events and numbers we judge by",
+  V2: "Admin access: tailnet only, a second factor, an audit log",
+  V3: "Admin: sign-ups and accounts",
+  V4: "Admin analytics: funnel, retention, revenue, product health",
+  V5: "Microsoft Clarity on the website, after consent",
+  V6: "Decision log: every change names the number it moves",
+  V7: "Experiments on the website with a stopping rule",
   M1: "SwiftUI redesign with the Q11 tokens",
   M2: "SwiftUI morphs",
   M3: "Compose redesign with the Q11 tokens",

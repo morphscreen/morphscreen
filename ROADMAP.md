@@ -37,6 +37,7 @@ only compiled, is settled in H6 before the first publish.
 | Payments | Razorpay (decided 2026-10-22) |
 | Name | MorphScreen (K1, 2026-10-17) |
 | Quality bar | Benchmark every step; ahead of OpenUI on every axis at release |
+| Analytics | An admin dashboard of our own (sign-ups, the funnel, revenue, what fails), Microsoft Clarity on the website for visitors who consent, cookieless counts of every visit, and every change judged by the number it moves, not by feel (decided 2026-10-22, phase V) |
 | Demos and calls | Calendly's free plan to book demos, offered 9 PM to 12 AM IST daily (8:30 to 11:30 AM in San Francisco, 11:30 AM to 2:30 PM in New York); Fathom's free tier records and transcribes the calls, and its notes drive a weekly look at what converts (decided 2026-10-21 and 22) |
 
 ## Launch sequence: web first
@@ -61,40 +62,46 @@ step's milestone and its place in the pinned launch plan.
 | 8 | G10 | The API's contract, which the docs and SDK generators read | 1 day |
 | 9 | G5 | Accounts, API keys, rate limits, quotas and metering by calls | 4 days |
 | 10 | G6 | Postgres; no prompts or answers kept by default | 1 day |
-| 11 | G11 | Billing with Razorpay | 3 days |
-| 12 | H3 | The dashboard: keys, usage, billing, what failed | 4 days |
-| 13 | G7 | Security: limits, abuse controls, secrets, our own penetration test | 2 days |
-| 14 | G8 | Deployed on the VPS behind Caddy, monitored, backed up, load tested | 2 days |
-| 15 | C3 | The web SDK works in Safari and Firefox, not just Chrome | 1 day left |
-| 16 | Q6 | Photos and map tiles allowed at production traffic (an Openverse client, a tile provider, or maps off at launch) | 0.5 day and yours |
-| 17 | C5 | Answers drop into any app: styles scoped to the answer, variables named `--ms-*`, in a CSS layer | 2 days |
-| 18 | C6 | A test that answers and the host app leave each other's styles alone (Tailwind and shadcn/ui, Bootstrap, MUI) | 1 day |
-| 19 | H6 | The license, before anything is published (yours to decide) | 1 day |
-| 20 | H4 | `@morphscreen/web` on npm | 2 days |
-| 21 | H9 | READMEs, SECURITY.md and a support policy | 1 day |
-| 22 | H12 | What the SDKs run and load, and what the API keeps | 0.5 day |
-| 23 | H1 | Docs for the web and the API | 3 days |
-| 24 | H2 | The playground, on the web | 3 days |
-| 25 | N1 | The landing page, with pricing and Book a demo | 3 days |
-| 26 | N2 | The live demo | 2 days |
-| 27 | N3 | Sign-up straight to a first API key | 2 days |
-| 28 | N4 | The site deployed and secured | 1 day |
-| 29 | N5 | Search basics and the comparison pages | 2 days |
-| 30 | N6 | Analytics without cookies | 0.5 day |
-| 31 | J1 | Release gates, for the web | 2 days |
-| 32 | J2 | The public benchmark page | 1 day |
-| 33 | J3 | Pricing live; a real payment and refund through Razorpay | 1 day |
-| 34 | J4 | API v1 and the web SDK 1.0, as a public beta | 1 day |
-| 35 | J5 | The launch posts | 2 days |
-| yours, before 11 | K2 | Company, PAN, bank account and GST: Razorpay's KYC asks for them | weeks 1 to 3 |
-| yours, before 11 | K3 | The Razorpay account, its KYC and international cards | weeks 1 to 3 |
-| yours, before 11 | K5 | The prices per call | week 3 |
-| yours, before 25 | K6 | Terms, privacy, refunds and cancellation, contact: the site and Razorpay need them | weeks 1 to 4 |
-| yours, before 27 | K9 | Email on the domain, for sign-up and support mail | week 4 |
-| yours, now | K7 | Calendly and Fathom, both free | now |
+| 11 | V1 | The events and numbers we judge by, defined once, written by the server | 1 day |
+| 12 | G11 | Billing with Razorpay | 3 days |
+| 13 | H3 | The dashboard: keys, usage, billing, what failed | 4 days |
+| 14 | V2 | The admin, ours only: the tailnet, a second factor, an audit log | 1 day |
+| 15 | V3 | The admin: every sign-up and account, with what they did | 1.5 days |
+| 16 | G7 | Security: limits, abuse controls, secrets, our own penetration test | 2 days |
+| 17 | G8 | Deployed on the VPS behind Caddy, monitored, backed up, load tested | 2 days |
+| 18 | C3 | The web SDK works in Safari and Firefox, not just Chrome | 1 day left |
+| 19 | Q6 | Photos and map tiles allowed at production traffic (an Openverse client, a tile provider, or maps off at launch) | 0.5 day and yours |
+| 20 | C5 | Answers drop into any app: styles scoped to the answer, variables named `--ms-*`, in a CSS layer | 2 days |
+| 21 | C6 | A test that answers and the host app leave each other's styles alone (Tailwind and shadcn/ui, Bootstrap, MUI) | 1 day |
+| 22 | H6 | The license, before anything is published (yours to decide) | 1 day |
+| 23 | H4 | `@morphscreen/web` on npm | 2 days |
+| 24 | H9 | READMEs, SECURITY.md and a support policy | 1 day |
+| 25 | H12 | What the SDKs run and load, and what the API keeps | 0.5 day |
+| 26 | H1 | Docs for the web and the API | 3 days |
+| 27 | H2 | The playground, on the web | 3 days |
+| 28 | N1 | The landing page, with pricing and Book a demo | 3 days |
+| 29 | N2 | The live demo | 2 days |
+| 30 | N3 | Sign-up straight to a first API key | 2 days |
+| 31 | N4 | The site deployed and secured | 1 day |
+| 32 | N5 | Search basics and the comparison pages | 2 days |
+| 33 | N6 | Analytics without cookies | 0.5 day |
+| 34 | V4 | The admin: the funnel, retention, revenue and what fails | 2.5 days |
+| 35 | V5 | Microsoft Clarity on the website, after consent | 1 day |
+| 36 | V6 | The decision log: every change names the number it moves | 0.5 day |
+| 37 | J1 | Release gates, for the web | 2 days |
+| 38 | J2 | The public benchmark page | 1 day |
+| 39 | J3 | Pricing live; a real payment and refund through Razorpay | 1 day |
+| 40 | J4 | API v1 and the web SDK 1.0, as a public beta | 1 day |
+| 41 | J5 | The launch posts | 2 days |
+| yours, before 12 | K2 | Company, PAN, bank account and GST: Razorpay's KYC asks for them | weeks 1 to 3 |
+| yours, before 12 | K3 | The Razorpay account, its KYC and international cards | weeks 1 to 3 |
+| yours, before 12 | K5 | The prices per call | week 3 |
+| yours, before 28 | K6 | Terms, privacy, refunds and cancellation, contact: the site and Razorpay need them | weeks 1 to 4 |
+| yours, before 30 | K9 | Email on the domain, for sign-up and support mail | week 4 |
+| yours, now | K7 | Calendly, Fathom and a Microsoft Clarity project, all free | now |
 | yours, not blocking | K8 | The trademark filed in India | when you can |
 
-About 12.5 focused weeks of building, with your steps alongside from now.
+About 14 focused weeks of building, with your steps alongside from now.
 From launch day the public beta (phase I) runs: demos, notes, fixes,
 support and a weekly look at what converts.
 
@@ -102,7 +109,7 @@ After the launch, in this order:
 
 | Stage | Steps | What |
 |---|---|---|
-| 2. Public beta | I1, I2, I3, I4, I5 | From launch day: demos with Calendly and Fathom, measuring, fixing, support, what converts |
+| 2. Public beta | I1, I2, I3, I4, I5, V7 | From launch day: demos with Calendly and Fathom, measuring, fixing, support, what converts, experiments on the site |
 | 3. Growth | O1 to O5, P1, P3, P4, P5, P6, H7, H8, H10, H11, N7, R1 to R5, S1 to S6, F1, Q1, Q8, Q10, Q11, C4 | Agents finding and using it, trying it without an account, the evidence, search and press, the bundle smaller |
 | 4. iOS and Android | D1 to D4, E1 to E4, M1 to M5, H5 | The native SDKs, from the native-redesign branch (M1 to M4 begun 2026-10-21) |
 | 5. Design token picker | T2 to T7 | Answers that take an app's own look |
@@ -127,7 +134,7 @@ A step is done when its "Done when" holds and `node bench/scoreboard.ts`
 shows no axis got worse. A prompt or catalog change needs a fresh model run
 before its numbers count. Release is gated on the scoreboard (J1).
 
-Estimates are focused working weeks: about 12.5 to the web launch (the
+Estimates are focused working weeks: about 14 to the web launch (the
 launch sequence above), with your steps alongside; after it about 25 more
 for growth, iOS and Android and the token picker, then L and U.
 
@@ -145,6 +152,7 @@ for growth, iOS and Android and the token picker, then L and U.
 | H | Developer experience | 4.5 | C, G (the web steps for the launch) | New developer has UI on screen in under 15 minutes | launch: H1 to H4, H6, H9, H12; the rest after |
 | K | Business and legal | runs alongside from week 1 | now | Company, Razorpay, per-call pricing, legal pages and email ready for the launch; the provider deal (K4) after it, for bundled tokens | launch: K2, K3, K5 to K9; the rest after |
 | N | Website and sign-up | 2 | now (go given 2026-10-22) | morphscreen.com live with the landing page, a live demo and working sign-up; every number from the scoreboard | launch (N7 after) |
+| V | Admin, analytics and decisions from data | 1.5 | G5 and G6 (V4 and V5 with N) | Every launch number (visits, sign-ups, first calls, paid plans, failures) on the admin and matching its source; Clarity recording only visitors who consent, with nothing personal in a recording; every change after the launch names the number it moves | launch (V7 after) |
 | J | Release gates and launch | 2 | G, P2, P7, H's web steps, N, K's launch steps | Every web scoreboard axis ahead or tied; a real payment and refund through Razorpay; morphscreen.com and the API live, secured and monitored; the public beta open | launch (J6 when you decide) |
 | I | Public beta and first customers | from launch day | J | At least 5 paying customers; no P0 open for 2 weeks; a weekly note on what converts | public beta, from launch day |
 | O | Agent-first onboarding | 2.5 | the launch; ships with H4 and H6 | From a clean Next.js app, Claude Code and Codex each integrate MorphScreen with a working streamed answer, unaided, in at least 18 of 20 runs | after the launch |
@@ -177,6 +185,7 @@ phone, and Android has never been compiled for a device.
 | K | K1 done (name, domain, npm and GitHub orgs); trademark (K8) and the rest todo |
 | M | After the launch (decided 2026-10-22). M1 to M4 were begun 2026-10-21 and are parked on the native-redesign branch: on SwiftUI the theme, faces, core components, forms, the interactive pack and charts drawn from the core's SVG; on Compose the theme and fonts. The side-by-side sheets found a SwiftUI form bug, fixed on main (356059e) |
 | N | Not started; go given 2026-10-22 with the web-first launch (sign-up instead of a waitlist). A first landing page built 2026-10-16 to 18 in a separate worktree, never committed or deployed, was deleted on 2026-10-20 at your request |
+| V | Not started; added 2026-10-22 at your request: an admin dashboard with sign-ups and analytics, Microsoft Clarity on the website, and changes made from the numbers rather than by feel (V1 to V6 in the launch sequence, V7 after) |
 | O, P, R | Not started; added 2026-10-21 from research on how coding agents find and choose SDKs and on the pressure open-source SDKs put on a paid gateway. P2 and P7 are now launch steps |
 | S | Not started; added 2026-10-21 at your request: search, AI answers, links, content and press |
 | T | T1 done 2026-10-21 (one theme format, W3C Design Tokens, read by all three SDKs); T2 to T7 not started |
@@ -301,7 +310,7 @@ web, iOS and Android, and the redesigned look with SVG morphs on the web
 | G4 | Repair loop: diagnostics drive a line-level repair call (after launch, U4 drives it from how answers fail in use) | Repair rate and its latency cost on the scoreboard | 2 days | todo |
 | G5 | Accounts, organisations, projects, API keys (stored hashed), rate limits per key, quotas and metering by calls (we price per call, not per token: the customer's OpenRouter key pays for the model) | Call counts match the request log over a test week; a plan's quota stops calls at its limit with a clear error, and an email warns before it | 4 days | todo |
 | G6 | Postgres for accounts and metering; no prompts or answers stored by default; opt-in debug logs kept 7 days | Retention job tested | 1 day | todo |
-| G7 | Security: input limits, abuse controls on the free tier, secrets handling, dependency audit, our own penetration test | Findings fixed or written up | 2 days | todo |
+| G7 | Security: input limits, abuse controls on the free tier, secrets handling, dependency audit, our own penetration test, the admin (V2) included | Findings fixed or written up | 2 days | todo |
 | G8 | Ops on the VPS behind Caddy: latency and error monitoring, alerts to your phone, daily backups, status page, load test (k6) to 50 concurrent streams | Load test passes; restore from backup tested | 2 days | todo |
 | G9 | Benchmark against Thesys's API with the same model: time to first component, total time, cost per response | On the scoreboard | 1 day | todo |
 | G10 | OpenAPI description of the API, versioned with it and served at a stable URL, so agents, SDK generators and the docs read one contract | The docs' API reference generates from it; a contract test fails when the server and the description differ | 1 day | todo |
@@ -345,7 +354,7 @@ succeeds.
 |---|---|---|---|---|
 | H1 | Docs site, web first: getting started on the web, a copy-paste snippet each for React and Next.js, Vue and Nuxt, Svelte and SvelteKit, Angular and plain HTML (on Next.js, Nuxt, SvelteKit, Remix and Astro the SDK runs in the browser only, so each snippet shows that framework's client-only form; a page with a strict Content Security Policy needs `'wasm-unsafe-eval'`), and from a Node or Python backend calling the API, bringing your OpenRouter key, the component reference generated from the catalog, custom components, the API reference (G10), pricing, the public benchmark page; iOS and Android pages after the launch | Every page reviewed; the reference regenerates from the catalog; a developer follows getting started to a streamed answer | 3 days | todo |
 | H2 | Playground, on the web at the launch: prompt in with your OpenRouter key, live UI out, the answer's source beside it; after the launch, a QR code that opens the same answer in the iOS and Android demo apps, and designers editing answers there to teach a project's rules (U11) | Works in Chrome, Safari and Firefox at the launch; in the iOS and Android demo apps with D and E | 3 days | todo |
-| H3 | Dashboard: keys, usage, billing, catalog and custom components, diagnostics (which answers failed, what repair did; after launch also failure rates by component and prompt version, U5, and each answer's conformance report, U12) | Usable without help by a beta partner | 4 days | todo |
+| H3 | Dashboard, the customer's (ours is the admin, V2 to V4): keys, usage, billing, catalog and custom components, diagnostics (which answers failed, what repair did; after launch also failure rates by component and prompt version, U5, and each answer's conformance report, U12) | Usable without help by a beta partner | 4 days | todo |
 | H4 | Packaging and publishing, web first: npm `@morphscreen/web` (the DOM SDK with React and theme.js), semantic versions, a changelog and a release workflow (changesets or release-please), published from CI with npm's trusted publishing, 2FA on the npm org, a beta dist-tag before 1.0; one npm publish serves npm, pnpm, Yarn and bun, and jsDelivr and unpkg mirror it. After the launch, with D and E: the Swift Package (the core as a binary XCFramework, in a public repo of its own while this one is private) and the Android AAR on Maven Central (namespace verified by a DNS record on morphscreen.com, signed) | The web package installs clean in a fresh project with npm, pnpm, Yarn (PnP and node_modules) and bun, under Vite, Next.js (App Router, server rendering), webpack, the Angular CLI, Nuxt and SvelteKit, the WASM core loading in each, with types; size checked in CI | 2 days | todo |
 | H5 | Demo apps: web chat, iOS on TestFlight, Android on Play internal testing | Installed by someone outside | 1 day | todo |
 | H6 | License: MIT or Apache 2.0 (Apache adds a patent grant) for the SDKs; whether the Rust core ships as source or only compiled; LICENSE in every package, third-party notices kept current (THIRD_PARTY_NOTICES.md), an SBOM per release | Chosen; every published package carries its license and notices; a license check in CI | 1 day | todo |
@@ -368,8 +377,8 @@ minutes on each platform, timed with two real people.
 | K3 | Payments with Razorpay (decided 2026-10-22): the account and its KYC (K2's business details, PAN, bank account), international cards turned on so customers abroad can pay, the website pages its review asks for (terms, privacy, refunds and cancellation, contact, pricing: K6, N1), settlement to the bank; the integration is G11 | Account active with international payments; real card, refund and failed payment tested (J3) | weeks 1 to 3 | todo (yours) |
 | K4 | Model provider agreement, only for bundled tokens after the launch (we launch on the customer's own OpenRouter key and price per call, decided 2026-10-22): OpenRouter's and DeepSeek's terms forbid reselling, so bundled tokens need a written deal. Contact DeepSeek, Together, Fireworks and DeepInfra: reseller or enterprise terms, price per million tokens, zero data retention, rate limits; plus a fallback provider | Signed | after the launch | todo |
 | K5 | Pricing per call (decided 2026-10-22: the customer's OpenRouter key pays for the model, so we sell calls, not tokens): a free tier of some calls a month, then plans by calls a month with overage or a hard stop; what a call includes (validation, streaming, repair, the dashboard); compare Thesys ($49 for 25K calls plus the customer's own tokens) and Tambo ($25 for 200K messages), checked at the source on the day; what a call costs us (the VPS, bandwidth, the media service), so every plan keeps at least 60% gross margin | Price sheet decided, in rupees and dollars | before G11 | todo (decision yours) |
-| K6 | Legal: terms of service, privacy policy, refund and cancellation policy and a contact page (Razorpay's review asks for them, K3), acceptable use, data processing agreement, sub-processor list (OpenRouter, Razorpay, Calendly and Fathom included, since they handle customers' requests, payments, names and call recordings), SLA; India's DPDP Act and GDPR (camera, location and files make this matter; so does recording calls); App Store and Play privacy labels after the launch | Published on the site before the launch | weeks 1 to 4 | todo |
-| K7 | Accounts and costs: Calendly and Fathom free plans now (I1); after the launch, Apple Developer ($99 a year), Google Play ($25 once) and a budget for benchmark runs | Calendly and Fathom open now; the rest when D and E start | now, then after the launch | todo |
+| K6 | Legal: terms of service, privacy policy, refund and cancellation policy and a contact page (Razorpay's review asks for them, K3), acceptable use, data processing agreement, sub-processor list (OpenRouter, Razorpay, Calendly, Fathom and Microsoft Clarity included, since they handle customers' requests, payments, names, call recordings and recordings of visits to the site), SLA; India's DPDP Act and GDPR (camera, location and files make this matter; so do recording calls and visits to the site, V5); App Store and Play privacy labels after the launch | Published on the site before the launch | weeks 1 to 4 | todo |
+| K7 | Accounts and costs: Calendly and Fathom free plans now (I1) and a Microsoft Clarity project for the website (V5, free); after the launch, Apple Developer ($99 a year), Google Play ($25 once) and a budget for benchmark runs | Calendly, Fathom and Clarity open now; the rest when D and E start | now, then after the launch | todo |
 | K8 | Trademark: search for MorphScreen, then file in India (classes 9 and 42), then the US; note MammoScreen (Therapixel, medical imaging AI) as the nearest existing mark | Filed in India; US filed or decided against | when you can; not blocking the launch | todo (yours) |
 | K9 | Email on the domain: hello@ and support@, SPF, DKIM and DMARC, a sender for product mail (Resend, Postmark or SES) | Mail from the domain lands in the inbox at Gmail and Outlook; DMARC reports arrive | before N3 | todo |
 | K10 | IP assignment: once the company exists (K2), assign the code, the name and the domain from you to it | Signed | with K2 | todo |
@@ -391,7 +400,7 @@ mock of it.
 | N3 | Sign-up for the public beta (no waitlist): email with a magic link, a backend on badal-core with rate limits and bot protection, consent text for India's DPDP Act and GDPR, an account and a first API key at once (G5), onboarding mail with getting started and Book a demo (K9, I1), someone's data deleted on request | A sign-up goes from the landing page to a first API call end to end; rate limits and duplicates tested; a deletion request removes everything | 2 days | todo |
 | N4 | Deploy on badal-core behind morphscreen.com: Caddy with TLS, brotli and gzip, security headers (CSP, HSTS), www to the bare domain, a deploy script | SSL Labs A+; every security header set | 1 day | todo |
 | N5 | SEO: titles and descriptions, Open Graph images, sitemap and robots, structured data, Search Console and Bing; comparison pages against OpenUI, Thesys C1, A2UI and the Vercel AI SDK's generative UI, each with measured numbers | Indexed; structured data passes Google's test | 2 days | todo |
-| N6 | Analytics without cookies, self-hosted (Umami or Plausible) | Visits and signups counted; no consent banner needed | 0.5 day | todo |
+| N6 | Analytics without cookies, self-hosted (Umami or Plausible), so every visit is counted whether or not the visitor accepts Clarity (V5); the admin reads its numbers (V4) | Visits and sign-ups counted with no cookie set | 0.5 day | todo |
 | N7 | Blog and changelog: benchmark write-ups and release notes, with RSS | The first two posts up | 1 day | todo |
 
 Later the same site carries the docs (H1), the playground (H2), the public
@@ -400,6 +409,27 @@ benchmark page (J2), pricing (J3), the legal pages (K6) and the status page
 
 Exit: morphscreen.com live with the landing page, the demo and working
 sign-up; every number on it traces to the scoreboard.
+
+## Phase V: admin, analytics and decisions from data (1.5 weeks)
+
+Added 2026-10-22 at your request. The customer's dashboard is H3; this is
+ours: who signs up, what they do, what pays, what fails, how people use the
+website, and a rule that changes are judged by the numbers, not by feel.
+It keeps no prompts or answers (G6) and no raw IP addresses.
+
+| Step | What | Done when | Est. | Status |
+|---|---|---|---|---|
+| V1 | Tracking plan: one file naming every event and every number we judge by, with its exact definition and where it comes from. The server writes the events to Postgres (G6), never a prompt or an answer: where a sign-up came from (referrer and UTM), signed up, email verified, key created, first call, calls per account per day (from metering, G5), plan started, renewed, payment failed, cancelled, refunded (G11), and for each call the model, prompt version, validity, repair, errors by component and time to first component (the numbers I2 needs); a country read from the IP at the edge, the IP itself not kept | Every event fires exactly once in an end-to-end test from sign-up to a refund in Razorpay's test mode; every number in the file has the query that computes it | 1 day | todo |
+| V2 | Admin access: a separate admin app on the API server (G2), for us only: an admin role on accounts, a second factor (a passkey or TOTP) on top of the magic link, reachable only over the tailnet (badal-core is already on Tailscale), sessions that expire, every admin view and action in an audit log | An account without the role and any request from outside the tailnet get nothing (tested both ways); every action shows in the audit log | 1 day | todo |
+| V3 | Sign-ups and accounts in the admin: every sign-up with when, where from (V1), country, consent given, verified or not, first key, first call, plan and calls this month, with search and filters; an account's page with its projects, keys (the prefix only, never the key), usage, payments and refunds (G11) and support notes; actions, each in the audit log: resend the magic link, suspend and restore, raise a quota or give a plan free, export or delete someone's data on request (N3) | A new account shows within a minute with its source; suspend, a free plan, export and delete each tested end to end | 1.5 days | todo |
+| V4 | Analytics in the admin, read from V1's events: the funnel (visits from N6, sign-ups, verified, a first key, a first call within 7 days, active in week 2, paid) with the drop between each step, by source and country; weekly cohorts and how many stay; calls per day, the top accounts and how near each is to its quota; revenue from Razorpay (G11): monthly recurring revenue, new, churned, failed payments, refunds; product health in production (I2): validity, repair rate, errors by component, model and prompt version, time to first component at p50 and p95; each chart showing its definition from V1 | Over a test week a script checks every number against its source (the request log, Razorpay's dashboard, the database) and they match; the admin loads in under a second on a phone | 2.5 days | todo |
+| V5 | Microsoft Clarity on the website (the landing page, pricing, docs and sign-up; not the customer dashboard, which shows keys and usage): session recordings, heatmaps, rage and dead clicks, scroll depth, sessions tagged with their funnel step so drop-offs can be watched. Masking strict, so no email, key or typed text is ever recorded. Clarity sets cookies and has enforced consent for visitors from the EEA, the UK and Switzerland since 2025-10-31, so a consent banner for every visitor passes the choice to Clarity's consent API (v2) and the script loads only after a yes, once the page is idle (N1's Lighthouse 95 must hold); N6 still counts every visit. The CSP (N4) allows Clarity's hosts; Clarity is named in the privacy policy and the sub-processor list (K6) | Recordings and heatmaps show for visitors who said yes; before a yes no Clarity cookie is set and no request goes to Clarity; a recording of the sign-up form shows no email; Lighthouse still 95 or more on mobile | 1 day | todo |
+| V6 | Decisions from data: a decision log in the repository where every change to the site, onboarding, docs, pricing, the prompt or the product names the number it should move, the number before, the day to read it again and what happened; a minimum sample written down before a result counts, and below it the change is logged as a guess still being measured; the weekly review (I5) works from the admin (V4), Clarity (V5) and Fathom's notes (I1). Set up before the launch with the launch's own choices in it (the headline, the free tier, the onboarding mail), to be read in the first week | The log holds the launch's choices with the number each should move; the first weekly review after the launch gives a number for every change it makes | 0.5 day | todo |
+| V7 | Experiments on the website: two versions of a page or a step (a headline, the pricing layout, an onboarding mail) shown at random, the version recorded with V1's events, a winner called only by a two-proportion test at the sample set beforehand; at the public beta's traffic a test may take weeks, so this starts when the site sees enough visits | One test run to a decision, its sample, test and result in the decision log | 1 day | todo |
+
+Exit: every launch number is on the admin and matches its source; Clarity
+records only visitors who said yes, with nothing personal in a recording;
+every change after the launch names the number it moves.
 
 ## Phase J: release gates and launch (2 weeks)
 
@@ -445,10 +475,10 @@ measuring, fixing, support, and learning what converts.
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
 | I1 | Demos and design partners: Book a demo on the site (N1) and in onboarding mail (N3), through Calendly's free plan (one 30-minute event, offered 9 PM to 12 AM IST daily, which is 8:30 to 11:30 AM in San Francisco and 11:30 AM to 2:30 PM in New York; Calendly adds the video link and sends the confirmation and reminders); each call recorded and transcribed with Fathom's free tier, the person's consent asked at the start; what they say (their app, objections, missing components, confusion, pricing) pulled from the transcript into the tracker and the issues within a day; 10 to 20 design partners building AI apps, with free calls, a weekly check-in, and a tracker of who, what they build, their stage and the last check-in | Calendly and Fathom set up and tried with one booked call; 10 design partners signed up; every call's notes in the tracker within a day | ongoing | todo |
-| I2 | Measure in production (diagnostics only, no content): validity, repair rate, time to first component, errors per platform (the first data for U3 to U5) | Weekly numbers on the scoreboard | ongoing | todo |
+| I2 | Measure in production (diagnostics only, no content): validity, repair rate, time to first component, errors per platform, from V1's events and shown on the admin (V4) (the first data for U3 to U5) | Weekly numbers on the scoreboard | ongoing | todo |
 | I3 | Fix every P0 and P1 the first customers find | None open | ongoing | todo |
 | I4 | Support: support@ on the domain (K9), a Discord or Slack for customers, a public issue tracker (a public feedback repo while the code is private), a first-reply target | A customer reports a bug without asking how; every report answered within the target | 1 day | todo |
-| I5 | What converts: each week, from Fathom's notes and the funnel (visits, sign-ups, a first API call, a first paid plan: N6, G5, G11), the objections heard, what convinced people and where they dropped off, each turned into a change to the site, the docs, onboarding or pricing, its effect measured the week after | A weekly note from the first week after launch, every change tied to a number before and after | 1 hour a week | todo |
+| I5 | What converts: each week, from Fathom's notes, the admin's funnel (visits, sign-ups, a first API call, a first paid plan: V4, from N6, G5 and G11) and Clarity's recordings of where people stop (V5), the objections heard, what convinced people and where they dropped off, each turned into a change to the site, the docs, onboarding or pricing, its effect measured the week after | A weekly note from the first week after launch, every change tied to a number before and after | 1 hour a week | todo |
 
 Exit: at least 5 paying customers; no P0 open for 2 weeks; a weekly note on what converts.
 
@@ -677,15 +707,18 @@ beta. The launch sequence near the top orders every step it needs.
 
 ```
 Weeks   1-3   G API: server, endpoints, the customer's OpenRouter key and format, fallbacks, repair, OpenAPI
-        4-5   G accounts, keys, quotas by calls, Postgres; Razorpay billing (G11)
-        6-7   H dashboard; G security; G deploy and monitoring; Safari; photos and maps for production;
-              styles that drop into any app (C5) and the embedding test (C6)
-        8-9   H license, npm package, READMEs, security page, docs, playground
-       10-11  N landing page, demo, sign-up, deploy, search basics, analytics
-       12     J gates, benchmark page, a real payment and refund, v1, launch posts
-       13+    I public beta: demos (Calendly, 9 PM to 12 AM IST), notes (Fathom), fixes, support, what converts
+        4-5   G accounts, keys, quotas by calls, Postgres; the tracking plan (V1); Razorpay billing (G11)
+        6-8   H dashboard; the admin: access, sign-ups and accounts (V2, V3); G security; G deploy and
+              monitoring; Safari; photos and maps for production; styles that drop into any app (C5)
+              and the embedding test (C6)
+        9-10  H license, npm package, READMEs, security page, docs, playground
+       11-12  N landing page, demo, sign-up, deploy, search basics, analytics; the admin's analytics (V4);
+              Clarity (V5)
+       13-14  the decision log (V6); J gates, benchmark page, a real payment and refund, v1, launch posts
+       15+    I public beta: demos (Calendly, 9 PM to 12 AM IST), notes (Fathom), fixes, support, what
+              converts, experiments on the site (V7)
 Yours, from now: K2 company and GST, K3 Razorpay account and KYC, K5 prices per call,
-              K6 legal pages, K9 email, K7 Calendly and Fathom, K8 trademark (not blocking)
+              K6 legal pages, K9 email, K7 Calendly, Fathom and Clarity, K8 trademark (not blocking)
 After:        growth (O, R, S, the rest of H and P), iOS and Android (D, E, M, from the
               native-redesign branch), the token picker (T), bundled tokens (K4, G9),
               then L and U
