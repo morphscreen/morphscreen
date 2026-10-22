@@ -8,6 +8,7 @@ import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { samePage } from "../../sdk/web/same-page.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../..");
@@ -53,57 +54,8 @@ const axe = (selector) => async (page) => {
   return { violations: res };
 };
 
-// Our page in the browser against the server HTML, compared as DOM trees
-// (attribute order and whitespace between tags don't matter). What the SDK
-// adds (data-ms-added) is left out, what it wraps (data-ms-wrap, a legend
-// item's toggle button, a stepper's box, a video's stage) is unwrapped, and
-// a media element its player took over (data-ms-player) has its controls back.
-const parity = async (page) => ({
-  same: await page.evaluate(() => {
-    const clean = (html) => {
-      const t = document.createElement("template");
-      t.innerHTML = html;
-      // The SDK's players take over a video's or audio's controls (data-ms-player): they were on in the HTML.
-      t.content.querySelectorAll("[data-ms-player] :is(video, audio)").forEach((m) => m.setAttribute("controls", ""));
-      // A map's pins and their numbers keep one size on screen at any width (device.ts
-      // pinSize, since Q6), so their radius and label position are the SDK's, on both sides.
-      t.content.querySelectorAll("figure.map svg circle.pin").forEach((c) => c.removeAttribute("r"));
-      t.content.querySelectorAll("figure.map svg text").forEach((x) => { x.removeAttribute("y"); x.removeAttribute("style"); });
-      t.content.querySelectorAll("figure.map svg .route").forEach((x) => x.removeAttribute("style"));
-      // A combobox's input lists the answer's suggestions through the SDK's own menu: its
-      // datalist link comes back and the menu's ARIA goes (controls.ts combobox).
-      t.content.querySelectorAll("input[data-ms-list]").forEach((i) => {
-        i.setAttribute("list", i.dataset.msList);
-        i.removeAttribute("data-ms-list");
-        for (const k of ["role", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) i.removeAttribute(k);
-      });
-      // Flashcards share the height of the tallest card turned over, measured by the SDK.
-      t.content.querySelectorAll(".flashcards[style]").forEach((f) => {
-        f.style.removeProperty("--card-h");
-        if (!f.getAttribute("style")) f.removeAttribute("style");
-      });
-      const walk = (n) => {
-        for (const c of [...n.childNodes]) {
-          if (c.nodeType === 3 && !c.textContent.trim()) c.remove();
-          else if (c.nodeType === 1 && c.dataset.msAdded) c.remove();
-          else if (c.nodeType === 1 && c.dataset.msWrap) {
-            const kids = [...c.childNodes];
-            c.replaceWith(...kids);
-            walk({ childNodes: kids });
-          }
-          else if (c.nodeType === 1) {
-            for (const a of [...c.attributes]) if (a.name.startsWith("data-") || (c.matches(".tabs > input, .tabs > .tablist > label") && ["name", "id", "for"].includes(a.name))) c.removeAttribute(a.name);
-            walk(c);
-          }
-        }
-      };
-      walk(t.content);
-      return t.content;
-    };
-    const el = document.getElementById("answer");
-    return clean(el.innerHTML).isEqualNode(clean(window.last.html()));
-  }),
-});
+// Our page in the browser equals the server HTML (sdk/web/same-page.mjs says what may differ).
+const parity = async (page) => ({ same: await page.evaluate(`(${samePage})(document.getElementById("answer").innerHTML, window.last.html())`) });
 
 const files = readdirSync(raw).filter((f) => /^ours__.+\.txt$/.test(f)).sort();
 const packsOf = new Map();

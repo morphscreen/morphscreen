@@ -275,17 +275,29 @@ pub fn render_node_without(p: &Parser, id: &str, hidden: &[usize]) -> Option<Str
         }
     }
     let n = &p.nodes[i];
-    // A chart still streaming is drawn from the rows complete so far (the web
-    // SDK morphs each drawing into the next as rows arrive); with no row yet,
+    // A component still streaming is drawn from the lines complete so far:
+    // the half-written last row of a timeline, a table or a list would show
+    // its first cell in the wrong column until the line ended. The SDKs draw
+    // it as it grows; a chart (the web SDK morphs each drawing into the next
+    // as rows arrive) or a map is drawn from its rows, and with no row yet,
     // nothing.
-    if n.ty == "Chart" && !n.closed && n.data.is_none() {
+    if n.component && !n.closed && n.data.is_none() {
         let done = &n.raw[..n.raw.rfind('\n').map_or(0, |k| k + 1)];
-        let mut m = n.clone();
-        m.data = crate::validate::table_data(done).filter(|d| matches!(d, Data::Table { rows, .. } if !rows.is_empty()));
-        if m.data.is_none() {
-            return Some(String::new());
+        // Drawn from table data (a chart, a map's places): its complete rows.
+        if n.ty == "Chart" || n.ty == "Map" {
+            let mut m = n.clone();
+            m.data = crate::validate::table_data(done).filter(|d| matches!(d, Data::Table { rows, .. } if !rows.is_empty()));
+            if m.data.is_none() {
+                return Some(String::new());
+            }
+            return Some(r.component(&m, &[], depth));
         }
-        return Some(r.component(&m, &[], depth));
+        if done.len() < n.raw.len() {
+            let mut m = n.clone();
+            m.raw = done.to_string();
+            let kids = n.children.clone();
+            return Some(r.component(&m, &kids, depth));
+        }
     }
     Some(r.node(i, depth))
 }

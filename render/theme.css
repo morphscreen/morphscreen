@@ -547,11 +547,23 @@ td .avatar small { font-size: var(--t-caption); }
 @container cols (min-width: 748px) { .cols.n5.label2 .stat .label { min-height: calc(2 * var(--lh-footnote)); } }
 
 /* ---------- While an answer streams (the web renderer) ----------
-   Columns lay out by width until they close and get their final grid; a
-   chart or map holds its place until its data has arrived. A placeholder is
-   a quiet tile that breathes; the SDK draws a component's own outline into
-   it (a chart's lines, a gauge's arc) and morphs that into the real thing. */
-.cols.streaming > .cell { flex-basis: 150px; }
+   A row of columns fills slots as its cells arrive and gets its final grid
+   when it closes. A component shows from its first complete line; until
+   then a placeholder holds its place, a quiet tile that breathes, into which
+   the SDK draws the component's own outline (a chart's lines, a gauge's arc)
+   and morphs that into the real thing. */
+/* A row still streaming: slots filled left to right, so no cell moves as others
+   arrive. Its up class is the most a row of its kind holds (set by the SDK from
+   the core's plan while the first cell streams; two until then), each slot never
+   narrower than its m class allows, so a phone still gets one or two. It takes
+   its final columns when it closes. */
+.cols.streaming { --slots: 2; }
+.cols.streaming.up1 { --slots: 1; --min: 0px; }
+.cols.streaming.up4 { --slots: 4; }
+.cols.streaming:not(.m140, .m200, .m260, .m280, .up1) { --min: 200px; }
+/* The same flex rows as the final columns (so closing changes widths, never the
+   kind of layout), each cell a slot's width that doesn't grow into empty slots. */
+.cols.streaming > .cell { flex: 0 1 max(var(--min), calc((100% - (var(--slots) - 1) * var(--s3)) / var(--slots) - .1px)); }
 .pending { min-height: 44px; background: var(--tile); border-radius: var(--r); }
 @media (prefers-reduced-motion: no-preference) { .pending { animation: ms-breathe 1.6s var(--ease) infinite alternate; } }
 @keyframes ms-breathe { from { opacity: 1; } to { opacity: .55; } }
@@ -587,7 +599,13 @@ figure.pending { min-height: 200px; }
 .pending[data-type="Poll"] { min-height: 200px; }
 .pending[data-type="Checkboxes"] { min-height: 201px; }
 .pending[data-type="Funnel"] { min-height: 213px; }
-figure.pending[data-type="Chart"] { min-height: 296px; }
+/* A chart waiting for its first rows: its caption as the chart will have it, the outline in a breathing tile under it. */
+figure.pending[data-type="Chart"] { min-height: 0; background: none; border-radius: 0; animation: none; }
+figure.pending[data-type="Chart"] > figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); flex-wrap: wrap; font-weight: 600; font-size: var(--t-headline); line-height: var(--lh-headline); margin-bottom: var(--s3); }
+figure.pending[data-type="Chart"] > figcaption .axis { font-weight: 450; color: var(--ink-3); font-size: var(--t-footnote); }
+figure.pending[data-type="Chart"] > .plot { aspect-ratio: 700 / 276; background: var(--tile); border-radius: var(--r); }
+@media (prefers-reduced-motion: no-preference) { figure.pending[data-type="Chart"] > .plot { animation: ms-breathe 1.6s var(--ease) infinite alternate; } }
+.pending > .plot > svg[data-ms-added] { display: block; width: 100%; height: 100%; }
 .pending[data-type="Plan"] { min-height: 228px; }
 .pending[data-type="Flashcards"] { min-height: 230px; }
 .pending[data-type="Compare"] { min-height: 235px; }
@@ -607,7 +625,6 @@ figure.pending[data-type="Chart"] { min-height: 296px; }
 .pending[data-type="Code"] { min-height: 535px; }
 .pending[data-type="Diff"] { min-height: 595px; }
 .pending[data-type="FileTree"] { min-height: 630px; }
-.cols-pending { min-height: 88px; }
 .maplive { height: 320px; border-radius: var(--r); overflow: hidden; }
 .maplive .pin { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 600 11px var(--font); display: grid; place-items: center; border: 2px solid var(--surface); box-shadow: var(--shadow-1); }
 .field > input + .btn, .field > .btn { justify-self: start; }
@@ -891,6 +908,8 @@ p, li, blockquote { max-inline-size: 70ch; }
 p, li, td, dd, blockquote { text-wrap-style: pretty; }
 /* Short labels and titles share their lines evenly instead of stranding a word. */
 h1, h2, h3, h4, strong, figcaption, legend, th, .stat .label, summary, .field > span { text-wrap: balance; }
+/* Still streaming (the SDK marks it until it closes): plain wrapping, so the words already shown never move. */
+[data-ms-streaming], [data-ms-streaming] * { text-wrap: wrap; }
 /* Small text never drops below 12px, however deep it sits. */
 .range small, td .btn, .btn.small, .field small, .stat .note, .stat .change, .chart .legend, .places small { font-size: max(12px, .8rem); }
 /* A chart comes drawn at up to three widths (the core's c-hi, c-mid, c-lo) and
@@ -971,6 +990,8 @@ td.wide { min-width: calc(12ch + 2 * var(--s3)); }
 .question .explain p strong { color: var(--ink); }
 /* Before an answer is chosen, the SDK keeps the answer out of sight. */
 .question[data-ms-unanswered] .explain { display: none; }
+/* While a quiz still streams (inert until it closes), its answers stay out of sight too. */
+.quiz[inert] .explain { display: none; }
 .quiz .score { margin-top: var(--s5); font-weight: 600; font-size: var(--t-title3); display: flex; align-items: center; gap: var(--s4); }
 .quiz .score > svg[data-ms-added] { flex: none; width: 56px; height: 56px; }
 .quiz .score .ring { fill: none; stroke: var(--line); stroke-width: 6; }

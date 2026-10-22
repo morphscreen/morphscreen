@@ -1,8 +1,11 @@
 // The DOM renderer: applies ops to the page as they stream. Containers (Card,
 // Columns, Tabs, Form...) are built as they open, so their content appears
-// in place; every leaf is swapped for the core's own HTML when it closes, so
-// the page ends up identical to the server-rendered HTML. Finished nodes are
-// never touched again.
+// in place; text is drawn from the core's own HTML as it arrives, and every
+// other component as soon as its first complete line is there (the core draws
+// what is complete so far), each newer drawing patched into the last so what
+// is shown stays put and only what's new fades in. When a node closes it's
+// patched to the core's final HTML, so the page ends up identical to the
+// server-rendered HTML. Finished nodes are never touched again.
 
 import { enhanceCharts } from "./charts";
 import { chartOutline, growChart } from "./chartmorph";
@@ -14,6 +17,7 @@ import { enhance } from "./device";
 import { enhanceInteractive } from "./interactive";
 import { fieldState, fill, serialize, type Action } from "./actions";
 import { allowedImage, guardImages, imageTile, type MediaOptions } from "./media";
+import { appear, glide, patch } from "./patch";
 
 /** Mounts an app's own component into `el`; may return a cleanup. */
 export type Mount = (el: HTMLElement, props: { attrs: Attrs; html: string; text: string }) => void | (() => void);
@@ -46,10 +50,14 @@ interface Entry {
   closed?: boolean;
   /** Columns: charts and maps waiting for the final cell width. */
   waiting?: { e: Entry; data: any }[];
-  /** Columns: what holds its place on the page until it's finished. */
-  placeholder?: HTMLElement;
   /** A chart while it streams: how many rows its drawing has. */
   rows?: number;
+  /** A component drawn while it streams: the last drawing, so an unchanged one isn't patched again. */
+  drawn?: string;
+  /** A block's spans so far, for when the core has no drawing of it on its own. */
+  text?: Span[] | string;
+  /** A row of columns streaming: how many slots it has, fixed once a second cell shows. */
+  slots?: number;
 }
 
 const CONTAINERS = new Set(["root", "Card", "Columns", "Tabs", "Tab", "Details", "Steps", "Step", "Callout", "Form", "group"]);
@@ -67,8 +75,12 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: s
  * for: a person's initials in an avatar, a tile with the description
  * elsewhere, never the browser's broken-image icon.
  */
+const watched = new WeakSet<HTMLImageElement>();
 function fallbackImages(root: HTMLElement) {
   for (const img of Array.from(root.querySelectorAll("img"))) {
+    // Drawn again as it streams: each picture is watched once.
+    if (watched.has(img)) continue;
+    watched.add(img);
     const fail = () => {
       const avatar = img.parentElement?.classList.contains("avatar") ? img.parentElement : null;
       if (avatar) {
@@ -177,18 +189,31 @@ export class Renderer {
 
   apply(ops: Op[]) {
     this.applyOps(ops);
-    // Charts still streaming grow by the rows that have come in, at most once a frame.
-    if (this.streaming.size && !this.growSoon) {
+    // Text that changed is drawn now, from the core's HTML for its block.
+    for (const e of this.typed) this.drawText(e);
+    this.typed.clear();
+    // Charts still streaming grow by the rows that have come in, and other
+    // components by their complete lines, at most once a frame.
+    if ((this.streaming.size || this.drawing.size || this.streamingCols.size) && !this.growSoon) {
       this.growSoon = true;
       const go = () => {
         this.growSoon = false;
         for (const e of this.streaming) this.growing(e);
+        for (const e of this.drawing) this.drawLive(e);
+        for (const e of this.streamingCols) this.slotPlan(e);
       };
       if (typeof requestAnimationFrame === "function") requestAnimationFrame(go);
       else setTimeout(go, 16);
     }
   }
   private growSoon = false;
+
+  /** Blocks whose text changed in this batch of ops. */
+  private typed = new Set<Entry>();
+  /** Components on the page drawn as they stream (charts grow on their own). */
+  private drawing = new Set<Entry>();
+  /** Elements drawn while their component streams (inert until it closes). */
+  private provisional = new WeakSet<Element>();
 
   /** Charts open on the page, drawn again as their rows arrive. */
   private streaming = new Set<Entry>();
@@ -252,6 +277,7 @@ export class Renderer {
     if (parent.type === "Columns") {
       slot = h("div", "cell");
       parent.el.appendChild(slot);
+      if (!parent.leaf && !parent.closed) this.streamingCols.add(parent);
     }
     const place = (el: HTMLElement) => {
       if (parent.leaf) {
@@ -295,14 +321,22 @@ export class Renderer {
         break;
       }
       case "Columns": {
-        // Built off-page and shown whole when it closes: its layout depends on
-        // how many cells it ends up with, and cells sliding around while they
-        // arrive is worse than waiting for the row.
+        // On the page at once: cells fill slots left to right as they arrive.
+        // While the first cell streams, what it holds sets how many slots the
+        // row has (the core's cap: one for a wide table, four for small tiles,
+        // two for charts, long text or cards); once a second cell shows, the
+        // slots are fixed, so no cell moves as the others arrive. When the row
+        // closes it takes its final columns (fewer than its slots if fewer
+        // cells came), the cells gliding there. Inside a component drawn
+        // whole, built off-page.
         const cols = h("div", "cols streaming");
-        const ph = h("div", "pending cols-pending");
         e.el = e.own = cols;
-        e.placeholder = ph;
-        place(ph);
+        if (parent.leaf) {
+          e.leaf = true;
+          this.entries.set(id, e);
+          return;
+        }
+        place(cols);
         this.entries.set(id, e);
         return;
       }
@@ -435,6 +469,7 @@ export class Renderer {
       case "cell": {
         const head = !!parent.attrs.head;
         e.el = e.own = h(head ? "th" : "td");
+        if (!parent.leaf) e.own.dataset.msStreaming = "";
         parent.el.appendChild(e.own);
         this.entries.set(id, e);
         return;
@@ -444,9 +479,21 @@ export class Renderer {
         // its children (if any) are built off-page.
         const ph = h(type === "Chart" || type === "Map" ? "figure" : "div", "pending");
         ph.dataset.type = type;
-        // A chart's placeholder outlines its kind until its first rows arrive.
-        if (type === "Chart") chartOutline(ph, str(attrs.type).toLowerCase() || "bar");
+        // A chart's placeholder shows its title and axis at once, as the chart
+        // will, and outlines its kind under them until its first rows arrive.
+        if (type === "Chart") {
+          const kind = str(attrs.type).toLowerCase() || "bar";
+          const y = kind === "pie" || kind === "donut" ? "" : str(attrs.y);
+          if (str(attrs.title) || y) {
+            const cap = ph.appendChild(h("figcaption"));
+            cap.appendChild(h("span")).innerHTML = withPair(str(attrs.title));
+            if (y) cap.appendChild(h("span", "axis", y));
+          }
+          chartOutline(ph.appendChild(h("div", "plot")), kind);
+        }
         if (type === "Chart" && !parent.leaf) this.streaming.add(e);
+        // Anything else the core draws is shown from its first complete line (an app's own component waits for its close).
+        else if (!parent.leaf && !this.opts.components?.[type]) this.drawing.add(e);
         e.own = ph;
         e.el = h("div");
         e.leaf = true;
@@ -456,12 +503,29 @@ export class Renderer {
       }
     }
     if (e.own) place(e.own);
+    // While its text arrives a block wraps plainly, so words only ever join
+    // the end; its balanced or pretty wrapping comes when it's finished
+    // (rebalancing every few words made the words already shown hop lines).
+    if (e.own && !e.leaf && BLOCK_LEAVES.has(type)) e.own.dataset.msStreaming = "";
     this.entries.set(id, e);
   }
 
   private spans(id: string, list: Span[] | string) {
     const e = this.entries.get(id);
     if (!e) return;
+    // On the page, drawn from the core's HTML for the block (its keep-together
+    // marks and photo markup from the first word, so nothing re-breaks or
+    // loads again when it closes); inside a component drawn whole, as spans.
+    if (!e.leaf && e.own?.isConnected && BLOCK_LEAVES.has(e.type)) {
+      e.text = list;
+      this.typed.add(e);
+      return;
+    }
+    this.drawSpans(e, list);
+  }
+
+  /** A block's spans drawn by the SDK (inside a component drawn whole, or where the core has no drawing of the block alone). */
+  private drawSpans(e: Entry, list: Span[] | string) {
     const target = e.type === "code" ? (e.own!.firstElementChild as HTMLElement) : e.own!;
     if (target) spans(target, list, this.opts);
     // A body cell takes its size classes as its text arrives (the core's cell_class),
@@ -478,6 +542,8 @@ export class Renderer {
     if (!e) return;
     e.closed = true;
     this.streaming.delete(e);
+    this.drawing.delete(e);
+    this.typed.delete(e);
     if (e.type === "Columns") return this.closeColumns(e);
     // A chart or map is drawn at its cell's width, known when its Columns close.
     if ((e.type === "Chart" || e.type === "Map") && !e.parent?.leaf) {
@@ -511,9 +577,93 @@ export class Renderer {
       if (off) this.cleanups.push(off);
       if (e.type === "Step") stepDone(e.own);
     }
+    // A wide table (four columns or more) takes a row of columns to itself, as the core plans it:
+    // a streaming row goes to one slot as soon as such a table's header is in.
+    if (e.type === "row" && e.attrs.head && !e.leaf && e.own && e.own.children.length >= 4)
+      for (let a = e.parent; a; a = a.parent)
+        if (a.type === "Columns" && !a.closed && !a.leaf && a.slots !== 1) this.wideRow(a);
     if (CONTAINERS.has(e.type) || e.type === "ul" || e.type === "ol" || e.type === "row" || e.type === "hr") return;
     if (e.parent?.leaf) return;
     if (BLOCK_LEAVES.has(e.type) || !CONTAINERS.has(e.type)) this.swap(e, data);
+  }
+
+  /** A block's text so far, as the core draws it, patched into what's shown. */
+  private drawText(e: Entry) {
+    if (e.closed || !e.own?.isConnected) return;
+    const next = fromHtml(this.session.nodeHtml(e.id));
+    if (!next || next.tagName !== e.own.tagName) {
+      if (e.text !== undefined) this.drawSpans(e, e.text);
+      return;
+    }
+    guardImages(next, this.opts);
+    const added = patch(e.own, next);
+    fallbackImages(e.own);
+    // A photo that arrives inside a sentence fades in.
+    appear(added.filter((a) => a.tagName === "IMG" || a.classList.contains("pic")));
+  }
+
+  /**
+   * A component still streaming, drawn from its complete lines so far: the
+   * first drawing takes its placeholder's place, and each newer one is
+   * patched in, new items fading in. Not interactive until it closes.
+   */
+  private drawLive(e: Entry) {
+    if (e.closed || !e.own) return;
+    // A map is drawn at its cell's width, known when its Columns close.
+    if (e.type === "Map") for (let a = e.parent; a; a = a.parent) if (a.type === "Columns" && !a.closed) return;
+    const html = this.session.nodeHtml(e.id);
+    if (!html || html === e.drawn) return;
+    const next = fromHtml(html);
+    if (!next) return;
+    guardImages(next, this.opts);
+    // Until something to show has arrived, the placeholder stays.
+    if (!next.textContent?.trim() && !next.querySelector("img, svg, video, audio, input, select, textarea, canvas")) return;
+    e.drawn = html;
+    if (!this.provisional.has(e.own)) {
+      next.inert = true;
+      this.provisional.add(next);
+      e.own.replaceWith(next);
+      e.own = next;
+      fadeIn(next);
+    } else appear(patch(e.own, next));
+    fallbackImages(e.own);
+  }
+
+  /** A streaming row holding a wide table: one slot, the cells gliding into it. */
+  private wideRow(cols: Entry) {
+    const own = cols.own;
+    if (!own?.isConnected) return;
+    cols.slots = 1;
+    this.streamingCols.delete(cols);
+    glide(Array.from(own.children), () => (own.className = "cols streaming up1"));
+  }
+
+  /** Rows of columns streaming whose slots may still change (until a second cell shows). */
+  private streamingCols = new Set<Entry>();
+
+  /**
+   * A streaming row's slots, from the core's plan for what it holds so far:
+   * its cap (how many cells a row of this kind holds at most) and how narrow a
+   * cell may get. Fixed once a second cell shows, so later cells never move
+   * the ones before them; a wide table found later still takes the whole row.
+   */
+  private slotPlan(cols: Entry) {
+    const own = cols.own;
+    if (!own?.isConnected || cols.closed) return void this.streamingCols.delete(cols);
+    const plan = fromHtml(this.session.nodeHtml(cols.id));
+    if (!plan?.classList.contains("cols")) return;
+    const c = plan.classList;
+    const min = plan.className.match(/\bm(\d+)\b/)?.[1];
+    // The core's caps (layout.rs): no min is a wide table, one a row; small
+    // tiles four. Cards may go three across, but most rows of cards end with
+    // two (175 of 233 in the recorded answers), so they stream in two slots.
+    const cap = !min ? 1 : min === "140" || (min === "200" && !c.contains("rich")) ? 4 : 2;
+    const fixed = own.children.length > 1;
+    if (fixed && cap !== 1) return void this.streamingCols.delete(cols);
+    if (cap === cols.slots) return;
+    cols.slots = cap;
+    own.className = `cols streaming up${cap}${min ? ` m${min}` : ""}`;
+    if (fixed) this.streamingCols.delete(cols);
   }
 
   /** A chart still streaming, drawn again when it has more complete rows, its shapes morphing on. */
@@ -542,11 +692,22 @@ export class Renderer {
       return;
     }
     const html = this.session.nodeHtml(e.id);
+    // What's already shown (a block's text, a component drawn while it
+    // streamed) is patched to the final drawing in place, so nothing on it
+    // blinks or loads again; a placeholder is replaced.
+    const shown = !!e.own && !e.own.classList.contains("pending") && e.type !== "Chart";
     // A chart morphs from what it showed while streaming (or rises from its baseline).
-    const el = e.type === "Chart" && e.own ? growChart(e.own, html) : fromHtml(html);
+    let el = e.type === "Chart" && e.own ? growChart(e.own, html) : fromHtml(html);
     if (!el || !e.own) return;
-    if (e.type === "cell" && e.own.classList.contains("num")) el.classList.add("num");
+    const num = e.type === "cell" && e.own.classList.contains("num");
     guardImages(el, this.opts);
+    if (shown && el.tagName === e.own.tagName) {
+      patch(e.own, el);
+      e.own.removeAttribute("inert");
+      e.own.removeAttribute("data-ms-streaming");
+      el = e.own;
+    }
+    if (num) el.classList.add("num");
     el.dataset.msType = e.type;
     el.dataset.msId = e.id;
     const wasPending = e.own.classList.contains("pending");
@@ -596,17 +757,20 @@ export class Renderer {
     if (!el.classList.contains("cols")) {
       guardImages(el, this.opts);
       // Buttons side by side: a row of actions, swapped whole.
-      (e.placeholder ?? e.own).replaceWith(el);
+      e.own.replaceWith(el);
       e.own = el;
       return;
     }
-    e.own.className = el.className;
+    // Its final columns: the cells glide there from where they streamed in.
     const cells = Array.from(el.children);
-    Array.from(e.own.children).forEach((c, k) => {
-      if (cells[k]) c.className = cells[k].className;
+    const own = e.own;
+    this.streamingCols.delete(e);
+    glide(Array.from(own.children), () => {
+      own.className = el.className;
+      Array.from(own.children).forEach((c, k) => {
+        if (cells[k]) c.className = cells[k].className;
+      });
     });
-    e.placeholder?.replaceWith(e.own);
-    e.placeholder = undefined;
     // Charts and maps that waited for their width, unless an outer Columns
     // is still open (then they wait for that one).
     const waiting = e.waiting ?? [];

@@ -224,6 +224,30 @@ fn a_streaming_chart_is_drawn_from_its_complete_rows() {
 }
 
 #[test]
+fn a_streaming_component_is_drawn_from_its_complete_lines() {
+    use morphscreen_core::html::render_node;
+    let mut p = Parser::new(Catalog::build(&["data"], &[]).unwrap());
+    p.push("<Timeline title=\"Milestones\">\n- 2019: Founded in a Lisbon flat\n- 2021: First 1,000 customers\n- 2");
+    let id = p.nodes.iter().find(|n| n.ty == "Timeline").unwrap().id.clone();
+    let partial = render_node(&p, &id).unwrap();
+    // Two rows are complete; the third has only begun, so it isn't drawn
+    // (its "2" would sit where the event goes).
+    assert_eq!(partial.matches("<li>").count(), 2, "{partial}");
+    assert!(!partial.contains("<span>2</span>"), "{partial}");
+    p.push("023: Opened in Porto\n");
+    assert_eq!(render_node(&p, &id).unwrap().matches("<li>").count(), 3);
+    p.push("</Timeline>\n");
+    p.finish(false);
+    assert_eq!(render_node(&p, &id).unwrap().matches("<li>").count(), 3);
+    // A map shows its places as their rows complete, before it closes.
+    let mut m = Parser::new(Catalog::build(&["device"], &[]).unwrap());
+    m.push("<Map title=\"Where to eat\">\n| Place | Lat | Lng |\n|---|---|---|\n| Time Out Market | 38.7069 | -9.1459 |\n| Pastéis");
+    let mid = m.nodes.iter().find(|n| n.ty == "Map").unwrap().id.clone();
+    let partial = render_node(&m, &mid).unwrap();
+    assert!(partial.contains("Time Out Market") && !partial.contains("Pastéis"), "{partial}");
+}
+
+#[test]
 fn a_chart_drawn_without_a_series_fits_the_rest_and_keeps_its_legend() {
     use morphscreen_core::html::{render_node, render_node_without};
     let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
