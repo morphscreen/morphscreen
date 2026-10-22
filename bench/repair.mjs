@@ -57,7 +57,7 @@ for (const a of tried) {
 }
 const cost = tried.reduce((s, a) => s + (a.usage?.cost ?? 0), 0);
 const commit = execFileSync("git", ["-C", repo, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
-const result = { date: new Date().toISOString().slice(0, 10), commit, label: label ?? null, model: only ?? "the model that wrote each answer", limit_s: Number(process.env.MORPHSCREEN_REPAIR_LIMIT ?? 30), runs, tried: tried.length, repaired: repaired.length, p50_ms: q(0.5), p95_ms: q(0.95), cost, byModel, answers };
+const result = { date: new Date().toISOString().slice(0, 10), commit, label: label ?? null, model: only ?? "the model that wrote each answer", server: new URL(process.env.MORPHSCREEN_OPENROUTER_URL ?? "https://openrouter.ai/api/v1").host, limit_s: Number(process.env.MORPHSCREEN_REPAIR_LIMIT ?? 30), runs, tried: tried.length, repaired: repaired.length, p50_ms: q(0.5), p95_ms: q(0.95), cost, byModel, answers };
 writeFileSync(join(repo, `bench/results/repair${label ? `-${label}` : ""}.json`), JSON.stringify(result, null, 1) + "\n");
 console.log(`\n${repaired.length} of ${tried.length} answers with errors repaired; a repair took ${q(0.5)} ms at the median, ${q(0.95)} ms at p95; $${cost.toFixed(4)} spent.`);
 for (const [m, v] of Object.entries(byModel)) console.log(`  ${m}: ${v.repaired} of ${v.tried}`);
