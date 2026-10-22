@@ -59,9 +59,9 @@ jobs:
       # Ubuntu 24.04 blocks the user namespaces Chrome's sandbox needs.
       - name: Let Chrome run sandboxed
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: CLI (the parity test reads its verdicts)
+      - name: CLI (the parity test reads its verdicts) and the API server
         working-directory: rust
-        run: cargo build --release -p morphscreen-cli
+        run: cargo build --release -p morphscreen-cli -p morphscreen-api
       - run: node sdk/web/build.mjs
       - run: node --test test/*.test.ts
       - run: node sdk/web/example/test.mjs
@@ -75,6 +75,7 @@ jobs:
       - run: node sdk/web/test-forms.mjs
       - run: node sdk/web/test-theme.mjs
       - run: node sdk/web/test-stream.mjs
+      - run: node sdk/web/test-api.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

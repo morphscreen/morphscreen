@@ -55,6 +55,33 @@ pub struct Config {
     pub trust_proxy: bool,
 }
 
+impl Config {
+    /// MORPHSCREEN_TILES (OpenStreetMap's by default), MORPHSCREEN_TRUST_PROXY=1.
+    pub fn from_env() -> Config {
+        Config {
+            tiles: std::env::var("MORPHSCREEN_TILES").unwrap_or_else(|_| "https://tile.openstreetmap.org/{z}/{x}/{y}.png".into()),
+            trust_proxy: std::env::var("MORPHSCREEN_TRUST_PROXY").is_ok_and(|v| v == "1"),
+        }
+    }
+}
+
+/// Keeps the cache in bounds every 6 hours (MORPHSCREEN_MEDIA_CACHE_MAX bytes
+/// of photos, 2 GB by default).
+pub fn keep_pruned(dir: std::path::PathBuf) {
+    let max = std::env::var("MORPHSCREEN_MEDIA_CACHE_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(2u64 << 30);
+    tokio::spawn(async move {
+        loop {
+            let d = dir.clone();
+            if let Ok((n, bytes)) = tokio::task::spawn_blocking(move || prune(&d, max)).await {
+                if n > 0 {
+                    eprintln!("pruned {n} files, {bytes} bytes");
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}
+
 struct App {
     media: Arc<Media>,
     cfg: Config,

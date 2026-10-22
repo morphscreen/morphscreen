@@ -5,20 +5,20 @@
 
 use morphscreen_core::{action, agui, html, json, prompt, Catalog, Parser};
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::Arc;
 
 thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
     /// Catalogs already built, by (packs, custom): a session starts without
     /// re-reading pack JSON. Small; apps use one or two catalogs.
-    static CATALOGS: RefCell<Vec<(String, String, Rc<Catalog>)>> = const { RefCell::new(Vec::new()) };
+    static CATALOGS: RefCell<Vec<(String, String, Arc<Catalog>)>> = const { RefCell::new(Vec::new()) };
 }
 
-fn cached_catalog(packs: &str, custom: &str) -> Result<Rc<Catalog>, String> {
+fn cached_catalog(packs: &str, custom: &str) -> Result<Arc<Catalog>, String> {
     if let Some(c) = CATALOGS.with(|c| c.borrow().iter().find(|(p, q, _)| p == packs && q == custom).map(|(_, _, cat)| cat.clone())) {
         return Ok(c);
     }
-    let cat = Rc::new(build_catalog(packs, custom)?);
+    let cat = Arc::new(build_catalog(packs, custom)?);
     CATALOGS.with(|c| {
         let mut c = c.borrow_mut();
         if c.len() >= 8 {

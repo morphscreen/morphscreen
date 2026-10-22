@@ -11,7 +11,7 @@ use crate::parse::Parser;
 use crate::text::{cells, dashes, is_separator, js_len, js_slice};
 use crate::tree::{Data, Node};
 use alloc::format;
-use alloc::rc::Rc;
+use alloc::sync::Arc;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -310,7 +310,7 @@ const KNOWN: &[&str] = &[
 
 struct R<'a> {
     cat: &'a Catalog,
-    rc: &'a Rc<Catalog>,
+    rc: &'a Arc<Catalog>,
     nodes: &'a [Node],
     /// Where pictures may load from.
     images: &'a ImagePolicy,

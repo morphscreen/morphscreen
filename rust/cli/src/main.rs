@@ -227,7 +227,7 @@ fn main() {
             times.sort_by(|a, b| a.partial_cmp(b).unwrap());
             let (mut worst, mut sum_ratio, mut bytes, mut scanned, mut reinlined) = (0f64, 0f64, 0usize, 0usize, 0usize);
             for (k, cs) in chunks.iter().enumerate() {
-                let shared = std::rc::Rc::new(cats[k].clone());
+                let shared = std::sync::Arc::new(cats[k].clone());
                 let base = LIVE.load(Relaxed);
                 PEAK.store(base, Relaxed);
                 let mut p = Parser::shared(shared.clone());
@@ -316,7 +316,7 @@ fn main() {
             // again (for a profiler to sample).
             let secs: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(10);
             let texts: Vec<String> = fs::read_dir(&args[2]).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("ours__")).map(|e| fs::read_to_string(e.path()).unwrap()).collect();
-            let cat = std::rc::Rc::new(Catalog::core());
+            let cat = std::sync::Arc::new(Catalog::core());
             let t0 = std::time::Instant::now();
             let mut n = 0;
             while t0.elapsed().as_secs() < secs {

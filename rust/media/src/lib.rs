@@ -16,9 +16,12 @@ pub mod search;
 pub mod serve;
 pub mod sign;
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
+use base64::Engine;
 use search::Photo;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::io::Read;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -49,7 +52,40 @@ pub fn hash(s: &str) -> String {
 const KEEP_FOUND: u64 = 30 * 86400;
 const KEEP_NONE: u64 = 7 * 86400;
 
+pub fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+}
+
+/// The key that signs media URLs: MORPHSCREEN_MEDIA_KEY (base64url, 32+
+/// bytes), or one made once in ~/.config/morphscreen/media.key.
+pub fn load_key() -> Vec<u8> {
+    if let Ok(k) = std::env::var("MORPHSCREEN_MEDIA_KEY") {
+        return B64.decode(k.trim()).expect("MORPHSCREEN_MEDIA_KEY: base64url");
+    }
+    let path = home().join(".config/morphscreen/media.key");
+    if let Ok(k) = std::fs::read_to_string(&path) {
+        return B64.decode(k.trim()).expect("media.key: base64url");
+    }
+    let mut k = [0u8; 32];
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut k)).expect("random key");
+    std::fs::create_dir_all(path.parent().unwrap()).expect("config dir");
+    std::fs::write(&path, B64.encode(k)).expect("write media.key");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    k.to_vec()
+}
+
 impl Media {
+    /// The key from [`load_key`], files under MORPHSCREEN_MEDIA_CACHE
+    /// (~/.cache/morphscreen/media).
+    pub fn from_env(origin: &str) -> Self {
+        let cache = std::env::var("MORPHSCREEN_MEDIA_CACHE").map(PathBuf::from).unwrap_or_else(|_| home().join(".cache/morphscreen/media"));
+        Media::new(&load_key(), origin, cache)
+    }
+
     pub fn new(key: &[u8], origin: &str, cache: PathBuf) -> Self {
         Media { http: search::client(), signer: sign::Signer::new(key), origin: origin.trim_end_matches('/').to_string(), cache }
     }

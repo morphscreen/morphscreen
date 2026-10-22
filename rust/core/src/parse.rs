@@ -13,7 +13,7 @@ use crate::tree::{num, write_attrs, write_data, write_spans_field, Data, Node};
 use crate::validate::{self, Diag};
 use alloc::format;
 use alloc::string::{String, ToString};
-use alloc::rc::Rc;
+use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -64,7 +64,7 @@ fn group_spec() -> Component {
 }
 
 pub struct Parser {
-    pub cat: Rc<Catalog>,
+    pub cat: Arc<Catalog>,
     pub nodes: Vec<Node>,
     pub diags: Vec<Diag>,
     ops: String,
@@ -105,11 +105,12 @@ pub struct Parser {
 
 impl Parser {
     pub fn new(cat: Catalog) -> Parser {
-        Parser::shared(Rc::new(cat))
+        Parser::shared(Arc::new(cat))
     }
 
-    /// A parser using a catalog other parsers share (a server builds it once).
-    pub fn shared(cat: Rc<Catalog>) -> Parser {
+    /// A parser using a catalog other parsers share (a server builds it once
+    /// and shares it between threads).
+    pub fn shared(cat: Arc<Catalog>) -> Parser {
         let root = Node {
             id: String::new(),
             ty: "root".into(),
