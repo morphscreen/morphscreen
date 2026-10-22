@@ -7,6 +7,16 @@
 //! The request is opened before our response starts, so a refused key, an
 //! empty account or a model that doesn't exist comes back as an HTTP status;
 //! once the answer is streaming, a failure arrives in the stream instead.
+//!
+//! Fallbacks are OpenRouter's (the app's `models` list, passed on). Ours are
+//! retries, and only while nothing has reached the app: OpenRouter down or
+//! timing out, a short rate limit, or a stream that fails before its first
+//! word, up to two more tries. After the first word a retry would show the
+//! app the answer twice, so the failure is reported instead.
+//!
+//! What OpenRouter's providers keep is the customer's choice, in their
+//! OpenRouter settings or the app's own `provider` preferences (decided
+//! 2026-10-23: zero data retention by default rules out every free model).
 
 use crate::model::Call;
 use crate::source::{Piece, Upstream, Usage};
@@ -20,28 +30,48 @@ use std::collections::VecDeque;
 use std::time::Duration;
 use tokio::time::Instant;
 
+#[derive(Clone)]
 pub struct OpenRouter {
     /// Where OpenRouter's API is: https://openrouter.ai/api/v1, or a stand-in for tests.
     pub base: String,
     http: reqwest::Client,
     /// How long a model may go without sending anything before the run fails.
     pub idle: Duration,
+    /// The wait before each retry: one retry per entry.
+    pub waits: Vec<Duration>,
 }
+
+/// The longest Retry-After we wait out ourselves; a longer one goes back to the app.
+const LONGEST_WAIT: u64 = 5;
 
 impl OpenRouter {
     pub fn new(base: &str) -> OpenRouter {
         let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).build().expect("HTTP client");
-        OpenRouter { base: base.trim_end_matches('/').to_string(), http, idle: Duration::from_secs(120) }
+        OpenRouter { base: base.trim_end_matches('/').to_string(), http, idle: Duration::from_secs(120), waits: vec![Duration::from_millis(500), Duration::from_millis(1500)] }
     }
 
     /// Starts the model on the customer's key; the answer is then read from
     /// the stream. `app` holds the headers OpenRouter credits an app by, as
     /// the app sent them; we fill in only what it didn't send.
     pub async fn open(&self, call: &Call, key: &str, app: &axum::http::HeaderMap) -> Result<Stream, Failure> {
+        Again { or: self.clone(), call: call.clone(), key: key.to_string(), app: app.clone(), tries: 0 }.start().await
+    }
+
+    /// One try at starting the model.
+    async fn attempt(&self, call: &Call, key: &str, app: &axum::http::HeaderMap) -> Result<Stream, Failure> {
+        let mut messages = call.messages.clone();
+        // Our system prompt is the same on every call: marked for the models
+        // that cache only what is marked, it costs the customer less each time.
+        let mut models = std::iter::once(call.model.as_str()).chain(call.params.get("models").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str));
+        if models.any(|m| m.starts_with("anthropic/") || m.starts_with("google/gemini")) {
+            if let Some(prompt) = messages.first().and_then(|m| m["content"].as_str()).map(String::from) {
+                messages[0]["content"] = json!([{ "type": "text", "text": prompt, "cache_control": { "type": "ephemeral" } }]);
+            }
+        }
         let mut body = serde_json::Map::new();
         body.extend(call.params.clone());
         body.insert("model".into(), json!(call.model));
-        body.insert("messages".into(), Value::Array(call.messages.clone()));
+        body.insert("messages".into(), Value::Array(messages));
         body.insert("stream".into(), json!(true));
         // OpenRouter's usage accounting: tokens and cost in the last chunk.
         body.entry("usage").or_insert(json!({ "include": true }));
@@ -81,7 +111,54 @@ impl OpenRouter {
             f.retry_after = retry;
             return Err(f);
         }
-        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: self.idle, due: None, key: key.to_string() })
+        Ok(Stream { body: res.bytes_stream().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: self.idle, due: None, key: key.to_string(), again: None, said: false })
+    }
+}
+
+/// What it takes to start the model again, and how many tries were made.
+struct Again {
+    or: OpenRouter,
+    call: Call,
+    key: String,
+    app: axum::http::HeaderMap,
+    tries: usize,
+}
+
+impl Again {
+    /// Starts the model, trying again while a try is left and the failure is
+    /// one a moment's wait can mend.
+    async fn start(mut self) -> Result<Stream, Failure> {
+        loop {
+            match self.or.attempt(&self.call, &self.key, &self.app).await {
+                Ok(mut s) => {
+                    s.up.retries = self.tries as u32;
+                    s.again = Some(Box::new(self));
+                    return Ok(s);
+                }
+                Err(f) => match self.wait(f.status, f.retry_after.as_deref()) {
+                    Some(w) => {
+                        self.tries += 1;
+                        tokio::time::sleep(w).await;
+                    }
+                    None => return Err(f),
+                },
+            }
+        }
+    }
+
+    /// The wait before another try after a failure with this status, or None
+    /// when no try is left or waiting won't help.
+    fn wait(&self, status: StatusCode, retry_after: Option<&str>) -> Option<Duration> {
+        let w = *self.or.waits.get(self.tries)?;
+        match status.as_u16() {
+            429 => match retry_after.and_then(|r| r.trim().parse::<u64>().ok()) {
+                Some(s) if s > LONGEST_WAIT => None,
+                Some(s) => Some(w.max(Duration::from_secs(s))),
+                None => Some(w),
+            },
+            502..=504 => Some(w),
+            _ => None,
+        }
     }
 }
 
@@ -113,13 +190,44 @@ pub struct Stream {
     /// When the model must have sent something by, once something is waiting.
     due: Option<Instant>,
     key: String,
+    /// How to start the model again, while that is still allowed.
+    again: Option<Box<Again>>,
+    /// Whether any of the answer (or its reasoning) has been passed on.
+    said: bool,
 }
 
 impl Stream {
-    /// The next piece. Nothing is lost if the call is dropped part way (a
-    /// keep-alive won the race), and the deadline for the model to send
-    /// something stays where it was.
+    /// The next piece. A failure before the first word starts the model again
+    /// while tries are left; after it, the failure is the piece.
     pub async fn next(&mut self) -> Piece {
+        loop {
+            let p = self.read_next().await;
+            match p {
+                Piece::Text(_) | Piece::Reasoning(_) => self.said = true,
+                Piece::Failed { .. } if !self.said => {
+                    if let Some(mut again) = self.again.take() {
+                        if let Some(w) = again.wait(StatusCode::BAD_GATEWAY, None) {
+                            again.tries += 1;
+                            tokio::time::sleep(w).await;
+                            match again.start().await {
+                                Ok(s) => {
+                                    *self = s;
+                                    continue;
+                                }
+                                Err(f) => return Piece::Failed { message: f.message, code: f.code },
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            return p;
+        }
+    }
+
+    /// The next piece of this one stream. The deadline for the model to send
+    /// something is kept, so it holds however the waiting goes.
+    async fn read_next(&mut self) -> Piece {
         loop {
             if let Some(p) = self.ready.pop_front() {
                 return p;
@@ -211,7 +319,7 @@ mod tests {
     fn a_character_cut_between_two_reads_arrives_whole() {
         let event = format!("data: {}\n\n", json!({ "choices": [{ "index": 0, "delta": { "content": "15:05 \u{2014} closed" }, "finish_reason": null }] }));
         let at = event.find('\u{2014}').unwrap() + 1;
-        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: Duration::from_secs(1), due: None, key: String::new() };
+        let mut s = Stream { body: futures::stream::empty().boxed(), buf: Vec::new(), ready: VecDeque::new(), finish: None, usage: None, up: Upstream::default(), ended: false, idle: Duration::from_secs(1), due: None, key: String::new(), again: None, said: false };
         s.read(&event.as_bytes()[..at]);
         assert!(s.ready.is_empty(), "half a line waits for the rest");
         s.read(&event.as_bytes()[at..]);

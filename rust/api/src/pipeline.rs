@@ -80,14 +80,24 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
         if !sent {
             break "gone";
         }
-        let piece = tokio::select! {
-            p = source.next() => p,
-            _ = tokio::time::sleep(PING) => {
-                sent = tx.send(Bytes::from_static(b": ping\n\n")).await.is_ok();
-                continue;
+        // One wait for the next piece, kept across keep-alives: only the
+        // reader going away ends it part way.
+        let piece = {
+            let next = source.next();
+            tokio::pin!(next);
+            loop {
+                tokio::select! {
+                    p = &mut next => break Some(p),
+                    _ = tokio::time::sleep(PING) => {
+                        if tx.send(Bytes::from_static(b": ping\n\n")).await.is_err() {
+                            break None;
+                        }
+                    }
+                    _ = tx.closed() => break None,
+                }
             }
-            _ = tx.closed() => break "gone",
         };
+        let Some(piece) = piece else { break "gone" };
         match piece {
             Piece::Text(t) => {
                 core.push(&t);
@@ -121,7 +131,7 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
         truncated = true;
         core.finish(true);
     }
-    log(&run, source.kind(), bytes, t0, outcome, &core, truncated);
+    log(&run, &source, bytes, t0, outcome, &core, truncated);
 }
 
 /// A run read to its end before anything is sent back.
@@ -151,23 +161,25 @@ pub async fn collect(run: &Run, core: &mut Parser, mut source: Source) -> Whole 
     core.finish(end.truncated);
     let _ = core.take_ops();
     let outcome = if failed.is_some() { "failed" } else if end.truncated { "cut" } else { "done" };
-    log(run, source.kind(), text.len(), t0, outcome, core, end.truncated);
+    log(run, &source, text.len(), t0, outcome, core, end.truncated);
     Whole { text, reasoning, end, failed, upstream: source.upstream().cloned() }
 }
 
 /// One line per run: never what was written, only how it went.
-fn log(run: &Run, kind: &str, bytes: usize, t0: Instant, outcome: &str, core: &Parser, truncated: bool) {
+fn log(run: &Run, source: &Source, bytes: usize, t0: Instant, outcome: &str, core: &Parser, truncated: bool) {
     if !run.log {
         return;
     }
+    let (kind, retries) = (source.kind(), source.upstream().map_or(0, |u| u.retries));
     let v = core.verdict(truncated, 0, false);
     let classes: Vec<&str> = v.errs.iter().map(|(c, _)| c.as_str()).collect();
     eprintln!(
-        "{} {} {kind} {} {bytes}B {}ms {outcome} valid={}{}",
+        "{} {} {kind} {} {bytes}B {}ms {outcome}{} valid={}{}",
         run.req,
         run.endpoint,
         run.model,
         t0.elapsed().as_millis(),
+        if retries > 0 { format!(" retries={retries}") } else { String::new() },
         v.complete,
         if classes.is_empty() { String::new() } else { format!(" errors={}", classes.join(",")) }
     );

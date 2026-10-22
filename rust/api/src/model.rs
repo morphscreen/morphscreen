@@ -5,6 +5,7 @@
 use crate::Failure;
 use serde_json::{json, Map, Value};
 
+#[derive(Clone)]
 pub struct Call {
     pub model: String,
     pub messages: Vec<Value>,

@@ -27,6 +27,8 @@ const GOOD: &str = "sk-or-v1-good000000000000000000";
 const BROKE: &str = "sk-or-v1-broke00000000000000000";
 const BUSY: &str = "sk-or-v1-busy000000000000000000";
 const WRONG: &str = "sk-or-v1-wrong00000000000000000";
+/// Rate limited once, for a second; then fine.
+const SLOW: &str = "sk-or-v1-slow000000000000000000";
 
 fn answer() -> String {
     std::fs::read_to_string(raw().join("nemotron-v03/ours__b1-uptime__r1.txt")).unwrap()
@@ -58,18 +60,41 @@ async fn openrouter(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -
     seen.lock().unwrap().push((auth.clone(), body.clone()));
     let key = auth.strip_prefix("Bearer ").unwrap_or("");
     let error = |status: u16, message: String| (StatusCode::from_u16(status).unwrap(), axum::Json(json!({ "error": { "code": status, "message": message } }))).into_response();
+    // Which try at this model this is.
+    let model_name = body["model"].as_str().unwrap_or("").to_string();
+    let try_no = seen.lock().unwrap().iter().filter(|(_, b)| b["model"] == model_name.as_str()).count();
     match key {
         GOOD => {}
+        SLOW if try_no == 1 => return ([("retry-after", "1")], error(429, "Rate limit exceeded".into())).into_response(),
+        SLOW => {}
         BROKE => return error(402, format!("Insufficient credits on {key}")),
         BUSY => return ([("retry-after", "7")], error(429, "Rate limit exceeded".into())).into_response(),
         _ => return error(401, format!("No user found for key {key}")),
+    }
+    match model_name.as_str() {
+        "mock/flaky" | "mock/outage" if try_no == 1 => return error(503, "Provider returned error".into()),
+        "mock/always-down" => return error(503, "Provider returned error".into()),
+        _ => {}
     }
     let text = answer();
     let pieces: Vec<String> = common::pieces(&text).into_iter().map(String::from).collect();
     let usage = format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": usage_object() }));
     let mut events: Vec<String> = vec![": OPENROUTER PROCESSING\n\n".into()];
-    let stall = match body["model"].as_str().unwrap_or("") {
-        "mock/ok" => {
+    let stall = match model_name.as_str() {
+        // A stream that fails before its first word, the first time.
+        "mock/early-fail" if try_no == 1 => {
+            events.push(format!("data: {}\n\n", json!({ "error": { "code": 502, "message": "Provider disconnected" }, "choices": [{ "index": 0, "delta": { "content": "" }, "finish_reason": "error" }] })));
+            false
+        }
+        // OpenRouter itself answering from the app's fallback after its first model went down.
+        "mock/outage" => {
+            let second = body["models"][1].as_str().unwrap_or("").to_string();
+            events.extend(pieces.iter().map(|p| chunk_from(&second, json!({ "content": p }), None)));
+            events.push(chunk_from(&second, json!({ "content": "" }), Some("stop")));
+            events.push("data: [DONE]\n\n".into());
+            false
+        }
+        m if m == "mock/ok" || m == "mock/flaky" || m == "mock/early-fail" || ["anthropic/", "openai/", "google/"].iter().any(|p| m.starts_with(p)) => {
             events.extend(pieces.iter().map(|p| chunk(p, None)));
             events.push(chunk("", Some("stop")));
             events.push(usage);
@@ -138,6 +163,7 @@ async fn ours(base: &str) -> String {
     let mut api = Api::new(None);
     let mut or = OpenRouter::new(base);
     or.idle = Duration::from_secs(1);
+    or.waits = vec![Duration::from_millis(10), Duration::from_millis(10)];
     api.openrouter = Some(or);
     serve(api).await
 }
@@ -357,4 +383,66 @@ async fn the_app_keeps_its_credit_on_openrouter_and_our_key_stays_with_us() {
     assert_eq!(seen[0].1["_headers"], json!({ "referer": "https://morphscreen.com", "title": "MorphScreen", "categories": null, "ours": false }), "with none of its own, we are credited");
     assert_eq!(seen[1].1["_headers"], json!({ "referer": "https://shop.test", "title": "Shop", "categories": "cli-agent", "ours": false }), "the app's own credit, and our key not passed on");
     assert_eq!(seen[2].1["_headers"]["title"], "Old shop", "the older X-Title too");
+}
+
+fn tries(seen: &Seen, model: &str) -> usize {
+    seen.lock().unwrap().iter().filter(|(_, b)| b["model"] == model).count()
+}
+
+/// G3: the model started again while nothing has reached the app, and an
+/// outage the app's fallback model answers.
+#[tokio::test]
+async fn an_outage_before_the_first_word_is_tried_again() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    for (what, model, key) in [("OpenRouter down once", "mock/flaky", GOOD), ("a stream that failed before its first word", "mock/early-fail", GOOD), ("a one-second rate limit", "mock/ok", SLOW)] {
+        for stream in [false, true] {
+            let before = tries(&seen, model);
+            let (s, _, out) = call(&at, "/v1/chat/completions", Some(key), chat(model, stream)).await;
+            assert_eq!(s, 200, "{what}: {out}");
+            let text: String = if stream {
+                events(&out).iter().filter_map(|e| serde_json::from_str::<Value>(&e.1).ok()).filter_map(|c| c["choices"][0]["delta"]["content"].as_str().map(String::from)).collect()
+            } else {
+                serde_json::from_str::<Value>(&out).unwrap()["choices"][0]["message"]["content"].as_str().unwrap().to_string()
+            };
+            assert_eq!(text, answer(), "{what} (stream {stream}): the answer, once");
+            assert!(!out.contains("\"error\""), "{what}: the failed try never reached the app");
+            if key == GOOD {
+                assert_eq!(tries(&seen, model) - before, if before == 0 { 2 } else { 1 }, "{what}: tried again once, the first time only");
+            }
+        }
+    }
+    // The G3 test: the provider is down, and a model from the app's `models` answers.
+    let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/outage", false)).await;
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((s, &r["model"], &r["choices"][0]["message"]["content"]), (200, &json!("b/two"), &json!(answer())), "{out}");
+    // Down for every try: three, then the app hears of it.
+    let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/always-down", false)).await;
+    assert_eq!((s, tries(&seen, "mock/always-down")), (502, 3), "{out}");
+    // A long rate limit goes back to the app at once, with its wait.
+    let (s, headers, _) = call(&at, "/v1/chat/completions", Some(BUSY), chat("mock/ok", false)).await;
+    assert_eq!((s, &headers["retry-after"]), (429, &axum::http::HeaderValue::from_static("7")));
+}
+
+/// Our system prompt marked for the models that cache only what is marked.
+#[tokio::test]
+async fn our_prompt_is_marked_for_caching_where_a_model_needs_it() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    let mut fallback_to_claude = chat("openai/gpt-x", false);
+    fallback_to_claude["models"] = json!(["openai/gpt-x", "anthropic/claude-x"]);
+    for (model, body) in [("anthropic/claude-x", chat("anthropic/claude-x", false)), ("google/gemini-x", chat("google/gemini-x", false)), ("openai/gpt-x", chat("openai/gpt-x", false))] {
+        let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), body).await;
+        assert_eq!(s, 200, "{model}: {out}");
+    }
+    call(&at, "/v1/chat/completions", Some(GOOD), fallback_to_claude).await;
+    let seen = seen.lock().unwrap();
+    let first = |i: usize| seen[i].1["messages"][0]["content"].clone();
+    let prompt = prompt::system_prompt(&Catalog::core());
+    let marked = json!([{ "type": "text", "text": prompt, "cache_control": { "type": "ephemeral" } }]);
+    assert_eq!(first(0), marked, "Claude caches what is marked");
+    assert_eq!(first(1), marked, "Gemini too");
+    assert_eq!(first(2), json!(prompt), "OpenAI's models cache by themselves: left as text");
+    assert_eq!(first(3), marked, "marked when a fallback would need it");
+    assert_eq!(seen[0].1["messages"][1]["content"], "How's uptime this month?", "the app's messages left as they came");
 }

@@ -45,6 +45,8 @@ pub struct Upstream {
     pub model: Option<String>,
     pub provider: Option<String>,
     pub fingerprint: Option<String>,
+    /// How many times the model was started again before this answer came.
+    pub retries: u32,
 }
 
 impl Source {
