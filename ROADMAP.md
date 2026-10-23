@@ -42,6 +42,7 @@ only compiled, is settled in H6 before the first publish.
 | Quality bar | Benchmark every step; ahead of OpenUI on every axis at release |
 | Analytics | An admin dashboard of our own (sign-ups, the funnel, revenue, what fails), Microsoft Clarity on the website for visitors who consent, cookieless counts of every visit, and every change judged by the number it moves, not by feel (decided 2026-10-22, phase V) |
 | Prices | A free tier held by rate, daily and monthly limits; Build $49 a month for 25,000 calls; Scale $499 a month for 300,000 calls; 20% off yearly (decided 2026-10-23, K5); a call is an answer that came back; renders apart, free within fair use |
+| Logo | The Notch: a screen whose top folds in to make the M, with the S cut out of it; ink #0e1013 on light, #eceef2 on dark; the name in IBM Plex Sans SemiBold, outlined. Not registered, the name is (K8); the files go into the site (N1) and the press kit (S5) (decided 2026-10-23) |
 | Demos and calls | Calendly's free plan to book demos, offered 9 PM to 12 AM IST daily (8:30 to 11:30 AM in San Francisco, 11:30 AM to 2:30 PM in New York); Fathom's free tier records and transcribes the calls, and its notes drive a weekly look at what converts (decided 2026-10-21 and 22) |
 
 ## Launch sequence: web first
