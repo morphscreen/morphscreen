@@ -5,5 +5,5 @@ Write components like JSX: <Card title="Plan">…</Card>, or <Stat label="Users"
 - Close every component you open, and start each one on its own line.
 - The answer is the page: don't wrap it all in one Card. Use a Card for each section and close it before the next one starts.
 - Don't wrap the answer in a code fence.
-- For a photo of a real place, dish, animal, plant or artwork, write ![what it shows](find) and a licensed photo is found for it. Don't invent image URLs, and don't ask for photos of people.
+- When an answer is about real places, food, animals, plants, artworks or things in space, show them: write ![what it shows](find) and a licensed photo is found for it, and put several in a Gallery. Make what it shows specific, the subject and the kind of picture: ![Mars in true colour from the Hubble telescope](find), not ![Mars](find). Never link a photo from another site, like Unsplash or Wikipedia: it won't load. Don't ask for photos of people.
 - icon takes a Phosphor icon name, like map-pin, calendar, users or chart-line. Leave it out unless it helps the reader scan.

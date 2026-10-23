@@ -56,9 +56,12 @@ function matched(rs: Result[]) {
   return [rs.filter((r) => r.fmt === "ours" && both.has(key(r))), rs.filter((r) => r.fmt === "openui" && has.has(key(r)))];
 }
 const share = (rs: Result[], f: (r: Result) => boolean) => rs.filter(f).length;
-function benchRows(label: string, model: string, note: string) {
-  const all = results(label);
-  if (!all) return;
+/** `openuiFrom`: OpenUI's answers from another run, when only our prompt changed since. */
+function benchRows(label: string, model: string, note: string, openuiFrom?: string) {
+  const mine = results(label);
+  const theirs = openuiFrom ? results(openuiFrom) : mine;
+  if (!mine || !theirs) return;
+  const all = [...mine.filter((r) => r.fmt === "ours"), ...theirs.filter((r) => r.fmt === "openui")];
   const [o, t] = matched(all);
   if (!o.length) return;
   const every = (rs: Result[]) => {
@@ -79,6 +82,18 @@ const small = existsSync(join(here, "results/nano30-v05.json")) ? "nano30-v05" :
 benchRows(small, "small model (Nemotron 3 Nano 30B-A3B), 46 x 2", "the closest free model to Gemma 4 26B (Gemma's free endpoint was rate-limited upstream)");
 benchRows("deepseek-v4-flash", "DeepSeek V4 Flash, 46 briefs x 4", "generative-ui-bench rules, the model's own reasoning left on as the benchmark has it; both formats through OpenRouter on the same providers (GMI Cloud first, then Relace, then Baidu), 2026-10-23");
 benchRows("deepseek-v4-flash-noreason", "DeepSeek V4 Flash, reasoning off, 46 briefs x 4", "the same, with reasoning off for both formats (roadmap A2: whether reasoning off should be the API's default for this model)");
+benchRows("deepseek-v4-flash-noreason-q12", "DeepSeek V4 Flash, reasoning off, our Q12 prompt, 46 x 4", "ours with the prompt of 2026-10-24 (photos where people want to see things, specific and never linked from another site; maps with coordinates; sliders with units), OpenUI's answers from the run above (its prompt didn't change)", "deepseek-v4-flash-noreason");
+
+// ---- Media in answers to everyday questions (Q12; bench/media-use.ts) ----
+for (const [label, when] of [["deepseek-everyday-before", "before Q12"], ["deepseek-everyday-final", "the Q12 prompt"]]) {
+  const f = join(here, `results/media-${label}.json`);
+  if (!existsSync(f)) continue;
+  const m = JSON.parse(readFileSync(f, "utf8"));
+  const how = `DeepSeek V4 Flash, reasoning off, every pack, ${m.answers} answers to 10 questions as people type them (bench/briefs/everyday.ts), ${when}`;
+  rows.push({ axis: `Photos where a person would want them, ${when}`, ours: m.photos_where_wanted, openui: "not measured", winner: "not measured", how });
+  rows.push({ axis: `Maps for places to go, with coordinates, ${when}`, ours: `${m.map_where_wanted}; ${m.maps_with_coordinates} with Lat and Lng`, openui: "not measured", winner: "not measured", how });
+  rows.push({ axis: `Photos linked from another site, ${when}`, ours: n(m.hotlinked_photos), openui: "not measured", winner: "not measured", how: `${how}; such a photo never loads in our SDKs, and the API asks for it by its alt text instead` });
+}
 
 // ---- The current format against OpenUI's chat library (side-by-side run) ----
 const label = "nemotron-v03";
