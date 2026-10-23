@@ -6,6 +6,7 @@
 //!   POST /v1/ui                  an AG-UI run (protocol 1.0), what the SDKs read (ui.rs)
 //!   POST /v1/render              an answer the app already has, drawn again with no model (render.rs)
 //!   GET  /v1/health              "ok"
+//!   GET  /v1/openapi.json        this API described in OpenAPI 3.1 (openapi.json, its contract)
 //!   GET  /v1/media/...           photos and map tiles (morphscreen-media), when mounted
 //!
 //! Each takes the same options (options.rs): the packs, the app's own
@@ -112,15 +113,33 @@ pub async fn listen(addr: &str) -> std::io::Result<axum::serve::TapIo<tokio::net
     Ok(tokio::net::TcpListener::bind(addr).await?.tap_io(nodelay as fn(&mut tokio::net::TcpStream)))
 }
 
+/// The API's description (OpenAPI 3.1), the contract the docs and SDK
+/// generators read; tests/contract.rs holds the server to it.
+pub const OPENAPI: &str = include_str!("../openapi.json");
+
+/// The API's routes, as (method, path): the router is built from this list,
+/// and the contract test checks it against the description's paths.
+pub const ROUTES: &[(&str, &str)] = &[("POST", "/v1/chat/completions"), ("POST", "/v1/ui"), ("POST", "/v1/render"), ("GET", "/v1/health"), ("GET", "/v1/openapi.json")];
+
+fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
+    match path {
+        "/v1/chat/completions" => post(chat::completions),
+        "/v1/ui" => post(ui::ui),
+        "/v1/render" => post(render::render),
+        "/v1/health" => get(|| async { ([(header::CACHE_CONTROL, "no-store")], "ok") }),
+        "/v1/openapi.json" => get(|| async { ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], OPENAPI) }),
+        p => unreachable!("no handler for {p}"),
+    }
+}
+
 /// The routes, with `extra` (the media service) beside them, every request
 /// logged and its body bounded.
 pub fn app(api: Arc<Api>, extra: Option<Router>) -> Router {
-    let mut r = Router::new()
-        .route("/v1/chat/completions", post(chat::completions))
-        .route("/v1/ui", post(ui::ui))
-        .route("/v1/render", post(render::render))
-        .route("/v1/health", get(|| async { ([(header::CACHE_CONTROL, "no-store")], "ok") }))
-        .with_state(api.clone());
+    let mut r = Router::new();
+    for (_, path) in ROUTES {
+        r = r.route(path, handler(path));
+    }
+    let mut r = r.with_state(api.clone());
     if let Some(m) = extra {
         r = r.merge(m);
     }

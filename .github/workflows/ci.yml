@@ -77,6 +77,8 @@ jobs:
       - run: node sdk/web/test-stream.mjs
       - run: node sdk/web/test-api.mjs
       - run: node test/api-sdks.mjs
+      - name: The API reference matches the API's description
+        run: node tools/api-reference.mjs --check
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

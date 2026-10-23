@@ -88,6 +88,9 @@ struct App {
     limits: Mutex<HashMap<(IpAddr, u8), (f64, Instant)>>,
 }
 
+/// The media service's routes, as (method, path), for the API's description.
+pub const ROUTES: &[(&str, &str)] = &[("GET", "/v1/media/images/{token}"), ("GET", "/v1/media/tiles/{z}/{x}/{y}"), ("GET", "/v1/media/health")];
+
 pub fn router(media: Arc<Media>, cfg: Config) -> Router {
     let app = Arc::new(App { media, cfg, limits: Mutex::new(HashMap::new()) });
     Router::new()
