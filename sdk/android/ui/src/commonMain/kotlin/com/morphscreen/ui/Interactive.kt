@@ -105,6 +105,14 @@ internal fun evaluate(rpn: List<String>, value: (String) -> Double?): Double? {
 }
 
 /** A Result's number as the core writes it (a currency sign in front, other units after). */
+/** A slider's number with its unit, the way a Result shows one, with no more decimals than it needs of those its numbers are written to; null without a unit. */
+internal fun sliderText(v: Double, s: UINode): String? {
+    val unit = s.attr("unit")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val places = listOf("min", "max", "value", "step").maxOf { k -> s.attr(k)?.trim()?.substringAfter('.', "")?.trimEnd('0')?.length ?: 0 }.coerceAtMost(6)
+    val d = (0 until places).firstOrNull { k -> val x = v * 10.0.pow(k); abs(x - round(x)) < 1e-9 * max(abs(x), 1.0) } ?: places
+    return resultText(v, unit, d)
+}
+
 internal fun resultText(v: Double?, unit: String, decimals: Int?): String {
     if (v == null) return "—"
     val d = min(decimals ?: if (floor(v) == v) 0 else 2, 6)
@@ -345,7 +353,7 @@ internal fun WhatIfView(node: UINode) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(Modifier.fillMaxWidth()) {
                     Txt(s.attr("label") ?: name, Type.footnote.copy(fontWeight = FontWeight.SemiBold), Modifier.weight(1f))
-                    Txt(if (floor(v) == v) v.toLong().toString() else ((v * 100).toLong() / 100.0).toString(), Type.footnote.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"))
+                    Txt(sliderText(v, s) ?: if (floor(v) == v) v.toLong().toString() else ((v * 100).toLong() / 100.0).toString(), Type.footnote.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"))
                 }
                 val steps = ((hi - lo) / step).toInt() - 1
                 Slider(

@@ -923,31 +923,45 @@ impl R<'_> {
                 format!("<input type=\"date\" name=\"{}\"{}{req}>", esc(&name), if truthy("value") { format!(" value=\"{}\"", s("value")) } else { String::new() }),
                 a("hint"),
             ),
-            "Slider" => field(
+            "Slider" => {
+                // With a unit, its numbers show the way a Result's do ($400,000, 6.5%);
+                // the SDKs show each new value the same way from data-unit and data-places.
+                let unit = a("unit").map(str::trim).filter(|u| !u.is_empty());
+                let places = crate::interactive::places(n);
+                let shown = |v: String| match unit {
+                    Some(u) => {
+                        let x = number(&v);
+                        if x.is_finite() { crate::html::packs::slider_text(x, u, places) } else { v }
+                    }
+                    None => v,
+                };
+                field(
                 a("label").unwrap_or(""),
                 format!(
-                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{} style=\"--p:{}%\"><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
+                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}{} style=\"--p:{}%\"><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
                     esc(&name),
                     s("min"),
                     s("max"),
                     if truthy("step") { format!(" step=\"{}\"", s("step")) } else { String::new() },
                     if n.has("value") { format!(" value=\"{}\"", s("value")) } else { String::new() },
+                    unit.map(|u| format!(" data-unit=\"{}\" data-places=\"{places}\"", esc(u))).unwrap_or_default(),
                     // How far the accent fills the track, to the thumb (the SDK keeps it as the reader drags).
                     {
                         let (lo, hi) = (number(a("min").unwrap_or("0")), number(a("max").unwrap_or("100")));
                         let v = a("value").map(number).filter(|v| v.is_finite()).unwrap_or((lo + hi) / 2.0);
                         fixed_num(if lo.is_finite() && hi.is_finite() && hi > lo { ((v - lo) / (hi - lo) * 100.0).clamp(0.0, 100.0) } else { 50.0 }, 1)
                     },
-                    s("min"),
+                    esc(&shown(a("min").unwrap_or("").to_string())),
                     // Where it starts (the browser's own start is halfway).
-                    esc(&n.attr("value").map(str::to_string).unwrap_or_else(|| {
+                    esc(&shown(n.attr("value").map(str::to_string).unwrap_or_else(|| {
                         let (lo, hi) = (number(a("min").unwrap_or("0")), number(a("max").unwrap_or("100")));
                         num_str(if lo.is_finite() && hi.is_finite() { lo + (hi - lo) / 2.0 } else { 0.0 })
-                    })),
-                    s("max")
+                    }))),
+                    esc(&shown(a("max").unwrap_or("").to_string()))
                 ),
                 None,
-            ),
+            )
+            }
             "Checkboxes" | "Radio" => {
                 let radio = n.ty == "Radio";
                 let value = a("value").map(|v| v.to_string());

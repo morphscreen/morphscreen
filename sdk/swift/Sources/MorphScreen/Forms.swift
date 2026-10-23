@@ -227,7 +227,7 @@ struct FieldView: View {
                     if hi > lo {
                         Slider(value: Binding(get: { if case let .number(n) = value { return min(max(n, lo), hi) }; return lo }, set: { set(.number($0)) }), in: lo...hi, step: max(Double(node.attr("step") ?? "1") ?? 1, (hi - lo) / 10_000))
                             .tint(Theme.ink)
-                        HStack { Text(node.attr("min") ?? ""); Spacer(); Text(node.attr("max") ?? "") }
+                        HStack { Text(sliderText(lo, node) ?? node.attr("min") ?? ""); Spacer(); Text(sliderText(hi, node) ?? node.attr("max") ?? "") }
                             .font(.caption).foregroundColor(Theme.ink3).monospacedDigit()
                     } else {
                         Slider(value: .constant(0), in: 0...1).disabled(true)

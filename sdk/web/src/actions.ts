@@ -1,5 +1,7 @@
 // What the page sends back when the user acts (spec/format.md, "Actions").
 
+import { sliderText } from "./interactive";
+
 export type Upload = File;
 export type FieldValue = string | number | boolean | string[] | Upload[] | { lat: number; lng: number; accuracy: number };
 
@@ -99,7 +101,7 @@ export function fill(form: HTMLFormElement, fields: Record<string, unknown>) {
         if (input && (typeof v === "string" || typeof v === "number")) {
           input.value = String(v);
           const shown = input.parentElement?.querySelector(".range output");
-          if (shown) shown.textContent = input.value;
+          if (shown) shown.textContent = sliderText(input);
         }
     }
   }

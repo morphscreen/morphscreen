@@ -98,14 +98,19 @@ pub fn sliders_in(nodes: &[Node], kids: &[usize]) -> Vec<usize> {
     out
 }
 
+/// The decimal places a slider's numbers are written to (6.25 is two).
+pub fn places(n: &Node) -> usize {
+    let at = |k: &str| n.attr(k).and_then(|v| v.trim().split_once('.').map(|(_, f)| f.trim_end_matches('0').len())).unwrap_or(0);
+    ["min", "max", "value", "step"].iter().map(|k| at(k)).max().unwrap_or(0).min(6)
+}
+
 /// A slider's value put on its step from min, as a browser puts it the
 /// first time the reader moves anything: the new value when it was off it,
 /// and a step when it had none and its numbers have decimals (a browser's
 /// own is 1, which would round 0.35 to 0).
 pub fn on_step(n: &Node) -> (Option<String>, Option<String>) {
     let num = |k: &str| n.attr(k).and_then(|v| v.trim().replace(',', "").parse::<f64>().ok()).filter(|v| v.is_finite());
-    let places = |k: &str| n.attr(k).and_then(|v| v.trim().split_once('.').map(|(_, f)| f.trim_end_matches('0').len())).unwrap_or(0);
-    let d = ["min", "max", "value", "step"].iter().map(|k| places(k)).max().unwrap_or(0);
+    let d = places(n);
     let (lo, hi) = (num("min").unwrap_or(0.0), num("max").unwrap_or(100.0));
     let (step, added) = match num("step").filter(|s| *s > 0.0) {
         Some(s) => (s, None),

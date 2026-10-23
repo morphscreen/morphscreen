@@ -53,6 +53,16 @@ pub fn result_text(v: Option<f64>, unit: &str, decimals: Option<usize>) -> Strin
     }
 }
 
+/// A Slider's number with its unit, the way a Result shows one, with no more
+/// decimals than it needs of the `places` its numbers are written to.
+pub fn slider_text(v: f64, unit: &str, places: usize) -> String {
+    let d = (0..places).find(|&k| {
+        let x = v * libm::pow(10.0, k as f64);
+        libm::fabs(x - libm::round(x)) < 1e-9 * libm::fmax(libm::fabs(x), 1.0)
+    });
+    result_text(Some(v), unit, Some(d.unwrap_or(places)))
+}
+
 const TONES: &[&str] = &["neutral", "info", "success", "warning", "danger"];
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

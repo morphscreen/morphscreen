@@ -42,6 +42,18 @@ func evaluate(_ rpn: [String], _ value: (String) -> Double?) -> Double? {
 }
 
 /// A Result's number as the core writes it (a currency sign in front, other units after).
+/// A slider's number with its unit, the way a Result shows one, with no more
+/// decimals than it needs of those its numbers are written to; nil without a unit.
+func sliderText(_ v: Double, _ s: UINode) -> String? {
+    guard let unit = s.attr("unit")?.trimmingCharacters(in: .whitespaces), !unit.isEmpty else { return nil }
+    let places = ["min", "max", "value", "step"].map { k -> Int in
+        guard let t = s.attr(k)?.trimmingCharacters(in: .whitespaces), let dot = t.firstIndex(of: ".") else { return 0 }
+        return t[t.index(after: dot)...].reversed().drop(while: { $0 == "0" }).count
+    }.max() ?? 0
+    let d = (0..<min(places, 6)).first { k in let x = v * pow(10, Double(k)); return abs(x - x.rounded()) < 1e-9 * max(abs(x), 1) } ?? min(places, 6)
+    return resultText(v, unit: unit, decimals: d)
+}
+
 func resultText(_ v: Double?, unit: String, decimals: Int?) -> String {
     guard let v else { return "\u{2014}" }
     let d = Swift.min(decimals ?? (v.rounded(.down) == v ? 0 : 2), 6)
@@ -339,7 +351,7 @@ struct WhatIfView: View {
                     HStack {
                         Text(keepIDs(s.attr("label") ?? name)).font(.footnote.weight(.semibold))
                         Spacer()
-                        Text(trimmed(v)).font(.footnote.weight(.semibold)).monospacedDigit()
+                        Text(sliderText(v, s) ?? trimmed(v)).font(.footnote.weight(.semibold)).monospacedDigit()
                     }
                     Slider(value: Binding(get: { v }, set: { move(name, $0, sliders) }), in: lo...Swift.max(hi, lo + step), step: step).tint(Theme.ink)
                 }

@@ -188,3 +188,11 @@ fn a_slider_value_off_its_step_is_put_on_it_once_for_everyone() {
     let v = p.verdict(false, 0, false);
     assert!(v.errs.is_empty() && v.notes.iter().any(|n| n == "Slider.value 1.2 put on its step: 1.25"), "{:?} {:?}", v.errs, v.notes);
 }
+
+#[test]
+fn a_slider_with_a_unit_shows_its_numbers_as_a_result_does() {
+    let h = html_with("<Slider label=\"Price\" min=\"100000\" max=\"900000\" step=\"1000\" value=\"400000\" unit=\"$\" />\n\n<Slider label=\"Rate\" min=\"3\" max=\"9\" step=\"0.25\" value=\"6.5\" unit=\"%\" />\n\n<Slider label=\"Year\" min=\"2000\" max=\"2030\" value=\"2026\" />\n", &[]);
+    assert!(h.contains("data-unit=\"$\" data-places=\"0\"") && h.contains("<small>$100,000</small><output>$400,000</output><small>$900,000</small>"), "{h}");
+    assert!(h.contains("data-unit=\"%\" data-places=\"2\"") && h.contains("<small>3%</small><output>6.5%</output><small>9%</small>"), "no more decimals than it needs: {h}");
+    assert!(h.contains("<small>2000</small><output>2026</output><small>2030</small>"), "without a unit, as written: {h}");
+}

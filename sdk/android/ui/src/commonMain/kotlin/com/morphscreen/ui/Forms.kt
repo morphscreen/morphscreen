@@ -281,11 +281,11 @@ internal fun FieldView(node: UINode) {
                         colors = SliderDefaults.colors(thumbColor = c.ink, activeTrackColor = c.ink, inactiveTrackColor = c.line2, activeTickColor = c.ink, inactiveTickColor = c.line2),
                     )
                     Row(Modifier.fillMaxWidth()) {
-                        Txt(node.attr("min") ?: "", Type.caption.copy(color = c.ink3))
+                        Txt(sliderText(lo.toDouble(), node) ?: node.attr("min") ?: "", Type.caption.copy(color = c.ink3))
                         Spacer(Modifier.weight(1f))
-                        Txt(num(v), Type.caption.copy(color = c.ink, fontWeight = FontWeight.SemiBold))
+                        Txt(sliderText(v.toDouble(), node) ?: num(v), Type.caption.copy(color = c.ink, fontWeight = FontWeight.SemiBold))
                         Spacer(Modifier.weight(1f))
-                        Txt(node.attr("max") ?: "", Type.caption.copy(color = c.ink3))
+                        Txt(sliderText(hi.toDouble(), node) ?: node.attr("max") ?: "", Type.caption.copy(color = c.ink3))
                     }
                 }
             }

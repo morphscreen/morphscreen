@@ -75,6 +75,17 @@ export function resultText(v: number | undefined, unit: string, decimals?: numbe
   return u === "%" ? `${sign}${num}%` : `${sign}${num} ${u}`;
 }
 
+/** A slider's value as its label shows it: with its unit as a Result shows one
+ * (html.rs, Slider; packs.rs, slider_text), or as it is without one. */
+export function sliderText(i: HTMLInputElement): string {
+  const unit = i.dataset.unit;
+  if (unit === undefined) return i.value;
+  const v = Number(i.value), places = Number(i.dataset.places ?? 0);
+  let d = 0;
+  while (d < places && Math.abs(v * 10 ** d - Math.round(v * 10 ** d)) >= 1e-9 * Math.max(Math.abs(v * 10 ** d), 1)) d++;
+  return resultText(v, unit, d);
+}
+
 function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
   const qs = Array.from(el.querySelectorAll<HTMLElement>("li.question"));
   const score = el.querySelector<HTMLElement>(".score");
@@ -419,7 +430,7 @@ function whatIf(el: HTMLElement, out: StateOut): Live {
         const lo = Number(s.min || 0), hi = Number(s.max || 100);
         if (hi > lo) s.style.setProperty("--p", `${(((n - lo) / (hi - lo)) * 100).toFixed(1)}%`);
         const shown = s.parentElement?.querySelector(".range output");
-        if (shown) shown.textContent = s.value;
+        if (shown) shown.textContent = sliderText(s);
       });
       run();
     },
@@ -432,7 +443,7 @@ export function liveSliders(root: HTMLElement) {
     const i = ev.target as HTMLInputElement;
     if (i.type !== "range") return;
     const out = i.parentElement?.querySelector(".range output");
-    if (out) out.textContent = i.value;
+    if (out) out.textContent = sliderText(i);
     const lo = Number(i.min || 0), hi = Number(i.max || 100);
     if (hi > lo) i.style.setProperty("--p", `${(((Number(i.value) - lo) / (hi - lo)) * 100).toFixed(1)}%`);
   };
