@@ -69,6 +69,35 @@ pub fn slider_name(n: &Node) -> String {
     out.trim_end_matches('_').into()
 }
 
+/// The What-if around a node: the nearest one above it.
+pub fn whatif_of(nodes: &[Node], n: usize) -> Option<usize> {
+    let mut a = nodes[n].parent;
+    loop {
+        if nodes[a].ty == "WhatIf" {
+            return Some(a);
+        }
+        if a == 0 {
+            return None;
+        }
+        a = nodes[a].parent;
+    }
+}
+
+/// The sliders among these nodes and inside them, in the order they're
+/// written: a What-if's own, wherever they sit in it (a Columns, say), but
+/// not those of a What-if inside it.
+pub fn sliders_in(nodes: &[Node], kids: &[usize]) -> Vec<usize> {
+    let mut out = Vec::new();
+    for &k in kids {
+        match nodes[k].ty.as_str() {
+            "Slider" => out.push(k),
+            "WhatIf" => {}
+            _ => out.extend(sliders_in(nodes, &nodes[k].children)),
+        }
+    }
+    out
+}
+
 /// A slider's starting value: its value, or its min.
 pub fn slider_value(n: &Node) -> Option<f64> {
     n.attr("value").or_else(|| n.attr("min")).and_then(|v| v.trim().replace(',', "").parse().ok())

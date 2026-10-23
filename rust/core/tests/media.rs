@@ -155,3 +155,20 @@ fn a_broken_formula_is_an_error_and_a_missing_key_a_note() {
     assert_eq!(v.errs.iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["signature-mismatch"], "{:?}", v.errs);
     assert!(v.notes.iter().any(|n| n.contains("names none of its choices")), "{:?}", v.notes);
 }
+
+#[test]
+fn a_what_ifs_sliders_and_results_work_wherever_they_sit_inside_it() {
+    // From a real answer: Results laid out in a Columns, and sliders too.
+    let mut p = Parser::new(Catalog::build(&["interactive"], &[]).unwrap());
+    p.push("<WhatIf title=\"What if mortgage rates change?\">\n<Columns>\n<Slider label=\"Mortgage rate (%)\" min=\"3\" max=\"9\" step=\"0.25\" value=\"6.5\" name=\"rate\" />\n<Slider label=\"Price\" min=\"100000\" max=\"900000\" step=\"1000\" value=\"320000\" name=\"price\" />\n</Columns>\n<Columns>\n<Result label=\"Monthly mortgage payment\" value=\"round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))\" unit=\"$\" decimals=\"0\" />\n<Result label=\"A year\" value=\"12*round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))\" unit=\"$\" decimals=\"0\" />\n</Columns>\n</WhatIf>\n");
+    p.finish(false);
+    assert!(p.verdict(false, 0, false).errs.is_empty(), "{:?}", p.verdict(false, 0, false).errs);
+    let h = render(&p);
+    assert!(h.contains("<output>$2,023</output>") && h.contains("<output>$24,276</output>"), "{h}");
+    assert!(h.contains("data-vars=\"[&quot;rate&quot;,&quot;price&quot;]\""), "{h}");
+    // Outside any What-if, a Result still has nothing to work from.
+    let mut p = Parser::new(Catalog::build(&["interactive"], &[]).unwrap());
+    p.push("<Columns>\n<Result label=\"Stray\" value=\"1\" />\n</Columns>\n");
+    p.finish(false);
+    assert_eq!(p.verdict(false, 0, false).errs.iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["placement"]);
+}

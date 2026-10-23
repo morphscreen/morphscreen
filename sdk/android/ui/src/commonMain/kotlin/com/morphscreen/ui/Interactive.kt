@@ -322,11 +322,14 @@ internal fun ChecklistView(node: UINode) {
     }
 }
 
+/** A What-if's own sliders or results, wherever they sit in it (in Columns, say), not a What-if's inside it. */
+private fun UINode.own(type: String): List<UINode> = children.flatMap { k -> if (k.type == type) listOf(k) else if (k.type == "WhatIf") emptyList() else k.own(type) }
+
 @Composable
 internal fun WhatIfView(node: UINode) {
     val c = colors
-    val sliders = node.children.filter { it.type == "Slider" }
-    val results = node.children.filter { it.type == "Result" }
+    val sliders = node.own("Slider")
+    val results = node.own("Result")
     val store = LocalComponents.current
     // Where the sliders are, from the state {values: {name: number}}.
     val values: Map<String, Double> = (store[node.id]["values"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.doubleOrNull?.let { k to it } }?.toMap() ?: emptyMap()

@@ -80,4 +80,20 @@ class InteractiveTest {
         assertTrue(shows("$10.00"))
         answer.close()
     }
+
+    /** Sliders and Results laid out in Columns inside the What-if, as a real answer had them (#239). */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aWhatIfsSlidersAndResultsCountWhereverTheySit() = runDesktopComposeUiTest(width = 760, height = 1200) {
+        val text = "<WhatIf title=\"Mortgage\">\n<Columns>\n<Slider label=\"Rate (%)\" name=\"rate\" min=\"3\" max=\"9\" step=\"0.25\" value=\"6.5\" />\n<Slider label=\"Price\" name=\"price\" min=\"100000\" max=\"900000\" step=\"1000\" value=\"320000\" />\n</Columns>\n<Columns>\n<Result label=\"A month\" value=\"round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))\" unit=\"$\" decimals=\"0\" />\n<Result label=\"A year\" value=\"12*round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))\" unit=\"$\" decimals=\"0\" />\n</Columns>\n</WhatIf>\n"
+        val answer = Answer(listOf("interactive")).apply { push(text); finish() }
+        setContent { Box(Modifier.width(760.dp).background(colors.page)) { AnswerView(answer, onAction = {}) } }
+        waitForIdle()
+        fun shows(t: String) = onAllNodes(SemanticsMatcher(t) { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text.replace("\u2060", "") == t } == true }).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(shows("$2,023") && shows("$24,276"), "worked out at the sliders' starting values")
+        onAllNodes(SemanticsMatcher("range 3..9") { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.range == 3f..9f })[0].performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        waitForIdle()
+        assertTrue(shows("$2,129") && shows("$25,548"), "and as the rate moves")
+        answer.close()
+    }
 }

@@ -579,7 +579,13 @@ impl Parser {
             ("group".to_string(), None, true)
         };
         if let Some(p) = spec.and_then(|s| s.parent.clone()) {
-            if self.nodes[parent].written != p {
+            // A Result works its What-if's sliders out wherever it sits inside
+            // it (in a Columns, say); the rest need theirs directly around them.
+            let mut inside = self.nodes[parent].written == p;
+            if !inside && spec.is_some_and(|s| s.name == "Result") {
+                inside = crate::interactive::whatif_of(&self.nodes, parent).is_some() || self.nodes[parent].ty == "WhatIf";
+            }
+            if !inside {
                 self.diag(Diag::error(line, "placement", format!("{} outside {}", name, p)));
             }
         }
@@ -703,13 +709,8 @@ impl Parser {
                         match crate::formula::compile(&src) {
                             Ok(rpn) => {
                                 // Its value at the sliders' starting values, from the What-if around it.
-                                let p = self.nodes[n].parent;
-                                let sliders: Vec<(String, Option<f64>)> = self.nodes[p]
-                                    .children
-                                    .iter()
-                                    .filter(|&&c| self.nodes[c].ty == "Slider")
-                                    .map(|&c| (crate::interactive::slider_name(&self.nodes[c]), crate::interactive::slider_value(&self.nodes[c])))
-                                    .collect();
+                                let around = crate::interactive::whatif_of(&self.nodes, n).map(|w| crate::interactive::sliders_in(&self.nodes, &self.nodes[w].children)).unwrap_or_default();
+                                let sliders: Vec<(String, Option<f64>)> = around.iter().map(|&c| (crate::interactive::slider_name(&self.nodes[c]), crate::interactive::slider_value(&self.nodes[c]))).collect();
                                 let value = crate::formula::eval(&rpn, |name| sliders.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).and_then(|(_, v)| *v));
                                 self.nodes[n].data = Some(Data::Formula { rpn, value });
                             }

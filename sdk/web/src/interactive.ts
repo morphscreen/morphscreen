@@ -385,8 +385,10 @@ function whatIf(el: HTMLElement, out: StateOut): Live {
   try {
     vars = JSON.parse(el.dataset.vars ?? "[]");
   } catch {}
-  const sliders = Array.from(el.querySelectorAll<HTMLInputElement>("input[type=range]"));
-  const results = Array.from(el.querySelectorAll<HTMLElement>(".result")).map((r) => {
+  // Its own, wherever they sit in it (in Columns, say), not a What-if's inside it.
+  const own = (x: Element) => x.closest(".whatif") === el;
+  const sliders = Array.from(el.querySelectorAll<HTMLInputElement>("input[type=range]")).filter(own);
+  const results = Array.from(el.querySelectorAll<HTMLElement>(".result")).filter(own).map((r) => {
     let rpn: string[] = [];
     try {
       rpn = JSON.parse(r.dataset.formula ?? "[]");

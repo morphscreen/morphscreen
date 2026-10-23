@@ -33,7 +33,9 @@ await page.waitForFunction("window.ready === true");
 await page.evaluate(() => (window.actions = []));
 // A plain Card after the pack, to check the pack's styles stay inside it.
 const plain = '\n\n<Card title="Plain card">\nA paragraph in an ordinary Card.\n</Card>\n';
-await page.evaluate((t) => window.run(t, { chunk: 48, packs: ["interactive"] }), readFileSync(join(repo, "test/fixtures/interactive.md"), "utf8") + plain);
+// A What-if laid out in Columns, as a real answer had it (#239).
+const columns = '\n<WhatIf title="Mortgage">\n<Columns>\n<Slider label="Rate (%)" name="rate" min="3" max="9" step="0.25" value="6.5" />\n<Slider label="Price" name="price" min="100000" max="900000" step="1000" value="320000" />\n</Columns>\n<Columns>\n<Result label="A month" value="round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))" unit="$" decimals="0" />\n<Result label="A year" value="12*round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))" unit="$" decimals="0" />\n</Columns>\n</WhatIf>\n';
+await page.evaluate((t) => window.run(t, { chunk: 48, packs: ["interactive"] }), readFileSync(join(repo, "test/fixtures/interactive.md"), "utf8") + plain + columns);
 const actions = () => page.evaluate(() => window.actions);
 
 // Quiz: the wrong choice on the first, the right one on the second.
@@ -69,14 +71,22 @@ want((await actions()).some((a) => a.type === "state" && a.name === "revision" &
 
 // What-if: quantity 3 to 5 gives 20 * 5 * 0.9 = 90.
 await page.evaluate(() => {
-  const s = document.querySelectorAll(".whatif input[type=range]")[1];
+  const s = document.querySelectorAll(".whatif")[0].querySelectorAll("input[type=range]")[1];
   s.value = "5";
   s.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const totals = await page.evaluate(() => [...document.querySelectorAll(".whatif .result output")].map((o) => o.textContent));
-want(totals.join() === "$90.00,$10.00", `results ${totals.join()}`);
-const shown = await page.evaluate(() => document.querySelectorAll(".whatif .range output")[1]?.textContent);
+const results = (k) => page.evaluate((k) => [...document.querySelectorAll(".whatif")[k].querySelectorAll(".result output")].map((o) => o.textContent).join(), k);
+want((await results(0)) === "$90.00,$10.00", `results ${await results(0)}`);
+const shown = await page.evaluate(() => document.querySelectorAll(".whatif")[0].querySelectorAll(".range output")[1]?.textContent);
 want(shown === "5", `slider shows ${shown}`);
+// Results and sliders in Columns: worked out at the start, and as the rate moves to 7%.
+want((await results(1)) === "$2,023,$24,276", `results in Columns ${await results(1)}`);
+await page.evaluate(() => {
+  const s = document.querySelectorAll(".whatif")[1].querySelector("input[type=range]");
+  s.value = "7";
+  s.dispatchEvent(new Event("input", { bubbles: true }));
+});
+want((await results(1)) === "$2,129,$25,548", `results in Columns at 7% ${await results(1)}`);
 
 // Flashcards center their backs; an ordinary Card's paragraphs stay as they are.
 const para = await page.evaluate(() => {

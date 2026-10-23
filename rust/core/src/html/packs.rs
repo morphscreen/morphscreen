@@ -665,14 +665,13 @@ impl R<'_> {
             }
             "WhatIf" => {
                 // Each slider's name in the formulas, beside the slider itself.
+                // Wherever they sit inside it, in the order the page shows them.
                 let mut vars = String::new();
-                for &c in kids {
-                    if self.n(c).ty == "Slider" {
-                        if !vars.is_empty() {
-                            vars.push(',');
-                        }
-                        vars.push_str(&format!("\"{}\"", esc(&crate::interactive::slider_name(self.n(c)))));
+                for c in crate::interactive::sliders_in(self.nodes, kids) {
+                    if !vars.is_empty() {
+                        vars.push(',');
                     }
+                    vars.push_str(&format!("\"{}\"", esc(&crate::interactive::slider_name(self.n(c)))));
                 }
                 let inner = self.list_of(kids, depth);
                 format!("<section class=\"whatif\" data-vars=\"[{}]\">{}{inner}</section>", vars.replace('"', "&quot;"), title_line(a("title")))

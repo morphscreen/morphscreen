@@ -303,6 +303,11 @@ struct ChecklistView: View {
     }
 }
 
+/// A What-if's own sliders or results, wherever they sit in it (in Columns, say), not a What-if's inside it.
+private func own(_ n: UINode, _ type: String) -> [UINode] {
+    n.children.flatMap { k in k.type == type ? [k] : k.type == "WhatIf" ? [] : own(k, type) }
+}
+
 struct WhatIfView: View {
     let node: UINode
     @Environment(ComponentStore.self) private var store
@@ -320,8 +325,8 @@ struct WhatIfView: View {
     }
 
     var body: some View {
-        let sliders = node.children.filter { $0.type == "Slider" }
-        let results = node.children.filter { $0.type == "Result" }
+        let sliders = own(node, "Slider")
+        let results = own(node, "Result")
         VStack(alignment: .leading, spacing: Tokens.s3) {
             title(node.attr("title"))
             ForEach(sliders) { s in
