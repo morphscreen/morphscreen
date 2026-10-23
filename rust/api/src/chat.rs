@@ -73,7 +73,7 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     }
     let params: Map<String, Value> = o.into_iter().filter(|(k, _)| !OURS.contains(&k.as_str())).collect();
     let kit = api.kit(&opts)?;
-    let mut call = Call::chat(&model, &kit.prompt, &messages, params)?;
+    let mut call = Call::chat(&model, &crate::model::with_today(&kit.prompt), &messages, params)?;
     call.blank_retry = opts.repair;
     // Let in against the key's plan before the model starts (when there is a database).
     let admitted = api.admit(&headers, Kind::Call).await?;

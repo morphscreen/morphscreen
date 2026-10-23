@@ -56,7 +56,7 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     };
     let opts = Options::read(props, "forwardedProps", &["agui", "ops"])?;
     let kit = api.kit(&opts)?;
-    let mut call = Call::agui(&model, &kit.prompt, &messages)?;
+    let mut call = Call::agui(&model, &crate::model::with_today(&kit.prompt), &messages)?;
     call.blank_retry = opts.repair;
     // Let in against the key's plan before the model starts (when there is a database).
     let admitted = api.admit(&headers, Kind::Call).await?;

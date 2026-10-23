@@ -17,6 +17,29 @@ pub struct Call {
 
 const ROLES: &[&str] = &["system", "developer", "user", "assistant", "tool"];
 
+/// Our prompt, with today's date (UTC) after it, so "this year" in a question
+/// is this year. After, so the prompt itself stays the same, cached, all day.
+pub fn with_today(prompt: &str) -> String {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400);
+    format!("{}\n{}\n", prompt.trim_end(), today(days as i64))
+}
+
+/// "Today is Friday, 2026-10-23." for a day counted from 1970-01-01.
+fn today(days: i64) -> String {
+    // Howard Hinnant's days-to-civil.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    const WEEK: [&str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
+    format!("Today is {}, {y}-{m:02}-{d:02}.", WEEK[days.rem_euclid(7) as usize])
+}
+
 impl Call {
     /// A chat completion's messages, as the app sent them, after our prompt.
     pub fn chat(model: &str, prompt: &str, messages: &[Value], params: Map<String, Value>) -> Result<Call, Failure> {
@@ -105,6 +128,14 @@ fn user_content(c: &Value) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn today_is_the_utc_date_and_its_weekday() {
+        assert_eq!(super::today(0), "Today is Thursday, 1970-01-01.");
+        assert_eq!(super::today(19_782), "Today is Thursday, 2024-02-29.", "a leap day");
+        assert_eq!(super::today(20_749), "Today is Friday, 2026-10-23.");
+        assert_eq!(super::today(-1), "Today is Wednesday, 1969-12-31.");
+    }
+
     use super::*;
 
     #[test]

@@ -256,7 +256,9 @@ async fn a_chat_completion_runs_on_the_customers_key() {
     assert_eq!(sent["model"], "mock/ok");
     assert_eq!(sent["stream"], true, "we always stream from the model");
     assert_eq!(sent["usage"], json!({ "include": true }));
-    assert_eq!(sent["messages"][0], json!({ "role": "system", "content": prompt::system_prompt(&Catalog::core()) }));
+    assert_eq!(sent["messages"][0], json!({ "role": "system", "content": morphscreen_api::model::with_today(&prompt::system_prompt(&Catalog::core())) }));
+    let system = sent["messages"][0]["content"].as_str().unwrap();
+    assert!(system.trim_end().rsplit('\n').next().unwrap().starts_with("Today is "), "today's date, last: {}", &system[system.len() - 60..]);
     assert_eq!(sent["messages"][1], json!({ "role": "user", "content": "How's uptime this month?" }));
     assert_eq!((&sent["temperature"], &sent["models"], &sent["provider"]), (&json!(0.2), &json!(["a/one", "b/two"]), &json!({ "order": ["x"] })), "the app's own fields go through as written");
     assert!(sent.get("morphscreen").is_none() && sent.get("stream_options").is_none(), "our own fields stay with us");
@@ -486,7 +488,7 @@ async fn our_prompt_is_marked_for_caching_where_a_model_needs_it() {
     call(&at, "/v1/chat/completions", Some(GOOD), fallback_to_claude).await;
     let seen = seen.lock().unwrap();
     let first = |i: usize| seen[i].1["messages"][0]["content"].clone();
-    let prompt = prompt::system_prompt(&Catalog::core());
+    let prompt = morphscreen_api::model::with_today(&prompt::system_prompt(&Catalog::core()));
     let marked = json!([{ "type": "text", "text": prompt, "cache_control": { "type": "ephemeral" } }]);
     assert_eq!(first(0), marked, "Claude caches what is marked");
     assert_eq!(first(1), marked, "Gemini too");
