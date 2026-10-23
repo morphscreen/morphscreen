@@ -100,8 +100,12 @@ pub fn router(media: Arc<Media>, cfg: Config) -> Router {
         .with_state(app)
 }
 
+/// Photos and tiles are public: any page may read them, as a live map's
+/// fetch() of its tiles must (an <img> or an SVG <image> doesn't ask).
+const ANYONE: (header::HeaderName, &str) = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+
 fn status(code: StatusCode) -> Response {
-    (code, [(header::CACHE_CONTROL, "no-store")]).into_response()
+    (code, [(header::CACHE_CONTROL, "no-store"), ANYONE]).into_response()
 }
 
 impl App {
@@ -153,6 +157,7 @@ fn file(bytes: Vec<u8>, max_age: u32) -> Response {
     h.insert(header::CACHE_CONTROL, HeaderValue::from_str(&format!("public, max-age={max_age}, immutable")).unwrap());
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin"));
+    h.insert(ANYONE.0, HeaderValue::from_static(ANYONE.1));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
     r
@@ -294,6 +299,32 @@ pub fn prune(cache: &std::path::Path, max_bytes: u64) -> (usize, u64) {
 #[cfg(test)]
 mod tests {
     use super::prune;
+
+    /// A page on another origin reads tiles with fetch(): every answer the
+    /// routes give, a tile or a refusal, says any origin may read it.
+    #[tokio::test]
+    async fn any_page_may_fetch_a_tile() {
+        use axum::{routing::get, Router};
+        const PNG: &[u8] = b"\x89PNG\r\n\x1a\n tile";
+        let osm = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let tiles = format!("http://{}/{{z}}/{{x}}/{{y}}.png", osm.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(osm, Router::new().route("/{z}/{x}/{y}", get(|| async { PNG }))).await.unwrap() });
+        let cache = std::env::temp_dir().join(format!("msmedia-cors-{}", std::process::id()));
+        let media = std::sync::Arc::new(crate::Media::new(&[7u8; 32], "http://127.0.0.1", cache.clone()));
+        let app = super::router(media, super::Config { tiles, trust_proxy: false });
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap() });
+        let get = |path: &str| reqwest::Client::new().get(format!("{at}{path}")).header("origin", "https://shop.example").send();
+        let ok = get("/v1/media/tiles/1/0/1.png").await.unwrap();
+        assert_eq!(ok.status().as_u16(), 200);
+        assert_eq!(ok.headers()["access-control-allow-origin"], "*");
+        for refused in ["/v1/media/tiles/1/5/0.png", "/v1/media/images/not-a-token"] {
+            let r = get(refused).await.unwrap();
+            assert_eq!((r.status().as_u16(), r.headers().get("access-control-allow-origin").map(|v| v.to_str().unwrap())), (404, Some("*")), "{refused}");
+        }
+        let _ = std::fs::remove_dir_all(&cache);
+    }
 
     #[test]
     fn prune_keeps_recent_photos_within_the_cap() {
