@@ -181,7 +181,7 @@ has used. The limits are the plans' (`rust/api/src/plans.rs`); the test
 checks they match.
 
 ```sql
-WITH limits (plan, monthly) AS (VALUES ('free', 1000), ('build', 25000), ('scale', 300000)),
+WITH limits (plan, monthly) AS (VALUES ('free', 3000), ('build', 25000), ('scale', 500000)),
 m AS (
     SELECT account_id, sum(calls) AS calls
     FROM usage_daily

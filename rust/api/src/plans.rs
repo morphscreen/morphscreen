@@ -19,9 +19,9 @@ pub struct Plan {
 }
 
 pub const PLANS: &[Plan] = &[
-    Plan { name: "free", monthly: 1_000, daily: Some(100), per_minute: 10, streams: 2, renders: 10_000, usd_month: 0, usd_year: 0 },
+    Plan { name: "free", monthly: 3_000, daily: Some(100), per_minute: 10, streams: 2, renders: 30_000, usd_month: 0, usd_year: 0 },
     Plan { name: "build", monthly: 25_000, daily: None, per_minute: 60, streams: 10, renders: 250_000, usd_month: 49, usd_year: 470 },
-    Plan { name: "scale", monthly: 300_000, daily: None, per_minute: 300, streams: 50, renders: 3_000_000, usd_month: 499, usd_year: 4_790 },
+    Plan { name: "scale", monthly: 500_000, daily: None, per_minute: 300, streams: 50, renders: 5_000_000, usd_month: 499, usd_year: 4_790 },
 ];
 
 pub fn plan(name: &str) -> Option<&'static Plan> {
