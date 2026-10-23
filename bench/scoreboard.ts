@@ -77,7 +77,8 @@ const latest = ["nemotron-full-v09", "nemotron-full-v06", "nemotron-full-v05", "
 benchRows(latest, "Nemotron 3 Ultra, 46 briefs x 4", `generative-ui-bench rules; ours prompt ${latest.slice(-3)}, OpenUI's benchmark prompt (its answers from the v05 run; its prompt didn't change)`);
 const small = existsSync(join(here, "results/nano30-v05.json")) ? "nano30-v05" : "nano30-v04";
 benchRows(small, "small model (Nemotron 3 Nano 30B-A3B), 46 x 2", "the closest free model to Gemma 4 26B (Gemma's free endpoint was rate-limited upstream)");
-benchRows("deepseekflash", "DeepSeek V4 Flash pilot", "our v0.1 prompt, from before the credit ran out; a rerun needs paid credit");
+benchRows("deepseek-v4-flash", "DeepSeek V4 Flash, 46 briefs x 4", "generative-ui-bench rules, the model's own reasoning left on as the benchmark has it; both formats through OpenRouter on the same providers (GMI Cloud first, then Relace, then Baidu), 2026-10-23");
+benchRows("deepseek-v4-flash-noreason", "DeepSeek V4 Flash, reasoning off, 46 briefs x 4", "the same, with reasoning off for both formats (roadmap A2: whether reasoning off should be the API's default for this model)");
 
 // ---- The current format against OpenUI's chat library (side-by-side run) ----
 const label = "nemotron-v03";
@@ -336,12 +337,27 @@ const packNamesAll = ["data", "commerce", "scheduling", "media", "docs", "inputs
 // ---- Repair (G4): answers with errors, repaired by the model that wrote them (bench/repair.mjs) ----
 for (const file of readdirSync(join(here, "results")).filter((f) => /^repair(-[\w.-]+)?\.json$/.test(f)).sort()) {
   const r = JSON.parse(readFileSync(join(here, "results", file), "utf8"));
-  const by = r.label ? `, ${r.model}` : "";
+  const own = (r.runs as string[]).every((x) => x.startsWith("deepseek"));
+  const by = r.label ? `, ${r.model} on ${own ? "its own benchmark answers" : "other models' answers"}` : "";
   const models = Object.entries(r.byModel as Record<string, { tried: number; repaired: number }>).map(([m, v]) => `${m.split("/").pop()!.replace(/:free$/, "")} ${v.repaired} of ${v.tried}`).join(", ");
   const tried = (r.answers as { errors_before: number; repaired?: boolean; why?: string }[]).filter((a) => a.errors_before > 0);
   const late = tried.filter((a) => a.why === "the model took too long" || a.why === "the model couldn't be reached").length;
-  rows.push({ axis: `Answers with errors repaired by one repair call${by}`, ours: `${r.repaired} of ${r.tried} (${((r.repaired / r.tried) * 100).toFixed(0)}%)`, openui: "no repair in its open-source SDK; Autofix, in its paid gateway, not measured", winner: "not measured", how: `every recorded answer with errors in ${r.runs.length} runs, repaired ${r.label ? `by ${r.model} through ${r.server}` : `through OpenRouter by the model that wrote it (${models})`}; a repair is kept only when the core finds fewer errors. ${late} stopped at the ${r.limit_s ?? 30} s limit or couldn't reach the model: free models that think at length first, on a slow night; of the ${tried.length - late} that replied in time, ${r.repaired} were repaired; ${r.date}, ${r.commit}` });
+  const fixedCount = r.valid ?? r.repaired;
+  rows.push({ axis: r.valid === undefined ? `Answers with errors repaired by one repair call${by}` : `Answers with errors made valid by repair${by}`, ours: `${fixedCount} of ${r.tried} (${((fixedCount / r.tried) * 100).toFixed(0)}%)${r.valid === undefined ? "" : `; ${r.repaired} improved`}`, openui: "no repair in its open-source SDK; Autofix, in its paid gateway, not measured", winner: "not measured", how: `every recorded answer with errors in ${r.runs.length} runs, repaired ${r.label ? `by ${r.model} through ${r.server}` : `through OpenRouter by the model that wrote it (${models})`}; a repair is kept only when the core finds fewer errors.${late ? ` ${late} stopped at the ${r.limit_s ?? 30} s limit or couldn't reach the model${r.cost === 0 ? ": free models that think at length first, on a slow night" : ""}; of the ${tried.length - late} that replied in time, ${r.repaired} were repaired` : ""}${r.provider ? `; providers ${JSON.stringify(r.provider)}` : ""}; ${r.date}, ${r.commit}` });
   rows.push({ axis: `Time a repair adds${by}`, ours: `${(r.p50_ms / 1000).toFixed(1)} s median, ${(r.p95_ms / 1000).toFixed(1)} s p95`, openui: "not measured", winner: "not measured", how: "the repair call alone, after the answer has streamed; only answers with errors pay it" });
+}
+
+// ---- What a developer gets: valid after repair, on a model's own answers ----
+if (existsSync(join(here, "results/repair-deepseek-own.json"))) {
+  const r = JSON.parse(readFileSync(join(here, "results/repair-deepseek-own.json"), "utf8"));
+  for (const [run, name] of [["deepseek-v4-flash", "DeepSeek V4 Flash"], ["deepseek-v4-flash-noreason", "DeepSeek V4 Flash, reasoning off"]]) {
+    const all = results(run);
+    if (!all) continue;
+    const [o, t] = matched(all);
+    const fixed = (r.answers as { file: string; errors_before: number; repaired?: boolean; errors_after?: number }[]).filter((a) => a.file.includes(`/${run}/`) && a.errors_before > 0 && a.repaired && a.errors_after === 0).length;
+    const ours = share(o, (x) => x.complete) + fixed;
+    rows.push({ axis: `Valid after repair, ${name}, 46 briefs x 4`, ours: pct(ours, o.length), openui: `${pct(share(t, (x) => x.complete), t.length)} (no repair in its open-source SDK)`, winner: higher(ours / o.length, share(t, (x) => x.complete) / t.length), how: `the same answers as the row above, each with errors repaired by the same model (${fixed} made valid); an answer cut off at the token limit or left blank isn't repaired (the API gives a blank one a fresh try, not measured here); OpenUI's paid gateway has Autofix, not measured; ${r.date}, ${r.commit}` });
+  }
 }
 
 // ---- Platforms and components (facts) ----
