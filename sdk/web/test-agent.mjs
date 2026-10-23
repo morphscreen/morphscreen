@@ -179,6 +179,8 @@ const failed = await page.evaluate(() => document.querySelector(".run-note:not([
 want(failed === "The agent stopped: the model is overloaded", `error note ${failed}`);
 
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+// axe reads colours as they are: text still fading in reads as low contrast.
+await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
 await page.addScriptTag({ content: axeSource });
 const axe = await page.evaluate(async () => (await window.axe.run(document.querySelector("#chat"))).violations.map((v) => `${v.id}: ${v.nodes.length}`));
 want(axe.length === 0, `axe: ${axe.join(", ")}`);
