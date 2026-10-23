@@ -145,7 +145,7 @@ async fn repair(mut args: Vec<String>) {
                 v["errors_after"] = serde_json::json!(rep.fixed.as_ref().map(|f| morphscreen_api::repair::errors(&f.core).len()));
                 if replies {
                     v["reply"] = serde_json::json!(rep.reply);
-                    v["problems"] = serde_json::json!(morphscreen_api::repair::errors(&core).iter().map(|(l, c, d)| format!("{l} {c} {d}")).collect::<Vec<_>>());
+                    v["problems"] = serde_json::json!(morphscreen_api::repair::problems(&text, &core).iter().map(|p| format!("{} {}", p.line, p.advice)).collect::<Vec<_>>());
                 }
                 v
             }

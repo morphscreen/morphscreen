@@ -11,8 +11,20 @@
 //! reply cut off by its token limit is not used. What comes back is read by
 //! the core again and kept only when it has fewer errors.
 //!
-//! Up to three rounds, each on the best version so far; a round that didn't
-//! help is shown what it sent and why it wasn't used. All of it within the
+//! Broken nesting is mended first, with no model. Written out the way the
+//! core already read it (a closing tag added at the end for what was never
+//! closed, one put in place where a parent's closing tag closed a child too,
+//! a stray one deleted), kept only when the core reads it as the same tree;
+//! or, where that reading was wrong (each <Tab> closed with </Tabs>), by
+//! trying those edits and swapping a parent's closing tag for the child's,
+//! one at a time, keeping each that leaves fewer problems. Then the model,
+//! for the rest. Problems are the core's errors and the tags it couldn't
+//! read; which answer is valid is the core's word alone.
+//!
+//! Up to five rounds, each on the best version so far; a round that didn't
+//! help is shown what it sent and why it wasn't used, and the next one is
+//! asked a little less steadily (temperature 0.5, not 0), so it tries
+//! something else rather than the same reply again. All of it within the
 //! time limit (30 s). On by default (decided 2026-10-23); `repair: false` in
 //! the options turns it off, and the fresh try for a blank answer with it.
 
@@ -32,8 +44,9 @@ use tokio::time::Instant;
 /// is never rewritten whole).
 const NEAR: usize = 5;
 const LONGEST: usize = 60;
-/// Rounds at most: a round mends what the one before left.
-const ROUNDS: usize = 3;
+/// Rounds at most: a round mends what the one before left. Five fit in the
+/// time limit on a fast model (three took 7 to 18 s, 2026-10-23).
+const ROUNDS: usize = 5;
 
 /// What it takes to ask the model again.
 pub struct Repairer {
@@ -51,6 +64,8 @@ pub struct Report {
     pub errors: usize,
     pub ms: u128,
     pub rounds: usize,
+    /// Whether broken nesting was written out as the core read it.
+    pub nesting: bool,
     /// All rounds' tokens and cost together.
     pub usage: Option<Usage>,
     /// Who served the repair, through OpenRouter.
@@ -75,7 +90,7 @@ pub struct Fixed {
 impl Report {
     /// For the response: what was repaired, or why not (never the text itself).
     pub fn json(&self) -> Value {
-        let mut v = json!({ "repaired": self.fixed.is_some(), "errors_before": self.errors, "rounds": self.rounds, "ms": self.ms });
+        let mut v = json!({ "repaired": self.fixed.is_some(), "errors_before": self.errors, "rounds": self.rounds, "nesting": self.nesting, "ms": self.ms });
         match &self.fixed {
             Some(f) => {
                 v["lines"] = json!(f.lines.iter().map(|(a, b)| if a == b { json!(a) } else { json!([a, b]) }).collect::<Vec<_>>());
@@ -192,6 +207,96 @@ fn advice(cls: &str, detail: &str) -> String {
     }
 }
 
+/// What a repair counts down: the core's errors and the tags it couldn't read.
+pub fn score(text: &str, core: &Parser) -> usize {
+    errors(core).len() + unread_tags(&text.lines().collect::<Vec<_>>(), core).len()
+}
+
+fn read_text(text: &str, core: &Parser) -> Parser {
+    let mut p = Parser::shared(core.cat.clone());
+    p.push(text);
+    p.finish(false);
+    p
+}
+
+fn join(lines: &[String], like: &str) -> String {
+    let mut s = lines.join("\n");
+    if like.ends_with('\n') {
+        s.push('\n');
+    }
+    s
+}
+
+/// Broken nesting mended edit by edit: for each nesting problem, the edits
+/// that might mend it, the one that leaves fewest problems kept, until none
+/// helps. None when nothing helped.
+pub fn mend_nesting(text: &str, core: &Parser) -> Option<ClosedUp> {
+    let tag = |s: &str| s.split(" (line").next().unwrap_or("").to_string();
+    let (mut cur_text, mut cur_score) = (text.to_string(), score(text, core));
+    let mut cur = read_text(text, core);
+    let mut touched: Vec<(usize, usize)> = Vec::new();
+    for _ in 0..24 {
+        let lines: Vec<String> = cur_text.lines().map(String::from).collect();
+        let mut tries: Vec<(Vec<String>, usize)> = Vec::new();
+        for (line, cls, detail) in errors(&cur) {
+            if cls != "malformed-syntax" || line == 0 || line > lines.len() {
+                continue;
+            }
+            let edit = |f: &dyn Fn(&mut String) -> bool| {
+                let mut ls = lines.clone();
+                f(&mut ls[line - 1]).then_some(ls)
+            };
+            if let Some((open, by)) = detail.split_once(" closed by ") {
+                let (child, by) = (open.replacen('<', "</", 1), tag(by));
+                // The child's closing tag where the parent's was written, or put before it.
+                tries.extend(edit(&|l: &mut String| l.find(&by).map(|i| l.replace_range(i..i + by.len(), &child)).is_some()).map(|t| (t, line)));
+                tries.extend(edit(&|l: &mut String| l.find(&by).map(|i| l.insert_str(i, &format!("{child}\n"))).is_some()).map(|t| (t, line)));
+            } else if let Some(rest) = detail.strip_prefix("stray ") {
+                let closer = tag(rest);
+                tries.extend(edit(&|l: &mut String| l.find(&closer).map(|i| l.replace_range(i..i + closer.len(), "")).is_some()).map(|t| (t, line)));
+            } else if detail.contains(" never closed") {
+                let mut ls = lines.clone();
+                ls.push(detail.split(" never closed").next().unwrap_or("").replacen('<', "</", 1));
+                tries.push((ls, lines.len() + 1));
+            }
+        }
+        let best = tries
+            .into_iter()
+            .map(|(ls, line)| {
+                let t = join(&ls, &cur_text);
+                let p = read_text(&t, core);
+                (score(&t, &p), t, p, line)
+            })
+            .min_by_key(|c| c.0);
+        match best {
+            Some((s, t, p, line)) if s < cur_score => {
+                (cur_text, cur_score, cur) = (t, s, p);
+                touched.push((line, line));
+            }
+            _ => break,
+        }
+    }
+    (!touched.is_empty()).then_some((cur_text, touched, cur))
+}
+
+/// The answer with its nesting mended as far as edits with no model can: the
+/// core's own reading written out, or mended edit by edit, on the answer or
+/// on that reading, whichever leaves fewest problems (the core's reading wins
+/// a tie). None when none of them leaves fewer problems than the answer had.
+pub fn tidy(text: &str, core: &Parser) -> Option<ClosedUp> {
+    let closed = close_up(text, core);
+    let mended = mend_nesting(text, core);
+    let both = closed.as_ref().and_then(|c| {
+        mend_nesting(&c.0, &c.2).map(|(t, mut l, p)| {
+            let mut lines = c.1.clone();
+            lines.append(&mut l);
+            (t, lines, p)
+        })
+    });
+    let now = score(text, core);
+    [closed, mended, both].into_iter().flatten().filter(|c| score(&c.0, &c.2) < now).min_by_key(|c| score(&c.0, &c.2))
+}
+
 /// Lines that start a known component's tag the core couldn't read (an
 /// attribute without its `=`, say): shown as text, they break the nesting
 /// around them, and only the knock-on errors are flagged, never the line.
@@ -245,6 +350,73 @@ pub fn regions(problems: &[Problem], core: &Parser) -> Vec<(usize, usize)> {
         r.push((a.saturating_sub(NEAR).max(1), b + NEAR));
     }
     r
+}
+
+/// The written-out text, the lines touched, and the core's reading of it.
+pub type ClosedUp = (String, Vec<(usize, usize)>, Parser);
+
+/// Broken nesting written out the way the core read it: the text, the lines
+/// touched, and the core's reading of it; None when there's nothing to write
+/// out, or when the result wouldn't read as the same tree.
+pub fn close_up(text: &str, core: &Parser) -> Option<ClosedUp> {
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    let (mut tail, mut touched, mut emptied) = (Vec::new(), Vec::new(), Vec::new());
+    let tag = |s: &str| s.split(" (line").next().unwrap_or("").to_string();
+    // A child a parent's closing tag closed gets two diagnostics in a row, the
+    // "closed by" and a "never closed" for the same child: one fix covers both.
+    let mut after_closed_by = false;
+    for (line, cls, detail) in errors(core) {
+        let paired = std::mem::take(&mut after_closed_by);
+        if cls != "malformed-syntax" || line == 0 || line > lines.len() {
+            continue;
+        }
+        let l = &mut lines[line - 1];
+        if let Some(rest) = detail.strip_prefix("stray ") {
+            let closer = tag(rest);
+            if let Some(i) = l.find(&closer) {
+                l.replace_range(i..i + closer.len(), "");
+                touched.push((line, line));
+                if l.trim().is_empty() {
+                    emptied.push(line);
+                }
+            }
+        } else if let Some((open, by)) = detail.split_once(" closed by ") {
+            let (close, by) = (open.replacen('<', "</", 1), tag(by));
+            if let Some(i) = l.find(&by) {
+                l.insert_str(i, &format!("{close}\n"));
+                touched.push((line, line));
+            }
+            after_closed_by = true;
+        } else if let Some(open) = detail.split(" never closed").next().filter(|_| detail.contains(" never closed") && !paired) {
+            // The core closes what is still open at the end, innermost first, in this order.
+            tail.push(open.replacen('<', "</", 1));
+        }
+    }
+    if touched.is_empty() && tail.is_empty() {
+        return None;
+    }
+    if !tail.is_empty() {
+        touched.push((lines.len() + 1, lines.len() + 1));
+    }
+    // A line that held only a stray tag goes, or stays as a blank line where
+    // the tag kept two paragraphs apart: whichever reads as the same tree.
+    let want = core.tree_json();
+    for drop_emptied in [true, false] {
+        let kept: Vec<&str> = lines.iter().enumerate().filter(|(i, _)| !(drop_emptied && emptied.contains(&(i + 1)))).map(|(_, l)| l.as_str()).collect();
+        let mut new = kept.join("\n");
+        if !tail.is_empty() {
+            new.push('\n');
+            new.push_str(&tail.join("\n"));
+        }
+        new.push('\n');
+        let mut after = Parser::shared(core.cat.clone());
+        after.push(&new);
+        after.finish(false);
+        if after.tree_json() == want && errors(&after).len() < errors(core).len() {
+            return Some((new, touched, after));
+        }
+    }
+    None
 }
 
 /// What the model is asked, after our system prompt. `before` is the last
@@ -364,7 +536,7 @@ impl Repairer {
     }
 
     /// Asks the model once, by `until`.
-    async fn ask_model(&self, question: String, until: Instant) -> Result<Reply, &'static str> {
+    async fn ask_model(&self, question: String, until: Instant, temperature: f64) -> Result<Reply, &'static str> {
         // The app's routing and reasoning settings; the rest is ours: a short, steady reply.
         let mut params = serde_json::Map::new();
         for k in ["models", "provider", "reasoning"] {
@@ -372,7 +544,7 @@ impl Repairer {
                 params.insert(k.to_string(), v.clone());
             }
         }
-        params.insert("temperature".into(), json!(0));
+        params.insert("temperature".into(), json!(temperature));
         params.insert("max_tokens".into(), json!(4000));
         // A few lines to fix: nothing to think about, unless the app asked
         // for reasoning. A model left to think spent its whole allowance on
@@ -421,16 +593,25 @@ impl Repairer {
         }
         let t0 = Instant::now();
         let until = t0 + self.api.repair_limit;
-        let mut report = Report { fixed: None, errors: first, ms: 0, rounds: 0, usage: None, provider: None, reply: None, why: "" };
-        // The best version so far, and the last reply that wasn't used.
-        let (mut best_text, mut best_errors) = (text.to_string(), first);
+        let mut report = Report { fixed: None, errors: first, ms: 0, rounds: 0, nesting: false, usage: None, provider: None, reply: None, why: "" };
+        // The best version so far (by its problems), and the last reply that wasn't used.
+        let (mut best_text, mut best_errors) = (text.to_string(), score(text, core));
+        // Nesting first, with no model.
+        if let Some((new, lines, mut after)) = tidy(text, core) {
+            best_errors = score(&new, &after);
+            let ops = after.take_ops();
+            report.fixed = Some(Fixed { text: new.clone(), core: after, ops, lines });
+            report.nesting = true;
+            best_text = new;
+            report.why = "errors were left after the last round";
+        }
         let mut before: Option<(String, &'static str)> = None;
         while report.rounds < ROUNDS && best_errors > 0 {
             report.rounds += 1;
             let now_core = self.read_again(&best_text);
             let problems = problems(&best_text, &now_core);
             let question = ask(&best_text, &problems, before.as_ref().map(|(r, w)| (r.as_str(), *w)));
-            let reply = match self.ask_model(question, until).await {
+            let reply = match self.ask_model(question, until, if before.is_some() { 0.5 } else { 0.0 }).await {
                 Ok(r) => r,
                 Err(why) => {
                     report.why = why;
@@ -454,9 +635,14 @@ impl Repairer {
                 before = Some((reply.text, report.why));
                 continue;
             };
-            let new = apply(&best_text, &fixes);
-            let after = self.read_again(&new);
-            let left = errors(&after).len();
+            // The model's fix, with any closing tag it left behind tidied up.
+            let mut new = apply(&best_text, &fixes);
+            let mut after = self.read_again(&new);
+            if let Some((t, _, p)) = tidy(&new, &after) {
+                (new, after) = (t, p);
+                report.nesting = true;
+            }
+            let left = score(&new, &after);
             if left >= best_errors || !after.had_text {
                 report.why = "the fix wasn't better";
                 before = Some((reply.text, report.why));
@@ -466,7 +652,6 @@ impl Repairer {
                 Some(f) => f.lines.clone(),
                 None => fixes.iter().map(|f| (f.0, f.1)).collect(),
             };
-            let mut after = after;
             let ops = after.take_ops();
             report.fixed = Some(Fixed { text: new.clone(), core: after, ops, lines });
             (best_text, best_errors) = (new, left);
@@ -565,6 +750,34 @@ mod tests {
         assert!(p.iter().any(|p| p.line == 2 && p.advice.contains("can't be read as a tag")), "{:?}", p.iter().map(|p| (p.line, &p.advice)).collect::<Vec<_>>());
         let fixed = apply(text, &read("@@ 2\n<Card title=\"Ambient\" subtitle=\"Eno\">", 5, &regions(&p, &c)).unwrap());
         assert!(errors(&core(&fixed)).is_empty(), "{fixed}");
+    }
+
+    #[test]
+    fn broken_nesting_is_written_out_as_the_core_read_it() {
+        // Never closed, closed by a parent's tag, and a stray closing tag.
+        let text = "<Card title=\"A\">\n<Columns>\n<Card title=\"B\">\nOne.\n</Columns>\nTwo.\n</Chart>\nThree.\n";
+        let c = core(text);
+        assert_eq!(errors(&c).len(), 4, "the inner Card twice: closed by </Columns>, and never closed");
+        let (new, lines, after) = close_up(text, &c).expect("written out");
+        assert_eq!(new, "<Card title=\"A\">\n<Columns>\n<Card title=\"B\">\nOne.\n</Card>\n</Columns>\nTwo.\n\nThree.\n</Card>\n", "the stray tag's line kept blank: it parted two paragraphs");
+        assert!(errors(&after).is_empty(), "{:?}", errors(&after));
+        assert_eq!(after.tree_json(), c.tree_json(), "what the reader saw, unchanged");
+        assert_eq!(lines, vec![(5, 5), (7, 7), (9, 9)]);
+        assert!(close_up(ANSWER, &core(ANSWER)).is_none(), "nothing to write out");
+    }
+
+    #[test]
+    fn each_tab_closed_with_its_parents_tag_is_mended_too() {
+        // A model's slip: every <Tab> closed with </Tabs>. The core's reading
+        // leaves the later tabs outside; swapping the closers mends it.
+        let text = "<Tabs>\n<Tab title=\"All\">\nEvery order.\n</Tabs>\n<Tab title=\"Late\">\nThe late ones.\n</Tabs>\nAfter.\n";
+        let mut p = Parser::new(Catalog::core());
+        p.push(text);
+        p.finish(false);
+        assert!(!errors(&p).is_empty());
+        let (new, _, after) = mend_nesting(text, &p).expect("mended");
+        assert!(errors(&after).is_empty(), "{new}\n{:?}", errors(&after));
+        assert!(new.contains("Every order.\n</Tab>\n<Tab title=\"Late\">"), "{new}");
     }
 
     #[test]
