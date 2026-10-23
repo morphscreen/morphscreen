@@ -54,52 +54,52 @@ step's milestone and its place in the pinned launch plan.
 
 | Order | Step | Why the launch needs it | Est. |
 |---|---|---|---|
-| 1 | B7 | The core never crashes on any answer: the 24-hour fuzz run, in progress | running |
-| 2 | G2 | The server, in Rust on the core | 2 days |
-| 3 | G1 | The endpoints customers call | 3 days |
-| 4 | P2 | The customer's OpenRouter key runs the model | 2 days |
-| 5 | P7 | An app already on OpenRouter switches by changing its base URL | 2 days |
-| 6 | G3 | Fallbacks and retries through OpenRouter | 2 days |
-| 7 | G4 | Repair: what a call buys beyond the model's own answer | 2 days |
-| 8 | G10 | The API's contract, which the docs and SDK generators read | 1 day |
-| 9 | G5 | Accounts, API keys, rate limits, quotas and metering by calls | 4 days |
-| 10 | G6 | Postgres; no prompts or answers kept by default | 1 day |
-| 11 | V1 | The events and numbers we judge by, defined once, written by the server | 1 day |
-| 12 | G11 | Billing with Razorpay | 3 days |
-| 13 | H3 | The dashboard: keys, usage, billing, what failed | 4 days |
-| 14 | V2 | The admin, ours only: the tailnet, a second factor, an audit log | 1 day |
-| 15 | V3 | The admin: every sign-up and account, with what they did | 1.5 days |
-| 16 | G7 | Security: limits, abuse controls, secrets, our own penetration test | 2 days |
-| 17 | G8 | Deployed on the VPS behind Caddy, monitored, backed up, load tested | 2 days |
-| 18 | C3 | The web SDK works in Safari and Firefox, not just Chrome | 1 day left |
-| 19 | Q6 | Photos and map tiles allowed at production traffic (an Openverse client, a tile provider, or maps off at launch) | 0.5 day and yours |
-| 20 | C5 | Answers drop into any app: styles scoped to the answer, variables named `--ms-*`, in a CSS layer | 2 days |
-| 21 | C6 | A test that answers and the host app leave each other's styles alone (Tailwind and shadcn/ui, Bootstrap, MUI) | 1 day |
-| 22 | H6 | The license, before anything is published (yours to decide) | 1 day |
-| 23 | H4 | `@morphscreen/web` on npm | 2 days |
-| 24 | H9 | READMEs, SECURITY.md and a support policy | 1 day |
-| 25 | H12 | What the SDKs run and load, and what the API keeps | 0.5 day |
-| 26 | H1 | Docs for the web and the API | 3 days |
-| 27 | H2 | The playground, on the web | 3 days |
-| 28 | N1 | The landing page, with pricing and Book a demo | 3 days |
-| 29 | N2 | The live demo | 2 days |
-| 30 | N3 | Sign-up straight to a first API key | 2 days |
-| 31 | N4 | The site deployed and secured | 1 day |
-| 32 | N5 | Search basics and the comparison pages | 2 days |
-| 33 | N6 | Analytics without cookies | 0.5 day |
-| 34 | V4 | The admin: the funnel, retention, revenue and what fails | 2.5 days |
-| 35 | V5 | Microsoft Clarity on the website, after consent | 1 day |
-| 36 | V6 | The decision log: every change names the number it moves | 0.5 day |
+| 1 | G2 | The server, in Rust on the core | 2 days |
+| 2 | G1 | The endpoints customers call | 3 days |
+| 3 | P2 | The customer's OpenRouter key runs the model | 2 days |
+| 4 | P7 | An app already on OpenRouter switches by changing its base URL | 2 days |
+| 5 | G3 | Fallbacks and retries through OpenRouter | 2 days |
+| 6 | G4 | Repair: what a call buys beyond the model's own answer | 2 days |
+| 7 | G10 | The API's contract, which the docs and SDK generators read | 1 day |
+| 8 | G5 | Accounts, API keys, rate limits, quotas and metering by calls | 4 days |
+| 9 | G6 | Postgres; no prompts or answers kept by default | 1 day |
+| 10 | V1 | The events and numbers we judge by, defined once, written by the server | 1 day |
+| 11 | G11 | Billing with Razorpay | 3 days |
+| 12 | H3 | The dashboard: keys, usage, billing, what failed | 4 days |
+| 13 | V2 | The admin, ours only: the tailnet, a second factor, an audit log | 1 day |
+| 14 | V3 | The admin: every sign-up and account, with what they did | 1.5 days |
+| 15 | G7 | Security: limits, abuse controls, secrets, our own penetration test | 2 days |
+| 16 | G8 | Deployed on the VPS behind Caddy, monitored, backed up, load tested | 2 days |
+| 17 | C3 | The web SDK works in Safari and Firefox, not just Chrome | 1 day left |
+| 18 | Q6 | Photos and map tiles allowed at production traffic (an Openverse client, a tile provider, or maps off at launch) | 0.5 day and yours |
+| 19 | C5 | Answers drop into any app: styles scoped to the answer, variables named `--ms-*`, in a CSS layer | 2 days |
+| 20 | C6 | A test that answers and the host app leave each other's styles alone (Tailwind and shadcn/ui, Bootstrap, MUI) | 1 day |
+| 21 | H6 | The license, before anything is published (yours to decide) | 1 day |
+| 22 | H4 | `@morphscreen/web` on npm | 2 days |
+| 23 | H9 | READMEs, SECURITY.md and a support policy | 1 day |
+| 24 | H12 | What the SDKs run and load, and what the API keeps | 0.5 day |
+| 25 | H1 | Docs for the web and the API | 3 days |
+| 26 | H2 | The playground, on the web | 3 days |
+| 27 | N1 | The landing page, with pricing and Book a demo | 3 days |
+| 28 | N2 | The live demo | 2 days |
+| 29 | N3 | Sign-up straight to a first API key | 2 days |
+| 30 | N4 | The site deployed and secured | 1 day |
+| 31 | N5 | Search basics and the comparison pages | 2 days |
+| 32 | N6 | Analytics without cookies | 0.5 day |
+| 33 | V4 | The admin: the funnel, retention, revenue and what fails | 2.5 days |
+| 34 | V5 | Microsoft Clarity on the website, after consent | 1 day |
+| 35 | V6 | The decision log: every change names the number it moves | 0.5 day |
+| 36 | B7 | The final 24-hour fuzz run, on the finished core: the sixth ended clean (91.7M answers, 0 failures) on a core one refcount change older | 1 day, run last |
 | 37 | J1 | Release gates, for the web | 2 days |
 | 38 | J2 | The public benchmark page | 1 day |
 | 39 | J3 | Pricing live; a real payment and refund through Razorpay | 1 day |
 | 40 | J4 | API v1 and the web SDK 1.0, as a public beta | 1 day |
 | 41 | J5 | The launch posts | 2 days |
-| yours, before 12 | K2 | Company, PAN, bank account and GST: Razorpay's KYC asks for them | weeks 1 to 3 |
-| yours, before 12 | K3 | The Razorpay account, its KYC and international cards | weeks 1 to 3 |
-| yours, before 12 | K5 | The prices per call | week 3 |
-| yours, before 28 | K6 | Terms, privacy, refunds and cancellation, contact: the site and Razorpay need them | weeks 1 to 4 |
-| yours, before 30 | K9 | Email on the domain, for sign-up and support mail | week 4 |
+| yours, before 11 | K2 | Company, PAN, bank account and GST: Razorpay's KYC asks for them | weeks 1 to 3 |
+| yours, before 11 | K3 | The Razorpay account, its KYC and international cards | weeks 1 to 3 |
+| yours, before 11 | K5 | The prices per call | week 3 |
+| yours, before 27 | K6 | Terms, privacy, refunds and cancellation, contact: the site and Razorpay need them | weeks 1 to 4 |
+| yours, before 29 | K9 | Email on the domain, for sign-up and support mail | week 4 |
 | yours, now | K7 | Calendly, Fathom and a Microsoft Clarity project, all free | now |
 | yours, not blocking | K8 | The trademark filed in India | when you can |
 
@@ -145,7 +145,7 @@ for growth, iOS and Android and the token picker, then L and U.
 | Phase | Name | Weeks | Starts after | Exit gate | Stage |
 |---|---|---|---|---|---|
 | A | Format freeze | 1.5 | now | Validity at or above OpenUI on the full benchmark; spec v1.0-rc | built (A2's default yours to confirm; A4 on Gemma after the launch) |
-| B | Rust core | 3 | A | Streaming 5x faster than OpenUI; conformance and fuzzing clean | built (B7 finishing, launch step 1) |
+| B | Rust core | 3 | A | Streaming 5x faster than OpenUI; conformance and fuzzing clean | built (B7's final run on the finished core, just before the release gates) |
 | C | Web renderer and React SDK | 2.5 | B | Ahead of OpenUI's React renderer on every browser metric; answers drop into any app's page | built (C3, C5 and C6 for the launch; C4 after) |
 | F | Component packs and custom components | 4, alongside C to E | A | More components than OpenUI; every pack gated | built |
 | Q | Quality and interaction | 7 | A to F | Preferred over OpenUI in blind tests; layout defects at or below OpenUI's; interactive charts, quizzes and real images on every platform; AG-UI streams render; a designed look with SVG morphs on the web (Q11) | built (Q6's last part for the launch; Q1, Q10, and Q8 and Q11's layout-shift gate after) |
@@ -175,7 +175,7 @@ phone, and Android has never been compiled for a device.
 | Phase | State |
 |---|---|
 | A | Done except A2, measured 2026-10-23 with only its default left to you (reasoning off for DeepSeek V4 Flash); A3 ran on Nemotron 3 Ultra and, 2026-10-23, on DeepSeek V4 Flash; A4 on a stand-in (Nemotron 3 Nano), not Gemma |
-| B | Done except B7: each 24-hour fuzz so far found a bug (a chart's negative width, then a code block cut inside a character; both fixed with tests); a third run on the current core died with its session after 2.5 hours (0 failures); a fourth was stopped clean (0 failures) when the core changed; a fifth ended clean (91.6M answers, 0 failures) on a core from before a later change; a sixth on 53f5c8d started 2026-10-22 at 11:59 IST and ends 24 waking hours later |
+| B | Done except B7's final run: each 24-hour fuzz found a bug until the fixes held (a chart's negative width, then a code block cut inside a character; both fixed with tests); the sixth ran its full 24 hours clean on 53f5c8d (91.7M answers, 0 failures, 2026-10-23), and the core has changed since only by a refcount type; the last run waits for the finished core (decided 2026-10-23) |
 | C | Done in Chrome; Safari untested (C3); the size target is missed (C4); the stylesheet styles the whole page and its variable names clash with apps' own (C5, C6, added 2026-10-22) |
 | D | SwiftUI on macOS done; never built with Xcode for iOS (D1), device features never run on an iPhone (D3), benchmark macOS only (D4) |
 | E | Partial: Compose on the desktop JVM; no Android build (E1 needs the Android SDK set up), device features not compiled (E3), no phone benchmark (E4) |
@@ -230,7 +230,7 @@ One implementation of the format that every platform runs.
 | B4 | HTML renderer in Rust: theme, SVG charts, device fallbacks (port of render/html.ts) | Byte-identical or reviewed-equal to the prototype on every raw | 3 days | done: Rust renderer is the one the web and server use; 38 pack components added |
 | B5 | Bindings: C ABI (Swift, Kotlin), WASM (web, server) | A smoke test calls each binding | 2 days | done: C ABI, WASM, and JNI (feature "jni") |
 | B6 | Conformance suite: every recorded answer split at every point gives the same tree as parsing it whole | Green on all raws | 1 day | done: 939 answers, 1.15M splits, 0 different trees |
-| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | partial: hour-long runs with every pack on; the first found a date panic (fixed, with a test), the next ran 14.06M mutated answers with 0 failures. The first 24-hour run (2026-10-18 to 19, every pack, with and without the image rule) did 187.3M mutated answers and found 3 panics, all one bug: Columns nested deeper than an answer should go left a chart a negative width and the horizontal chart's label room panicked (fixed: cells hand charts and maps at least 160 px; regression test in core/tests/layout.rs; the HTML of all 1,730 recorded answers unchanged). The second 24-hour run (2026-10-19 to 20) found one more panic at 131.2M answers (a Code block whose first line began with a narrow no-break space, cut through the middle when shared indentation was stripped; fixed in 9b70e9e with a test) and was stopped at 154.3M answers, 70,800 s in, since it tested a core from before Q11. Checking the core in a debug build then found two formula bugs the fuzz could not reach: commands nested without braces recursed without a limit (3,000 levels overflowed a 1 MB stack, a browser's WASM stack) and nested accents doubled the text each time (2^n characters). Both fixed with tests; the HTML of all 1,730 recorded answers unchanged. The fuzzer now also draws nodes as they close, open charts after each chunk and charts with a series off, as the web SDK does (one mutant in four; about 960 answers a second). The third 24-hour run, on e0aafd7, started 2026-10-20 at 23:02 IST and stopped after 9,000 s (9.1M answers, 0 failures) when the Claude Code session that had started it ended, so it does not count. The fourth, on the same build, ran in a session of its own and reached 7.0M answers with 0 failures before it was stopped at 6,600 s, because the core changed (c67bb15, links and photos held back while they stream; 856359d, scatter margins). The fifth, on 4805f67, started 2026-10-21 at 13:26 IST and ends after 24 hours of the machine awake; it ended 2026-10-22 at 13:50 IST with 91.6M mutated answers in 86,400 s and 0 failures, but it does not count because the core changed again on 2026-10-22 (a component still streaming drawn from its complete lines), so the sixth runs on 53f5c8d, started 2026-10-22 at 11:59 IST; B7 is done when a run on the current core ends with 0 failures |
+| B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | partial: hour-long runs with every pack on; the first found a date panic (fixed, with a test), the next ran 14.06M mutated answers with 0 failures. The first 24-hour run (2026-10-18 to 19, every pack, with and without the image rule) did 187.3M mutated answers and found 3 panics, all one bug: Columns nested deeper than an answer should go left a chart a negative width and the horizontal chart's label room panicked (fixed: cells hand charts and maps at least 160 px; regression test in core/tests/layout.rs; the HTML of all 1,730 recorded answers unchanged). The second 24-hour run (2026-10-19 to 20) found one more panic at 131.2M answers (a Code block whose first line began with a narrow no-break space, cut through the middle when shared indentation was stripped; fixed in 9b70e9e with a test) and was stopped at 154.3M answers, 70,800 s in, since it tested a core from before Q11. Checking the core in a debug build then found two formula bugs the fuzz could not reach: commands nested without braces recursed without a limit (3,000 levels overflowed a 1 MB stack, a browser's WASM stack) and nested accents doubled the text each time (2^n characters). Both fixed with tests; the HTML of all 1,730 recorded answers unchanged. The fuzzer now also draws nodes as they close, open charts after each chunk and charts with a series off, as the web SDK does (one mutant in four; about 960 answers a second). The third 24-hour run, on e0aafd7, started 2026-10-20 at 23:02 IST and stopped after 9,000 s (9.1M answers, 0 failures) when the Claude Code session that had started it ended, so it does not count. The fourth, on the same build, ran in a session of its own and reached 7.0M answers with 0 failures before it was stopped at 6,600 s, because the core changed (c67bb15, links and photos held back while they stream; 856359d, scatter margins). The fifth, on 4805f67, ended clean after its full 86,400 s (91.6M answers) but on a core from before the streaming change. The sixth, on 53f5c8d, started 2026-10-22 at 11:59 IST, ran its full 86,400 s and ended 2026-10-23 with 91,694,641 mutated answers and 0 failures. Since then the core changed only in G2's swap of the shared catalog's Rc for an Arc (7 lines, no parsing, validation or rendering logic). Decided 2026-10-23: the last 24-hour run waits for the finished core, after the rest of the launch work and before the release gates; B7 is done when it ends with 0 failures |
 
 Exit, on the scoreboard: streaming all briefs at least 5x faster than
 OpenUI's streaming parser (today our naive prototype 141 ms, OpenUI 1,023 ms);
