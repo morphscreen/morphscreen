@@ -27,6 +27,13 @@ const PEOPLE: &[&str] = &["person", "people", "man", "woman", "men", "women", "p
 /// Kinds of file that aren't what a photo request means, unless asked for.
 const OFF_KIND: &[&str] = &["map", "flag", "coat of arms", "logo", "diagram", "plan", "drawing", "engraving", "stamp", "coin", "poster", "icon", "chart", "seal", "svg", "illustration", "lithograph", "postcard"];
 
+/// A product that shares a thing's name: "Mars" the chocolate bar, not the planet.
+const PRODUCT: &[&str] = &["chocolate", "candy", "confectionery", "snack", "wrapper", "packaging", "brand", "trademark", "advertisement", "bar"];
+
+/// Pictures that set two things side by side or compare them ("Ten years
+/// apart: Earth seen from space", "Neptune and Earth at the same scale").
+const COMPARED: &[&str] = &["comparison", "compared", "versus", "vs", "side by side", "same scale", "apart", "before and after", "collage", "montage", "two views"];
+
 fn fold(s: &str) -> String {
     s.chars()
         .map(|c| match c {
@@ -143,6 +150,24 @@ pub fn score(q: &str, p: &Photo) -> f64 {
     // and Commons' categories say so.
     if PEOPLE.iter().any(|k| all.contains(&format!(" {k} "))) && !PEOPLE.iter().any(|k| ql.contains(&format!(" {k} "))) {
         s -= 0.8;
+    }
+    // A product of the same name, or two things compared, unless asked for.
+    for list in [PRODUCT, COMPARED] {
+        if list.iter().any(|k| all.contains(&format!(" {k} ")) && !ql.contains(&format!(" {k} "))) {
+            s -= 0.6;
+        }
+    }
+    // What it was seen from isn't what it shows: "Earth seen from Mars" for Mars.
+    if let Some((shows, _)) = title.split_once(" from ") {
+        let shown = if subject.is_empty() { rest.iter().any(|w| hit(&format!("{shows} "), w)) } else { subject.iter().any(|w| hit(&format!("{shows} "), w)) };
+        if named && !shown {
+            s -= 0.6;
+        }
+    }
+    // A phone upload is the weaker of two that match alike ("Planet Venus ...
+    // taken by my mobile", the camera's watermark burned in).
+    if all.contains(" uploaded with mobile ") {
+        s -= 0.1;
     }
     // A diagram translated for another language ("Photosynthesis ko").
     const LANGS: &[&str] = &["ar", "bg", "ca", "cs", "da", "de", "el", "es", "et", "eu", "fa", "fi", "fr", "gl", "he", "hi", "hu", "id", "it", "ja", "ko", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sr", "sv", "ta", "th", "tr", "uk", "vi", "zh"];
@@ -303,5 +328,25 @@ mod tests {
         // Too small, too thin, or a map when a photo was asked for.
         assert_eq!(score("Belém Tower", &photo("Belém Tower", 320, 200)), 0.0);
         assert!(score("Belém Tower", &photo("Belém Tower map", 1280, 900)) < score("Belém Tower", &photo("Belém Tower", 1280, 900)));
+    }
+
+    /// From real answers about the planets (#247), with the files Commons gave.
+    #[test]
+    fn a_product_a_comparison_or_the_view_from_it_isnt_the_thing() {
+        let file = |title: &str, text: &str| Photo { text: text.into(), ..photo(title, 1600, 1200) };
+        let mars = file("Mars - August 30 2021 - Flickr - Kevin M. Gill", "Atmosphere of Mars ; Featured pictures on Wikipedia, English");
+        let bar = file("2023 Baton Mars (2)", "Mars bar Mars Bar ; Self-published work");
+        assert!(score("Mars", &mars) > score("Mars", &bar), "the planet, not the chocolate bar");
+        assert!(score("Mars bar", &bar) >= PASS, "asked for, it's fine");
+        let from_mars = file("PIA05547-Spirit Rover-Earth seen from Mars", "Earth as seen from Mars, shortly before daybreak");
+        let hubble = file("Mars Hubble", "NASA's Hubble Space Telescope took the picture of Mars");
+        assert!(score("The planet Mars seen from space", &from_mars) < score("The planet Mars seen from space", &hubble), "Earth seen from Mars isn't Mars");
+        let apart = file("Ten years apart- Earth seen from space (16347777724)", "Two similar views of Earth, taken a decade apart");
+        assert!(score("The Earth seen from space", &apart) < PASS, "two photos side by side");
+        let same_scale = file("Neptune and Earth (4078509592)", "Neptune and the Earth are shown at the same scale");
+        assert!(score("Neptune", &same_scale) < score("Neptune", &file("Neptune Full", "This enhanced-color picture of Neptune was produced from the last whole planet images taken by Voyager 2")));
+        let phone = file("Planet Venus", "This is planet Venus.... I have taken this pic by my mobile... Venus (planet) ; Self-published work ; Uploaded with Mobile/Android");
+        let desk = file("Planet Venus", "This is planet Venus.... Venus (planet) ; Self-published work");
+        assert!(score("The planet Venus", &phone) < score("The planet Venus", &desk), "a phone upload loses a tie");
     }
 }
