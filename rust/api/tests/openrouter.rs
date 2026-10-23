@@ -511,7 +511,7 @@ async fn an_answer_with_errors_comes_back_repaired() {
     let asked = &repairs(&seen)[0];
     assert_eq!((&asked["temperature"], &asked["max_tokens"], &asked["models"], &asked["provider"]), (&json!(0), &json!(4000), &json!(["a/one", "b/two"]), &json!({ "order": ["x"] })), "a steady, short reply, the app's routing kept");
     assert_eq!(asked["messages"][0]["role"], "system", "our prompt first, so the model knows the format");
-    assert!(asked["messages"][1]["content"].as_str().unwrap().contains("- line 3: Button has no attribute `style`"));
+    assert!(asked["messages"][1]["content"].as_str().unwrap().contains("- line 3 (the Button): Button has no attribute `style`: remove it"));
     // Streamed: the answer as written, the repaired one beside the verdict at the end.
     let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/fixable", true)).await;
     let ev = events(&out);

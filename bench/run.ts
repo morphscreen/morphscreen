@@ -9,6 +9,12 @@
 // Raws land in bench/raw/<label>/<format>__<brief>__r<n>.txt with one line per
 // call in bench/raw/<label>/meta.jsonl. Existing raws are skipped, so an
 // interrupted run resumes by running the same command again.
+//
+// BENCH_PROVIDER is OpenRouter's provider preferences as JSON, the same for
+// every format; BENCH_REASONING its reasoning setting ({"effort":"none"} for
+// reasoning off), left out by default as the benchmark's condition has it;
+// BENCH_BUDGET stops new calls once the dollars recorded in meta.jsonl reach
+// it (calls already under way still finish).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +45,9 @@ const TEMPERATURE = 0.7;
 const REPEATS = Number(process.env.BENCH_REPEATS) || 4;
 const CONCURRENCY = Number(process.env.BENCH_CONCURRENCY) || 6;
 const ONLY = process.env.BENCH_ONLY?.split(",").map((s) => s.trim());
+const PROVIDER = process.env.BENCH_PROVIDER ? JSON.parse(process.env.BENCH_PROVIDER) : undefined;
+const REASONING = process.env.BENCH_REASONING ? JSON.parse(process.env.BENCH_REASONING) : undefined;
+const BUDGET = process.env.BENCH_BUDGET ? Number(process.env.BENCH_BUDGET) : Infinity;
 // BENCH_PACKS=device adds packs to our catalog; BENCH_BRIEFS=device runs our
 // own device briefs instead of generative-ui-bench's (or both: bench,device);
 // BENCH_BRIEFS=pack:data runs a pack's eight briefs (bench/briefs/packs.ts),
@@ -86,6 +95,8 @@ async function generate(system: string, user: string) {
     temperature: TEMPERATURE,
     max_tokens: MAX_TOKENS,
     usage: { include: true },
+    ...(PROVIDER ? { provider: PROVIDER } : {}),
+    ...(REASONING ? { reasoning: REASONING } : {}),
     messages: [
       { role: "system", content: system },
       { role: "user", content: user },
@@ -121,8 +132,16 @@ const tasks = fmts.flatMap((fmt) =>
   BRIEFS.flatMap((brief) => Array.from({ length: REPEATS }, (_, i) => ({ fmt, brief, r: i + 1 }))),
 );
 let done = 0;
+// What this label has cost so far, from its meta.jsonl, and as calls come back.
+let spent = existsSync(join(dir, "meta.jsonl"))
+  ? readFileSync(join(dir, "meta.jsonl"), "utf8").split("\n").filter(Boolean).reduce((s, l) => s + (JSON.parse(l).cost ?? 0), 0)
+  : 0;
 async function worker() {
   for (;;) {
+    if (spent >= BUDGET) {
+      console.log(`stopping: $${spent.toFixed(4)} spent, the budget is $${BUDGET}`);
+      return;
+    }
     const t = tasks.shift();
     if (!t) return;
     const id = `${t.fmt}__${t.brief.name}__r${t.r}`;
@@ -131,6 +150,7 @@ async function worker() {
     if (existsSync(file) && readFileSync(file, "utf8").trim()) continue;
     try {
       const g = await generate(FORMATS[t.fmt].system, t.brief.prompt);
+      spent += g.usage.cost ?? 0;
       writeFileSync(file, g.text);
       appendFileSync(
         join(dir, "meta.jsonl"),
@@ -154,4 +174,4 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-console.log(`done. score with: node bench/score.ts ${LABEL}`);
+console.log(`done, $${spent.toFixed(4)} spent in all. score with: node bench/score.ts ${LABEL}`);

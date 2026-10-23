@@ -1,12 +1,20 @@
 //! Repair (roadmap G4): when an answer ends with errors, the same model, on
-//! the customer's key, is shown the answer with its lines numbered and what
-//! the core found wrong on which line, and asked for the fixed lines only.
-//! Each fix must overlap the lines around one the core flagged and stay short
-//! (a table, not the answer), or add to the end, where a closing tag goes; a
-//! reply cut off by its token limit is not used; the result is read by the
-//! core again and kept only when it has fewer errors than before. One round, within a time limit. On
-//! by default (decided 2026-10-23); `repair: false` in the options turns it
-//! off, and the fresh try for a blank answer with it.
+//! the customer's key, is shown the answer with its lines numbered and each
+//! problem in plain words (which component, which lines, what to do), and
+//! asked for the fixed lines only.
+//!
+//! A fix must lie inside the lines of a flagged component (from where it opens
+//! to the end of the answer, for one never closed), the lines around a flagged
+//! line, or the stretch broken nesting spans, and replace at most 60 lines,
+//! so the model mends what is broken and rewrites nothing else; adding lines
+//! at the end, where a closing tag goes, is allowed too. A
+//! reply cut off by its token limit is not used. What comes back is read by
+//! the core again and kept only when it has fewer errors.
+//!
+//! Up to three rounds, each on the best version so far; a round that didn't
+//! help is shown what it sent and why it wasn't used. All of it within the
+//! time limit (30 s). On by default (decided 2026-10-23); `repair: false` in
+//! the options turns it off, and the fresh try for a blank answer with it.
 
 use crate::model::Call;
 use crate::pipeline::{self, Run};
@@ -17,12 +25,15 @@ use morphscreen_core::validate::Severity;
 use morphscreen_core::Parser;
 use serde_json::{json, Value};
 use std::sync::Arc;
-use std::time::Instant;
+use tokio::time::Instant;
 
-/// How far from a flagged line a fix must reach, on either side, and the most
-/// lines one fix may replace (a table or a list, never the whole answer).
+/// How far around a flagged line a fix may reach, and the most lines one fix
+/// may replace (nesting broken through a short answer, a table; a long answer
+/// is never rewritten whole).
 const NEAR: usize = 5;
-const LONGEST: usize = 30;
+const LONGEST: usize = 60;
+/// Rounds at most: a round mends what the one before left.
+const ROUNDS: usize = 3;
 
 /// What it takes to ask the model again.
 pub struct Repairer {
@@ -36,16 +47,18 @@ pub struct Repairer {
 /// How a repair went.
 pub struct Report {
     pub fixed: Option<Fixed>,
-    /// Errors before, and how long the repair took.
+    /// Errors before.
     pub errors: usize,
     pub ms: u128,
+    pub rounds: usize,
+    /// All rounds' tokens and cost together.
     pub usage: Option<Usage>,
     /// Who served the repair, through OpenRouter.
     pub provider: Option<String>,
-    /// The model's reply as it came, for the bench tool to show; never logged
-    /// or sent back by the server.
+    /// The model's last reply as it came, for the bench tool to show; never
+    /// logged or sent back by the server.
     pub reply: Option<String>,
-    /// Why nothing was kept, when nothing was.
+    /// Why nothing (or nothing more) was kept.
     pub why: &'static str,
 }
 
@@ -55,18 +68,24 @@ pub struct Fixed {
     pub core: Parser,
     /// The op stream of the repaired answer, whole.
     pub ops: String,
-    /// The line ranges the model replaced, in the answer as it was.
+    /// The line ranges the first round replaced, in the answer as it was.
     pub lines: Vec<(usize, usize)>,
 }
 
 impl Report {
     /// For the response: what was repaired, or why not (never the text itself).
     pub fn json(&self) -> Value {
-        let mut v = json!({ "repaired": self.fixed.is_some(), "errors_before": self.errors, "ms": self.ms });
-        if let Some(f) = &self.fixed {
-            v["lines"] = json!(f.lines.iter().map(|(a, b)| if a == b { json!(a) } else { json!([a, b]) }).collect::<Vec<_>>());
-        } else {
-            v["why"] = json!(self.why);
+        let mut v = json!({ "repaired": self.fixed.is_some(), "errors_before": self.errors, "rounds": self.rounds, "ms": self.ms });
+        match &self.fixed {
+            Some(f) => {
+                v["lines"] = json!(f.lines.iter().map(|(a, b)| if a == b { json!(a) } else { json!([a, b]) }).collect::<Vec<_>>());
+                let left = errors(&f.core).len();
+                if left > 0 {
+                    v["errors_left"] = json!(left);
+                    v["why"] = json!(self.why);
+                }
+            }
+            None => v["why"] = json!(self.why),
         }
         if let Some(u) = &self.usage {
             v["usage"] = json!({ "prompt_tokens": u.prompt, "completion_tokens": u.completion, "cost": u.cost });
@@ -83,32 +102,161 @@ pub fn errors(core: &Parser) -> Vec<(usize, &'static str, String)> {
     core.diags.iter().filter(|d| d.severity == Severity::Error).map(|d| (d.line, d.cls, d.detail.clone())).collect()
 }
 
-/// A problem in plain words, from the core's class and detail.
-fn explain(cls: &str, detail: &str) -> String {
+/// A problem, where it is and what to do about it.
+pub struct Problem {
+    pub line: usize,
+    /// The component that starts on the line, as written, and its last line.
+    pub component: Option<(String, usize)>,
+    pub advice: String,
+}
+
+/// Where the component written as `name` that opens on `line` closes: its
+/// matching closing tag, or the line itself when it closes there.
+fn closing(lines: &[&str], line: usize, name: &str) -> usize {
+    let (open, close) = (format!("<{name}"), format!("</{name}>"));
+    let mut depth = 0i32;
+    for (i, l) in lines.iter().enumerate().skip(line.saturating_sub(1)) {
+        let opens = l.matches(&open).filter(|_| true).count() as i32 - l.matches(&format!("{open}/")).count() as i32;
+        let self_closed = l.contains(&open) && l.trim_end().ends_with("/>");
+        depth += opens - if self_closed { 1 } else { 0 };
+        depth -= l.matches(&close).count() as i32;
+        if depth <= 0 {
+            return i + 1;
+        }
+    }
+    line
+}
+
+/// What to do about each kind of problem, in plain words.
+fn advice(cls: &str, detail: &str) -> String {
     let split = |d: &str| d.split_once('.').map(|(c, a)| (c.to_string(), a.to_string()));
     match cls {
+        "signature-mismatch" if detail.ends_with(" data not numeric") => {
+            let c = detail.trim_end_matches(" data not numeric");
+            format!("a {c} draws numbers, so every column after the first must hold numbers only. If the data is words, keep its Markdown table and delete the <{c} ...> and </{c}> lines around it")
+        }
+        "signature-mismatch" if detail.ends_with(" not a number") => match split(detail.trim_end_matches(" not a number")) {
+            Some((c, a)) => format!("{c}'s `{a}` must be a plain number in quotes, like {a}=\"75\""),
+            None => detail.to_string(),
+        },
+        "signature-mismatch" if detail.ends_with(" not true/false") => match split(detail.trim_end_matches(" not true/false")) {
+            Some((c, a)) => format!("{c}'s `{a}` must be true or false"),
+            None => detail.to_string(),
+        },
         "signature-mismatch" if !detail.contains(' ') => match split(detail) {
-            Some((c, a)) => format!("{c} has no attribute `{a}`"),
+            Some((c, a)) => format!("{c} has no attribute `{a}`: remove it"),
             None => detail.to_string(),
         },
         "enum-mismatch" => match detail.split_once('=').and_then(|(ca, v)| split(ca).map(|(c, a)| (c, a, v.to_string()))) {
-            Some((c, a, v)) => format!("`{v}` is not one of {c}'s values for `{a}`"),
+            Some((c, a, v)) if c == "Chart" && a == "type" && v == "table" => {
+                "a Chart draws numbers and has no `table` type: for a table of words, keep the Markdown table and delete the <Chart ...> and </Chart> lines".to_string()
+            }
+            Some((c, a, v)) => format!("`{v}` is not one of {c}'s values for `{a}`: use one the format lists"),
+            None => detail.to_string(),
+        },
+        "required-field" if detail.ends_with(" needs a list") => {
+            let c = detail.trim_end_matches(" needs a list");
+            format!("{c} holds a Markdown list between its tags, one `- item` a line, and nothing else")
+        }
+        "required-field" if detail.ends_with(" needs a Markdown table") => format!("{} holds a Markdown table between its tags", detail.trim_end_matches(" needs a Markdown table")),
+        "required-field" if detail.ends_with(" needs images") => {
+            format!("{} holds pictures, one a line, each written ![what it shows](find) so the right photo is found for it", detail.trim_end_matches(" needs images"))
+        }
+        "required-field" if detail.ends_with(" empty") => match split(detail.trim_end_matches(" empty")) {
+            Some((c, a)) => format!("{c}'s `{a}` is empty: give it a value"),
             None => detail.to_string(),
         },
         "required-field" if !detail.contains(' ') => match split(detail) {
             Some((c, a)) => format!("{c} needs `{a}`"),
             None => detail.to_string(),
         },
-        "hallucinated-component" => format!("there is no component named {detail}"),
+        "placement" => match detail.split_once(" inside ").or_else(|| detail.split_once(" outside ")) {
+            Some((child, parent)) if detail.contains(" outside ") => format!("{child} belongs inside a {parent}"),
+            Some(("text directly", parent)) => format!("{parent} can't hold plain text: put the text in a component {parent} allows, or after {parent} closes"),
+            Some(("components", parent)) => format!("{parent} holds text only: move the components out of it"),
+            Some((child, parent)) => format!("{child} can't go inside {parent}: move it after {parent} closes"),
+            None => detail.to_string(),
+        },
+        "malformed-syntax" if detail.starts_with("stray ") => format!("this {} closes nothing: delete it", detail.trim_start_matches("stray ").split(" (").next().unwrap_or("")),
+        "malformed-syntax" if detail.contains(" never closed") => {
+            let tag = detail.split(" never closed").next().unwrap_or("");
+            let close = tag.replacen('<', "</", 1);
+            format!("{tag} opened here is never closed: add {close} on its own line right after its content ends, which may be the end of the answer; keep every line of its content")
+        }
+        "malformed-syntax" if detail.contains(" closed by ") => {
+            let (tag, by) = detail.split_once(" closed by ").unwrap_or(("", ""));
+            format!("{} closes {tag} too early: close {tag} first, where it ends", by.split(" (").next().unwrap_or(""))
+        }
+        "hallucinated-component" => format!("there is no component named {detail}: use one the format lists, or plain Markdown"),
         _ => detail.to_string(),
     }
 }
 
-/// What the model is asked, after our system prompt.
-pub fn ask(text: &str, errors: &[(usize, &'static str, String)]) -> String {
+/// Lines that start a known component's tag the core couldn't read (an
+/// attribute without its `=`, say): shown as text, they break the nesting
+/// around them, and only the knock-on errors are flagged, never the line.
+fn unread_tags(lines: &[&str], core: &Parser) -> Vec<Problem> {
+    let mut fenced = false;
+    let mut out = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        let t = l.trim_start();
+        if t.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        let Some(rest) = t.strip_prefix('<').filter(|r| !fenced && r.starts_with(|c: char| c.is_ascii_uppercase())) else { continue };
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        let known = core.cat.component(&name).is_some() || core.cat.alias(&name).is_some();
+        if known && !core.nodes.iter().any(|n| n.component && n.line == i + 1 && n.written == name) {
+            out.push(Problem { line: i + 1, component: None, advice: format!("this <{name} ...> can't be read as a tag, so it shows as text: write every attribute as name=\"value\" and end the tag with >") });
+        }
+    }
+    out
+}
+
+/// The problems in an answer, each with its component's lines when one
+/// starts on the line the core flagged.
+pub fn problems(text: &str, core: &Parser) -> Vec<Problem> {
+    let lines: Vec<&str> = text.lines().collect();
+    let unread = unread_tags(&lines, core);
+    errors(core)
+        .into_iter()
+        .map(|(line, cls, detail)| {
+            // A component never closed runs to the end of the answer.
+            let open = cls == "malformed-syntax" && detail.contains(" never closed");
+            let component = core
+                .nodes
+                .iter()
+                .find(|n| n.component && n.line == line && !n.written.starts_with('#'))
+                .map(|n| (n.written.clone(), if open { lines.len() } else { closing(&lines, line, &n.written) }));
+            Problem { line, component, advice: advice(cls, &detail) }
+        })
+        .chain(unread)
+        .collect()
+}
+
+/// Where fixes may go: each flagged component's lines, the lines around each
+/// flagged line, and the stretch between broken nesting's two ends; one past
+/// the end counts as in, for what is added there.
+pub fn regions(problems: &[Problem], core: &Parser) -> Vec<(usize, usize)> {
+    let mut r: Vec<(usize, usize)> = problems.iter().map(|p| (p.line.saturating_sub(NEAR).max(1), p.component.as_ref().map_or(p.line, |c| c.1.max(p.line)) + NEAR.max(1))).collect();
+    let nesting: Vec<usize> = errors(core).iter().filter(|e| e.1 == "malformed-syntax").map(|e| e.0).collect();
+    if let (Some(a), Some(b)) = (nesting.iter().min(), nesting.iter().max()) {
+        r.push((a.saturating_sub(NEAR).max(1), b + NEAR));
+    }
+    r
+}
+
+/// What the model is asked, after our system prompt. `before` is the last
+/// round's reply that wasn't used, and why.
+pub fn ask(text: &str, problems: &[Problem], before: Option<(&str, &str)>) -> String {
     let mut s = String::from("The answer below breaks some of the format's rules. Fix only what is listed, keeping everything else as it is.\n\nProblems:\n");
-    for (line, cls, detail) in errors {
-        s.push_str(&format!("- line {line}: {}\n", explain(cls, detail)));
+    for p in problems {
+        match &p.component {
+            Some((name, end)) if *end > p.line => s.push_str(&format!("- line {} (the {name}, lines {} to {end}): {}\n", p.line, p.line, p.advice)),
+            Some((name, _)) => s.push_str(&format!("- line {} (the {name}): {}\n", p.line, p.advice)),
+            None => s.push_str(&format!("- line {}: {}\n", p.line, p.advice)),
+        }
     }
     s.push_str("\nThe answer, its lines numbered:\n");
     let lines: Vec<&str> = text.lines().collect();
@@ -116,15 +264,18 @@ pub fn ask(text: &str, errors: &[(usize, &'static str, String)]) -> String {
         s.push_str(&format!("{}| {l}\n", i + 1));
     }
     s.push_str(&format!(
-        "\nReply with only the fixed lines, each group headed by the line numbers it replaces, without the numbers in front of the lines:\n@@ 4\nthe new line 4\n@@ 7-8\nthe new lines 7 and 8\nTo add lines after the last, head them @@ {}. Write nothing else.\n",
+        "\nReply with only the fixed lines, each group headed by the line numbers it replaces, without the numbers in front of the lines. A group replaces every line in its range, so when a component's lines change, head the group with all of them. An empty group deletes its lines.\n@@ 4\nthe new line 4\n@@ 7-9\nthe new lines 7 to 9\nTo add lines after the last, head them @@ {}. Write nothing else.\n",
         lines.len() + 1
     ));
+    if let Some((reply, why)) = before {
+        s.push_str(&format!("\nYour last reply was not used ({why}). It was:\n{reply}\n"));
+    }
     s
 }
 
 /// The model's fixes, as (first line, last line, new lines); None when the
-/// reply isn't in that form or a fix strays from the flagged lines.
-pub fn read(reply: &str, total: usize, flagged: &[usize]) -> Option<Vec<(usize, usize, Vec<String>)>> {
+/// reply isn't in that form or a fix strays outside `regions`.
+pub fn read(reply: &str, total: usize, regions: &[(usize, usize)]) -> Option<Vec<(usize, usize, Vec<String>)>> {
     let mut fixes: Vec<(usize, usize, Vec<String>)> = Vec::new();
     for line in reply.lines() {
         let t = line.trim_end();
@@ -140,15 +291,17 @@ pub fn read(reply: &str, total: usize, flagged: &[usize]) -> Option<Vec<(usize, 
                     (n, n)
                 }
             };
-            // A range in the answer, or one line past its end (an addition there).
-            let at_end = a == total + 1 && b == a;
-            if a == 0 || b < a || (b > total && !at_end) {
+            // A range in the answer, or reaching one line past its end (what
+            // follows the last line is added there).
+            if a == 0 || b < a || b > total + 1 || a > total + 1 {
                 return None;
             }
-            if !at_end && (b - a + 1 > LONGEST || !flagged.iter().any(|&f| a <= f + NEAR && b + NEAR >= f)) {
+            // Only adding after the last line (a closing tag that was missing) needs no region.
+            let adding = a == total + 1;
+            if b - a + 1 > LONGEST || (!adding && !regions.iter().any(|&(lo, hi)| a >= lo && b <= hi)) {
                 return None;
             }
-            fixes.push((a, b, Vec::new()));
+            fixes.push((a, b.min(total.max(a)), Vec::new()));
         } else if let Some(f) = fixes.last_mut() {
             f.2.push(line.to_string());
         } else if !t.is_empty() {
@@ -158,6 +311,15 @@ pub fn read(reply: &str, total: usize, flagged: &[usize]) -> Option<Vec<(usize, 
     fixes.sort_by_key(|f| f.0);
     if fixes.is_empty() || fixes.windows(2).any(|w| w[1].0 <= w[0].1) {
         return None;
+    }
+    // A group's trailing blank lines are the space before the next header, not part of the fix.
+    for f in &mut fixes {
+        while f.2.len() > 1 && f.2.last().is_some_and(|l| l.trim().is_empty()) {
+            f.2.pop();
+        }
+        if f.2.len() == 1 && f.2[0].trim().is_empty() {
+            f.2.clear();
+        }
     }
     Some(fixes)
 }
@@ -186,20 +348,23 @@ pub fn apply(text: &str, fixes: &[(usize, usize, Vec<String>)]) -> String {
     s
 }
 
+/// One round's reply, or why there is none.
+struct Reply {
+    text: String,
+    usage: Option<Usage>,
+    provider: Option<String>,
+}
+
 impl Repairer {
-    /// Asks the model to fix what the core flagged; None when nothing was flagged.
-    pub async fn run(&self, text: &str, core: &Parser) -> Option<Report> {
-        let errors = errors(core);
-        if errors.is_empty() || !core.had_text {
-            return None;
-        }
-        let t0 = Instant::now();
-        let mut report = Report { fixed: None, errors: errors.len(), ms: 0, usage: None, provider: None, reply: None, why: "" };
-        let done = |mut r: Report, why: &'static str| {
-            r.why = why;
-            r.ms = t0.elapsed().as_millis();
-            Some(r)
-        };
+    fn read_again(&self, text: &str) -> Parser {
+        let mut p = Parser::shared(self.kit.cat.clone());
+        p.push(text);
+        p.finish(false);
+        p
+    }
+
+    /// Asks the model once, by `until`.
+    async fn ask_model(&self, question: String, until: Instant) -> Result<Reply, &'static str> {
         // The app's routing and reasoning settings; the rest is ours: a short, steady reply.
         let mut params = serde_json::Map::new();
         for k in ["models", "provider", "reasoning"] {
@@ -219,7 +384,7 @@ impl Repairer {
         }
         let call = Call {
             model: self.call.model.clone(),
-            messages: vec![json!({ "role": "system", "content": self.kit.prompt }), json!({ "role": "user", "content": ask(text, &errors) })],
+            messages: vec![json!({ "role": "system", "content": self.kit.prompt }), json!({ "role": "user", "content": question })],
             params,
             blank_retry: false,
         };
@@ -232,68 +397,183 @@ impl Repairer {
             Ok::<_, &'static str>(pipeline::collect(&run, &mut scratch, source, None).await)
         };
         // Boxed: a whole answer's run may call this, and this calls a run.
-        let whole = match tokio::time::timeout(self.api.repair_limit, Box::pin(work)).await {
+        let whole = match tokio::time::timeout_at(until, Box::pin(work)).await {
             Ok(Ok(w)) => w,
-            Ok(Err(why)) => return done(report, why),
-            Err(_) => return done(report, "the model took too long"),
+            Ok(Err(why)) => return Err(why),
+            Err(_) => return Err("the model took too long"),
         };
-        report.usage = whole.end.usage.clone();
-        report.provider = whole.upstream.as_ref().and_then(|u| u.provider.clone());
-        report.reply = Some(whole.text.clone());
         if whole.failed.is_some() {
-            return done(report, "the model failed");
+            return Err("the model failed");
         }
         // Its last fix may be cut through a line: none of it is used.
         if whole.end.truncated {
-            return done(report, "the model ran out of room before the fix was written");
+            return Err("the model ran out of room before the fix was written");
         }
-        let flagged: Vec<usize> = errors.iter().map(|e| e.0).collect();
-        let total = text.lines().count();
-        let Some(fixes) = read(&whole.text, total, &flagged) else { return done(report, "the reply wasn't a set of fixed lines near the problems") };
-        let new = apply(text, &fixes);
-        let mut after = Parser::shared(self.kit.cat.clone());
-        after.push(&new);
-        after.finish(false);
-        if crate::repair::errors(&after).len() >= report.errors || !after.had_text {
-            return done(report, "the fix wasn't better");
+        Ok(Reply { text: whole.text, usage: whole.end.usage, provider: whole.upstream.and_then(|u| u.provider) })
+    }
+
+    /// Asks the model to fix what the core flagged, in rounds; None when
+    /// nothing was flagged.
+    pub async fn run(&self, text: &str, core: &Parser) -> Option<Report> {
+        let first = errors(core).len();
+        if first == 0 || !core.had_text {
+            return None;
         }
-        let ops = after.take_ops();
-        report.fixed = Some(Fixed { text: new, core: after, ops, lines: fixes.iter().map(|f| (f.0, f.1)).collect() });
-        done(report, "")
+        let t0 = Instant::now();
+        let until = t0 + self.api.repair_limit;
+        let mut report = Report { fixed: None, errors: first, ms: 0, rounds: 0, usage: None, provider: None, reply: None, why: "" };
+        // The best version so far, and the last reply that wasn't used.
+        let (mut best_text, mut best_errors) = (text.to_string(), first);
+        let mut before: Option<(String, &'static str)> = None;
+        while report.rounds < ROUNDS && best_errors > 0 {
+            report.rounds += 1;
+            let now_core = self.read_again(&best_text);
+            let problems = problems(&best_text, &now_core);
+            let question = ask(&best_text, &problems, before.as_ref().map(|(r, w)| (r.as_str(), *w)));
+            let reply = match self.ask_model(question, until).await {
+                Ok(r) => r,
+                Err(why) => {
+                    report.why = why;
+                    break;
+                }
+            };
+            if let Some(u) = &reply.usage {
+                let sum = report.usage.get_or_insert(Usage { prompt: 0, completion: 0, cost: Some(0.0), raw: None });
+                sum.prompt += u.prompt;
+                sum.completion += u.completion;
+                sum.cost = match (sum.cost, u.cost) {
+                    (Some(a), Some(b)) => Some(a + b),
+                    _ => None,
+                };
+            }
+            report.provider = reply.provider.or(report.provider.take());
+            report.reply = Some(reply.text.clone());
+            let total = best_text.lines().count();
+            let Some(fixes) = read(&reply.text, total, &regions(&problems, &now_core)) else {
+                report.why = "the reply wasn't a set of fixed lines near the problems";
+                before = Some((reply.text, report.why));
+                continue;
+            };
+            let new = apply(&best_text, &fixes);
+            let after = self.read_again(&new);
+            let left = errors(&after).len();
+            if left >= best_errors || !after.had_text {
+                report.why = "the fix wasn't better";
+                before = Some((reply.text, report.why));
+                continue;
+            }
+            let lines = match &report.fixed {
+                Some(f) => f.lines.clone(),
+                None => fixes.iter().map(|f| (f.0, f.1)).collect(),
+            };
+            let mut after = after;
+            let ops = after.take_ops();
+            report.fixed = Some(Fixed { text: new.clone(), core: after, ops, lines });
+            (best_text, best_errors) = (new, left);
+            report.why = "errors were left after the last round";
+            before = None;
+        }
+        report.ms = t0.elapsed().as_millis();
+        Some(report)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use morphscreen_core::Catalog;
 
     const ANSWER: &str = "<Card title=\"Invoice\">\n<Stat label=\"Due\" value=\"$4,750\" />\n<Button style=\"wide\">Pay</Button>\n</Card>\n";
 
+    fn core(text: &str) -> Parser {
+        let mut p = Parser::new(Catalog::core());
+        p.push(text);
+        p.finish(false);
+        p
+    }
+
     #[test]
-    fn the_problems_are_said_in_plain_words_with_numbered_lines() {
-        let a = ask(ANSWER, &[(3, "signature-mismatch", "Button.style".into()), (2, "enum-mismatch", "Badge.tone=current".into())]);
-        assert!(a.contains("- line 3: Button has no attribute `style`"), "{a}");
-        assert!(a.contains("- line 2: `current` is not one of Badge's values for `tone`"), "{a}");
-        assert!(a.contains("3| <Button style=\"wide\">Pay</Button>\n"), "{a}");
-        assert!(a.contains("head them @@ 5."), "{a}");
+    fn each_problem_names_its_component_and_what_to_do() {
+        let text = "Intro.\n\n<Chart type=\"table\" x=\"Name\" y=\"Role\">\n| Name | Role |\n|---|---|\n| Ana | Lead |\n</Chart>\n\n<Button style=\"wide\">Go</Button>\n";
+        let c = core(text);
+        let a = ask(text, &problems(text, &c), None);
+        assert!(a.contains("- line 3 (the Chart, lines 3 to 7): a Chart draws numbers and has no `table` type: for a table of words, keep the Markdown table and delete the <Chart ...> and </Chart> lines"), "{a}");
+        assert!(a.contains("- line 9 (the Button): Button has no attribute `style`: remove it"), "{a}");
+        assert!(a.contains("9| <Button style=\"wide\">Go</Button>\n"), "{a}");
+        assert!(a.contains("head them @@ 10."), "{a}");
+        let again = ask(text, &problems(text, &c), Some(("@@ 9\nsame", "the fix wasn't better")));
+        assert!(again.ends_with("Your last reply was not used (the fix wasn't better). It was:\n@@ 9\nsame\n"), "{again}");
+    }
+
+    #[test]
+    fn the_advice_covers_each_kind_of_problem() {
+        assert_eq!(advice("malformed-syntax", "stray </Chart> (line 67)"), "this </Chart> closes nothing: delete it");
+        assert_eq!(advice("signature-mismatch", "Progress.value not a number"), "Progress's `value` must be a plain number in quotes, like value=\"75\"");
+        assert!(advice("required-field", "Gallery needs images").contains("![what it shows](find)"));
+        assert!(advice("required-field", "FollowUps needs a list").contains("one `- item` a line"));
+        assert_eq!(advice("placement", "Callout inside Steps"), "Callout can't go inside Steps: move it after Steps closes");
+        assert_eq!(advice("placement", "Step outside Steps"), "Step belongs inside a Steps");
     }
 
     #[test]
     fn fixed_lines_go_in_their_place() {
-        let fixes = read("```\n@@ 3\n<Button>Pay</Button>\n```", 4, &[3]).unwrap();
+        let c = core(ANSWER);
+        let r = regions(&problems(ANSWER, &c), &c);
+        let fixes = read("```\n@@ 3\n<Button>Pay</Button>\n```", 4, &r).unwrap();
         assert_eq!(apply(ANSWER, &fixes), ANSWER.replace(" style=\"wide\"", ""));
-        let more = read("@@ 2-3\n<Stat label=\"Due\" value=\"$4,750\" />\n\n<Button>Pay</Button>\n@@ 5\n<Callout>Paid</Callout>", 4, &[3]).unwrap();
+        let more = read("@@ 2-3\n<Stat label=\"Due\" value=\"$4,750\" />\n\n<Button>Pay</Button>\n@@ 5\n<Callout>Paid</Callout>", 4, &r).unwrap();
         assert_eq!(apply(ANSWER, &more), "<Card title=\"Invoice\">\n<Stat label=\"Due\" value=\"$4,750\" />\n\n<Button>Pay</Button>\n</Card>\n<Callout>Paid</Callout>\n");
+        let delete = read("@@ 3\n\n@@ 4\n</Card>", 4, &r).unwrap();
+        assert_eq!(apply(ANSWER, &delete), "<Card title=\"Invoice\">\n<Stat label=\"Due\" value=\"$4,750\" />\n</Card>\n", "an empty group deletes its line");
     }
 
     #[test]
     fn a_reply_that_strays_or_rewrites_everything_is_turned_down() {
-        assert!(read("Here is the fix: <Button>Pay</Button>", 4, &[3]).is_none(), "prose");
-        assert!(read("@@ 3\nx\n@@ 3\ny", 4, &[3]).is_none(), "overlapping");
-        assert!(read("@@ 9\nx", 4, &[3]).is_none(), "past the end");
-        assert!(read("@@ 1-8\nx", 40, &[3]).is_some(), "a range around the flagged line");
-        assert!(read("@@ 74-81\nx", 200, &[74]).is_some(), "a chart and its table, from the flagged opening line");
-        assert!(read("@@ 1-40\nx", 40, &[3]).is_none(), "the whole answer rewritten");
-        assert!(read("@@ 20\nx", 40, &[3]).is_none(), "far from anything flagged");
+        let r = [(1, 8)];
+        assert!(read("Here is the fix: <Button>Pay</Button>", 4, &r).is_none(), "prose");
+        assert!(read("@@ 3\nx\n@@ 3\ny", 4, &r).is_none(), "overlapping");
+        assert!(read("@@ 9\nx", 4, &r).is_none(), "past the end");
+        assert!(read("@@ 1-8\nx", 40, &r).is_some(), "a range in the region");
+        assert!(read("@@ 74-81\nx", 200, &[(69, 92)]).is_some(), "a chart and its table, from the flagged opening line");
+        assert!(read("@@ 1-40\nx", 40, &r).is_none(), "the whole answer rewritten");
+        assert!(read("@@ 20\nx", 40, &r).is_none(), "far from anything flagged");
+    }
+
+    #[test]
+    fn a_component_never_closed_may_be_fixed_down_to_the_end() {
+        // A Card opened on line 1 and never closed: its closing tag goes after
+        // its content, which here runs to the end of the answer.
+        let text = "<Card title=\"News\">\nWeekly updates.\n<Form name=\"n\">\n<Input label=\"Email\" name=\"email\" />\n<Button>Join</Button>\n</Form>\n";
+        let c = core(text);
+        let p = problems(text, &c);
+        assert_eq!(p[0].component, Some(("Card".to_string(), 6)), "runs to the last line");
+        assert!(p[0].advice.contains("add </Card> on its own line right after its content ends"), "{}", p[0].advice);
+        let r = regions(&p, &c);
+        let fixes = read("@@ 6-7\n</Form>\n</Card>", 6, &r).expect("replacing the last line and adding one after it");
+        let fixed = apply(text, &fixes);
+        assert!(errors(&core(&fixed)).is_empty(), "{fixed}");
+        assert!(read("@@ 7\n</Card>", 6, &[]).is_some(), "adding after the last line needs no region");
+    }
+
+    #[test]
+    fn a_tag_the_core_could_not_read_is_named_too() {
+        // `subtitle "..."` without its `=`: the Card shows as text, and only the
+        // closing tags after it are flagged.
+        let text = "<Columns>\n<Card title=\"Ambient\" subtitle \"Eno\">\nCalm.\n</Card>\n</Columns>\n";
+        let c = core(text);
+        let p = problems(text, &c);
+        assert!(p.iter().any(|p| p.line == 2 && p.advice.contains("can't be read as a tag")), "{:?}", p.iter().map(|p| (p.line, &p.advice)).collect::<Vec<_>>());
+        let fixed = apply(text, &read("@@ 2\n<Card title=\"Ambient\" subtitle=\"Eno\">", 5, &regions(&p, &c)).unwrap());
+        assert!(errors(&core(&fixed)).is_empty(), "{fixed}");
+    }
+
+    #[test]
+    fn a_flagged_container_lets_a_fix_reach_its_whole_body() {
+        // Flagged at the Steps line; the Callout to move is further down, inside it.
+        let text = "<Steps>\n<Step title=\"One\">a</Step>\n<Step title=\"Two\">b</Step>\n<Step title=\"Three\">c</Step>\n<Step title=\"Four\">d</Step>\n<Step title=\"Five\">e</Step>\n<Step title=\"Six\">f</Step>\n<Callout>Note</Callout>\n</Steps>\n";
+        let c = core(text);
+        let p = problems(text, &c);
+        assert!(p.iter().any(|p| p.component.as_ref().is_some_and(|(n, end)| n == "Steps" && *end == 9)), "{:?}", p.iter().map(|p| (p.line, &p.component)).collect::<Vec<_>>());
+        assert!(read("@@ 8-9\n</Steps>\n<Callout>Note</Callout>", 9, &regions(&p, &c)).is_some());
     }
 }
