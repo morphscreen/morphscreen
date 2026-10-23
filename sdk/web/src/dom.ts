@@ -669,8 +669,8 @@ export class Renderer {
   /** A chart still streaming, drawn again when it has more complete rows, its shapes morphing on. */
   private growing(chart: Entry) {
     if (chart.closed || !chart.own) return;
-    // A chart in Columns is drawn at its cell's width, known when they close.
-    for (let a = chart.parent; a; a = a.parent) if (a.type === "Columns" && !a.closed) return;
+    // In a row of Columns still streaming, the core draws it at the two-across
+    // width the row has until it closes; its final width comes when they close.
     const html = this.session.nodeHtml(chart.id);
     const rows = Number(html.match(/data-n="(\d+)"/)?.[1] ?? 0);
     if (!html || rows <= (chart.rows ?? 0)) return;

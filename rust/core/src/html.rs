@@ -258,7 +258,14 @@ pub fn render_node_without(p: &Parser, id: &str, hidden: &[usize]) -> Option<Str
             "Form" => r.form += 1,
             "Columns" => {
                 let kids = n.children.clone();
-                let (per_row, rich) = r.layout(&kids);
+                let (mut per_row, rich) = r.layout(&kids);
+                // Still streaming, a row whose first cell is a chart or other rich
+                // component is drawn two across, as the SDKs lay it out until it
+                // closes (most such rows end with two), so a chart in it can grow
+                // as its rows arrive instead of waiting for the whole row.
+                if !n.closed && per_row == 1 && rich && kids.iter().all(|&c| r.max_table_cols(c) < 4) {
+                    per_row = 2;
+                }
                 if per_row > 1 {
                     r.chart_width = cell_width(r.chart_width, per_row, rich);
                 }

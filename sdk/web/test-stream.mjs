@@ -32,7 +32,12 @@ const ids = [
   "interactive-whatif-result", "interactive-quiz-question", "data-sparkline", "commerce-plan", "core-columns",
   "commerce-product", "core-stat", "commerce-compare", "interactive-flashcards", "device-map", "data-gauge",
   "core-gallery", "scheduling-agenda", "data-heatmap", "media-carousel", "core-markdown",
+  "charts-in-columns",
 ];
+// A dashboard's charts side by side (#243): each waited behind its placeholder
+// until the whole row closed, about 1.3 s, a placeholder on screen most of the time.
+const chart = (t) => `<Chart type="bar" title="${t}" y="$">\n| Month | Sales |\n|---|---|\n${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m, i) => `| ${m} | ${1000 + 137 * i} |\n`).join("")}</Chart>\n`;
+const extra = [{ id: "charts-in-columns", md: `# Sales this year\n\n<Columns>\n${chart("Revenue by month")}${chart("Orders by month")}</Columns>\n` }];
 // A model's pace: 12 characters every 30 ms. A photo written into the answer as data: arrives whole.
 const per = 12, tick = 30;
 // The longest the page may show a placeholder without anything new on it.
@@ -40,7 +45,7 @@ const stuckMax = 400;
 const failures = [];
 
 for (const id of ids) {
-  const sample = samples.find((s) => s.id === id);
+  const sample = samples.find((s) => s.id === id) ?? extra.find((s) => s.id === id);
   if (!sample) {
     failures.push(`${id}: no such sample in test/fixtures/components.json`);
     continue;
