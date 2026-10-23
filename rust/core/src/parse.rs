@@ -717,6 +717,22 @@ impl Parser {
                             Err(why) => self.diag(Diag::error(self.nodes[n].line, "signature-mismatch", alloc::format!("Result.value: {why}"))),
                         }
                     }
+                    "Slider" => {
+                        // Off its step, a value snaps the first time the reader moves
+                        // anything while its label and the Results keep the old one:
+                        // put on its step here, once, for every renderer.
+                        let (value, step) = crate::interactive::on_step(&self.nodes[n]);
+                        if let Some(s) = step {
+                            self.nodes[n].attrs.push((String::from("step"), Some(s)));
+                        }
+                        if let Some(v) = value {
+                            let was = String::from(self.nodes[n].attr("value").unwrap_or(""));
+                            if let Some(a) = self.nodes[n].attrs.iter_mut().find(|(k, _)| k == "value") {
+                                a.1 = Some(v.clone());
+                            }
+                            self.diag(Diag::note(self.nodes[n].line, alloc::format!("Slider.value {was} put on its step: {v}"), "signature-mismatch", alloc::format!("Slider.value {was} off its step")));
+                        }
+                    }
                     "QR" => {
                         let value = self.nodes[n].attr("value").unwrap_or("").to_string();
                         match crate::qr::encode(&value) {

@@ -172,3 +172,19 @@ fn a_what_ifs_sliders_and_results_work_wherever_they_sit_inside_it() {
     p.finish(false);
     assert_eq!(p.verdict(false, 0, false).errs.iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["placement"]);
 }
+
+#[test]
+fn a_slider_value_off_its_step_is_put_on_it_once_for_everyone() {
+    // From a real answer: 1.2 isn't on 0.5 + k * 0.25, so the browser made it
+    // 1.25 on the next move while the label and the tax still read 1.2.
+    let mut p = Parser::new(Catalog::build(&["interactive"], &[]).unwrap());
+    p.push("<WhatIf>\n<Slider label=\"Property tax (annual %)\" min=\"0.5\" max=\"3\" step=\"0.25\" value=\"1.2\" name=\"tax\" />\n<Slider label=\"Share\" min=\"0\" max=\"1\" value=\"0.35\" name=\"share\" />\n<Result label=\"Tax a month\" value=\"400000 * tax / 100 / 12\" unit=\"$\" decimals=\"0\" />\n<Result label=\"Share\" value=\"share * 100\" unit=\"%\" />\n</WhatIf>\n");
+    p.finish(false);
+    let h = render(&p);
+    assert!(h.contains("step=\"0.25\" value=\"1.25\"") && h.contains("<output>1.25</output>"), "{h}");
+    assert!(h.contains("<output>$417</output>"), "the Result reads the value the slider shows: {h}");
+    // No step and a value with decimals: a step that keeps it (a browser's 1 would make it 0).
+    assert!(h.contains("step=\"0.01\" value=\"0.35\"") && h.contains("<output>35%</output>"), "{h}");
+    let v = p.verdict(false, 0, false);
+    assert!(v.errs.is_empty() && v.notes.iter().any(|n| n == "Slider.value 1.2 put on its step: 1.25"), "{:?} {:?}", v.errs, v.notes);
+}

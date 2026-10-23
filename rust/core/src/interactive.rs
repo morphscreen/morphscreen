@@ -98,6 +98,32 @@ pub fn sliders_in(nodes: &[Node], kids: &[usize]) -> Vec<usize> {
     out
 }
 
+/// A slider's value put on its step from min, as a browser puts it the
+/// first time the reader moves anything: the new value when it was off it,
+/// and a step when it had none and its numbers have decimals (a browser's
+/// own is 1, which would round 0.35 to 0).
+pub fn on_step(n: &Node) -> (Option<String>, Option<String>) {
+    let num = |k: &str| n.attr(k).and_then(|v| v.trim().replace(',', "").parse::<f64>().ok()).filter(|v| v.is_finite());
+    let places = |k: &str| n.attr(k).and_then(|v| v.trim().split_once('.').map(|(_, f)| f.trim_end_matches('0').len())).unwrap_or(0);
+    let d = ["min", "max", "value", "step"].iter().map(|k| places(k)).max().unwrap_or(0);
+    let (lo, hi) = (num("min").unwrap_or(0.0), num("max").unwrap_or(100.0));
+    let (step, added) = match num("step").filter(|s| *s > 0.0) {
+        Some(s) => (s, None),
+        None if d > 0 => {
+            let s = libm::pow(10.0, -(d as f64));
+            (s, Some(crate::jsnum::fixed_num(s, d)))
+        }
+        None => (1.0, None),
+    };
+    let Some(v) = num("value") else { return (None, added) };
+    if hi < lo {
+        return (None, added);
+    }
+    let top = lo + libm::floor((hi - lo) / step + 1e-9) * step;
+    let on = (lo + crate::jsnum::round((v - lo) / step) * step).clamp(lo, top);
+    ((libm::fabs(on - v) > 1e-9 * libm::fmax(step, 1.0)).then(|| crate::jsnum::fixed_num(on, d)), added)
+}
+
 /// A slider's starting value: its value, or its min.
 pub fn slider_value(n: &Node) -> Option<f64> {
     n.attr("value").or_else(|| n.attr("min")).and_then(|v| v.trim().replace(',', "").parse().ok())

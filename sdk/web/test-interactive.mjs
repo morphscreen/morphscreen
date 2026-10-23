@@ -34,7 +34,7 @@ await page.evaluate(() => (window.actions = []));
 // A plain Card after the pack, to check the pack's styles stay inside it.
 const plain = '\n\n<Card title="Plain card">\nA paragraph in an ordinary Card.\n</Card>\n';
 // A What-if laid out in Columns, as a real answer had it (#239).
-const columns = '\n<WhatIf title="Mortgage">\n<Columns>\n<Slider label="Rate (%)" name="rate" min="3" max="9" step="0.25" value="6.5" />\n<Slider label="Price" name="price" min="100000" max="900000" step="1000" value="320000" />\n</Columns>\n<Columns>\n<Result label="A month" value="round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))" unit="$" decimals="0" />\n<Result label="A year" value="12*round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))" unit="$" decimals="0" />\n</Columns>\n</WhatIf>\n';
+const columns = '\n<WhatIf title="Mortgage">\n<Columns>\n<Slider label="Rate (%)" name="rate" min="3" max="9" step="0.25" value="6.5" />\n<Slider label="Price" name="price" min="100000" max="900000" step="1000" value="320000" />\n<Slider label="Property tax (annual %)" name="tax" min="0.5" max="3" step="0.25" value="1.2" />\n</Columns>\n<Columns>\n<Result label="A month" value="round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))" unit="$" decimals="0" />\n<Result label="A year" value="12*round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))" unit="$" decimals="0" />\n<Result label="Tax a month" value="400000*tax/100/12" unit="$" decimals="0" />\n</Columns>\n</WhatIf>\n';
 await page.evaluate((t) => window.run(t, { chunk: 48, packs: ["interactive"] }), readFileSync(join(repo, "test/fixtures/interactive.md"), "utf8") + plain + columns);
 const actions = () => page.evaluate(() => window.actions);
 
@@ -80,13 +80,16 @@ want((await results(0)) === "$90.00,$10.00", `results ${await results(0)}`);
 const shown = await page.evaluate(() => document.querySelectorAll(".whatif")[0].querySelectorAll(".range output")[1]?.textContent);
 want(shown === "5", `slider shows ${shown}`);
 // Results and sliders in Columns: worked out at the start, and as the rate moves to 7%.
-want((await results(1)) === "$2,023,$24,276", `results in Columns ${await results(1)}`);
+want((await results(1)) === "$2,023,$24,276,$417", `results in Columns ${await results(1)}`);
 await page.evaluate(() => {
   const s = document.querySelectorAll(".whatif")[1].querySelector("input[type=range]");
   s.value = "7";
   s.dispatchEvent(new Event("input", { bubbles: true }));
 });
-want((await results(1)) === "$2,129,$25,548", `results in Columns at 7% ${await results(1)}`);
+want((await results(1)) === "$2,129,$25,548,$417", `results in Columns at 7% ${await results(1)}`);
+// A value off its step (1.2 on 0.5 + k * 0.25) starts on it, so moving another slider changes nothing else (#240).
+const tax = await page.evaluate(() => { const w = document.querySelectorAll(".whatif")[1]; return `${w.querySelectorAll("input[type=range]")[2].value} ${w.querySelectorAll(".range output")[2].textContent}`; });
+want(tax === "1.25 1.25", `tax slider and its label ${tax}`);
 
 // Flashcards center their backs; an ordinary Card's paragraphs stay as they are.
 const para = await page.evaluate(() => {
