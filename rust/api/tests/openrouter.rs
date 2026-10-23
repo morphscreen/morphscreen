@@ -363,6 +363,8 @@ async fn the_key_never_reaches_the_log() {
     let child = tokio::process::Command::new(env!("CARGO_BIN_EXE_msapi"))
         .args(["serve", "--addr", &format!("127.0.0.1:{port}"), "--no-media"])
         .env("MORPHSCREEN_OPENROUTER_URL", &base)
+        // Open, without accounts, whatever database the test run has.
+        .env_remove("MORPHSCREEN_DATABASE_URL")
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
         .spawn()
