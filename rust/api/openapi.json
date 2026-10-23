@@ -6,246 +6,820 @@
     "summary": "A model's answer as UI: validated, repaired and streamed, in our format.",
     "description": "MorphScreen turns a model's answer into UI written in one format, checked by the core as it streams and repaired when it breaks a rule. Models run through OpenRouter on your own key, sent with each request as `Authorization: Bearer sk-or-...` and never kept. Our own key goes in `X-MorphScreen-Key`.\n\nThree ways in: `/v1/chat/completions` speaks OpenAI's and OpenRouter's chat format, so an app already on either switches by its base URL and one header; `/v1/ui` is an AG-UI run, what the MorphScreen SDKs read; `/v1/render` draws an answer you already have, with no model.\n\nThe options ride in one shape everywhere (`morphscreen` in a chat completion, `forwardedProps` in an AG-UI run, the body of a render): `packs`, `components`, `image_hosts`, `output`, `repair`.\n\nErrors come as `{\"error\": {\"code\": <HTTP status>, \"message\", \"type\": <our reason>, \"metadata\": {\"error_type\", \"reason\"}}}`, a shape both OpenAI's and OpenRouter's SDKs read; inside a stream, a failure is an `error` on a chunk, or an AG-UI `RUN_ERROR`."
   },
-  "servers": [{ "url": "https://api.morphscreen.com" }],
+  "servers": [
+    {
+      "url": "https://api.morphscreen.com"
+    }
+  ],
   "components": {
     "securitySchemes": {
-      "openRouterKey": { "type": "http", "scheme": "bearer", "description": "Your OpenRouter key (`sk-or-...`): the model runs on it. Passed to OpenRouter and nowhere else; never stored or logged." },
-      "morphscreenKey": { "type": "apiKey", "in": "header", "name": "X-MorphScreen-Key", "description": "Your MorphScreen key, which counts the call against your plan (accounts arrive with roadmap G5)." }
+      "openRouterKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Your OpenRouter key (`sk-or-...`): the model runs on it. Passed to OpenRouter and nowhere else; never stored or logged."
+      },
+      "morphscreenKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-MorphScreen-Key",
+        "description": "Your MorphScreen key (ms_live_...): the call counts against your plan. Shown once when made; only its hash is kept."
+      }
     },
     "schemas": {
       "Options": {
         "type": "object",
         "description": "How the answer is checked and what comes back.",
         "properties": {
-          "packs": { "type": "array", "maxItems": 16, "items": { "type": "string" }, "description": "The core's packs to add: data, commerce, scheduling, media, docs, inputs, device, interactive." },
-          "components": { "type": "array", "maxItems": 16, "items": { "type": "object" }, "description": "Your own packs, in the shape of spec/packs/*.json; 256 KB at most." },
-          "image_hosts": { "type": "array", "maxItems": 16, "items": { "type": "string" }, "description": "Hosts the HTML's pictures may load from, besides our media origin." },
-          "output": { "type": "string", "description": "What comes back; each endpoint has its own choices." },
-          "repair": { "type": "boolean", "default": true, "description": "Repair an answer with errors, and give a blank one a fresh try." }
+          "packs": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string"
+            },
+            "description": "The core's packs to add: data, commerce, scheduling, media, docs, inputs, device, interactive."
+          },
+          "components": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object"
+            },
+            "description": "Your own packs, in the shape of spec/packs/*.json; 256 KB at most."
+          },
+          "image_hosts": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string"
+            },
+            "description": "Hosts the HTML's pictures may load from, besides our media origin."
+          },
+          "output": {
+            "type": "string",
+            "description": "What comes back; each endpoint has its own choices."
+          },
+          "repair": {
+            "type": "boolean",
+            "default": true,
+            "description": "Repair an answer with errors, and give a blank one a fresh try."
+          }
         }
       },
       "Message": {
         "type": "object",
         "description": "A chat message, as OpenAI and OpenRouter take it.",
-        "required": ["role"],
+        "required": [
+          "role"
+        ],
         "properties": {
-          "role": { "type": "string", "enum": ["system", "developer", "user", "assistant", "tool"] },
-          "content": { "type": ["string", "array", "null"] }
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant",
+              "tool"
+            ]
+          },
+          "content": {
+            "type": [
+              "string",
+              "array",
+              "null"
+            ]
+          }
         }
       },
       "ChatCompletionRequest": {
         "type": "object",
-        "required": ["model", "messages"],
+        "required": [
+          "model",
+          "messages"
+        ],
         "description": "OpenAI's chat completion request. Every field not listed here (temperature, max_tokens, models, provider, reasoning...) goes to the model as you set it. DeepSeek V4 Flash answers with reasoning off unless you set `reasoning`.",
         "properties": {
-          "model": { "type": "string", "description": "An OpenRouter model name, like deepseek/deepseek-v4-flash." },
-          "messages": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/Message" } },
-          "stream": { "type": "boolean", "default": false },
-          "stream_options": { "type": "object", "properties": { "include_usage": { "type": "boolean" } } },
-          "n": { "type": "integer", "enum": [1] },
-          "morphscreen": { "$ref": "#/components/schemas/Options", "description": "output: text (the answer in our format, the default) or html (drawn by the core; not streamed)." }
+          "model": {
+            "type": "string",
+            "description": "An OpenRouter model name, like deepseek/deepseek-v4-flash."
+          },
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "stream": {
+            "type": "boolean",
+            "default": false
+          },
+          "stream_options": {
+            "type": "object",
+            "properties": {
+              "include_usage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "n": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "morphscreen": {
+            "$ref": "#/components/schemas/Options",
+            "description": "output: text (the answer in our format, the default) or html (drawn by the core; not streamed)."
+          }
         }
       },
       "Usage": {
         "type": "object",
         "description": "Tokens and cost, OpenRouter's usage object as it came (its detail fields included).",
-        "required": ["prompt_tokens", "completion_tokens", "total_tokens"],
+        "required": [
+          "prompt_tokens",
+          "completion_tokens",
+          "total_tokens"
+        ],
         "properties": {
-          "prompt_tokens": { "type": "integer" },
-          "completion_tokens": { "type": "integer" },
-          "total_tokens": { "type": "integer" },
-          "cost": { "type": "number" }
+          "prompt_tokens": {
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "type": "integer"
+          },
+          "total_tokens": {
+            "type": "integer"
+          },
+          "cost": {
+            "type": "number"
+          }
         }
       },
       "Diagnostic": {
         "type": "object",
-        "required": ["line", "class", "detail", "severity"],
+        "required": [
+          "line",
+          "class",
+          "detail",
+          "severity"
+        ],
         "properties": {
-          "line": { "type": "integer" },
-          "class": { "type": "string" },
-          "detail": { "type": "string" },
-          "severity": { "type": "string", "enum": ["error", "note"] }
+          "line": {
+            "type": "integer"
+          },
+          "class": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "note"
+            ]
+          }
         }
       },
       "Repair": {
         "type": "object",
         "description": "How a repair went. In a stream's last chunk it also carries the repaired `text` and whether it is `valid`.",
-        "required": ["repaired", "errors_before", "rounds", "nesting", "ms"],
+        "required": [
+          "repaired",
+          "errors_before",
+          "rounds",
+          "nesting",
+          "ms"
+        ],
         "properties": {
-          "repaired": { "type": "boolean" },
-          "errors_before": { "type": "integer" },
-          "errors_left": { "type": "integer" },
-          "rounds": { "type": "integer" },
-          "nesting": { "type": "boolean", "description": "Broken nesting mended with no model." },
-          "ms": { "type": "integer" },
-          "lines": { "type": "array", "items": { "type": ["integer", "array"] }, "description": "The lines replaced, a number or [first, last]." },
-          "why": { "type": "string" },
-          "provider": { "type": "string" },
-          "usage": { "type": "object", "properties": { "prompt_tokens": { "type": "integer" }, "completion_tokens": { "type": "integer" }, "cost": { "type": ["number", "null"] } } },
-          "text": { "type": "string" },
-          "valid": { "type": "boolean" }
+          "repaired": {
+            "type": "boolean"
+          },
+          "errors_before": {
+            "type": "integer"
+          },
+          "errors_left": {
+            "type": "integer"
+          },
+          "rounds": {
+            "type": "integer"
+          },
+          "nesting": {
+            "type": "boolean",
+            "description": "Broken nesting mended with no model."
+          },
+          "ms": {
+            "type": "integer"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "array"
+              ]
+            },
+            "description": "The lines replaced, a number or [first, last]."
+          },
+          "why": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "prompt_tokens": {
+                "type": "integer"
+              },
+              "completion_tokens": {
+                "type": "integer"
+              },
+              "cost": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "text": {
+            "type": "string"
+          },
+          "valid": {
+            "type": "boolean"
+          }
         }
       },
       "Verdict": {
         "type": "object",
         "description": "The core's word on the answer.",
-        "required": ["valid", "truncated", "components", "diagnostics"],
+        "required": [
+          "valid",
+          "truncated",
+          "components",
+          "diagnostics"
+        ],
         "properties": {
-          "valid": { "type": "boolean" },
-          "truncated": { "type": "boolean" },
-          "components": { "type": "integer" },
-          "diagnostics": { "type": "array", "items": { "$ref": "#/components/schemas/Diagnostic" } },
-          "repair": { "$ref": "#/components/schemas/Repair" }
+          "valid": {
+            "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "components": {
+            "type": "integer"
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          },
+          "repair": {
+            "$ref": "#/components/schemas/Repair"
+          }
         }
       },
       "ChatCompletion": {
         "type": "object",
-        "required": ["id", "object", "created", "model", "system_fingerprint", "choices", "morphscreen"],
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "system_fingerprint",
+          "choices",
+          "morphscreen"
+        ],
         "description": "Through OpenRouter, the id, model (a fallback's, when one answered) and provider are OpenRouter's own.",
         "properties": {
-          "id": { "type": "string" },
-          "object": { "type": "string", "enum": ["chat.completion"] },
-          "created": { "type": "integer" },
-          "model": { "type": "string" },
-          "provider": { "type": "string" },
-          "system_fingerprint": { "type": ["string", "null"] },
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "chat.completion"
+            ]
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "system_fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "choices": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["index", "message", "finish_reason"],
+              "required": [
+                "index",
+                "message",
+                "finish_reason"
+              ],
               "properties": {
-                "index": { "type": "integer" },
-                "message": { "type": "object", "required": ["role", "content"], "properties": { "role": { "type": "string", "enum": ["assistant"] }, "content": { "type": "string" }, "reasoning": { "type": "string" } } },
-                "finish_reason": { "type": "string", "enum": ["stop", "length"] }
+                "index": {
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "object",
+                  "required": [
+                    "role",
+                    "content"
+                  ],
+                  "properties": {
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "assistant"
+                      ]
+                    },
+                    "content": {
+                      "type": "string"
+                    },
+                    "reasoning": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "finish_reason": {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "length"
+                  ]
+                }
               }
             }
           },
-          "usage": { "$ref": "#/components/schemas/Usage" },
-          "morphscreen": { "$ref": "#/components/schemas/Verdict" }
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          },
+          "morphscreen": {
+            "$ref": "#/components/schemas/Verdict"
+          }
         }
       },
       "ChatCompletionChunk": {
         "type": "object",
-        "required": ["id", "object", "created", "model", "choices"],
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "choices"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "object": { "type": "string", "enum": ["chat.completion.chunk"] },
-          "created": { "type": "integer" },
-          "model": { "type": "string" },
-          "provider": { "type": "string" },
-          "system_fingerprint": { "type": ["string", "null"] },
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "chat.completion.chunk"
+            ]
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "system_fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "choices": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["index", "delta", "finish_reason"],
+              "required": [
+                "index",
+                "delta",
+                "finish_reason"
+              ],
               "properties": {
-                "index": { "type": "integer" },
-                "delta": { "type": "object", "properties": { "role": { "type": "string" }, "content": { "type": "string" }, "reasoning": { "type": "string" } } },
-                "finish_reason": { "type": ["string", "null"], "enum": ["stop", "length", "error", null] }
+                "index": {
+                  "type": "integer"
+                },
+                "delta": {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string"
+                    },
+                    "reasoning": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "finish_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "stop",
+                    "length",
+                    "error",
+                    null
+                  ]
+                }
               }
             }
           },
-          "usage": { "$ref": "#/components/schemas/Usage" },
-          "morphscreen": { "$ref": "#/components/schemas/Verdict" },
-          "error": { "$ref": "#/components/schemas/ErrorBody" }
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          },
+          "morphscreen": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
         }
       },
       "RunAgentInput": {
         "type": "object",
-        "required": ["forwardedProps"],
+        "required": [
+          "forwardedProps"
+        ],
         "description": "AG-UI's RunAgentInput (protocol 1.0). Tools aren't supported yet: `tools` must be empty.",
         "properties": {
-          "threadId": { "type": "string", "minLength": 1, "maxLength": 200 },
-          "runId": { "type": "string", "minLength": 1, "maxLength": 200 },
-          "messages": { "type": "array", "items": { "type": "object" } },
-          "tools": { "type": "array", "maxItems": 0 },
+          "threadId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "maxItems": 0
+          },
           "state": {},
-          "context": { "type": "array" },
+          "context": {
+            "type": "array"
+          },
           "forwardedProps": {
             "type": "object",
-            "required": ["model"],
+            "required": [
+              "model"
+            ],
             "description": "The model and the options. output: agui (AG-UI events, the default) or ops (the core's op stream).",
             "properties": {
-              "model": { "type": "string" },
-              "packs": { "type": "array", "items": { "type": "string" } },
-              "components": { "type": "array", "items": { "type": "object" } },
-              "image_hosts": { "type": "array", "items": { "type": "string" } },
-              "output": { "type": "string", "enum": ["agui", "ops"] },
-              "repair": { "type": "boolean" }
+              "model": {
+                "type": "string"
+              },
+              "packs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "image_hosts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "output": {
+                "type": "string",
+                "enum": [
+                  "agui",
+                  "ops"
+                ]
+              },
+              "repair": {
+                "type": "boolean"
+              }
             }
           }
         }
       },
       "AguiEvent": {
         "type": "object",
-        "required": ["type"],
+        "required": [
+          "type"
+        ],
         "description": "An AG-UI event: RUN_STARTED, TEXT_MESSAGE_START, TEXT_MESSAGE_CONTENT, TEXT_MESSAGE_END, then MESSAGES_SNAPSHOT when a repair put its answer in place, CUSTOM morphscreen.verdict and morphscreen.repair, and RUN_FINISHED; or RUN_ERROR.",
         "properties": {
-          "type": { "type": "string", "enum": ["RUN_STARTED", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "MESSAGES_SNAPSHOT", "CUSTOM", "RUN_FINISHED", "RUN_ERROR"] },
-          "threadId": { "type": "string" },
-          "runId": { "type": "string" },
-          "messageId": { "type": "string" },
-          "delta": { "type": "string" },
-          "name": { "type": "string", "enum": ["morphscreen.verdict", "morphscreen.repair"] },
-          "value": { "type": "object" },
-          "messages": { "type": "array" },
-          "message": { "type": "string" },
-          "code": { "type": "string" }
+          "type": {
+            "type": "string",
+            "enum": [
+              "RUN_STARTED",
+              "TEXT_MESSAGE_START",
+              "TEXT_MESSAGE_CONTENT",
+              "TEXT_MESSAGE_END",
+              "MESSAGES_SNAPSHOT",
+              "CUSTOM",
+              "RUN_FINISHED",
+              "RUN_ERROR"
+            ]
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "delta": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "enum": [
+              "morphscreen.verdict",
+              "morphscreen.repair"
+            ]
+          },
+          "value": {
+            "type": "object"
+          },
+          "messages": {
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
         }
       },
       "Op": {
         "type": "object",
-        "required": ["op"],
+        "required": [
+          "op"
+        ],
         "description": "One op of the core's op stream (spec/format.md, Output). After an `event: reset` a repaired answer's ops start again from the top; a failure is an `event: error` with {code, message}.",
-        "properties": { "op": { "type": "string", "enum": ["open", "spans", "node", "close", "diag", "end"] } }
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "open",
+              "spans",
+              "node",
+              "close",
+              "diag",
+              "end"
+            ]
+          }
+        }
       },
       "RenderRequest": {
         "type": "object",
-        "required": ["text"],
+        "required": [
+          "text"
+        ],
         "description": "An answer you already have, in our format, with the options. output: html (the default), ops or tree. Free, counted, within a fair-use limit.",
         "properties": {
-          "text": { "type": "string" },
-          "packs": { "type": "array", "items": { "type": "string" } },
-          "components": { "type": "array", "items": { "type": "object" } },
-          "image_hosts": { "type": "array", "items": { "type": "string" } },
-          "output": { "type": "string", "enum": ["html", "ops", "tree"] }
+          "text": {
+            "type": "string"
+          },
+          "packs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "image_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "output": {
+            "type": "string",
+            "enum": [
+              "html",
+              "ops",
+              "tree"
+            ]
+          }
         }
       },
       "RenderResponse": {
         "type": "object",
-        "required": ["morphscreen"],
+        "required": [
+          "morphscreen"
+        ],
         "description": "One of html, ops or tree, as output asked, with the verdict.",
         "properties": {
-          "html": { "type": "string" },
-          "ops": { "type": "array", "items": { "$ref": "#/components/schemas/Op" } },
-          "tree": { "type": "object" },
-          "morphscreen": { "$ref": "#/components/schemas/Verdict" }
+          "html": {
+            "type": "string"
+          },
+          "ops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Op"
+            }
+          },
+          "tree": {
+            "type": "object"
+          },
+          "morphscreen": {
+            "$ref": "#/components/schemas/Verdict"
+          }
         }
       },
       "ErrorBody": {
         "type": "object",
-        "required": ["code", "message", "type", "metadata"],
+        "required": [
+          "code",
+          "message",
+          "type",
+          "metadata"
+        ],
         "properties": {
-          "code": { "type": "integer", "description": "The HTTP status (502, or 504 for a model that went quiet, inside a stream)." },
-          "message": { "type": "string" },
-          "type": { "type": "string", "description": "Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout..." },
-          "metadata": { "type": "object", "required": ["error_type", "reason"], "properties": { "error_type": { "type": "string", "description": "OpenRouter's category for it." }, "reason": { "type": "string" } } }
+          "code": {
+            "type": "integer",
+            "description": "The HTTP status (502, or 504 for a model that went quiet, inside a stream)."
+          },
+          "message": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout..."
+          },
+          "metadata": {
+            "type": "object",
+            "required": [
+              "error_type",
+              "reason"
+            ],
+            "properties": {
+              "error_type": {
+                "type": "string",
+                "description": "OpenRouter's category for it."
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
         }
       },
-      "Error": { "type": "object", "required": ["error"], "properties": { "error": { "$ref": "#/components/schemas/ErrorBody" } } }
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        }
+      }
     },
     "responses": {
-      "BadRequest": { "description": "The request can't be run as written.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "Unauthorized": { "description": "No OpenRouter key, or OpenRouter turned it down.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "PaymentRequired": { "description": "The OpenRouter account is out of credit.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "Forbidden": { "description": "The model's moderation refused the request.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "NotFound": { "description": "No such model.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "TooLarge": { "description": "The body is over 1 MB.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "TooMany": { "description": "OpenRouter is rate limiting the key; Retry-After says how long to wait.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "BadGateway": { "description": "The model failed or couldn't be reached, after the retries.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "GatewayTimeout": { "description": "The model took too long to start.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+      "BadRequest": {
+        "description": "The request can't be run as written.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PaymentRequired": {
+        "description": "This month's calls on your plan are used (plan_quota_reached), or the OpenRouter account is out of credit (openrouter_out_of_credit).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The account is suspended (account_suspended), or the model's moderation refused the request (model_refused).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such model.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "The body is over 1 MB.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooMany": {
+        "description": "A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BadGateway": {
+        "description": "The model failed or couldn't be reached, after the retries.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "GatewayTimeout": {
+        "description": "The model took too long to start.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Accounts can't be read just now; try again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
     }
   },
   "paths": {
@@ -253,25 +827,71 @@
       "post": {
         "operationId": "createChatCompletion",
         "summary": "A chat completion in our format, OpenAI's and OpenRouter's request and response",
-        "security": [{ "openRouterKey": [], "morphscreenKey": [] }],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatCompletionRequest" } } } },
+        "security": [
+          {
+            "openRouterKey": [],
+            "morphscreenKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatCompletionRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The answer whole, or with stream true as server-sent events: chat.completion.chunk after chunk, the last with finish_reason and morphscreen (and the repaired text when a repair was needed), a usage chunk when asked, then `data: [DONE]`.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ChatCompletion" } },
-              "text/event-stream": { "schema": { "type": "string" }, "x-event-schema": { "$ref": "#/components/schemas/ChatCompletionChunk" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatCompletion"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-event-schema": {
+                  "$ref": "#/components/schemas/ChatCompletionChunk"
+                }
+              }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "402": { "$ref": "#/components/responses/PaymentRequired" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "413": { "$ref": "#/components/responses/TooLarge" },
-          "429": { "$ref": "#/components/responses/TooMany" },
-          "502": { "$ref": "#/components/responses/BadGateway" },
-          "504": { "$ref": "#/components/responses/GatewayTimeout" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/GatewayTimeout"
+          }
         }
       }
     },
@@ -279,22 +899,73 @@
       "post": {
         "operationId": "runAgent",
         "summary": "An AG-UI run (protocol 1.0), what the MorphScreen SDKs read",
-        "security": [{ "openRouterKey": [], "morphscreenKey": [] }],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunAgentInput" } } } },
+        "security": [
+          {
+            "openRouterKey": [],
+            "morphscreenKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunAgentInput"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Server-sent events: AG-UI events (output agui), or the core's ops (output ops).",
-            "content": { "text/event-stream": { "schema": { "type": "string" }, "x-event-schema": { "oneOf": [{ "$ref": "#/components/schemas/AguiEvent" }, { "$ref": "#/components/schemas/Op" }] } } }
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-event-schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AguiEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Op"
+                    }
+                  ]
+                }
+              }
+            }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "402": { "$ref": "#/components/responses/PaymentRequired" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "413": { "$ref": "#/components/responses/TooLarge" },
-          "429": { "$ref": "#/components/responses/TooMany" },
-          "502": { "$ref": "#/components/responses/BadGateway" },
-          "504": { "$ref": "#/components/responses/GatewayTimeout" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/GatewayTimeout"
+          }
         }
       }
     },
@@ -302,34 +973,142 @@
       "post": {
         "operationId": "render",
         "summary": "An answer you already have, drawn again with no model",
-        "security": [{ "morphscreenKey": [] }],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RenderRequest" } } } },
+        "security": [
+          {
+            "morphscreenKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": { "description": "The answer as HTML, ops or the tree, with the core's verdict.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RenderResponse" } } } },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "413": { "$ref": "#/components/responses/TooLarge" }
+          "200": {
+            "description": "The answer as HTML, ops or the tree, with the core's verdict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
         }
       }
     },
     "/v1/health": {
-      "get": { "operationId": "health", "summary": "Whether the API is up", "responses": { "200": { "description": "ok", "content": { "text/plain": { "schema": { "type": "string", "enum": ["ok"] } } } } } }
+      "get": {
+        "operationId": "health",
+        "summary": "Whether the API is up",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "/v1/openapi.json": {
-      "get": { "operationId": "openapi", "summary": "This description", "responses": { "200": { "description": "OpenAPI 3.1", "content": { "application/json": { "schema": { "type": "object" } } } } } }
+      "get": {
+        "operationId": "openapi",
+        "summary": "This description",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "/v1/media/images/{token}": {
       "get": {
         "operationId": "mediaImage",
         "summary": "A photo the API found for an answer, from our own host",
         "parameters": [
-          { "name": "token", "in": "path", "required": true, "schema": { "type": "string" }, "description": "Signed by the API; an answer's photo URLs carry it." },
-          { "name": "w", "in": "query", "required": false, "schema": { "type": "integer", "enum": [330, 500, 960] }, "description": "A smaller width, where the photo's host makes one." }
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Signed by the API; an answer's photo URLs carry it."
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                330,
+                500,
+                960
+              ]
+            },
+            "description": "A smaller width, where the photo's host makes one."
+          }
         ],
         "responses": {
-          "200": { "description": "The photo.", "content": { "image/*": { "schema": { "type": "string", "format": "binary" } } } },
-          "404": { "description": "No photo for that token." },
-          "429": { "description": "Too many requests from one reader." },
-          "502": { "description": "The photo's host failed, or sent something that isn't an image." }
+          "200": {
+            "description": "The photo.",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No photo for that token."
+          },
+          "429": {
+            "description": "Too many requests from one reader."
+          },
+          "502": {
+            "description": "The photo's host failed, or sent something that isn't an image."
+          }
         }
       }
     },
@@ -338,20 +1117,76 @@
         "operationId": "mediaTile",
         "summary": "A map tile, from our own host",
         "parameters": [
-          { "name": "z", "in": "path", "required": true, "schema": { "type": "integer" } },
-          { "name": "x", "in": "path", "required": true, "schema": { "type": "integer" } },
-          { "name": "y", "in": "path", "required": true, "schema": { "type": "string" }, "description": "The tile's row, with .png." }
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The tile's row, with .png."
+          }
         ],
         "responses": {
-          "200": { "description": "The tile.", "content": { "image/png": { "schema": { "type": "string", "format": "binary" } } } },
-          "404": { "description": "No such tile." },
-          "429": { "description": "Too many requests from one reader." },
-          "502": { "description": "The tile server failed." }
+          "200": {
+            "description": "The tile.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tile."
+          },
+          "429": {
+            "description": "Too many requests from one reader."
+          },
+          "502": {
+            "description": "The tile server failed."
+          }
         }
       }
     },
     "/v1/media/health": {
-      "get": { "operationId": "mediaHealth", "summary": "Whether the media service is up", "responses": { "200": { "description": "ok", "content": { "text/plain": { "schema": { "type": "string", "enum": ["ok"] } } } } } }
+      "get": {
+        "operationId": "mediaHealth",
+        "summary": "Whether the media service is up",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

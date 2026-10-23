@@ -22,6 +22,7 @@
 use crate::model::Call;
 use crate::options::Options;
 use crate::pipeline::{self, Encoder, End, Run};
+use crate::meter::Kind;
 use crate::repair::Repairer;
 use crate::source::{Source, Upstream, Usage};
 use crate::{new_id, Api, Failure, RequestId};
@@ -39,7 +40,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const OURS: &[&str] = &["model", "messages", "stream", "stream_options", "morphscreen"];
 
 pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
-    let input: Value = serde_json::from_slice(&crate::body(body)?).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
+    let raw = crate::body(body)?;
+    let input: Value = serde_json::from_slice(&raw).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
     let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is a JSON object")) };
     let model = match o.get("model") {
         Some(Value::String(m)) if !m.is_empty() => m.clone(),
@@ -73,19 +75,34 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     let kit = api.kit(&opts)?;
     let mut call = Call::chat(&model, &kit.prompt, &messages, params)?;
     call.blank_retry = opts.repair;
-    let source = Source::open(&api, &call, &headers).await?;
+    // Let in against the key's plan before the model starts (when there is a database).
+    let admitted = api.admit(&headers, Kind::Call).await?;
+    let source = match Source::open(&api, &call, &headers).await {
+        Ok(s) => s,
+        Err(f) => {
+            if let Some(a) = admitted {
+                a.refused("chat", &model, f.code).await;
+            }
+            return Err(f);
+        }
+    };
+    // The request's body, kept with the answer only where the project opted into debug logs.
+    let billing = admitted.map(|a| {
+        let request = if a.caller.debug { String::from_utf8_lossy(&raw).into_owned() } else { String::new() };
+        (a, request)
+    });
     // A recording isn't a model to ask again.
     let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), kit: kit.clone(), req: req.clone() });
     let mut core = Parser::shared(kit.cat.clone());
     core.allow_images(api.media_origin.as_deref(), &opts.image_hosts.iter().map(String::as_str).collect::<Vec<_>>());
-    let run = Run { req, endpoint: "chat", model: model.clone(), log: api.log };
+    let run = Run { req, endpoint: "chat", model: model.clone(), log: api.log, billing };
     let id = new_id("chatcmpl");
     let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let head = Head { id, created, model };
     if stream {
         return Ok(pipeline::stream(run, core, source, Chunks { head, usage_chunk, started: false }, repairer));
     }
-    let whole = pipeline::collect(&run, &mut core, source, repairer.as_ref()).await;
+    let whole = pipeline::collect(run, &mut core, source, repairer.as_ref()).await;
     if let Some((code, message)) = whole.failed {
         return Err(Failure::new(StatusCode::BAD_GATEWAY, code, message));
     }

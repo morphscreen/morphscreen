@@ -17,6 +17,7 @@
 use crate::model::Call;
 use crate::options::Options;
 use crate::pipeline::{self, Encoder, End, Run};
+use crate::meter::Kind;
 use crate::repair::Repairer;
 use crate::source::{Source, Upstream};
 use crate::{new_id, Api, Failure, RequestId};
@@ -30,7 +31,8 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
-    let input: Value = serde_json::from_slice(&crate::body(body)?).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
+    let raw = crate::body(body)?;
+    let input: Value = serde_json::from_slice(&raw).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
     let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is AG-UI's RunAgentInput, a JSON object")) };
     let id = |k: &str| match o.get(k) {
         None | Some(Value::Null) => Ok(None),
@@ -56,11 +58,26 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     let kit = api.kit(&opts)?;
     let mut call = Call::agui(&model, &kit.prompt, &messages)?;
     call.blank_retry = opts.repair;
-    let source = Source::open(&api, &call, &headers).await?;
+    // Let in against the key's plan before the model starts (when there is a database).
+    let admitted = api.admit(&headers, Kind::Call).await?;
+    let source = match Source::open(&api, &call, &headers).await {
+        Ok(s) => s,
+        Err(f) => {
+            if let Some(a) = admitted {
+                a.refused("ui", &model, f.code).await;
+            }
+            return Err(f);
+        }
+    };
+    // The request's body, kept with the answer only where the project opted into debug logs.
+    let billing = admitted.map(|a| {
+        let request = if a.caller.debug { String::from_utf8_lossy(&raw).into_owned() } else { String::new() };
+        (a, request)
+    });
     let core = Parser::shared(kit.cat.clone());
     // A recording isn't a model to ask again.
     let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), kit: kit.clone(), req: req.clone() });
-    let run_log = Run { req, endpoint: "ui", model, log: api.log };
+    let run_log = Run { req, endpoint: "ui", model, log: api.log, billing };
     Ok(match opts.output {
         "ops" => pipeline::stream(run_log, core, source, Ops, repairer),
         _ => pipeline::stream(run_log, core, source, Agui { events: Emitter::new(&thread, &run), message: new_id("msg"), messages }, repairer),

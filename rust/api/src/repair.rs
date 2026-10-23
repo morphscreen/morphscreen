@@ -564,13 +564,14 @@ impl Repairer {
             params,
             blank_retry: false,
         };
-        let run = Run { req: self.req.clone(), endpoint: "repair", model: call.model.clone(), log: self.api.log };
+        // A repair is part of its call: never counted on its own.
+        let run = Run { req: self.req.clone(), endpoint: "repair", model: call.model.clone(), log: self.api.log, billing: None };
         // The limit holds from the moment the model is asked: a server slow to
         // start answering counts against it as much as a slow answer.
-        let work = async {
+        let work = async move {
             let source = Source::open(&self.api, &call, &self.headers).await.map_err(|_| "the model couldn't be reached")?;
             let mut scratch = Parser::shared(self.kit.cat.clone());
-            Ok::<_, &'static str>(pipeline::collect(&run, &mut scratch, source, None).await)
+            Ok::<_, &'static str>(pipeline::collect(run, &mut scratch, source, None).await)
         };
         // Boxed: a whole answer's run may call this, and this calls a run.
         let whole = match tokio::time::timeout_at(until, Box::pin(work)).await {

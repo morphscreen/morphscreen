@@ -17,12 +17,33 @@ use tokio::sync::mpsc;
 /// reader's browser keep a quiet stream open.
 pub const PING: Duration = Duration::from_secs(15);
 
-/// What a run's log line says about it.
+/// What a run's log line says about it, and the request it is counted as.
 pub struct Run {
     pub req: String,
     pub endpoint: &'static str,
     pub model: String,
     pub log: bool,
+    /// The request as it was let in, when there is a database; with the
+    /// request's body, kept only for a project that opted into debug logs.
+    pub billing: Option<(crate::meter::Admitted, String)>,
+}
+
+/// Counts the run: an answer that came back (finished or cut off) counts;
+/// one turned down, failed or left by its reader doesn't.
+async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Option<bool>) {
+    let Some((admitted, request)) = run.billing else { return };
+    let o = crate::meter::Outcome {
+        endpoint: run.endpoint,
+        model: &run.model,
+        outcome,
+        counted: matches!(outcome, "done" | "cut"),
+        valid: Some(valid),
+        repaired,
+        debug: Some((&request, answer)),
+    };
+    if let Err(e) = admitted.record(o).await {
+        eprintln!("{} metering: {e}", run.req);
+    }
 }
 
 /// How a source ended, and the repair that followed, if one was needed.
@@ -95,6 +116,7 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
     let t0 = Instant::now();
     let mut truncated = false;
     let mut text = String::new();
+    let mut finished: Option<(String, bool, Option<bool>)> = None;
     let mut sent = tx.send(enc.start().into()).await.is_ok();
     let outcome = loop {
         if !sent {
@@ -128,7 +150,9 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
                     },
                     _ => None,
                 };
-                let _ = tx.send(enc.end(&core, &End { truncated: cut, usage: source.usage(), repair: report }, &ops, source.upstream()).into()).await;
+                let end = End { truncated: cut, usage: source.usage(), repair: report };
+                let _ = tx.send(enc.end(&core, &end, &ops, source.upstream()).into()).await;
+                finished = Some(delivered(&text, &core, &end));
                 break if cut { "cut" } else { "done" };
             }
             Piece::Failed { message, code } => {
@@ -145,6 +169,17 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
         core.finish(true);
     }
     log(&run, &source, text.len(), t0, outcome, &core, truncated);
+    let (answer, valid, repaired) = finished.unwrap_or_else(|| (text.clone(), false, None));
+    bill(run, outcome, &answer, valid, repaired).await;
+}
+
+/// What the reader got: the answer (repaired, when a repair was kept),
+/// whether the core finds it valid, and whether it was repaired.
+fn delivered(text: &str, core: &Parser, end: &End) -> (String, bool, Option<bool>) {
+    let fixed = end.repair.as_ref().and_then(|r| r.fixed.as_ref());
+    let answer = fixed.map_or_else(|| text.to_string(), |f| f.text.clone());
+    let valid = fixed.map_or_else(|| core.verdict(end.truncated, 0, false).complete, |f| f.core.verdict(false, 0, false).complete);
+    (answer, valid, end.repair.as_ref().map(|r| r.fixed.is_some()))
 }
 
 /// A run read to its end before anything is sent back.
@@ -156,7 +191,7 @@ pub struct Whole {
     pub upstream: Option<Upstream>,
 }
 
-pub async fn collect(run: &Run, core: &mut Parser, mut source: Source, repair: Option<&Repairer>) -> Whole {
+pub async fn collect(run: Run, core: &mut Parser, mut source: Source, repair: Option<&Repairer>) -> Whole {
     let t0 = Instant::now();
     let (mut text, mut reasoning) = (String::new(), String::new());
     let (end, failed) = loop {
@@ -178,7 +213,9 @@ pub async fn collect(run: &Run, core: &mut Parser, mut source: Source, repair: O
         end.repair = r.run(&text, core).await;
     }
     let outcome = if failed.is_some() { "failed" } else if end.truncated { "cut" } else { "done" };
-    log(run, &source, text.len(), t0, outcome, core, end.truncated);
+    log(&run, &source, text.len(), t0, outcome, core, end.truncated);
+    let (answer, valid, repaired) = if failed.is_some() { (text.clone(), false, None) } else { delivered(&text, core, &end) };
+    bill(run, outcome, &answer, valid, repaired).await;
     Whole { text, reasoning, end, failed, upstream: source.upstream().cloned() }
 }
 

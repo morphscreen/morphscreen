@@ -15,7 +15,7 @@ Errors come as `{"error": {"code": <HTTP status>, "message", "type": <our reason
 ## Keys
 
 - `Authorization: Bearer ...` (openRouterKey): Your OpenRouter key (`sk-or-...`): the model runs on it. Passed to OpenRouter and nowhere else; never stored or logged.
-- `X-MorphScreen-Key` (morphscreenKey): Your MorphScreen key, which counts the call against your plan (accounts arrive with roadmap G5).
+- `X-MorphScreen-Key` (morphscreenKey): Your MorphScreen key (ms_live_...): the call counts against your plan. Shown once when made; only its hash is kept.
 
 ## Operations
 
@@ -31,13 +31,14 @@ Body: [ChatCompletionRequest](#chatcompletionrequest).
 |---|---|
 | 200 | The answer whole, or with stream true as server-sent events: chat.completion.chunk after chunk, the last with finish_reason and morphscreen (and the repaired text when a repair was needed), a usage chunk when asked, then `data: [DONE]`. ([ChatCompletion](#chatcompletion); events, each [ChatCompletionChunk](#chatcompletionchunk)) |
 | 400 | The request can't be run as written. ([Error](#error)) |
-| 401 | No OpenRouter key, or OpenRouter turned it down. ([Error](#error)) |
-| 402 | The OpenRouter account is out of credit. ([Error](#error)) |
-| 403 | The model's moderation refused the request. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 402 | This month's calls on your plan are used (plan_quota_reached), or the OpenRouter account is out of credit (openrouter_out_of_credit). ([Error](#error)) |
+| 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
 | 404 | No such model. ([Error](#error)) |
 | 413 | The body is over 1 MB. ([Error](#error)) |
-| 429 | OpenRouter is rate limiting the key; Retry-After says how long to wait. ([Error](#error)) |
+| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 | 504 | The model took too long to start. ([Error](#error)) |
 
 ### POST /v1/ui
@@ -52,13 +53,14 @@ Body: [RunAgentInput](#runagentinput).
 |---|---|
 | 200 | Server-sent events: AG-UI events (output agui), or the core's ops (output ops). (events, each [AguiEvent](#aguievent) or [Op](#op)) |
 | 400 | The request can't be run as written. ([Error](#error)) |
-| 401 | No OpenRouter key, or OpenRouter turned it down. ([Error](#error)) |
-| 402 | The OpenRouter account is out of credit. ([Error](#error)) |
-| 403 | The model's moderation refused the request. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 402 | This month's calls on your plan are used (plan_quota_reached), or the OpenRouter account is out of credit (openrouter_out_of_credit). ([Error](#error)) |
+| 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
 | 404 | No such model. ([Error](#error)) |
 | 413 | The body is over 1 MB. ([Error](#error)) |
-| 429 | OpenRouter is rate limiting the key; Retry-After says how long to wait. ([Error](#error)) |
+| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 | 504 | The model took too long to start. ([Error](#error)) |
 
 ### POST /v1/render
@@ -73,7 +75,11 @@ Body: [RenderRequest](#renderrequest).
 |---|---|
 | 200 | The answer as HTML, ops or the tree, with the core's verdict. ([RenderResponse](#renderresponse)) |
 | 400 | The request can't be run as written. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
 | 413 | The body is over 1 MB. ([Error](#error)) |
+| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
 ### GET /v1/health
 

@@ -14,18 +14,24 @@
 //!
 //! Models run on the customer's own OpenRouter key, sent with each request as
 //! `Authorization: Bearer sk-or-...` and never kept (openrouter.rs). Our own
-//! API key will ride in `X-MorphScreen-Key` (roadmap G5). Recorded answers
-//! play as models too (`msapi serve --replay DIR`), for tests and demos.
+//! key rides in `X-MorphScreen-Key`: with a database, each request is let in
+//! against its plan and counted (accounts.rs, meter.rs, db.rs); without one,
+//! the server is open, for tests and demos. Recorded answers play as models
+//! too (`msapi serve --replay DIR`).
 //!
 //! Nothing a reader or a model wrote is logged or kept. A request's log line
 //! has its id, route, status and time; a run's adds the model, the answer's
 //! size, how the run ended and the core's verdict.
 
+pub mod accounts;
 pub mod chat;
+pub mod db;
+pub mod meter;
 pub mod model;
 pub mod openrouter;
 pub mod options;
 pub mod pipeline;
+pub mod plans;
 pub mod render;
 pub mod repair;
 pub mod replay;
@@ -58,6 +64,8 @@ pub struct Api {
     pub log: bool,
     /// The longest a repair may take; past it the answer stands as it was.
     pub repair_limit: std::time::Duration,
+    /// Accounts, plans and counting, when there is a database.
+    pub meter: Option<Arc<meter::Meter>>,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -73,7 +81,22 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, kits: Mutex::new(HashMap::new()) }
+    }
+
+    /// Lets a request in against its key's plan, when there is a database
+    /// (None when there isn't: the server is open).
+    pub async fn admit(&self, headers: &axum::http::HeaderMap, kind: meter::Kind) -> Result<Option<meter::Admitted>, Failure> {
+        let Some(m) = &self.meter else { return Ok(None) };
+        let key = headers.get("x-morphscreen-key").and_then(|v| v.to_str().ok()).map(str::trim).filter(|k| !k.is_empty());
+        let Some(key) = key else {
+            return Err(Failure::new(StatusCode::UNAUTHORIZED, "morphscreen_key_required", "send your MorphScreen key as the X-MorphScreen-Key header"));
+        };
+        let caller = accounts::caller(&m.pool, key).await.map_err(|_| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", "accounts can't be read just now; try again"))?;
+        let Some(caller) = caller else {
+            return Err(Failure::new(StatusCode::UNAUTHORIZED, "morphscreen_key_invalid", "that MorphScreen key isn't one of ours, or it was revoked"));
+        };
+        m.admit(caller, kind).await.map(Some)
     }
 
     /// The core plus the packs and the app's own components the options name.
@@ -226,9 +249,10 @@ pub fn error_body(status: u16, reason: &str, message: &str) -> serde_json::Value
 /// OpenRouter's category for each of our reasons (its `metadata.error_type`).
 fn category(reason: &str) -> &'static str {
     match reason {
-        "openrouter_key_required" | "openrouter_key_invalid" => "authentication",
-        "openrouter_out_of_credit" => "payment_required",
-        "openrouter_rate_limited" => "rate_limit_exceeded",
+        "openrouter_key_required" | "openrouter_key_invalid" | "morphscreen_key_required" | "morphscreen_key_invalid" => "authentication",
+        "openrouter_out_of_credit" | "plan_quota_reached" => "payment_required",
+        "openrouter_rate_limited" | "rate_limited" | "daily_limit_reached" | "too_many_streams" | "render_limit_reached" => "rate_limit_exceeded",
+        "account_suspended" => "permission_denied",
         "model_refused" => "content_policy_violation",
         "model_not_found" | "not_found" => "not_found",
         "model_timeout" => "timeout",

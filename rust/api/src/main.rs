@@ -1,6 +1,9 @@
 //! msapi: the API server.
 //!
 //!   msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none] [--no-media]
+//!   msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX
+//!         | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off
+//!         | usage EMAIL | migrate
 //!   msapi repair --model M [--packs a,b] [--provider JSON] [--replies] FILE...
 //!                                                   repair saved answers, one JSON line each
 //!                                                   (the key from OPENROUTER_API_KEY; for bench/repair.mjs)
@@ -12,11 +15,15 @@
 //! (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1 by default). The
 //! media routes take msmedia's settings (MORPHSCREEN_MEDIA_KEY and the rest);
 //! MORPHSCREEN_TRUST_PROXY=1 behind Caddy. MORPHSCREEN_REPAIR_LIMIT is the
-//! longest a repair may take, in seconds (30). MORPHSCREEN_MODEL_API=openai
+//! longest a repair may take, in seconds (30). MORPHSCREEN_DATABASE_URL
+//! (postgres://...) turns on accounts, keys and metering: every request then
+//! needs its X-MorphScreen-Key; without it the server is open. MORPHSCREEN_MODEL_API=openai
 //! for an OpenAI-compatible server at MORPHSCREEN_OPENROUTER_URL that isn't
 //! OpenRouter (a measurement on Google's, say): no OpenRouter-only fields.
 
+use morphscreen_api::meter::Meter;
 use morphscreen_api::openrouter::OpenRouter;
+use morphscreen_api::{accounts, db};
 use morphscreen_api::replay::{Pace, Replay};
 use morphscreen_api::{app, listen, Api};
 use morphscreen_media::{serve, Media};
@@ -35,6 +42,55 @@ fn switch(args: &mut Vec<String>, name: &str) -> bool {
         args.remove(i);
     }
     i.is_some()
+}
+
+/// The database MORPHSCREEN_DATABASE_URL names, its migrations applied; None
+/// when it names none.
+async fn database() -> Option<deadpool_postgres::Pool> {
+    let url = std::env::var("MORPHSCREEN_DATABASE_URL").ok()?;
+    let pool = db::pool(&url).expect("MORPHSCREEN_DATABASE_URL");
+    for name in db::migrate(&pool).await.expect("migrations") {
+        eprintln!("migration applied: {name}");
+    }
+    Some(pool)
+}
+
+/// Accounts, projects, keys and plans, by hand until sign-up and the admin pages.
+async fn admin(args: Vec<String>) {
+    let Some(pool) = database().await else {
+        eprintln!("set MORPHSCREEN_DATABASE_URL");
+        std::process::exit(2);
+    };
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = match a.as_slice() {
+        ["account", email] => accounts::create_account(&pool, email, "free").await.map(|id| format!("account {id}")),
+        ["account", email, plan] => accounts::create_account(&pool, email, plan).await.map(|id| format!("account {id}")),
+        ["project", email, name] => accounts::create_project(&pool, email, name).await.map(|id| format!("project {id}")),
+        // The only time the key is shown: it is kept as a hash.
+        ["key", email, project] => accounts::create_key(&pool, email, project).await,
+        ["revoke", prefix] => accounts::revoke_key(&pool, prefix).await.map(|n| format!("{n} revoked")),
+        ["plan", email, plan] => accounts::set_plan(&pool, email, plan, false).await.map(|_| "done".into()),
+        ["plan", email, plan, "--yearly"] => accounts::set_plan(&pool, email, plan, true).await.map(|_| "done, yearly".into()),
+        ["suspend", email] => accounts::set_suspended(&pool, email, true).await.map(|_| "suspended".into()),
+        ["restore", email] => accounts::set_suspended(&pool, email, false).await.map(|_| "restored".into()),
+        ["debug", email, project, on @ ("on" | "off")] => accounts::set_debug(&pool, email, project, *on == "on").await.map(|_| format!("debug logs {on}")),
+        ["usage", email] => match accounts::find(&pool, email).await {
+            Ok(id) => accounts::usage(&pool, id).await.map(|u| format!("this month {} calls, today {}, renders {}", u.month_calls, u.today_calls, u.month_renders)),
+            Err(e) => Err(e),
+        },
+        ["migrate"] => Ok("migrations applied".into()),
+        _ => {
+            eprintln!("msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off | usage EMAIL | migrate");
+            std::process::exit(2);
+        }
+    };
+    match done {
+        Ok(s) => println!("{s}"),
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    }
 }
 
 /// OpenRouter, or the OpenAI-compatible server the environment names.
@@ -64,6 +120,9 @@ async fn main() {
     let cmd = if args.is_empty() { String::new() } else { args.remove(0) };
     if cmd == "repair" {
         return repair(args).await;
+    }
+    if cmd == "admin" {
+        return admin(args).await;
     }
     if cmd != "serve" {
         eprintln!("msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none] [--no-media]");
@@ -100,6 +159,11 @@ async fn main() {
     api.repair_limit = repair_limit();
     api.media_origin = media.is_some().then(|| origin.clone());
     api.openrouter = Some(model_api());
+    if let Some(pool) = database().await {
+        db::keep_retention(pool.clone());
+        api.meter = Some(Arc::new(Meter::new(pool)));
+        eprintln!("accounts on: every request needs its X-MorphScreen-Key");
+    }
     let router = app(Arc::new(api), media);
     let l = listen(&addr).await.expect("bind");
     eprintln!("api on {origin}");
