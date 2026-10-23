@@ -17,7 +17,7 @@ jobs:
   rust:
     name: Rust (core, media, bindings, conformance)
     runs-on: ubuntu-24.04
-    # A database for the accounts and metering tests (rust/api/tests/accounts.rs).
+    # A database for the accounts, metering and tracking tests (rust/api/tests/accounts.rs, tracking.rs).
     services:
       postgres:
         image: postgres:16
@@ -35,6 +35,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust -> target.nosync
+      - name: DB-IP's country file, for the country tests (they say they were skipped if it can't be fetched)
+        run: |
+          if tools/country-db.sh "$RUNNER_TEMP/country.mmdb"; then echo "MORPHSCREEN_COUNTRY_DB=$RUNNER_TEMP/country.mmdb" >> "$GITHUB_ENV"; fi
       - name: Tests
         working-directory: rust
         run: cargo test --release --workspace

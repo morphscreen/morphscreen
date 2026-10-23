@@ -77,7 +77,7 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     let core = Parser::shared(kit.cat.clone());
     // A recording isn't a model to ask again.
     let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), kit: kit.clone(), req: req.clone() });
-    let run_log = Run { req, endpoint: "ui", model, log: api.log, billing };
+    let run_log = Run { req, endpoint: "ui", model, prompt: Some(kit.version.clone()), log: api.log, billing };
     Ok(match opts.output {
         "ops" => pipeline::stream(run_log, core, source, Ops, repairer),
         _ => pipeline::stream(run_log, core, source, Agui { events: Emitter::new(&thread, &run), message: new_id("msg"), messages }, repairer),

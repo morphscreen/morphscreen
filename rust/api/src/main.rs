@@ -17,10 +17,13 @@
 //! MORPHSCREEN_TRUST_PROXY=1 behind Caddy. MORPHSCREEN_REPAIR_LIMIT is the
 //! longest a repair may take, in seconds (30). MORPHSCREEN_DATABASE_URL
 //! (postgres://...) turns on accounts, keys and metering: every request then
-//! needs its X-MorphScreen-Key; without it the server is open. MORPHSCREEN_MODEL_API=openai
+//! needs its X-MorphScreen-Key; without it the server is open. MORPHSCREEN_COUNTRY_DB
+//! is DB-IP's country file (tools/country-db.sh fetches it), to tell where a
+//! sign-up came from; read again when it changes. MORPHSCREEN_MODEL_API=openai
 //! for an OpenAI-compatible server at MORPHSCREEN_OPENROUTER_URL that isn't
 //! OpenRouter (a measurement on Google's, say): no OpenRouter-only fields.
 
+use morphscreen_api::country::Countries;
 use morphscreen_api::meter::Meter;
 use morphscreen_api::openrouter::OpenRouter;
 use morphscreen_api::{accounts, db};
@@ -69,11 +72,11 @@ async fn admin(args: Vec<String>) {
         // The only time the key is shown: it is kept as a hash.
         ["key", email, project] => accounts::create_key(&pool, email, project).await,
         ["revoke", prefix] => accounts::revoke_key(&pool, prefix).await.map(|n| format!("{n} revoked")),
-        ["plan", email, plan] => accounts::set_plan(&pool, email, plan, false).await.map(|_| "done".into()),
-        ["plan", email, plan, "--yearly"] => accounts::set_plan(&pool, email, plan, true).await.map(|_| "done, yearly".into()),
-        ["suspend", email] => accounts::set_suspended(&pool, email, true).await.map(|_| "suspended".into()),
-        ["restore", email] => accounts::set_suspended(&pool, email, false).await.map(|_| "restored".into()),
-        ["debug", email, project, on @ ("on" | "off")] => accounts::set_debug(&pool, email, project, *on == "on").await.map(|_| format!("debug logs {on}")),
+        ["plan", email, plan] => accounts::set_plan(&pool, email, plan, false, "admin").await.map(|_| "done".into()),
+        ["plan", email, plan, "--yearly"] => accounts::set_plan(&pool, email, plan, true, "admin").await.map(|_| "done, yearly".into()),
+        ["suspend", email] => accounts::set_suspended(&pool, email, true, "admin").await.map(|_| "suspended".into()),
+        ["restore", email] => accounts::set_suspended(&pool, email, false, "admin").await.map(|_| "restored".into()),
+        ["debug", email, project, on @ ("on" | "off")] => accounts::set_debug(&pool, email, project, *on == "on", "admin").await.map(|_| format!("debug logs {on}")),
         ["usage", email] => match accounts::find(&pool, email).await {
             Ok(id) => accounts::usage(&pool, id).await.map(|u| format!("this month {} calls, today {}, renders {}", u.month_calls, u.today_calls, u.month_renders)),
             Err(e) => Err(e),
@@ -159,6 +162,12 @@ async fn main() {
     api.repair_limit = repair_limit();
     api.media_origin = media.is_some().then(|| origin.clone());
     api.openrouter = Some(model_api());
+    api.trust_proxy = std::env::var("MORPHSCREEN_TRUST_PROXY").is_ok_and(|v| v == "1");
+    if let Ok(path) = std::env::var("MORPHSCREEN_COUNTRY_DB") {
+        let c = Arc::new(Countries::open(&path).expect("MORPHSCREEN_COUNTRY_DB"));
+        c.clone().keep_fresh();
+        api.countries = Some(c);
+    }
     if let Some(pool) = database().await {
         db::keep_retention(pool.clone());
         api.meter = Some(Arc::new(Meter::new(pool)));

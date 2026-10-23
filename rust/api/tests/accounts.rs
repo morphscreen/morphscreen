@@ -45,6 +45,8 @@ async fn account(pool: &deadpool_postgres::Pool, plan: &str) -> (String, String)
 fn replay(pace: Pace) -> Replay {
     let mut r = Replay::new(pace);
     r.add("t/ok", Recording { text: "<Card title=\"Hi\">\nThere.\n</Card>\n".into(), ms: 3_000, tokens: 1_000, prompt_tokens: 10, truncated: false, packs: Vec::new() });
+    // A card never closed: an answer with an error in a component.
+    r.add("t/broken", Recording { text: "Here.\n\n<Card title=\"Hi\">\nThere.\n".into(), ms: 3_000, tokens: 1_000, prompt_tokens: 10, truncated: false, packs: Vec::new() });
     r
 }
 
@@ -89,10 +91,10 @@ async fn a_key_lets_its_project_in_and_nothing_else_does() {
     assert_eq!((s, reason(&v)), (401, "morphscreen_key_invalid".into()));
     let (s, _, v) = chat(&at, Some(&key), "replay/t/ok", false).await;
     assert_eq!((s, &v["morphscreen"]["valid"]), (200, &json!(true)), "{v}");
-    accounts::set_suspended(&pool, &email, true).await.unwrap();
+    accounts::set_suspended(&pool, &email, true, "admin").await.unwrap();
     let (s, _, v) = chat(&at, Some(&key), "replay/t/ok", false).await;
     assert_eq!((s, reason(&v)), (403, "account_suspended".into()));
-    accounts::set_suspended(&pool, &email, false).await.unwrap();
+    accounts::set_suspended(&pool, &email, false, "admin").await.unwrap();
     assert_eq!(accounts::revoke_key(&pool, &accounts::prefix(&key)).await.unwrap(), 1);
     let (s, _, v) = chat(&at, Some(&key), "replay/t/ok", false).await;
     assert_eq!((s, reason(&v)), (401, "morphscreen_key_invalid".into()), "revoked");
@@ -185,7 +187,7 @@ async fn the_count_and_the_call_log_agree_over_a_busy_week() {
         for i in 0..(day * 3) {
             let a = meter.admit(caller.clone(), Kind::Call).await.unwrap();
             let outcome = if i % 3 == 0 { "failed" } else { "done" };
-            let o = Outcome { endpoint: "chat", model: "replay/t/ok", outcome, counted: outcome == "done", valid: Some(true), repaired: None, debug: None };
+            let o = Outcome { endpoint: "chat", model: "replay/t/ok", outcome, counted: outcome == "done", valid: Some(true), ..Outcome::default() };
             a.record_at(o, now - day as f64 * 86_400.0).await.unwrap();
         }
     }
@@ -228,7 +230,7 @@ async fn prompts_and_answers_are_kept_only_when_a_project_opts_in_and_only_for_s
     chat(&at, Some(&key), "replay/t/ok", false).await;
     let logs = "SELECT count(*) FROM debug_logs d JOIN calls c ON c.id = d.call_id JOIN accounts a ON a.id = c.account_id WHERE a.email = $1";
     assert_eq!(one(&pool, logs, &email).await, 0, "off by default: nothing kept");
-    accounts::set_debug(&pool, &email, "app", true).await.unwrap();
+    accounts::set_debug(&pool, &email, "app", true, "admin").await.unwrap();
     chat(&at, Some(&key), "replay/t/ok", false).await;
     assert_eq!(one(&pool, logs, &email).await, 1);
     let c = pool.get().await.unwrap();
@@ -247,4 +249,57 @@ async fn prompts_and_answers_are_kept_only_when_a_project_opts_in_and_only_for_s
 async fn migrations_apply_once() {
     let Some(pool) = pool().await else { return };
     assert!(db::migrate(&pool).await.unwrap().is_empty(), "already applied: none again");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_is_one_event_and_no_change_is_none() {
+    let Some(pool) = pool().await else { return };
+    let (email, _) = account(&pool, "free").await;
+    accounts::set_plan(&pool, &email, "build", false, "admin").await.unwrap();
+    accounts::set_plan(&pool, &email, "build", false, "admin").await.unwrap();
+    accounts::set_plan(&pool, &email, "build", true, "admin").await.unwrap();
+    for (on, times) in [(true, 2), (false, 1)] {
+        for _ in 0..times {
+            accounts::set_suspended(&pool, &email, on, "admin").await.unwrap();
+            accounts::set_debug(&pool, &email, "app", on, "admin").await.unwrap();
+        }
+    }
+    let c = pool.get().await.unwrap();
+    let rows = c.query("SELECT e.name, e.props, e.project_id FROM events e JOIN accounts a ON a.id = e.account_id WHERE a.email = $1 ORDER BY e.id", &[&email]).await.unwrap();
+    let names: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(names, ["plan_changed", "plan_changed", "account_suspended", "debug_logs_changed", "account_restored", "debug_logs_changed"]);
+    assert_eq!(rows[0].get::<_, Value>(1), json!({ "from": "free", "to": "build", "was_yearly": false, "yearly": false, "by": "admin" }));
+    assert_eq!(rows[1].get::<_, Value>(1)["yearly"], json!(true), "a move to yearly billing is a change");
+    assert!(rows[3].get::<_, Option<i64>>(2).is_some(), "debug logs are a project's");
+    assert_eq!(rows[5].get::<_, Value>(1)["on"], json!(false));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_calls_line_says_what_its_answer_was_like_and_never_what_it_said() {
+    let Some(pool) = pool().await else { return };
+    let at = server(&pool, Pace::None).await;
+    let (email, key) = account(&pool, "build").await;
+    let streamed = reqwest::Client::new().post(format!("{at}/v1/chat/completions")).header("x-morphscreen-key", &key).body(json!({ "model": "replay/t/ok", "stream": true, "messages": [{ "role": "user", "content": "Hi" }] }).to_string()).send().await.unwrap();
+    assert_eq!(events(&streamed.text().await.unwrap()).last().unwrap().1, "[DONE]");
+    assert_eq!(chat(&at, Some(&key), "replay/t/broken", false).await.0, 200);
+    let c = pool.get().await.unwrap();
+    let rows = c
+        .query("SELECT c.prompt, c.model_valid, c.model_errors, c.first_ms, c.ms, c.repair_rounds, c.answered_by FROM calls c JOIN accounts a ON a.id = c.account_id WHERE a.email = $1 ORDER BY c.id", &[&email])
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    let prompt: String = rows[0].get(0);
+    assert!(prompt.len() == 12 && prompt.chars().all(|ch| ch.is_ascii_hexdigit()), "the prompt's version: {prompt}");
+    assert_eq!(rows[1].get::<_, String>(0), prompt, "one kit, one version");
+    // Streamed and valid: the time to its first component, no errors.
+    assert_eq!((rows[0].get::<_, Option<bool>>(1), rows[0].get::<_, Value>(2)), (Some(true), json!([])));
+    let (first, ms): (Option<i32>, i32) = (rows[0].get(3), rows[0].get(4));
+    assert!(first.is_some_and(|f| f <= ms), "first {first:?} of {ms} ms");
+    // Read whole and broken: the error, in its component; no time to a first component.
+    assert_eq!(rows[1].get::<_, Option<bool>>(1), Some(false));
+    let errors: Value = rows[1].get(2);
+    assert!(errors.as_array().unwrap().iter().any(|e| e["component"] == "Card"), "{errors}");
+    assert_eq!(rows[1].get::<_, Option<i32>>(3), None);
+    // A recording: no repair asked of it, no model behind it.
+    assert_eq!((rows[1].get::<_, Option<i16>>(5), rows[1].get::<_, Option<String>>(6)), (None, None));
 }

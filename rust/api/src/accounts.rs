@@ -4,6 +4,7 @@
 //! made: only its SHA-256 is kept, with its first 12 characters to tell keys
 //! apart.
 
+use crate::events::{track, About, Event};
 use deadpool_postgres::Pool;
 use sha2::{Digest, Sha256};
 use std::io::Read;
@@ -114,24 +115,51 @@ pub async fn revoke_key(pool: &Pool, prefix: &str) -> Result<u64, String> {
     c.execute("UPDATE api_keys SET revoked_at = now() WHERE prefix = $1 AND revoked_at IS NULL", &[&prefix]).await.map_err(db)
 }
 
-pub async fn set_plan(pool: &Pool, email: &str, plan: &str, yearly: bool) -> Result<(), String> {
+/// Moves an account to a plan; `by` is who did it (admin, billing). A change
+/// is an event (plan_changed); setting the plan it has already isn't.
+pub async fn set_plan(pool: &Pool, email: &str, plan: &str, yearly: bool, by: &str) -> Result<(), String> {
     crate::plans::plan(plan).ok_or_else(|| format!("no plan named {plan}"))?;
-    let c = pool.get().await.map_err(|e| e.to_string())?;
-    let n = c.execute("UPDATE accounts SET plan = $2, yearly = $3 WHERE email = $1", &[&email.to_lowercase(), &plan, &yearly]).await.map_err(db)?;
-    (n == 1).then_some(()).ok_or_else(|| format!("no account for {email}"))
+    let mut c = pool.get().await.map_err(|e| e.to_string())?;
+    let t = c.transaction().await.map_err(db)?;
+    let row = t.query_opt("SELECT id, plan, yearly FROM accounts WHERE email = $1 FOR UPDATE", &[&email.to_lowercase()]).await.map_err(db)?.ok_or_else(|| format!("no account for {email}"))?;
+    let (id, from, was_yearly): (i64, String, bool) = (row.get(0), row.get(1), row.get(2));
+    if (from.as_str(), was_yearly) != (plan, yearly) {
+        t.execute("UPDATE accounts SET plan = $2, yearly = $3 WHERE id = $1", &[&id, &plan, &yearly]).await.map_err(db)?;
+        let props = serde_json::json!({ "from": from, "to": plan, "was_yearly": was_yearly, "yearly": yearly, "by": by });
+        track(&t, Event::PlanChanged, About { account: Some(id), ..About::default() }, props).await?;
+    }
+    t.commit().await.map_err(db)
 }
 
-pub async fn set_suspended(pool: &Pool, email: &str, suspended: bool) -> Result<(), String> {
-    let c = pool.get().await.map_err(|e| e.to_string())?;
-    let n = c.execute("UPDATE accounts SET suspended = $2 WHERE email = $1", &[&email.to_lowercase(), &suspended]).await.map_err(db)?;
-    (n == 1).then_some(()).ok_or_else(|| format!("no account for {email}"))
+/// Suspends an account or restores it; an event when it changes.
+pub async fn set_suspended(pool: &Pool, email: &str, suspended: bool, by: &str) -> Result<(), String> {
+    let mut c = pool.get().await.map_err(|e| e.to_string())?;
+    let t = c.transaction().await.map_err(db)?;
+    let row = t.query_opt("SELECT id, suspended FROM accounts WHERE email = $1 FOR UPDATE", &[&email.to_lowercase()]).await.map_err(db)?.ok_or_else(|| format!("no account for {email}"))?;
+    let (id, was): (i64, bool) = (row.get(0), row.get(1));
+    if was != suspended {
+        t.execute("UPDATE accounts SET suspended = $2 WHERE id = $1", &[&id, &suspended]).await.map_err(db)?;
+        let e = if suspended { Event::AccountSuspended } else { Event::AccountRestored };
+        track(&t, e, About { account: Some(id), ..About::default() }, serde_json::json!({ "by": by })).await?;
+    }
+    t.commit().await.map_err(db)
 }
 
-pub async fn set_debug(pool: &Pool, email: &str, project: &str, on: bool) -> Result<(), String> {
-    let c = pool.get().await.map_err(|e| e.to_string())?;
-    let account = account_id(&c, email).await?;
-    let n = c.execute("UPDATE projects SET debug_logs = $3 WHERE account_id = $1 AND name = $2", &[&account, &project, &on]).await.map_err(db)?;
-    (n == 1).then_some(()).ok_or_else(|| format!("no project {project} for {email}"))
+/// Turns a project's debug logs on or off; an event when it changes.
+pub async fn set_debug(pool: &Pool, email: &str, project: &str, on: bool, by: &str) -> Result<(), String> {
+    let mut c = pool.get().await.map_err(|e| e.to_string())?;
+    let t = c.transaction().await.map_err(db)?;
+    let row = t
+        .query_opt("SELECT p.id, p.account_id, p.debug_logs FROM projects p JOIN accounts a ON a.id = p.account_id WHERE a.email = $1 AND p.name = $2 FOR UPDATE OF p", &[&email.to_lowercase(), &project])
+        .await
+        .map_err(db)?
+        .ok_or_else(|| format!("no project {project} for {email}"))?;
+    let (id, account, was): (i64, i64, bool) = (row.get(0), row.get(1), row.get(2));
+    if was != on {
+        t.execute("UPDATE projects SET debug_logs = $2 WHERE id = $1", &[&id, &on]).await.map_err(db)?;
+        track(&t, Event::DebugLogsChanged, About { account: Some(account), project: Some(id), country: None }, serde_json::json!({ "on": on, "by": by })).await?;
+    }
+    t.commit().await.map_err(db)
 }
 
 /// An account's id, by its email.

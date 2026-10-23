@@ -8,7 +8,10 @@ use std::time::Duration;
 use tokio_postgres::NoTls;
 
 /// The migrations, oldest first: (name, SQL).
-pub const MIGRATIONS: &[(&str, &str)] = &[("20261023120000_accounts", include_str!("../migrations/20261023120000_accounts.sql"))];
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    ("20261023120000_accounts", include_str!("../migrations/20261023120000_accounts.sql")),
+    ("20261023143000_tracking", include_str!("../migrations/20261023143000_tracking.sql")),
+];
 
 /// How long a project's debug logs are kept.
 pub const DEBUG_DAYS: i32 = 7;

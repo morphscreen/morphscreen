@@ -1,6 +1,7 @@
 //! The run every model endpoint shares: the source's pieces read by the core
 //! as they come, and the endpoint's encoder writing them out.
 
+use crate::meter::{Outcome, Quality};
 use crate::repair::{Repairer, Report};
 use crate::source::{Piece, Source, Upstream, Usage};
 use axum::body::{Body, Bytes};
@@ -22,6 +23,8 @@ pub struct Run {
     pub req: String,
     pub endpoint: &'static str,
     pub model: String,
+    /// The system prompt's version, for the call's line.
+    pub prompt: Option<String>,
     pub log: bool,
     /// The request as it was let in, when there is a database; with the
     /// request's body, kept only for a project that opted into debug logs.
@@ -30,9 +33,9 @@ pub struct Run {
 
 /// Counts the run: an answer that came back (finished or cut off) counts;
 /// one turned down, failed or left by its reader doesn't.
-async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Option<bool>) {
+async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Option<bool>, quality: Quality) {
     let Some((admitted, request)) = run.billing else { return };
-    let o = crate::meter::Outcome {
+    let o = Outcome {
         endpoint: run.endpoint,
         model: &run.model,
         outcome,
@@ -40,9 +43,35 @@ async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Opti
         valid: Some(valid),
         repaired,
         debug: Some((&request, answer)),
+        quality,
     };
     if let Err(e) = admitted.record(o).await {
         eprintln!("{} metering: {e}", run.req);
+    }
+}
+
+/// What the model's own answer was like, for the call's line: `ended` when
+/// it came to an end (finished or cut off), not when it failed or the reader left.
+fn quality(run: &Run, core: &Parser, truncated: bool, ended: bool, rounds: Option<i16>, source: &Source, first: Option<Instant>) -> Quality {
+    let errors = || {
+        let list: Vec<Value> = core
+            .diags
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .map(|d| {
+                let component = core.nodes.iter().find(|n| n.component && n.line == d.line && !n.written.starts_with('#')).map(|n| n.written.clone());
+                json!({ "component": component, "class": d.cls })
+            })
+            .collect();
+        Value::Array(list)
+    };
+    Quality {
+        prompt: run.prompt.clone(),
+        answered_by: source.upstream().and_then(|u| u.model.clone()),
+        model_valid: ended.then(|| core.verdict(truncated, 0, false).complete),
+        model_errors: ended.then(errors),
+        repair_rounds: rounds,
+        first,
     }
 }
 
@@ -117,6 +146,8 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
     let mut truncated = false;
     let mut text = String::new();
     let mut finished: Option<(String, bool, Option<bool>)> = None;
+    // When the core could first draw a component; the repair's rounds.
+    let (mut first, mut rounds) = (None, None);
     let mut sent = tx.send(enc.start().into()).await.is_ok();
     let outcome = loop {
         if !sent {
@@ -129,6 +160,9 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
             Piece::Text(t) => {
                 core.push(&t);
                 text.push_str(&t);
+                if first.is_none() && core.nodes.iter().any(|n| n.component) {
+                    first = Some(Instant::now());
+                }
                 let ops = core.take_ops();
                 sent = tx.send(enc.piece(&t, &ops, source.upstream()).into()).await.is_ok();
             }
@@ -151,6 +185,7 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
                     _ => None,
                 };
                 let end = End { truncated: cut, usage: source.usage(), repair: report };
+                rounds = end.repair.as_ref().map(|r| r.rounds as i16);
                 let _ = tx.send(enc.end(&core, &end, &ops, source.upstream()).into()).await;
                 finished = Some(delivered(&text, &core, &end));
                 break if cut { "cut" } else { "done" };
@@ -169,8 +204,9 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
         core.finish(true);
     }
     log(&run, &source, text.len(), t0, outcome, &core, truncated);
+    let q = quality(&run, &core, truncated, finished.is_some(), rounds, &source, first);
     let (answer, valid, repaired) = finished.unwrap_or_else(|| (text.clone(), false, None));
-    bill(run, outcome, &answer, valid, repaired).await;
+    bill(run, outcome, &answer, valid, repaired, q).await;
 }
 
 /// What the reader got: the answer (repaired, when a repair was kept),
@@ -214,8 +250,11 @@ pub async fn collect(run: Run, core: &mut Parser, mut source: Source, repair: Op
     }
     let outcome = if failed.is_some() { "failed" } else if end.truncated { "cut" } else { "done" };
     log(&run, &source, text.len(), t0, outcome, core, end.truncated);
+    // Read whole, an answer's first component reaches nobody early: no time to it.
+    let rounds = end.repair.as_ref().map(|r| r.rounds as i16);
+    let q = quality(&run, core, end.truncated, failed.is_none(), rounds, &source, None);
     let (answer, valid, repaired) = if failed.is_some() { (text.clone(), false, None) } else { delivered(&text, core, &end) };
-    bill(run, outcome, &answer, valid, repaired).await;
+    bill(run, outcome, &answer, valid, repaired, q).await;
     Whole { text, reasoning, end, failed, upstream: source.upstream().cloned() }
 }
 

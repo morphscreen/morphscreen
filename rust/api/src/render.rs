@@ -44,7 +44,7 @@ pub async fn render(State(api): State<Arc<Api>>, Extension(RequestId(req)): Exte
     }
     if let Some(a) = admitted {
         let request = if a.caller.debug { String::from_utf8_lossy(&raw).into_owned() } else { String::new() };
-        let o = Outcome { endpoint: "render", model: "", outcome: "done", counted: true, valid: verdict["valid"].as_bool(), repaired: None, debug: Some((&request, "")) };
+        let o = Outcome { endpoint: "render", model: "", outcome: "done", counted: true, valid: verdict["valid"].as_bool(), repaired: None, debug: Some((&request, "")), ..Outcome::default() };
         if let Err(e) = a.record(o).await {
             eprintln!("{req} metering: {e}");
         }

@@ -57,15 +57,34 @@ impl Drop for Slot {
 }
 
 /// How a request ended, for its line.
+#[derive(Default)]
 pub struct Outcome<'a> {
     pub endpoint: &'static str,
     pub model: &'a str,
     pub outcome: &'a str,
     pub counted: bool,
+    /// What the reader got: valid, and repaired to be.
     pub valid: Option<bool>,
     pub repaired: Option<bool>,
     /// The request and the answer, kept only when the project opted in.
     pub debug: Option<(&'a str, &'a str)>,
+    /// What the answer was like (docs/tracking.md): never what it said.
+    pub quality: Quality,
+}
+
+/// A model's answer as the core read it, before any repair.
+#[derive(Default)]
+pub struct Quality {
+    /// The system prompt's version.
+    pub prompt: Option<String>,
+    /// The model that answered, as OpenRouter said.
+    pub answered_by: Option<String>,
+    pub model_valid: Option<bool>,
+    /// Each error with the component it's in: [{"component", "class"}].
+    pub model_errors: Option<serde_json::Value>,
+    pub repair_rounds: Option<i16>,
+    /// When the core could draw the first component, in a streamed call.
+    pub first: Option<Instant>,
 }
 
 fn now_secs() -> i64 {
@@ -155,13 +174,16 @@ impl Admitted {
         let m = &self.meter;
         let c = &self.caller;
         let ms = self.started.elapsed().as_millis().min(i32::MAX as u128) as i32;
+        let q = &o.quality;
+        let first_ms = q.first.map(|f| f.saturating_duration_since(self.started).as_millis().min(i32::MAX as u128) as i32);
         let mut db = m.pool.get().await.map_err(|e| e.to_string())?;
         let t = db.transaction().await.map_err(crate::db::said)?;
         let id: i64 = t
             .query_one(
-                "INSERT INTO calls (account_id, project_id, key_id, at, endpoint, model, outcome, counted, ms, valid, repaired)
-                 VALUES ($1, $2, $3, to_timestamp($4), $5, $6, $7, $8, $9, $10, $11) RETURNING id",
-                &[&c.account, &c.project, &c.key, &at, &o.endpoint, &o.model, &o.outcome, &o.counted, &ms, &o.valid, &o.repaired],
+                "INSERT INTO calls (account_id, project_id, key_id, at, endpoint, model, outcome, counted, ms, valid, repaired,
+                                    prompt, answered_by, model_valid, model_errors, repair_rounds, first_ms)
+                 VALUES ($1, $2, $3, to_timestamp($4), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id",
+                &[&c.account, &c.project, &c.key, &at, &o.endpoint, &o.model, &o.outcome, &o.counted, &ms, &o.valid, &o.repaired, &q.prompt, &q.answered_by, &q.model_valid, &q.model_errors, &q.repair_rounds, &first_ms],
             )
             .await
             .map_err(crate::db::said)?
@@ -191,7 +213,7 @@ impl Admitted {
 
     /// The request was turned down after it was let in (the model refused it).
     pub async fn refused(self, endpoint: &'static str, model: &str, code: &str) {
-        let o = Outcome { endpoint, model, outcome: code, counted: false, valid: None, repaired: None, debug: None };
+        let o = Outcome { endpoint, model, outcome: code, ..Outcome::default() };
         if let Err(e) = self.record(o).await {
             eprintln!("metering: {e}");
         }

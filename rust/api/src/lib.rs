@@ -19,13 +19,19 @@
 //! the server is open, for tests and demos. Recorded answers play as models
 //! too (`msapi serve --replay DIR`).
 //!
+//! What we judge the business by is tracked as docs/tracking.md defines it:
+//! each call's line (meter.rs) and the events no table keeps (events.rs).
+//! Where a sign-up came from is a country (country.rs), never an address.
+//!
 //! Nothing a reader or a model wrote is logged or kept. A request's log line
 //! has its id, route, status and time; a run's adds the model, the answer's
 //! size, how the run ended and the core's verdict.
 
 pub mod accounts;
 pub mod chat;
+pub mod country;
 pub mod db;
+pub mod events;
 pub mod meter;
 pub mod model;
 pub mod openrouter;
@@ -45,6 +51,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use morphscreen_core::Catalog;
+use sha2::Digest;
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -66,6 +73,10 @@ pub struct Api {
     pub repair_limit: std::time::Duration,
     /// Accounts, plans and counting, when there is a database.
     pub meter: Option<Arc<meter::Meter>>,
+    /// The country file (MORPHSCREEN_COUNTRY_DB), for where a sign-up came from.
+    pub countries: Option<Arc<country::Countries>>,
+    /// Behind Caddy: a request's address is the one in X-Forwarded-For.
+    pub trust_proxy: bool,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -77,11 +88,14 @@ type KitKey = (Vec<String>, Vec<String>);
 pub struct Kit {
     pub cat: Arc<Catalog>,
     pub prompt: String,
+    /// The prompt's version, as a call's line records it: the first 12 hex
+    /// digits of its SHA-256.
+    pub version: String,
 }
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, kits: Mutex::new(HashMap::new()) }
     }
 
     /// Lets a request in against its key's plan, when there is a database
@@ -114,7 +128,9 @@ impl Api {
         let names: Vec<&str> = key.0.iter().map(String::as_str).collect();
         let custom: Vec<&str> = key.1.iter().map(String::as_str).collect();
         let cat = Catalog::build(&names, &custom).map_err(|e| Failure::bad("invalid_catalog", e))?;
-        let kit = Arc::new(Kit { prompt: morphscreen_core::prompt::system_prompt(&cat), cat: Arc::new(cat) });
+        let prompt = morphscreen_core::prompt::system_prompt(&cat);
+        let version = sha2::Sha256::digest(prompt.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect();
+        let kit = Arc::new(Kit { prompt, version, cat: Arc::new(cat) });
         let mut built = self.kits.lock().unwrap();
         // Apps use a few; this only bounds a caller cycling through many.
         if built.len() >= 64 {

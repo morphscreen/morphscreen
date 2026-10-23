@@ -95,7 +95,7 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), kit: kit.clone(), req: req.clone() });
     let mut core = Parser::shared(kit.cat.clone());
     core.allow_images(api.media_origin.as_deref(), &opts.image_hosts.iter().map(String::as_str).collect::<Vec<_>>());
-    let run = Run { req, endpoint: "chat", model: model.clone(), log: api.log, billing };
+    let run = Run { req, endpoint: "chat", model: model.clone(), prompt: Some(kit.version.clone()), log: api.log, billing };
     let id = new_id("chatcmpl");
     let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let head = Head { id, created, model };
