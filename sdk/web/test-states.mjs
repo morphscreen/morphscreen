@@ -74,6 +74,15 @@ function check(state) {
     if ((cs.overflowX === "hidden" || cs.textOverflow === "ellipsis") && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && !el.matches(".ms-field > span, .ms-title, .chips span")) out.push(`${nm(el)} clips its text (${el.scrollWidth} > ${el.clientWidth})`);
     if (cs.whiteSpace === "nowrap" && el.children.length === 0 && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && cs.display !== "inline") out.push(`${nm(el)} text runs past its box`);
   }
+  // Text that can't wrap runs out of its own box into its neighbour's (a
+  // time like "12:30–1:00pm" in a column narrower than it).
+  for (const el of document.querySelectorAll("#app *")) {
+    if (!seen(el) || el.closest(scrolls + ", svg, .stars") || getComputedStyle(el).display === "inline") continue;
+    if ([...el.children].some((k) => getComputedStyle(k).display !== "inline")) continue;
+    const c = el.getBoundingClientRect();
+    const over = Math.max(0, ...text(el).map((r) => Math.max(r.right - c.right, c.left - r.left)));
+    if (over > 1) out.push(`${nm(el)} text runs out of its box by ${Math.round(over)}px`);
+  }
   // One line where it should be.
   for (const el of document.querySelectorAll("#app :is(.btn.small, .tag, .chips span, .ms-opt, .ms-cal-head > span, .stat .change, thead th, .tablist label, .ms-time, .ms-field > span, .rating)")) if (seen(el) && lines(el) > 1) out.push(`${nm(el)} wraps onto ${lines(el)} lines`);
   // Labels in the middle of their buttons.

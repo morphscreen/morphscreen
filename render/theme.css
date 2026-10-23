@@ -804,8 +804,10 @@ td .spark svg { grid-row: 1; width: 80px; height: 24px; }
 .chips label:hover span { border-color: var(--accent); color: var(--accent); }
 .chips input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--page); }
 .chips input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
-.agenda ol { list-style: none; padding: 0; }
-.agenda li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: var(--s3); padding: 9px 0; border-top: 1px solid var(--line); margin: 0; font-size: var(--t-callout); }
+/* One time column for every row, as wide as the longest time ("10:30-11:15am"), so a range never runs into its text. */
+.agenda ol { list-style: none; padding: 0; display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: var(--s3); }
+.agenda li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding: 9px 0; border-top: 1px solid var(--line); margin: 0; font-size: var(--t-callout); }
+.agenda time { min-inline-size: 4.5em; }
 .agenda li:first-child { border-top: 0; padding-top: 0; }
 .agenda time { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; font-size: var(--t-footnote); padding-top: 1px; }
 .countdown { display: flex; flex-direction: column; gap: 2px; padding: 14px var(--s4); background: var(--tile); border-radius: var(--r); }
