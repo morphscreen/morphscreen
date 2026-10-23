@@ -41,7 +41,7 @@ async fn main() {
             let (mut asked, mut found) = (0, 0);
             for f in &args {
                 let text = std::fs::read_to_string(f).expect("read");
-                let (new, r) = media.rewrite(&text).await;
+                let (new, r) = media.rewrite(&text, &[]).await;
                 asked += r.asked;
                 found += r.found;
                 let name = PathBuf::from(f).file_name().unwrap().to_owned();

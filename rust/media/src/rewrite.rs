@@ -1,10 +1,13 @@
 //! An answer's photo requests, filled: each `![alt](find)` becomes our proxy's
 //! URL with the photo's credit as its title, or stays as it is when nothing
-//! good enough was found.
+//! good enough was found. A photo the model linked from another site
+//! (Unsplash, say) is asked for the same way, by its alt text: the reader
+//! would never load it, and a wrong or dead link is worse than none.
 
 use crate::search::Photo;
 use crate::Media;
 use futures::stream::{self, StreamExt};
+use morphscreen_core::images::ImagePolicy;
 use morphscreen_core::inline::image_at;
 use std::collections::HashMap;
 
@@ -27,8 +30,9 @@ fn title(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// Where each `find` request sits: (start, end, alt), skipping code.
-fn requests(text: &str) -> Vec<(usize, usize, String)> {
+/// Where each photo request sits: (start, end, alt), skipping code. A request
+/// is `find`, or a described photo from a host the reader may not load from.
+fn requests(text: &str, loads: &ImagePolicy) -> Vec<(usize, usize, String)> {
     let mut out = Vec::new();
     let mut fenced = false;
     let mut at = 0;
@@ -47,7 +51,7 @@ fn requests(text: &str) -> Vec<(usize, usize, String)> {
                 }
                 match image_at(line, s) {
                     Some((src, alt, _, end)) => {
-                        if src == "find" {
+                        if src == "find" || (!alt.trim().is_empty() && !loads.allows(&src)) {
                             out.push((at + s, at + end, alt));
                         }
                         i = end;
@@ -70,9 +74,10 @@ pub struct Report {
 }
 
 impl Media {
-    /// The answer with its photo requests filled, four searches at a time.
-    pub async fn rewrite(&self, text: &str) -> (String, Report) {
-        let reqs = requests(text);
+    /// The answer with its photo requests filled, four searches at a time;
+    /// `hosts` are the app's own image hosts, whose photos stay as they are.
+    pub async fn rewrite(&self, text: &str, hosts: &[&str]) -> (String, Report) {
+        let reqs = requests(text, &ImagePolicy::new(Some(&self.origin), hosts));
         let mut alts: Vec<String> = reqs.iter().map(|r| r.2.clone()).collect();
         alts.sort();
         alts.dedup();
@@ -89,9 +94,9 @@ impl Media {
                 }
                 Some(Err(err)) => {
                     report.errors.push(err.clone());
-                    out.push_str(&text[s..e]);
+                    out.push_str(&asked(&text[s..e], &alt));
                 }
-                _ => out.push_str(&text[s..e]),
+                _ => out.push_str(&asked(&text[s..e], &alt)),
             }
             last = e;
         }
@@ -100,15 +105,56 @@ impl Media {
     }
 }
 
+/// A request left unfilled: still `find`, never another site's photo, so a
+/// reader sees what it stood for and nothing loads from that site.
+fn asked(written: &str, alt: &str) -> String {
+    if written.contains("](find") {
+        written.to_string()
+    } else {
+        format!("![{alt}](find)")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn ours() -> ImagePolicy {
+        ImagePolicy::new(Some("https://api.example.com"), &["cdn.shop.test"])
+    }
+
     #[test]
     fn finds_requests_outside_code() {
         let t = "![Belém Tower](find)\n`![x](find)` and ![y](https://a/b.jpg)\n```\n![z](find)\n```\n- ![Pastel de nata](find) on a plate\n";
-        let r: Vec<String> = requests(t).into_iter().map(|r| r.2).collect();
-        assert_eq!(r, ["Belém Tower", "Pastel de nata"]);
+        let r: Vec<String> = requests(t, &ours()).into_iter().map(|r| r.2).collect();
+        assert_eq!(r, ["Belém Tower", "y", "Pastel de nata"]);
+    }
+
+    #[test]
+    fn a_photo_linked_from_another_site_is_asked_for_by_what_it_shows() {
+        // From a real answer: the model hotlinked Unsplash for a Gallery.
+        let t = "![Shibuya Crossing at dusk](https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=600)\n![Ours](https://api.example.com/v1/media/images/abc)\n![The shop's](https://cdn.shop.test/a.jpg)\n![](https://tracker.test/p.gif)\n";
+        let r: Vec<String> = requests(t, &ours()).into_iter().map(|r| r.2).collect();
+        assert_eq!(r, ["Shibuya Crossing at dusk"], "ours, the app's own and an undescribed one stay as they are");
+    }
+
+    #[tokio::test]
+    async fn one_found_becomes_ours_and_one_not_found_is_left_asking() {
+        let cache = std::env::temp_dir().join(format!("msmedia-rewrite-{}", std::process::id()));
+        let media = Media::new(&[9u8; 32], "https://api.example.com", cache.clone());
+        let photo = Photo { url: "https://upload.wikimedia.org/shibuya.jpg".into(), width: 1280, height: 853, title: String::new(), text: String::new(), creator: "Jane Doe".into(), license: "CC BY 2.0".into(), license_url: "https://creativecommons.org/licenses/by/2.0".into(), page: "https://commons.wikimedia.org/wiki/File:Shibuya.jpg".into(), source: "Wikimedia Commons".into(), rank: 0 };
+        // Searches answered from the cache, so nothing goes out.
+        for (alt, p) in [("Shibuya Crossing at dusk", Some(photo)), ("A dashboard mock-up", None)] {
+            let path = cache.join("found").join(format!("{}.json", crate::hash(&crate::pick::query(alt).to_lowercase())));
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, serde_json::to_vec(&crate::Found { photo: p, at: crate::now() }).unwrap()).unwrap();
+        }
+        let t = "![Shibuya Crossing at dusk](https://images.unsplash.com/photo-1?w=600)\n![A dashboard mock-up](https://images.unsplash.com/photo-2)\n";
+        let (out, report) = media.rewrite(t, &[]).await;
+        assert!(out.starts_with("![Shibuya Crossing at dusk](https://api.example.com/v1/media/images/"), "{out}");
+        assert!(out.contains("via Wikimedia Commons\")\n![A dashboard mock-up](find)\n") && !out.contains("unsplash"), "{out}");
+        assert_eq!((report.asked, report.found), (2, 1));
+        std::fs::remove_dir_all(&cache).unwrap();
     }
 
     #[test]
