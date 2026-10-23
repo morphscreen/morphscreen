@@ -21,6 +21,10 @@
 //! for the rest. Problems are the core's errors and the tags it couldn't
 //! read; which answer is valid is the core's word alone.
 //!
+//! Reasoning is always off for a repair, whatever the app set for its
+//! answers (decided 2026-10-23): a fix is a few lines, and a model left to
+//! think spent its whole allowance before writing one.
+//!
 //! Up to five rounds, each on the best version so far; a round that didn't
 //! help is shown what it sent and why it wasn't used, and the next one is
 //! asked a little less steadily (temperature 0.5, not 0), so it tries
@@ -537,22 +541,22 @@ impl Repairer {
 
     /// Asks the model once, by `until`.
     async fn ask_model(&self, question: String, until: Instant, temperature: f64) -> Result<Reply, &'static str> {
-        // The app's routing and reasoning settings; the rest is ours: a short, steady reply.
+        // The app's routing settings; the rest is ours: a short, steady reply.
         let mut params = serde_json::Map::new();
-        for k in ["models", "provider", "reasoning"] {
+        for k in ["models", "provider"] {
             if let Some(v) = self.call.params.get(k) {
                 params.insert(k.to_string(), v.clone());
             }
         }
         params.insert("temperature".into(), json!(temperature));
         params.insert("max_tokens".into(), json!(4000));
-        // A few lines to fix: nothing to think about, unless the app asked
-        // for reasoning. A model left to think spent its whole allowance on
-        // it and wrote no fix (DeepSeek V4 Flash, 2026-10-23). Only through
-        // OpenRouter, which adapts it per model; other servers turn the field
-        // down for a model that doesn't reason.
+        // A few lines to fix: nothing to think about, whatever the app asked
+        // for its answers (decided 2026-10-23). A model left to think spent
+        // its whole allowance on it and wrote no fix (DeepSeek V4 Flash).
+        // Only through OpenRouter, which adapts it per model; other servers
+        // turn the field down for a model that doesn't reason.
         if self.api.openrouter.as_ref().is_some_and(|o| o.openrouter_fields) {
-            params.entry("reasoning").or_insert(json!({ "effort": "none" }));
+            params.insert("reasoning".into(), json!({ "effort": "none" }));
         }
         let call = Call {
             model: self.call.model.clone(),

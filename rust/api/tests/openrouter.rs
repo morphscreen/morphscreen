@@ -140,7 +140,7 @@ async fn openrouter(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -
             events.push("data: [DONE]\n\n".into());
             false
         }
-        m if m == "mock/ok" || m == "mock/flaky" || m == "mock/early-fail" || ["anthropic/", "openai/", "google/"].iter().any(|p| m.starts_with(p)) => {
+        m if m == "mock/ok" || m == "mock/flaky" || m == "mock/early-fail" || ["anthropic/", "openai/", "google/", "deepseek/"].iter().any(|p| m.starts_with(p)) => {
             events.extend(pieces.iter().map(|p| chunk(p, None)));
             events.push(chunk("", Some("stop")));
             events.push(usage);
@@ -623,4 +623,27 @@ async fn a_repair_slow_to_start_stops_at_its_limit() {
     let r: Value = serde_json::from_str(&out).unwrap();
     assert_eq!((&r["choices"][0]["message"]["content"], &r["morphscreen"]["repair"]["why"]), (&json!(FIXABLE), &json!("the model took too long")));
     assert!(t0.elapsed() < Duration::from_millis(2500), "stopped at the limit: {:?}", t0.elapsed());
+}
+
+/// A2 and repair (decided 2026-10-23): DeepSeek V4 Flash answers with
+/// reasoning off unless the app sets its own; a repair never reasons, whatever
+/// the app set.
+#[tokio::test]
+async fn deepseek_answers_without_reasoning_by_default_and_repairs_never_reason() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    call(&at, "/v1/chat/completions", Some(GOOD), chat("deepseek/deepseek-v4-flash", false)).await;
+    let mut own = chat("deepseek/deepseek-v4-flash", false);
+    own["reasoning"] = json!({ "effort": "high" });
+    call(&at, "/v1/chat/completions", Some(GOOD), own).await;
+    call(&at, "/v1/chat/completions", Some(GOOD), chat("openai/gpt-x", false)).await;
+    let mut fixable = chat("mock/fixable", false);
+    fixable["reasoning"] = json!({ "effort": "high" });
+    call(&at, "/v1/chat/completions", Some(GOOD), fixable).await;
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0].1["reasoning"], json!({ "effort": "none" }), "off by default for DeepSeek V4 Flash");
+    assert_eq!(seen[1].1["reasoning"], json!({ "effort": "high" }), "the app's own setting kept for its answer");
+    assert!(seen[2].1.get("reasoning").is_none(), "other models left as the app sent them");
+    let asked = repairs_in(&seen);
+    assert_eq!(asked[0]["reasoning"], json!({ "effort": "none" }), "a repair never reasons, though the app asked for it");
 }

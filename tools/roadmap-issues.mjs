@@ -83,7 +83,7 @@ function state(status) {
 const AREAS = {
   spec: "A1 A5 A6 A7 U1 U6",
   benchmark: "A2 A3 A4 C4 C6 D4 E4 Q1 Q2 Q10 G9 R1 R2 R3 T7 U2 U5",
-  core: "B1 B2 B3 B4 B5 B6 B7 Q3 U1 U7 U10",
+  core: "B1 B2 B3 B4 B5 B6 B7 B8 Q3 U1 U7 U10",
   web: "C1 C2 C3 C4 C5 C6 Q5 Q11 H2 T2 T5 U1 U3 U6 U7 U8 U11",
   ios: "D1 D2 D3 D4 M1 M2 M5 H5 U1 U3 U6 U7 U8",
   android: "E1 E2 E3 E4 M3 M4 M5 H5 U1 U3 U6 U7 U8",
@@ -224,6 +224,7 @@ const TITLES = {
   N5: "SEO and comparison pages",
   N6: "Cookieless analytics",
   N7: "Blog and changelog",
+  B8: "The validator flags tags it can't read",
   V1: "Tracking plan: the events and numbers we judge by",
   V2: "Admin access: tailnet only, a second factor, an audit log",
   V3: "Admin: sign-ups and accounts",

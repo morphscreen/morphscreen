@@ -36,6 +36,7 @@ only compiled, is settled in H6 before the first publish.
 | Model tokens | The customer's own OpenRouter key pays for the model; we charge per call, not per token (decided 2026-10-22). Bundled tokens only after the launch, under a provider agreement (K4) |
 | Payments | Razorpay (decided 2026-10-22) |
 | The customer's key | Sent with each request in `Authorization`, as apps already send it to OpenRouter, passed on and never stored or logged; our own key in `X-MorphScreen-Key` (decided 2026-10-22) |
+| Reasoning | DeepSeek V4 Flash answers with reasoning off unless the app sets its own; a repair never reasons, whatever the app set (decided 2026-10-23, A2) |
 | Renders | `/v1/render` (an answer the app kept, drawn again with no model) is free but counted, within a fair-use limit set with the prices (decided 2026-10-22) |
 | Name | MorphScreen (K1, 2026-10-17) |
 | Quality bar | Benchmark every step; ahead of OpenUI on every axis at release |
@@ -89,12 +90,13 @@ step's milestone and its place in the pinned launch plan.
 | 33 | V4 | The admin: the funnel, retention, revenue and what fails | 2.5 days |
 | 34 | V5 | Microsoft Clarity on the website, after consent | 1 day |
 | 35 | V6 | The decision log: every change names the number it moves | 0.5 day |
-| 36 | B7 | The final 24-hour fuzz run, on the finished core: the sixth ended clean (91.7M answers, 0 failures) on a core one refcount change older | 1 day, run last |
-| 37 | J1 | Release gates, for the web | 2 days |
-| 38 | J2 | The public benchmark page | 1 day |
-| 39 | J3 | Pricing live; a real payment and refund through Razorpay | 1 day |
-| 40 | J4 | API v1 and the web SDK 1.0, as a public beta | 1 day |
-| 41 | J5 | The launch posts | 2 days |
+| 36 | B8 | The validator flags tags it can't read, so a broken answer never passes as valid | 1 day |
+| 37 | B7 | The final 24-hour fuzz run, on the finished core: the sixth ended clean (91.7M answers, 0 failures) on a core one refcount change older | 1 day, run last |
+| 38 | J1 | Release gates, for the web | 2 days |
+| 39 | J2 | The public benchmark page | 1 day |
+| 40 | J3 | Pricing live; a real payment and refund through Razorpay | 1 day |
+| 41 | J4 | API v1 and the web SDK 1.0, as a public beta | 1 day |
+| 42 | J5 | The launch posts | 2 days |
 | yours, before 11 | K2 | Company, PAN, bank account and GST: Razorpay's KYC asks for them | weeks 1 to 3 |
 | yours, before 11 | K3 | The Razorpay account, its KYC and international cards | weeks 1 to 3 |
 | yours, before 11 | K5 | The prices per call | week 3 |
@@ -144,8 +146,8 @@ for growth, iOS and Android and the token picker, then L and U.
 
 | Phase | Name | Weeks | Starts after | Exit gate | Stage |
 |---|---|---|---|---|---|
-| A | Format freeze | 1.5 | now | Validity at or above OpenUI on the full benchmark; spec v1.0-rc | built (A2's default yours to confirm; A4 on Gemma after the launch) |
-| B | Rust core | 3 | A | Streaming 5x faster than OpenUI; conformance and fuzzing clean | built (B7's final run on the finished core, just before the release gates) |
+| A | Format freeze | 1.5 | now | Validity at or above OpenUI on the full benchmark; spec v1.0-rc | built (A4 on Gemma after the launch) |
+| B | Rust core | 3 | A | Streaming 5x faster than OpenUI; conformance and fuzzing clean | built (B8, then B7's final run on the finished core, just before the release gates) |
 | C | Web renderer and React SDK | 2.5 | B | Ahead of OpenUI's React renderer on every browser metric; answers drop into any app's page | built (C3, C5 and C6 for the launch; C4 after) |
 | F | Component packs and custom components | 4, alongside C to E | A | More components than OpenUI; every pack gated | built |
 | Q | Quality and interaction | 7 | A to F | Preferred over OpenUI in blind tests; layout defects at or below OpenUI's; interactive charts, quizzes and real images on every platform; AG-UI streams render; a designed look with SVG morphs on the web (Q11) | built (Q6's last part for the launch; Q1, Q10, and Q8 and Q11's layout-shift gate after) |
@@ -174,8 +176,8 @@ phone, and Android has never been compiled for a device.
 
 | Phase | State |
 |---|---|
-| A | Done except A2, measured 2026-10-23 with only its default left to you (reasoning off for DeepSeek V4 Flash); A3 ran on Nemotron 3 Ultra and, 2026-10-23, on DeepSeek V4 Flash; A4 on a stand-in (Nemotron 3 Nano), not Gemma |
-| B | Done except B7's final run: each 24-hour fuzz found a bug until the fixes held (a chart's negative width, then a code block cut inside a character; both fixed with tests); the sixth ran its full 24 hours clean on 53f5c8d (91.7M answers, 0 failures, 2026-10-23), and the core has changed since only by a refcount type; the last run waits for the finished core (decided 2026-10-23) |
+| A | Done: A2 (2026-10-23: DeepSeek V4 Flash answers with reasoning off unless the app sets its own), A3 on Nemotron 3 Ultra and DeepSeek V4 Flash; A4 on a stand-in (Nemotron 3 Nano), not Gemma |
+| B | Done except B8 (the validator flags tags it can't read, added 2026-10-23) and B7's final run: each 24-hour fuzz found a bug until the fixes held (a chart's negative width, then a code block cut inside a character; both fixed with tests); the sixth ran its full 24 hours clean on 53f5c8d (91.7M answers, 0 failures, 2026-10-23), and the core has changed since only by a refcount type; the last run waits for the finished core (decided 2026-10-23) |
 | C | Done in Chrome; Safari untested (C3); the size target is missed (C4); the stylesheet styles the whole page and its variable names clash with apps' own (C5, C6, added 2026-10-22) |
 | D | SwiftUI on macOS done; never built with Xcode for iOS (D1), device features never run on an iPhone (D3), benchmark macOS only (D4) |
 | E | Partial: Compose on the desktop JVM; no Android build (E1 needs the Android SDK set up), device features not compiled (E3), no phone benchmark (E4) |
@@ -208,7 +210,7 @@ Close the correctness gap before the format is frozen into Rust.
 | Step | What | Done when | Est. | Status |
 |---|---|---|---|---|
 | A1 | Stop the stray `</Card>` (our most common error): find the pattern in the raws, try a prompt rule and an example change | The winner cuts stray closes on a fresh run with no other axis worse | 2 days | done: V2 prompt, no wrapper Card; stray closes gone on a fresh run (core v0.4) |
-| A2 | Rerun the DeepSeek pilot's blank answers with reasoning off | Blanks at or below OpenUI's; if so, reasoning off becomes the API default for that model | 1 day | partial since 2026-10-23: the whole benchmark rerun with reasoning off for both formats (DeepSeek V4 Flash through OpenRouter, GMI Cloud first, then Relace, then Baidu, never Streamlake; bench/raw/deepseek-v4-flash-noreason, $0.11): blank answers 0 vs OpenUI's 0, against 4 vs 3 with reasoning on; valid 89.1% vs 84.8% (93.5% vs 91.8% with reasoning on), 100% after repair against 95.7%, answers about a sixth of the tokens (1,169 against 6,653 output tokens with reasoning). The condition holds; making reasoning off the API's default for this model when the app sets none is yours to confirm |
+| A2 | Rerun the DeepSeek pilot's blank answers with reasoning off | Blanks at or below OpenUI's; if so, reasoning off becomes the API default for that model | 1 day | done 2026-10-23: the whole benchmark rerun with reasoning off for both formats (DeepSeek V4 Flash through OpenRouter, GMI Cloud first, then Relace, then Baidu, never Streamlake; bench/raw/deepseek-v4-flash-noreason, $0.11): blank answers 0 vs OpenUI's 0, against 4 vs 3 with reasoning on; valid 89.1% vs 84.8% (93.5% vs 91.8% with reasoning on), 100% after repair against 95.7%, answers about a sixth of the tokens (1,169 against 6,653 output tokens with reasoning). Decided 2026-10-23: DeepSeek V4 Flash answers with reasoning off unless the app sets its own (rust/api/src/openrouter.rs), and a repair never reasons, whatever the app set |
 | A3 | Full generative-ui-bench run: 46 briefs x 4, both formats, DeepSeek V4 Flash and Nemotron (needs model credit; the first pilot cost about $40) | Raws committed, scored, on the scoreboard | 1 day | done 2026-10-23, on both models: Nemotron 3 Ultra (46 x 4, core v0.6), 89.7% vs 81.0%, 32 vs 26 briefs valid every time; and 2026-10-23 on DeepSeek V4 Flash (bench/raw/deepseek-v4-flash, the current prompt, its reasoning left on as the benchmark has it, $0.51): 93.5% vs 91.8% valid, 34 vs 31 briefs valid every time, 4 vs 3 blank, 896 vs 1,020 answer tokens; 95.7% after repair |
 | A4 | Small-model baseline: Gemma 4 26B or the closest available, both formats (published numbers put OpenUI Lang between 30% and 50% valid there) | Measured and on the scoreboard | 1 day | done with a stand-in model: Nemotron 3 Nano 30B-A3B (Gemma's free endpoint was rate-limited), 70.7% vs 31.5%, 0 vs 4 blank |
 | A5 | Action protocol v1: what a client sends back on form submit or button press (values, files as uploads, location as coordinates) and how that becomes the next model turn | Spec section written, with example exchanges | 1 day | done: spec/format.md, "Actions" |
@@ -231,6 +233,7 @@ One implementation of the format that every platform runs.
 | B5 | Bindings: C ABI (Swift, Kotlin), WASM (web, server) | A smoke test calls each binding | 2 days | done: C ABI, WASM, and JNI (feature "jni") |
 | B6 | Conformance suite: every recorded answer split at every point gives the same tree as parsing it whole | Green on all raws | 1 day | done: 939 answers, 1.15M splits, 0 different trees |
 | B7 | Fuzzing with cargo-fuzz | 24 hours with no crash, hang or panic | 1 day | partial: hour-long runs with every pack on; the first found a date panic (fixed, with a test), the next ran 14.06M mutated answers with 0 failures. The first 24-hour run (2026-10-18 to 19, every pack, with and without the image rule) did 187.3M mutated answers and found 3 panics, all one bug: Columns nested deeper than an answer should go left a chart a negative width and the horizontal chart's label room panicked (fixed: cells hand charts and maps at least 160 px; regression test in core/tests/layout.rs; the HTML of all 1,730 recorded answers unchanged). The second 24-hour run (2026-10-19 to 20) found one more panic at 131.2M answers (a Code block whose first line began with a narrow no-break space, cut through the middle when shared indentation was stripped; fixed in 9b70e9e with a test) and was stopped at 154.3M answers, 70,800 s in, since it tested a core from before Q11. Checking the core in a debug build then found two formula bugs the fuzz could not reach: commands nested without braces recursed without a limit (3,000 levels overflowed a 1 MB stack, a browser's WASM stack) and nested accents doubled the text each time (2^n characters). Both fixed with tests; the HTML of all 1,730 recorded answers unchanged. The fuzzer now also draws nodes as they close, open charts after each chunk and charts with a series off, as the web SDK does (one mutant in four; about 960 answers a second). The third 24-hour run, on e0aafd7, started 2026-10-20 at 23:02 IST and stopped after 9,000 s (9.1M answers, 0 failures) when the Claude Code session that had started it ended, so it does not count. The fourth, on the same build, ran in a session of its own and reached 7.0M answers with 0 failures before it was stopped at 6,600 s, because the core changed (c67bb15, links and photos held back while they stream; 856359d, scatter margins). The fifth, on 4805f67, ended clean after its full 86,400 s (91.6M answers) but on a core from before the streaming change. The sixth, on 53f5c8d, started 2026-10-22 at 11:59 IST, ran its full 86,400 s and ended 2026-10-23 with 91,694,641 mutated answers and 0 failures. Since then the core changed only in G2's swap of the shared catalog's Rc for an Arc (7 lines, no parsing, validation or rendering logic). Decided 2026-10-23: the last 24-hour run waits for the finished core, after the rest of the launch work and before the release gates; B7 is done when it ends with 0 failures |
+| B8 | The validator flags a tag it can't read: a line opening a known component that isn't a valid tag (the format's signature notation written into an answer, `<Stat label! value! ...>`, an attribute without its `=` or its quotes), shown as text and passing as valid today; the same rule in the core and the TypeScript validator (found 2026-10-23 measuring repair, which already names such lines) | Every such line in bench/raw gets a diagnostic on its own line; the core and the TypeScript validator agree on every raw (the parity test); conformance clean; the benchmarks rescored and the scoreboard rerun | 1 day | todo |
 
 Exit, on the scoreboard: streaming all briefs at least 5x faster than
 OpenUI's streaming parser (today our naive prototype 141 ms, OpenUI 1,023 ms);

@@ -17,6 +17,11 @@
 //! What OpenRouter's providers keep is the customer's choice, in their
 //! OpenRouter settings or the app's own `provider` preferences (decided
 //! 2026-10-23: zero data retention by default rules out every free model).
+//!
+//! DeepSeek V4 Flash answers with reasoning off unless the app sets its own
+//! (decided 2026-10-23, roadmap A2): on generative-ui-bench it left no answer
+//! blank (4 with it on), every answer valid after repair (95.7% with it on),
+//! and a sixth of the tokens.
 
 use crate::model::Call;
 use crate::source::{Piece, Upstream, Usage};
@@ -44,6 +49,9 @@ pub struct OpenRouter {
     /// server turns down, and reasoning effort asked the OpenAI way.
     pub openrouter_fields: bool,
 }
+
+/// Models that answer with reasoning off unless the app asks otherwise.
+const REASONING_OFF: &[&str] = &["deepseek/deepseek-v4-flash"];
 
 /// The longest Retry-After we wait out ourselves; a longer one goes back to the app.
 const LONGEST_WAIT: u64 = 5;
@@ -74,6 +82,10 @@ impl OpenRouter {
         }
         let mut body = serde_json::Map::new();
         body.extend(call.params.clone());
+        let unset = !body.contains_key("reasoning") && !body.contains_key("reasoning_effort");
+        if unset && self.openrouter_fields && REASONING_OFF.iter().any(|m| call.model.trim_start_matches('~').starts_with(m)) {
+            body.insert("reasoning".into(), json!({ "effort": "none" }));
+        }
         body.insert("model".into(), json!(call.model));
         body.insert("messages".into(), Value::Array(messages));
         body.insert("stream".into(), json!(true));
