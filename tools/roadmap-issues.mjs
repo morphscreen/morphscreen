@@ -174,6 +174,7 @@ const TITLES = {
   Q10: "Blind preference test against OpenUI and ChatGPT",
   Q11: "Visual redesign on the web with SVG morphs",
   Q12: "Fixes from answers filmed for the reels",
+  Q13: "Answers to use, not just read",
   G1: "API endpoints: OpenAI-compatible chat completions and AG-UI streaming, on the customer's OpenRouter key",
   G2: "API server in Rust (axum) on the core",
   G3: "Model layer through OpenRouter: fallbacks, retries, zero retention",
