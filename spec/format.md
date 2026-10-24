@@ -88,6 +88,11 @@ and `<br>` in about one answer in ten), so it is read as formatting:
 - List attributes separate values with ` | `: `options="S | M | L"`.
 - Components whose content is `none` are void, like HTML's `<br>`: they never
   need closing, and a stray `</Input>` is ignored.
+- A line that opens with a known component but isn't a tag the core can read
+  (`<Stat label! value!>`, the prompt's signature copied in; `subtitle "Eno"`
+  without its `=`; a value with no name) shows as text, and is an
+  `unreadable-tag` error on its own line, not only the stray closing tags
+  it leaves behind.
 - Only the attributes listed in the catalog exist. `!` in the prompt marks a
   required attribute; an enum lists every allowed value, the first being the
   default.

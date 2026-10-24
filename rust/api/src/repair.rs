@@ -209,13 +209,17 @@ fn advice(cls: &str, detail: &str) -> String {
             format!("{} closes {tag} too early: close {tag} first, where it ends", by.split(" (").next().unwrap_or(""))
         }
         "hallucinated-component" => format!("there is no component named {detail}: use one the format lists, or plain Markdown"),
+        "unreadable-tag" => format!(
+            "this {} ...> can't be read as a tag, so it shows as text: write every attribute as name=\"value\" and end the tag with >",
+            detail.split('>').next().unwrap_or("")
+        ),
         _ => detail.to_string(),
     }
 }
 
-/// What a repair counts down: the core's errors and the tags it couldn't read.
-pub fn score(text: &str, core: &Parser) -> usize {
-    errors(core).len() + unread_tags(&text.lines().collect::<Vec<_>>(), core).len()
+/// What a repair counts down: the core's errors (a tag it couldn't read is one).
+pub fn score(core: &Parser) -> usize {
+    errors(core).len()
 }
 
 fn read_text(text: &str, core: &Parser) -> Parser {
@@ -238,7 +242,7 @@ fn join(lines: &[String], like: &str) -> String {
 /// helps. None when nothing helped.
 pub fn mend_nesting(text: &str, core: &Parser) -> Option<ClosedUp> {
     let tag = |s: &str| s.split(" (line").next().unwrap_or("").to_string();
-    let (mut cur_text, mut cur_score) = (text.to_string(), score(text, core));
+    let (mut cur_text, mut cur_score) = (text.to_string(), score(core));
     let mut cur = read_text(text, core);
     let mut touched: Vec<(usize, usize)> = Vec::new();
     for _ in 0..24 {
@@ -271,7 +275,7 @@ pub fn mend_nesting(text: &str, core: &Parser) -> Option<ClosedUp> {
             .map(|(ls, line)| {
                 let t = join(&ls, &cur_text);
                 let p = read_text(&t, core);
-                (score(&t, &p), t, p, line)
+                (score(&p), t, p, line)
             })
             .min_by_key(|c| c.0);
         match best {
@@ -299,37 +303,14 @@ pub fn tidy(text: &str, core: &Parser) -> Option<ClosedUp> {
             (t, lines, p)
         })
     });
-    let now = score(text, core);
-    [closed, mended, both].into_iter().flatten().filter(|c| score(&c.0, &c.2) < now).min_by_key(|c| score(&c.0, &c.2))
-}
-
-/// Lines that start a known component's tag the core couldn't read (an
-/// attribute without its `=`, say): shown as text, they break the nesting
-/// around them, and only the knock-on errors are flagged, never the line.
-fn unread_tags(lines: &[&str], core: &Parser) -> Vec<Problem> {
-    let mut fenced = false;
-    let mut out = Vec::new();
-    for (i, l) in lines.iter().enumerate() {
-        let t = l.trim_start();
-        if t.starts_with("```") {
-            fenced = !fenced;
-            continue;
-        }
-        let Some(rest) = t.strip_prefix('<').filter(|r| !fenced && r.starts_with(|c: char| c.is_ascii_uppercase())) else { continue };
-        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
-        let known = core.cat.component(&name).is_some() || core.cat.alias(&name).is_some();
-        if known && !core.nodes.iter().any(|n| n.component && n.line == i + 1 && n.written == name) {
-            out.push(Problem { line: i + 1, component: None, advice: format!("this <{name} ...> can't be read as a tag, so it shows as text: write every attribute as name=\"value\" and end the tag with >") });
-        }
-    }
-    out
+    let now = score(core);
+    [closed, mended, both].into_iter().flatten().filter(|c| score(&c.2) < now).min_by_key(|c| score(&c.2))
 }
 
 /// The problems in an answer, each with its component's lines when one
 /// starts on the line the core flagged.
 pub fn problems(text: &str, core: &Parser) -> Vec<Problem> {
     let lines: Vec<&str> = text.lines().collect();
-    let unread = unread_tags(&lines, core);
     errors(core)
         .into_iter()
         .map(|(line, cls, detail)| {
@@ -342,7 +323,6 @@ pub fn problems(text: &str, core: &Parser) -> Vec<Problem> {
                 .map(|n| (n.written.clone(), if open { lines.len() } else { closing(&lines, line, &n.written) }));
             Problem { line, component, advice: advice(cls, &detail) }
         })
-        .chain(unread)
         .collect()
 }
 
@@ -602,10 +582,10 @@ impl Repairer {
         let until = t0 + self.api.repair_limit;
         let mut report = Report { fixed: None, errors: first, ms: 0, rounds: 0, nesting: false, usage: None, provider: None, reply: None, why: "" };
         // The best version so far (by its problems), and the last reply that wasn't used.
-        let (mut best_text, mut best_errors) = (text.to_string(), score(text, core));
+        let (mut best_text, mut best_errors) = (text.to_string(), score(core));
         // Nesting first, with no model.
         if let Some((new, lines, mut after)) = tidy(text, core) {
-            best_errors = score(&new, &after);
+            best_errors = score(&after);
             let ops = after.take_ops();
             report.fixed = Some(Fixed { text: new.clone(), core: after, ops, lines });
             report.nesting = true;
@@ -649,7 +629,7 @@ impl Repairer {
                 (new, after) = (t, p);
                 report.nesting = true;
             }
-            let left = score(&new, &after);
+            let left = score(&after);
             if left >= best_errors || !after.had_text {
                 report.why = "the fix wasn't better";
                 before = Some((reply.text, report.why));

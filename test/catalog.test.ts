@@ -85,6 +85,14 @@ test("links never run script, however the scheme is spelled (as the core's safe_
   assert.deepEqual(evaluate('<Button href="java\tscript:alert(1)">Go</Button>').errs.map((e) => e.cls), ["unsafe-url"]);
 });
 
+test("a known component's line that isn't a valid tag is an error on its line (as the core)", () => {
+  const unread = (t: string) => evaluate(t).errs.filter((e) => e.cls === "unreadable-tag").map((e) => e.detail);
+  assert.deepEqual(unread("Intro.\n\n<Stat label! value! tone?>\n"), ["<Stat> can't be read as a tag (line 3)"]);
+  assert.deepEqual(unread('<Columns>\n<Card title="Ambient" subtitle "Eno">\nCalm.\n</Card>\n</Columns>\n'), ["<Card> can't be read as a tag (line 2)"]);
+  for (const t of ["<Foo bar baz>\n", "Use <Stat label> for one number.\n", "The signature:\n\n```\n<Stat label! value!>\n```\n", '<Card title=Budget>\nText.\n</Card>\n'])
+    assert.deepEqual(unread(t), [], t);
+});
+
 test("a registered renderer draws the component; without one its attributes still show", () => {
   const cat = buildCatalog({ custom: [acme] });
   const answer = '<ProductCard name="Kettle <2L>" price="$40" />';

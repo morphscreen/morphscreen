@@ -77,6 +77,8 @@ pub struct Parser {
     hold: String,
     line_no: usize,
     at_line_start: bool,
+    /// Nothing but spaces read on this line yet: a `<` here opens the line.
+    line_lead: bool,
     mode: LineMode,
     in_fence: bool,
     wrapper: Wrapper,
@@ -142,6 +144,7 @@ impl Parser {
             hold: String::new(),
             line_no: 1,
             at_line_start: true,
+            line_lead: true,
             mode: LineMode::Normal { bb_inline: true },
             in_fence: false,
             wrapper: Wrapper::Undecided,
@@ -249,7 +252,7 @@ impl Parser {
                 match self.line_start(eof) {
                     Step::Wait => break,
                     Step::Again => continue,
-                    Step::Line => {}
+                    Step::Line => self.line_lead = true,
                 }
             }
             if !self.scan(eof) {
@@ -453,12 +456,16 @@ impl Parser {
                         self.forward(i);
                         self.end_run(self.target());
                         self.pos += gt + 1 - i;
+                        self.line_lead = false;
                         self.close_tag(&name, line);
                         return true;
                     }
                     Some(c) if c.is_ascii_uppercase() => match read_open_tag(&self.input[self.pos..], i) {
                         TagRead::Incomplete => {
                             if eof {
+                                if !row && code_in.is_none() {
+                                    self.unread(i);
+                                }
                                 i += 1;
                                 continue;
                             }
@@ -468,7 +475,12 @@ impl Parser {
                             }
                             return false;
                         }
-                        TagRead::Invalid => i += 1,
+                        TagRead::Invalid => {
+                            if !row && code_in.is_none() {
+                                self.unread(i);
+                            }
+                            i += 1;
+                        }
                         TagRead::Ok { name, attrs, self_closing, end } => {
                             if row || (bb_inline && INLINE.contains(&name.as_str())) || code_in.is_some() {
                                 i = end;
@@ -481,6 +493,7 @@ impl Parser {
                             self.end_run(self.target());
                             self.pos += end - i;
                             self.line_no += newlines;
+                            self.line_lead = false;
                             self.open_tag(name, attrs, self_closing, line);
                             return true;
                         }
@@ -492,6 +505,21 @@ impl Parser {
         }
     }
 
+    /// A line that opens with a known component's `<` the core can't read as
+    /// a tag (an attribute without its `=` or its quotes, the format's
+    /// signature notation copied into the answer): it shows as text, so it
+    /// is an error of its own, not only the closing tags it leaves stray.
+    fn unread(&mut self, i: usize) {
+        if !self.line_lead || !self.input[self.pos..self.pos + i].trim().is_empty() {
+            return;
+        }
+        let name: String = self.input[self.pos + i + 1..].chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        if self.cat.component(&name).is_some() || self.cat.alias(&name).is_some() {
+            let line = self.line_no;
+            self.diag(Diag::error(line, "unreadable-tag", format!("<{name}> can't be read as a tag (line {line})")));
+        }
+    }
+
     /// Hands the first `n` bytes of input to the open container as text.
     fn forward(&mut self, n: usize) {
         if n == 0 {
@@ -500,6 +528,9 @@ impl Parser {
         // Lend the buffer out instead of copying the text.
         let input = core::mem::take(&mut self.input);
         let (a, b) = (self.pos, self.pos + n);
+        if !input[a..b].trim().is_empty() {
+            self.line_lead = false;
+        }
         self.pos = b;
         self.text(&input[a..b]);
         self.input = input;

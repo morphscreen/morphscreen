@@ -87,6 +87,31 @@ fn unsafe_urls_are_dropped() {
 }
 
 #[test]
+fn a_tag_that_cant_be_read_is_an_error_on_its_line() {
+    // The format's signature notation, an attribute without its `=`, a value
+    // with no name, a tag never ended: each shows as text. (A plain value
+    // without quotes, title=Budget, is read.)
+    for (text, line) in [
+        ("Intro.\n\n<Stat label! value! tone?>\n", 3),
+        ("<Columns>\n<Card title=\"Ambient\" subtitle \"Eno\">\nCalm.\n</Card>\n</Columns>\n", 2),
+        ("<Card title=\"Budget\" \"Weekend\">\nText.\n</Card>\n", 1),
+        ("  <Stat label=\"Total\" value=\"$330\"\n", 1),
+    ] {
+        for chunk in [1, 3, usize::MAX] {
+            let (_, v) = parse(text, chunk, &[]);
+            let unread: Vec<_> = v.errs.iter().filter(|(c, _)| c == "unreadable-tag").collect();
+            assert_eq!(unread.len(), 1, "{text:?} in chunks of {chunk}: {:?}", v.errs);
+            assert!(unread[0].1.ends_with(&format!("can't be read as a tag (line {line})")), "{:?}", unread[0]);
+        }
+    }
+    // Not a component's line: an unknown name, a mention in a sentence, code.
+    for text in ["<Foo bar baz>\n", "Use <Stat label> for one number.\n", "The signature:\n\n```\n<Stat label! value!>\n```\n", "`<Stat label!>` is the signature.\n"] {
+        assert!(!errs(text).iter().any(|e| e.starts_with("unreadable-tag")), "{text:?}: {:?}", errs(text));
+    }
+    assert!(!errs(ANSWER).iter().any(|e| e.starts_with("unreadable-tag")));
+}
+
+#[test]
 fn emoji_never_reach_the_tree() {
     let (tree, _) = parse("Ready \u{1F680} to go \u{2705}\n", 3, &[]);
     assert!(tree.contains("Ready to go"), "{tree}");

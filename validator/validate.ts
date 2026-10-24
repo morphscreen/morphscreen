@@ -134,6 +134,12 @@ function parse(src: string, errs: BenchError[]): Node {
     }
     if (c === "<" && /[A-Z]/.test(src[i + 1] ?? "")) {
       const tag = readOpenTag(src, i);
+      // A line opening with a known component that isn't a valid tag shows as
+      // text: an error of its own, as the core has it.
+      if (!tag && /^[^\S\n]*$/.test(src.slice(src.lastIndexOf("\n", i - 1) + 1, i))) {
+        const name = src.slice(i + 1).match(/^[A-Za-z0-9]*/)![0];
+        if (catalog.components[name] || catalog.aliases[name]) errs.push({ cls: "unreadable-tag", detail: `<${name}> can't be read as a tag (line ${line})` });
+      }
       if (tag) {
         flush();
         // Components that take no content are void, like HTML's <br>: they
