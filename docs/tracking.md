@@ -26,7 +26,7 @@ writes (`rust/api/src/events.rs`).
 | A project, and whether it keeps debug logs | `projects` |
 | A key made, last used, revoked | `api_keys.created_at`, `last_used`, `revoked_at` |
 | A request let in, and how it ended | `calls`, one line each |
-| Calls and renders per account per day | `usage_daily` |
+| Calls and renders per account per day, and the calls on our key | `usage_daily` |
 | A quota warning at 80% and 100% of a month | `quota_warnings` |
 | Everything else below | `events` |
 
@@ -51,6 +51,7 @@ let in (no key, a limit reached) leaves no line; the request log has it.
 | `payment_failed` | A payment fails | Billing (G11) | `plan`, `amount`, `currency`, `reason`, Razorpay's ids | With G11 |
 | `plan_cancelled` | A paid plan is cancelled; it runs to the end of what was paid | Billing (G11) | `plan`, `ends` | With G11 |
 | `refunded` | Money goes back | Billing (G11) | `amount`, `currency`, Razorpay's refund and payment ids | With G11 |
+| `credit_low` | Our OpenRouter key's balance falls under its warning, said at most once a day | The server's hourly check (P8) | `left`, `alert` (dollars) | Now |
 
 Each event is written in the same transaction as the change it records, so
 it happens exactly once or not at all. `amount` is in the currency's
@@ -78,6 +79,8 @@ so no consent is needed for it.
 | `model_errors` | Its errors, each with the component it's in: `[{"component": "Table", "class": "unknown-prop"}]` |
 | `repair_rounds` | How many times the repair asked the model, when it ran |
 | `first_ms` | Streamed calls only: from the request being let in to the first component the core could draw |
+| `ours` | It ran on our OpenRouter key, the model included in the plan (P8), rather than the customer's own |
+| `cost` | What the model cost in dollars, the answer and any repair together, as OpenRouter reported it (on the customer's key, theirs to pay; on ours, ours) |
 
 The platform a call came from (web, iOS, Android) is only the web at the
 launch; it becomes a column when the native SDKs (D, E) send their name.
@@ -232,6 +235,39 @@ FROM events
 WHERE name IN ('plan_changed', 'account_suspended', 'account_restored')
 GROUP BY 1, 2, 3, 4
 ORDER BY 1, 2;
+```
+
+### Margin (P8)
+
+**What each account cost us this month**: calls on our key, their model
+cost, and what the plan brings in, a month's price (a yearly plan's over
+twelve) plus extra calls past the month. The prices are the plans'
+(`rust/api/src/plans.rs`).
+
+```sql
+WITH price (plan, month, yearly, extra, monthly) AS (VALUES ('free', 0, 0, 0, 3000), ('build', 49, 470, 0.002, 25000), ('scale', 499, 4790, 0.001, 500000)),
+m AS (
+    SELECT account_id, count(*) FILTER (WHERE counted) AS calls, count(*) FILTER (WHERE ours AND counted) AS ours, coalesce(sum(cost) FILTER (WHERE ours), 0) AS cost
+    FROM calls
+    WHERE endpoint <> 'render' AND at >= date_trunc('month', now() AT TIME ZONE 'utc')
+    GROUP BY account_id
+)
+SELECT a.email, a.plan, m.calls, m.ours, round(m.cost::numeric, 4) AS model_cost,
+       round((CASE WHEN a.yearly THEN p.yearly / 12.0 ELSE p.month END + greatest(m.calls - p.monthly, 0) * p.extra)::numeric, 2) AS brings_in
+FROM m JOIN accounts a ON a.id = m.account_id JOIN price p ON p.plan = a.plan
+ORDER BY model_cost DESC
+LIMIT 50;
+```
+
+**Calls on our key**, a day: how many, what they cost, and the mean.
+
+```sql
+SELECT date_trunc('day', at) AS day, count(*) AS calls, round(sum(cost)::numeric, 4) AS cost,
+       round((sum(cost) / nullif(count(*), 0))::numeric, 6) AS per_call
+FROM calls
+WHERE ours AND at >= now() - interval '30 days'
+GROUP BY 1
+ORDER BY 1;
 ```
 
 ### Answers (I2)

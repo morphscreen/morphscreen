@@ -4,7 +4,7 @@
     "title": "MorphScreen API",
     "version": "0.1.0",
     "summary": "A model's answer as UI: validated, repaired and streamed, in our format.",
-    "description": "MorphScreen turns a model's answer into UI written in one format, checked by the core as it streams and repaired when it breaks a rule. Models run through OpenRouter on your own key, sent with each request as `Authorization: Bearer sk-or-...` and never kept. Our own key goes in `X-MorphScreen-Key`.\n\nThree ways in: `/v1/chat/completions` speaks OpenAI's and OpenRouter's chat format, so an app already on either switches by its base URL and one header; `/v1/ui` is an AG-UI run, what the MorphScreen SDKs read; `/v1/render` draws an answer you already have, with no model.\n\nThe options ride in one shape everywhere (`morphscreen` in a chat completion, `forwardedProps` in an AG-UI run, the body of a render): `packs`, `components`, `image_hosts`, `output`, `repair`.\n\nErrors come as `{\"error\": {\"code\": <HTTP status>, \"message\", \"type\": <our reason>, \"metadata\": {\"error_type\", \"reason\"}}}`, a shape both OpenAI's and OpenRouter's SDKs read; inside a stream, a failure is an `error` on a chunk, or an AG-UI `RUN_ERROR`."
+    "description": "MorphScreen turns a model's answer into UI written in one format, checked by the core as it streams and repaired when it breaks a rule. Our own key goes in `X-MorphScreen-Key`. The model is included on paid plans (and 100 calls a month on the free one): leave out `Authorization` and the call runs deepseek/deepseek-v4-flash on our OpenRouter key, reasoning off, at most about 8,000 tokens of conversation in and 4,000 out. To run any other model, send your own OpenRouter key as `Authorization: Bearer sk-or-...`; it's passed to OpenRouter and never kept.\n\nThree ways in: `/v1/chat/completions` speaks OpenAI's and OpenRouter's chat format, so an app already on either switches by its base URL and one header; `/v1/ui` is an AG-UI run, what the MorphScreen SDKs read; `/v1/render` draws an answer you already have, with no model.\n\nThe options ride in one shape everywhere (`morphscreen` in a chat completion, `forwardedProps` in an AG-UI run, the body of a render): `packs`, `components`, `image_hosts`, `output`, `repair`.\n\nErrors come as `{\"error\": {\"code\": <HTTP status>, \"message\", \"type\": <our reason>, \"metadata\": {\"error_type\", \"reason\"}}}`, a shape both OpenAI's and OpenRouter's SDKs read; inside a stream, a failure is an `error` on a chunk, or an AG-UI `RUN_ERROR`."
   },
   "servers": [
     {
@@ -16,7 +16,7 @@
       "openRouterKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Your OpenRouter key (`sk-or-...`): the model runs on it. Passed to OpenRouter and nowhere else; never stored or logged."
+        "description": "Your own OpenRouter key (`sk-or-...`), for any model: the model runs on it. Left out, the call runs the model included in your plan on ours. Passed to OpenRouter and nowhere else; never stored or logged."
       },
       "morphscreenKey": {
         "type": "apiKey",
@@ -721,7 +721,7 @@
     },
     "responses": {
       "BadRequest": {
-        "description": "The request can't be run as written.",
+        "description": "The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key.",
         "content": {
           "application/json": {
             "schema": {
@@ -741,7 +741,7 @@
         }
       },
       "PaymentRequired": {
-        "description": "This month's calls on your plan are used (plan_quota_reached), or the OpenRouter account is out of credit (openrouter_out_of_credit).",
+        "description": "This month's calls on your plan are used (plan_quota_reached), a paid plan's month and as many again as extra (extra_limit_reached), the free plan's calls with the model included (included_calls_used), or the OpenRouter account is out of credit (openrouter_out_of_credit).",
         "content": {
           "application/json": {
             "schema": {
@@ -771,7 +771,7 @@
         }
       },
       "TooLarge": {
-        "description": "The body is over 1 MB.",
+        "description": "The body is over 1 MB (payload_too_large), or a call with the model included has more than about 8,000 tokens of conversation (conversation_too_long).",
         "content": {
           "application/json": {
             "schema": {
@@ -830,6 +830,9 @@
         "security": [
           {
             "openRouterKey": [],
+            "morphscreenKey": []
+          },
+          {
             "morphscreenKey": []
           }
         ],
@@ -902,6 +905,9 @@
         "security": [
           {
             "openRouterKey": [],
+            "morphscreenKey": []
+          },
+          {
             "morphscreenKey": []
           }
         ],

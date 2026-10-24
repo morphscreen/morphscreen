@@ -25,6 +25,8 @@ pub struct Run {
     pub model: String,
     /// The system prompt's version, for the call's line.
     pub prompt: Option<String>,
+    /// It runs on our key (the included model), for the call's line.
+    pub ours: bool,
     pub log: bool,
     /// The request as it was let in, when there is a database; with the
     /// request's body, kept only for a project that opted into debug logs.
@@ -33,7 +35,7 @@ pub struct Run {
 
 /// Counts the run: an answer that came back (finished or cut off) counts;
 /// one turned down, failed or left by its reader doesn't.
-async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Option<bool>, quality: Quality) {
+async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Option<bool>, quality: Quality, cost: Option<f64>) {
     let Some((admitted, request)) = run.billing else { return };
     let o = Outcome {
         endpoint: run.endpoint,
@@ -44,6 +46,8 @@ async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Opti
         repaired,
         debug: Some((&request, answer)),
         quality,
+        ours: run.ours,
+        cost,
     };
     if let Err(e) = admitted.record(o).await {
         eprintln!("{} metering: {e}", run.req);
@@ -72,6 +76,17 @@ fn quality(run: &Run, core: &Parser, truncated: bool, ended: bool, rounds: Optio
         model_errors: ended.then(errors),
         repair_rounds: rounds,
         first,
+    }
+}
+
+/// What the model charged for a call, its answer and its repair together, in
+/// dollars, as OpenRouter reported it.
+fn cost(end: &End) -> Option<f64> {
+    let answer = end.usage.as_ref().and_then(|u| u.cost);
+    let repair = end.repair.as_ref().and_then(|r| r.usage.as_ref()).and_then(|u| u.cost);
+    match (answer, repair) {
+        (None, None) => None,
+        (a, r) => Some(a.unwrap_or(0.0) + r.unwrap_or(0.0)),
     }
 }
 
@@ -146,8 +161,8 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
     let mut truncated = false;
     let mut text = String::new();
     let mut finished: Option<(String, bool, Option<bool>)> = None;
-    // When the core could first draw a component; the repair's rounds.
-    let (mut first, mut rounds) = (None, None);
+    // When the core could first draw a component; the repair's rounds; what it cost.
+    let (mut first, mut rounds, mut spent) = (None, None, None);
     let mut sent = tx.send(enc.start().into()).await.is_ok();
     let outcome = loop {
         if !sent {
@@ -186,6 +201,7 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
                 };
                 let end = End { truncated: cut, usage: source.usage(), repair: report };
                 rounds = end.repair.as_ref().map(|r| r.rounds as i16);
+                spent = cost(&end);
                 let _ = tx.send(enc.end(&core, &end, &ops, source.upstream()).into()).await;
                 finished = Some(delivered(&text, &core, &end));
                 break if cut { "cut" } else { "done" };
@@ -206,7 +222,9 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
     log(&run, &source, text.len(), t0, outcome, &core, truncated);
     let q = quality(&run, &core, truncated, finished.is_some(), rounds, &source, first);
     let (answer, valid, repaired) = finished.unwrap_or_else(|| (text.clone(), false, None));
-    bill(run, outcome, &answer, valid, repaired, q).await;
+    // A stream that failed or was left part way still cost what it used.
+    let spent = spent.or_else(|| source.usage().and_then(|u| u.cost));
+    bill(run, outcome, &answer, valid, repaired, q, spent).await;
 }
 
 /// What the reader got: the answer (repaired, when a repair was kept),
@@ -254,7 +272,7 @@ pub async fn collect(run: Run, core: &mut Parser, mut source: Source, repair: Op
     let rounds = end.repair.as_ref().map(|r| r.rounds as i16);
     let q = quality(&run, core, end.truncated, failed.is_none(), rounds, &source, None);
     let (answer, valid, repaired) = if failed.is_some() { (text.clone(), false, None) } else { delivered(&text, core, &end) };
-    bill(run, outcome, &answer, valid, repaired, q).await;
+    bill(run, outcome, &answer, valid, repaired, q, cost(&end)).await;
     Whole { text, reasoning, end, failed, upstream: source.upstream().cloned() }
 }
 

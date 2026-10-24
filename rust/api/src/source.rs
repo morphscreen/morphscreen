@@ -2,6 +2,7 @@
 //! OpenRouter on the customer's key, or a recorded answer (`replay/...`, when
 //! the server was started with recordings).
 
+use crate::included::Payer;
 use crate::model::Call;
 use crate::openrouter;
 use crate::replay::Playback;
@@ -52,17 +53,18 @@ pub struct Upstream {
 }
 
 impl Source {
-    /// The model a call asks for, on the customer's OpenRouter key.
-    pub async fn open(api: &Api, call: &Call, headers: &axum::http::HeaderMap) -> Result<Source, Failure> {
+    /// The model a call asks for, on the key `payer` names (the customer's,
+    /// or ours for the included model: included.rs).
+    pub async fn open(api: &Api, call: &Call, headers: &axum::http::HeaderMap, payer: &Payer) -> Result<Source, Failure> {
         let missing = || Failure::new(StatusCode::NOT_FOUND, "model_not_found", format!("no model named {}", quote(&call.model)));
         if let Some(name) = call.model.strip_prefix("replay/") {
             return api.replay.as_ref().and_then(|r| r.play(name)).map(Source::Replay).ok_or_else(missing);
         }
         let Some(or) = &api.openrouter else { return Err(missing()) };
-        let Some(key) = crate::bearer(headers) else {
+        if matches!(payer, Payer::Nobody) {
             return Err(Failure::new(StatusCode::UNAUTHORIZED, "openrouter_key_required", "send your OpenRouter key as the Authorization header: Bearer sk-or-..."));
-        };
-        Ok(Source::OpenRouter(or.open(call, &key, headers).await?))
+        }
+        Ok(Source::OpenRouter(or.open(call, payer.key(), headers).await?))
     }
 
     /// Waits for the next piece. Dropping the future part way loses nothing,

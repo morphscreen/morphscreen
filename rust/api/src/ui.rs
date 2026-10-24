@@ -60,7 +60,18 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     call.blank_retry = opts.repair;
     // Let in against the key's plan before the model starts (when there is a database).
     let admitted = api.admit(&headers, Kind::Call).await?;
-    let source = match Source::open(&api, &call, &headers).await {
+    // The customer's own key, or ours for the included model (included.rs).
+    let payer = match crate::included::payer(api.included.as_deref(), &headers, &mut call, admitted.as_ref()) {
+        Ok(p) => p,
+        Err(f) => {
+            if let Some(a) = admitted {
+                a.refused("ui", &model, f.code).await;
+            }
+            return Err(f);
+        }
+    };
+    let model = call.model.clone();
+    let source = match Source::open(&api, &call, &headers, &payer).await {
         Ok(s) => s,
         Err(f) => {
             if let Some(a) = admitted {
@@ -76,8 +87,8 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     });
     let core = Parser::shared(kit.cat.clone());
     // A recording isn't a model to ask again.
-    let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), kit: kit.clone(), req: req.clone() });
-    let run_log = Run { req, endpoint: "ui", model, prompt: Some(kit.version.clone()), log: api.log, billing };
+    let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), payer: payer.clone(), kit: kit.clone(), req: req.clone() });
+    let run_log = Run { req, endpoint: "ui", model, prompt: Some(kit.version.clone()), ours: payer.ours(), log: api.log, billing };
     Ok(match opts.output {
         "ops" => pipeline::stream(run_log, core, source, Ops, repairer),
         _ => pipeline::stream(run_log, core, source, Agui { events: Emitter::new(&thread, &run), message: new_id("msg"), messages }, repairer),

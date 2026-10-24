@@ -4,7 +4,7 @@
 
 Version 0.1.0, at https://api.morphscreen.com. The description itself is served at `GET /v1/openapi.json`.
 
-MorphScreen turns a model's answer into UI written in one format, checked by the core as it streams and repaired when it breaks a rule. Models run through OpenRouter on your own key, sent with each request as `Authorization: Bearer sk-or-...` and never kept. Our own key goes in `X-MorphScreen-Key`.
+MorphScreen turns a model's answer into UI written in one format, checked by the core as it streams and repaired when it breaks a rule. Our own key goes in `X-MorphScreen-Key`. The model is included on paid plans (and 100 calls a month on the free one): leave out `Authorization` and the call runs deepseek/deepseek-v4-flash on our OpenRouter key, reasoning off, at most about 8,000 tokens of conversation in and 4,000 out. To run any other model, send your own OpenRouter key as `Authorization: Bearer sk-or-...`; it's passed to OpenRouter and never kept.
 
 Three ways in: `/v1/chat/completions` speaks OpenAI's and OpenRouter's chat format, so an app already on either switches by its base URL and one header; `/v1/ui` is an AG-UI run, what the MorphScreen SDKs read; `/v1/render` draws an answer you already have, with no model.
 
@@ -14,7 +14,7 @@ Errors come as `{"error": {"code": <HTTP status>, "message", "type": <our reason
 
 ## Keys
 
-- `Authorization: Bearer ...` (openRouterKey): Your OpenRouter key (`sk-or-...`): the model runs on it. Passed to OpenRouter and nowhere else; never stored or logged.
+- `Authorization: Bearer ...` (openRouterKey): Your own OpenRouter key (`sk-or-...`), for any model: the model runs on it. Left out, the call runs the model included in your plan on ours. Passed to OpenRouter and nowhere else; never stored or logged.
 - `X-MorphScreen-Key` (morphscreenKey): Your MorphScreen key (ms_live_...): the call counts against your plan. Shown once when made; only its hash is kept.
 
 ## Operations
@@ -23,19 +23,19 @@ Errors come as `{"error": {"code": <HTTP status>, "message", "type": <our reason
 
 A chat completion in our format, OpenAI's and OpenRouter's request and response.
 
-Keys: `openRouterKey`, `morphscreenKey`.
+Keys: `openRouterKey`, `morphscreenKey`, `morphscreenKey`.
 
 Body: [ChatCompletionRequest](#chatcompletionrequest).
 
 | Status | What comes back |
 |---|---|
 | 200 | The answer whole, or with stream true as server-sent events: chat.completion.chunk after chunk, the last with finish_reason and morphscreen (and the repaired text when a repair was needed), a usage chunk when asked, then `data: [DONE]`. ([ChatCompletion](#chatcompletion); events, each [ChatCompletionChunk](#chatcompletionchunk)) |
-| 400 | The request can't be run as written. ([Error](#error)) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
-| 402 | This month's calls on your plan are used (plan_quota_reached), or the OpenRouter account is out of credit (openrouter_out_of_credit). ([Error](#error)) |
+| 402 | This month's calls on your plan are used (plan_quota_reached), a paid plan's month and as many again as extra (extra_limit_reached), the free plan's calls with the model included (included_calls_used), or the OpenRouter account is out of credit (openrouter_out_of_credit). ([Error](#error)) |
 | 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
 | 404 | No such model. ([Error](#error)) |
-| 413 | The body is over 1 MB. ([Error](#error)) |
+| 413 | The body is over 1 MB (payload_too_large), or a call with the model included has more than about 8,000 tokens of conversation (conversation_too_long). ([Error](#error)) |
 | 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
@@ -45,19 +45,19 @@ Body: [ChatCompletionRequest](#chatcompletionrequest).
 
 An AG-UI run (protocol 1.0), what the MorphScreen SDKs read.
 
-Keys: `openRouterKey`, `morphscreenKey`.
+Keys: `openRouterKey`, `morphscreenKey`, `morphscreenKey`.
 
 Body: [RunAgentInput](#runagentinput).
 
 | Status | What comes back |
 |---|---|
 | 200 | Server-sent events: AG-UI events (output agui), or the core's ops (output ops). (events, each [AguiEvent](#aguievent) or [Op](#op)) |
-| 400 | The request can't be run as written. ([Error](#error)) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
-| 402 | This month's calls on your plan are used (plan_quota_reached), or the OpenRouter account is out of credit (openrouter_out_of_credit). ([Error](#error)) |
+| 402 | This month's calls on your plan are used (plan_quota_reached), a paid plan's month and as many again as extra (extra_limit_reached), the free plan's calls with the model included (included_calls_used), or the OpenRouter account is out of credit (openrouter_out_of_credit). ([Error](#error)) |
 | 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
 | 404 | No such model. ([Error](#error)) |
-| 413 | The body is over 1 MB. ([Error](#error)) |
+| 413 | The body is over 1 MB (payload_too_large), or a call with the model included has more than about 8,000 tokens of conversation (conversation_too_long). ([Error](#error)) |
 | 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
@@ -74,10 +74,10 @@ Body: [RenderRequest](#renderrequest).
 | Status | What comes back |
 |---|---|
 | 200 | The answer as HTML, ops or the tree, with the core's verdict. ([RenderResponse](#renderresponse)) |
-| 400 | The request can't be run as written. ([Error](#error)) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
 | 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
-| 413 | The body is over 1 MB. ([Error](#error)) |
+| 413 | The body is over 1 MB (payload_too_large), or a call with the model included has more than about 8,000 tokens of conversation (conversation_too_long). ([Error](#error)) |
 | 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 

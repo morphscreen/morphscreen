@@ -31,6 +31,8 @@ pub enum Event {
     PaymentFailed,
     PlanCancelled,
     Refunded,
+    /// Our OpenRouter key's balance fell under its warning (P8): `left`, `alert`.
+    CreditLow,
 }
 
 impl Event {
@@ -46,6 +48,7 @@ impl Event {
         Event::PaymentFailed,
         Event::PlanCancelled,
         Event::Refunded,
+        Event::CreditLow,
     ];
 
     pub fn name(self) -> &'static str {
@@ -61,6 +64,7 @@ impl Event {
             Event::PaymentFailed => "payment_failed",
             Event::PlanCancelled => "plan_cancelled",
             Event::Refunded => "refunded",
+            Event::CreditLow => "credit_low",
         }
     }
 }

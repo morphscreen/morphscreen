@@ -57,6 +57,8 @@ pub struct Repairer {
     pub api: Arc<Api>,
     pub call: Call,
     pub headers: HeaderMap,
+    /// The key the answer ran on, which its repair runs on too.
+    pub payer: crate::included::Payer,
     pub kit: Arc<Kit>,
     pub req: String,
 }
@@ -565,11 +567,11 @@ impl Repairer {
             blank_retry: false,
         };
         // A repair is part of its call: never counted on its own.
-        let run = Run { req: self.req.clone(), endpoint: "repair", model: call.model.clone(), prompt: None, log: self.api.log, billing: None };
+        let run = Run { req: self.req.clone(), endpoint: "repair", model: call.model.clone(), prompt: None, ours: self.payer.ours(), log: self.api.log, billing: None };
         // The limit holds from the moment the model is asked: a server slow to
         // start answering counts against it as much as a slow answer.
         let work = async move {
-            let source = Source::open(&self.api, &call, &self.headers).await.map_err(|_| "the model couldn't be reached")?;
+            let source = Source::open(&self.api, &call, &self.headers, &self.payer).await.map_err(|_| "the model couldn't be reached")?;
             let mut scratch = Parser::shared(self.kit.cat.clone());
             Ok::<_, &'static str>(pipeline::collect(run, &mut scratch, source, None).await)
         };

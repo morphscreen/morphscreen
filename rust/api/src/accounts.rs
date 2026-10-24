@@ -21,11 +21,13 @@ pub struct Caller {
     pub debug: bool,
 }
 
-/// What an account used: calls this month (UTC) and today, renders this month.
+/// What an account used: calls this month (UTC) and today, renders this
+/// month, and this month's calls that ran on our key.
 pub struct Usage {
     pub month_calls: i64,
     pub today_calls: i64,
     pub month_renders: i64,
+    pub month_included: i64,
 }
 
 pub fn new_key() -> String {
@@ -70,13 +72,14 @@ pub async fn usage(pool: &Pool, account: i64) -> Result<Usage, String> {
         .query_one(
             "SELECT coalesce(sum(calls), 0)::bigint,
                     coalesce(sum(calls) FILTER (WHERE day = (now() AT TIME ZONE 'utc')::date), 0)::bigint,
-                    coalesce(sum(renders), 0)::bigint
+                    coalesce(sum(renders), 0)::bigint,
+                    coalesce(sum(included), 0)::bigint
              FROM usage_daily WHERE account_id = $1 AND day >= date_trunc('month', now() AT TIME ZONE 'utc')::date",
             &[&account],
         )
         .await
         .map_err(db)?;
-    Ok(Usage { month_calls: r.get(0), today_calls: r.get(1), month_renders: r.get(2) })
+    Ok(Usage { month_calls: r.get(0), today_calls: r.get(1), month_renders: r.get(2), month_included: r.get(3) })
 }
 
 // ---- What the admin does (msapi admin, until sign-up and the admin pages) ----

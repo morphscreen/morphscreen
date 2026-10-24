@@ -77,7 +77,18 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     call.blank_retry = opts.repair;
     // Let in against the key's plan before the model starts (when there is a database).
     let admitted = api.admit(&headers, Kind::Call).await?;
-    let source = match Source::open(&api, &call, &headers).await {
+    // The customer's own key, or ours for the included model (included.rs).
+    let payer = match crate::included::payer(api.included.as_deref(), &headers, &mut call, admitted.as_ref()) {
+        Ok(p) => p,
+        Err(f) => {
+            if let Some(a) = admitted {
+                a.refused("chat", &model, f.code).await;
+            }
+            return Err(f);
+        }
+    };
+    let model = call.model.clone();
+    let source = match Source::open(&api, &call, &headers, &payer).await {
         Ok(s) => s,
         Err(f) => {
             if let Some(a) = admitted {
@@ -92,10 +103,10 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
         (a, request)
     });
     // A recording isn't a model to ask again.
-    let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), kit: kit.clone(), req: req.clone() });
+    let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), payer: payer.clone(), kit: kit.clone(), req: req.clone() });
     let mut core = Parser::shared(kit.cat.clone());
     core.allow_images(api.media_origin.as_deref(), &opts.image_hosts.iter().map(String::as_str).collect::<Vec<_>>());
-    let run = Run { req, endpoint: "chat", model: model.clone(), prompt: Some(kit.version.clone()), log: api.log, billing };
+    let run = Run { req, endpoint: "chat", model: model.clone(), prompt: Some(kit.version.clone()), ours: payer.ours(), log: api.log, billing };
     let id = new_id("chatcmpl");
     let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let head = Head { id, created, model };

@@ -17,7 +17,11 @@
 //! MORPHSCREEN_TRUST_PROXY=1 behind Caddy. MORPHSCREEN_REPAIR_LIMIT is the
 //! longest a repair may take, in seconds (30). MORPHSCREEN_DATABASE_URL
 //! (postgres://...) turns on accounts, keys and metering: every request then
-//! needs its X-MorphScreen-Key; without it the server is open. MORPHSCREEN_COUNTRY_DB
+//! needs its X-MorphScreen-Key; without it the server is open. With accounts,
+//! MORPHSCREEN_OPENROUTER_KEY is our own OpenRouter key: a call without the
+//! customer's runs the included model on it (included.rs), and its balance is
+//! looked at hourly, a warning under MORPHSCREEN_CREDIT_ALERT dollars (10).
+//! MORPHSCREEN_COUNTRY_DB
 //! is DB-IP's country file (tools/country-db.sh fetches it), to tell where a
 //! sign-up came from; read again when it changes. MORPHSCREEN_MODEL_API=openai
 //! for an OpenAI-compatible server at MORPHSCREEN_OPENROUTER_URL that isn't
@@ -168,10 +172,23 @@ async fn main() {
         c.clone().keep_fresh();
         api.countries = Some(c);
     }
-    if let Some(pool) = database().await {
+    let pool = database().await;
+    if let Some(pool) = &pool {
         db::keep_retention(pool.clone());
-        api.meter = Some(Arc::new(Meter::new(pool)));
+        api.meter = Some(Arc::new(Meter::new(pool.clone())));
         eprintln!("accounts on: every request needs its X-MorphScreen-Key");
+    }
+    // Our key, for the model included on paid plans; it needs accounts to count against.
+    if let Some(key) = std::env::var("MORPHSCREEN_OPENROUTER_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
+        if pool.is_none() {
+            eprintln!("MORPHSCREEN_OPENROUTER_KEY is set without a database: the included model needs accounts, so it stays off");
+        } else {
+            let alert = std::env::var("MORPHSCREEN_CREDIT_ALERT").ok().and_then(|v| v.parse().ok()).unwrap_or(10.0);
+            let base = std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into());
+            morphscreen_api::included::keep_watch(base.trim_end_matches('/').to_string(), key.clone(), alert, pool.clone());
+            api.included = Some(key);
+            eprintln!("the model included on paid plans: {} on our key", morphscreen_api::included::MODEL);
+        }
     }
     let router = app(Arc::new(api), media);
     let l = listen(&addr).await.expect("bind");
@@ -204,7 +221,7 @@ async fn repair(mut args: Vec<String>) {
         params.insert("provider".into(), p);
     }
     let call = morphscreen_api::model::Call { model: model.clone(), messages: Vec::new(), params, blank_retry: false };
-    let r = Repairer { api: api.clone(), call, headers, kit: kit.clone(), req: "bench".into() };
+    let r = Repairer { api: api.clone(), call, headers, payer: morphscreen_api::included::Payer::Theirs(key.clone()), kit: kit.clone(), req: "bench".into() };
     for file in &args {
         let text = std::fs::read_to_string(file).expect("read");
         let mut core = morphscreen_core::Parser::shared(kit.cat.clone());

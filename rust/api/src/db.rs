@@ -11,6 +11,7 @@ use tokio_postgres::NoTls;
 pub const MIGRATIONS: &[(&str, &str)] = &[
     ("20261023120000_accounts", include_str!("../migrations/20261023120000_accounts.sql")),
     ("20261023143000_tracking", include_str!("../migrations/20261023143000_tracking.sql")),
+    ("20261024100000_included", include_str!("../migrations/20261024100000_included.sql")),
 ];
 
 /// How long a project's debug logs are kept.

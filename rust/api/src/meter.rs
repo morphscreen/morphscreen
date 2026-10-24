@@ -37,6 +37,8 @@ pub struct Admitted {
     pub caller: Caller,
     pub kind: Kind,
     pub started: Instant,
+    /// This month's calls on our key when it was let in (the free tier's are counted).
+    month_included: i64,
     meter: Arc<Meter>,
     /// Held for the request's life; dropping it frees the stream.
     _slot: Option<Slot>,
@@ -70,6 +72,9 @@ pub struct Outcome<'a> {
     pub debug: Option<(&'a str, &'a str)>,
     /// What the answer was like (docs/tracking.md): never what it said.
     pub quality: Quality,
+    /// It ran on our key (P8), and what the model cost: answer and repair, in dollars.
+    pub ours: bool,
+    pub cost: Option<f64>,
 }
 
 /// A model's answer as the core read it, before any repair.
@@ -133,8 +138,17 @@ impl Meter {
         let midnight = 86_400 - now_secs() % 86_400;
         match kind {
             Kind::Call => {
+                // A paid plan runs on past its month, each call billed as extra, up
+                // to twice its month (a loop in an app shouldn't run up a bill); the
+                // free tier stops.
                 if used.month_calls >= plan.monthly as i64 {
-                    return Err(Failure::new(StatusCode::PAYMENT_REQUIRED, "plan_quota_reached", format!("this month's {} calls are used: move up a plan, or wait for the month to turn", plan.monthly)));
+                    match plan.extra {
+                        None => return Err(Failure::new(StatusCode::PAYMENT_REQUIRED, "plan_quota_reached", format!("this month's {} calls are used: move up a plan, or wait for the month to turn", plan.monthly))),
+                        Some(_) if used.month_calls >= 2 * plan.monthly as i64 => {
+                            return Err(Failure::new(StatusCode::PAYMENT_REQUIRED, "extra_limit_reached", format!("this month's {} calls and as many again as extra are used: write to support@morphscreen.com to go further", plan.monthly)));
+                        }
+                        Some(_) => {}
+                    }
                 }
                 if let Some(d) = plan.daily.filter(|d| used.today_calls >= *d as i64) {
                     return Err(limited("daily_limit_reached", format!("today's {d} calls are used; more at midnight UTC"), midnight));
@@ -158,11 +172,21 @@ impl Meter {
             }
             Kind::Render => None,
         };
-        Ok(Admitted { caller, kind, started: Instant::now(), meter: self.clone(), _slot: slot })
+        Ok(Admitted { caller, kind, started: Instant::now(), month_included: used.month_included, meter: self.clone(), _slot: slot })
     }
 }
 
 impl Admitted {
+    /// The caller's plan.
+    pub fn plan(&self) -> &'static Plan {
+        self.meter.plan(&self.caller.plan)
+    }
+
+    /// Whether the caller may run one more call on our key this month.
+    pub fn included_left(&self) -> bool {
+        self.plan().included.is_none_or(|n| self.month_included < n as i64)
+    }
+
     /// Records how the request ended, now; its line's id.
     pub async fn record(self, o: Outcome<'_>) -> Result<i64, String> {
         let at = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
@@ -181,19 +205,20 @@ impl Admitted {
         let id: i64 = t
             .query_one(
                 "INSERT INTO calls (account_id, project_id, key_id, at, endpoint, model, outcome, counted, ms, valid, repaired,
-                                    prompt, answered_by, model_valid, model_errors, repair_rounds, first_ms)
-                 VALUES ($1, $2, $3, to_timestamp($4), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id",
-                &[&c.account, &c.project, &c.key, &at, &o.endpoint, &o.model, &o.outcome, &o.counted, &ms, &o.valid, &o.repaired, &q.prompt, &q.answered_by, &q.model_valid, &q.model_errors, &q.repair_rounds, &first_ms],
+                                    prompt, answered_by, model_valid, model_errors, repair_rounds, first_ms, ours, cost)
+                 VALUES ($1, $2, $3, to_timestamp($4), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id",
+                &[&c.account, &c.project, &c.key, &at, &o.endpoint, &o.model, &o.outcome, &o.counted, &ms, &o.valid, &o.repaired, &q.prompt, &q.answered_by, &q.model_valid, &q.model_errors, &q.repair_rounds, &first_ms, &o.ours, &o.cost],
             )
             .await
             .map_err(crate::db::said)?
             .get(0);
         if o.counted {
             let (calls, renders) = if self.kind == Kind::Call { (1i32, 0i32) } else { (0, 1) };
+            let included = i32::from(o.ours && self.kind == Kind::Call);
             t.execute(
-                "INSERT INTO usage_daily (account_id, day, calls, renders) VALUES ($1, (to_timestamp($2) AT TIME ZONE 'utc')::date, $3, $4)
-                 ON CONFLICT (account_id, day) DO UPDATE SET calls = usage_daily.calls + $3, renders = usage_daily.renders + $4",
-                &[&c.account, &at, &calls, &renders],
+                "INSERT INTO usage_daily (account_id, day, calls, renders, included) VALUES ($1, (to_timestamp($2) AT TIME ZONE 'utc')::date, $3, $4, $5)
+                 ON CONFLICT (account_id, day) DO UPDATE SET calls = usage_daily.calls + $3, renders = usage_daily.renders + $4, included = usage_daily.included + $5",
+                &[&c.account, &at, &calls, &renders, &included],
             )
             .await
             .map_err(crate::db::said)?;

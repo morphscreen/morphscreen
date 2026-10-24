@@ -1,0 +1,223 @@
+//! The model included on paid plans (roadmap P8), on a real database
+//! (MORPHSCREEN_DATABASE_URL; skipped without it) and a stand-in for
+//! OpenRouter that keeps every request it gets.
+
+mod common;
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::Router;
+use common::serve;
+use morphscreen_api::included::MODEL;
+use morphscreen_api::meter::Meter;
+use morphscreen_api::openrouter::OpenRouter;
+use morphscreen_api::plans::Plan;
+use morphscreen_api::{accounts, db, Api};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// Our key, as the server holds it.
+const OURS: &str = "sk-or-v1-ours0000000000000000000";
+/// Our key on an account out of credit: OpenRouter names it in its refusal.
+const OURS_BROKE: &str = "sk-or-v1-oursbroke00000000000000";
+/// A customer's own key.
+const THEIRS: &str = "sk-or-v1-theirs000000000000000000";
+
+/// Plans small enough to reach: free with 2 calls on our key, build with a month of 2 and extra after.
+static PLANS: &[Plan] = &[
+    Plan { name: "free", monthly: 1_000, daily: None, per_minute: 1_000, streams: 50, renders: 1_000, usd_month: 0, usd_year: 0, included: Some(2), extra: None },
+    Plan { name: "build", monthly: 2, daily: None, per_minute: 1_000, streams: 50, renders: 1_000, usd_month: 49, usd_year: 470, included: None, extra: Some(0.002) },
+];
+
+type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+
+const ANSWER: &str = "<Card title=\"Hi\">\nThere.\n</Card>\n";
+
+async fn completions(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -> Response {
+    let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    seen.lock().unwrap().push((auth.clone(), body.clone()));
+    if auth == format!("Bearer {OURS_BROKE}") {
+        return (StatusCode::PAYMENT_REQUIRED, axum::Json(json!({ "error": { "code": 402, "message": format!("Insufficient credits on {OURS_BROKE}") } }))).into_response();
+    }
+    let model = body["model"].as_str().unwrap_or("").to_string();
+    let chunk = |delta: &str, finish: Option<&str>| format!("data: {}\n\n", json!({ "id": "gen-1", "provider": "GMICloud", "model": model, "object": "chat.completion.chunk", "created": 1, "choices": [{ "index": 0, "delta": { "content": delta }, "finish_reason": finish }] }));
+    let mut events = vec![chunk(ANSWER, None), chunk("", Some("stop"))];
+    events.push(format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": { "prompt_tokens": 2900, "completion_tokens": 40, "total_tokens": 2940, "cost": 0.0004 } })));
+    events.push("data: [DONE]\n\n".into());
+    ([("content-type", "text/event-stream")], events.concat()).into_response()
+}
+
+/// $0.50 left on the account, under any warning worth having.
+async fn credits() -> Response {
+    axum::Json(json!({ "data": { "total_credits": 5.0, "total_usage": 4.5 } })).into_response()
+}
+
+async fn stand_in() -> (String, Seen) {
+    let seen: Seen = Arc::default();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}/api/v1", l.local_addr().unwrap());
+    let router = Router::new().route("/api/v1/chat/completions", post(completions)).route("/api/v1/credits", get(credits)).with_state(seen.clone());
+    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
+    (at, seen)
+}
+
+async fn pool() -> Option<deadpool_postgres::Pool> {
+    let Ok(url) = std::env::var("MORPHSCREEN_DATABASE_URL") else {
+        eprintln!("skipped: set MORPHSCREEN_DATABASE_URL to run the included-model tests");
+        return None;
+    };
+    let pool = db::pool(&url).unwrap();
+    db::migrate(&pool).await.unwrap();
+    Some(pool)
+}
+
+async fn account(pool: &deadpool_postgres::Pool, plan: &str) -> (String, String) {
+    static N: AtomicU32 = AtomicU32::new(0);
+    let email = format!("inc{}-{}-{}@test.morphscreen.com", std::process::id(), N.fetch_add(1, Ordering::Relaxed), accounts::new_key().get(8..16).unwrap());
+    accounts::create_account(pool, &email, plan).await.unwrap();
+    accounts::create_project(pool, &email, "app").await.unwrap();
+    let key = accounts::create_key(pool, &email, "app").await.unwrap();
+    (email, key)
+}
+
+async fn server(pool: &deadpool_postgres::Pool, base: &str, ours: &str) -> String {
+    let mut api = Api::new(None);
+    api.meter = Some(Arc::new(Meter::with_plans(pool.clone(), PLANS)));
+    let mut or = OpenRouter::new(base);
+    or.waits = Vec::new();
+    api.openrouter = Some(or);
+    api.included = Some(ours.to_string());
+    serve(api).await
+}
+
+/// A chat completion: our key in X-MorphScreen-Key, the customer's OpenRouter key if given.
+async fn chat(at: &str, key: &str, theirs: Option<&str>, model: &str, words: &str) -> (u16, String) {
+    let mut r = reqwest::Client::new().post(format!("{at}/v1/chat/completions")).header("x-morphscreen-key", key).body(
+        json!({ "model": model, "messages": [{ "role": "user", "content": words }], "max_tokens": 9000, "reasoning": { "effort": "high" }, "models": ["openai/gpt-x"], "temperature": 0.2, "morphscreen": { "packs": [] } }).to_string(),
+    );
+    if let Some(t) = theirs {
+        r = r.header("authorization", format!("Bearer {t}"));
+    }
+    let res = r.send().await.unwrap();
+    (res.status().as_u16(), res.text().await.unwrap())
+}
+
+fn reason(body: &str) -> String {
+    serde_json::from_str::<Value>(body).ok().and_then(|v| v["error"]["type"].as_str().map(String::from)).unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_without_the_customers_key_runs_the_included_model_on_ours() {
+    let Some(pool) = pool().await else { return };
+    let (base, seen) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (email, key) = account(&pool, "build").await;
+    let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
+    assert_eq!(s, 200, "{out}");
+    let (auth, sent) = seen.lock().unwrap()[0].clone();
+    assert_eq!(auth, format!("Bearer {OURS}"));
+    assert_eq!(sent["model"], MODEL);
+    assert_eq!(sent["max_tokens"], 4000, "the app's 9,000 capped");
+    assert_eq!(sent["reasoning"], json!({ "effort": "none" }), "reasoning off whatever the app asked");
+    assert_eq!(sent["provider"]["data_collection"], "deny");
+    assert!(sent.get("models").is_none(), "no fallback to another model");
+    assert_eq!(sent["temperature"], 0.2, "the app's own settings go through");
+    // Its line says whose key paid and what it cost; the day's count of calls on ours.
+    let c = pool.get().await.unwrap();
+    let r = c.query_one("SELECT c.ours, c.cost, u.included FROM calls c JOIN accounts a ON a.id = c.account_id JOIN usage_daily u ON u.account_id = a.id WHERE a.email = $1", &[&email]).await.unwrap();
+    assert_eq!((r.get::<_, bool>(0), r.get::<_, Option<f64>>(1), r.get::<_, i32>(2)), (true, Some(0.0004), 1));
+    assert!(!out.contains(OURS), "our key never in a response");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_model_needs_the_customers_key_which_runs_any() {
+    let Some(pool) = pool().await else { return };
+    let (base, seen) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (email, key) = account(&pool, "build").await;
+    let (s, out) = chat(&at, &key, None, "openai/gpt-x", "Hi").await;
+    assert_eq!((s, reason(&out)), (400, "model_needs_your_key".into()), "{out}");
+    assert!(seen.lock().unwrap().is_empty(), "nothing reached the model");
+    let (s, out) = chat(&at, &key, Some(THEIRS), "openai/gpt-x", "Hi").await;
+    assert_eq!(s, 200, "{out}");
+    let (auth, sent) = seen.lock().unwrap()[0].clone();
+    assert_eq!((auth, sent["model"].as_str().unwrap()), (format!("Bearer {THEIRS}"), "openai/gpt-x"));
+    assert_eq!(sent["max_tokens"], 9000, "on their key, their limits");
+    let c = pool.get().await.unwrap();
+    let ours: Vec<bool> = c.query("SELECT c.ours FROM calls c JOIN accounts a ON a.id = c.account_id WHERE a.email = $1 AND c.counted", &[&email]).await.unwrap().iter().map(|r| r.get(0)).collect();
+    assert_eq!(ours, [false]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_free_account_gets_its_included_calls_then_needs_its_own_key() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (_, key) = account(&pool, "free").await;
+    for _ in 0..2 {
+        assert_eq!(chat(&at, &key, None, MODEL, "Hi").await.0, 200);
+    }
+    let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
+    assert_eq!((s, reason(&out)), (402, "included_calls_used".into()), "{out}");
+    assert_eq!(chat(&at, &key, Some(THEIRS), MODEL, "Hi").await.0, 200, "its own key still runs");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paid_plan_runs_past_its_month_up_to_twice_it() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (_, key) = account(&pool, "build").await;
+    // A month of 2: two more as extra, then a stop.
+    for k in 0..4 {
+        let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
+        assert_eq!(s, 200, "call {}: {out}", k + 1);
+    }
+    let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
+    assert_eq!((s, reason(&out)), (402, "extra_limit_reached".into()), "{out}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_conversation_is_turned_away_on_our_key_only() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (_, key) = account(&pool, "build").await;
+    let long = "word ".repeat(7_000);
+    let (s, out) = chat(&at, &key, None, MODEL, &long).await;
+    assert_eq!((s, reason(&out)), (413, "conversation_too_long".into()), "{out}");
+    assert_eq!(chat(&at, &key, Some(THEIRS), MODEL, &long).await.0, 200, "on their own key, theirs to spend");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn our_key_never_shows_in_a_refusal() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server(&pool, &base, OURS_BROKE).await;
+    let (_, key) = account(&pool, "build").await;
+    let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
+    assert_eq!((s, reason(&out)), (402, "openrouter_out_of_credit".into()), "{out}");
+    assert!(!out.contains(OURS_BROKE), "{out}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_low_balance_on_our_key_is_said_once() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let before: i64 = pool.get().await.unwrap().query_one("SELECT count(*) FROM events WHERE name = 'credit_low'", &[]).await.unwrap().get(0);
+    morphscreen_api::included::keep_watch(base, OURS.into(), 10.0, Some(pool.clone()));
+    let mut after = before;
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        after = pool.get().await.unwrap().query_one("SELECT count(*) FROM events WHERE name = 'credit_low'", &[]).await.unwrap().get(0);
+        if after > before {
+            break;
+        }
+    }
+    assert_eq!(after, before + 1, "$0.50 left, under the $10 warning");
+}

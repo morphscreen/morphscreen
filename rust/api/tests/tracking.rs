@@ -29,6 +29,9 @@ fn the_events_written_down_are_the_ones_the_server_writes() {
 fn the_quota_limits_written_down_are_the_plans() {
     for p in PLANS {
         assert!(PLAN.contains(&format!("('{}', {})", p.name, p.monthly)), "{} at {} calls a month", p.name, p.monthly);
+        // The margin's prices: a month, a year, an extra call, the month's calls.
+        let extra = p.extra.map_or("0".to_string(), |e| format!("{e}"));
+        assert!(PLAN.contains(&format!("('{}', {}, {}, {extra}, {})", p.name, p.usd_month, p.usd_year, p.monthly)), "{}'s prices", p.name);
     }
 }
 

@@ -32,6 +32,7 @@ pub mod chat;
 pub mod country;
 pub mod db;
 pub mod events;
+pub mod included;
 pub mod meter;
 pub mod model;
 pub mod openrouter;
@@ -77,6 +78,9 @@ pub struct Api {
     pub countries: Option<Arc<country::Countries>>,
     /// Behind Caddy: a request's address is the one in X-Forwarded-For.
     pub trust_proxy: bool,
+    /// Our OpenRouter key, for the model included on paid plans (included.rs;
+    /// MORPHSCREEN_OPENROUTER_KEY); only with accounts. Never logged.
+    pub included: Option<String>,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -95,7 +99,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, kits: Mutex::new(HashMap::new()) }
     }
 
     /// Lets a request in against its key's plan, when there is a database
@@ -266,15 +270,15 @@ pub fn error_body(status: u16, reason: &str, message: &str) -> serde_json::Value
 fn category(reason: &str) -> &'static str {
     match reason {
         "openrouter_key_required" | "openrouter_key_invalid" | "morphscreen_key_required" | "morphscreen_key_invalid" => "authentication",
-        "openrouter_out_of_credit" | "plan_quota_reached" => "payment_required",
+        "openrouter_out_of_credit" | "plan_quota_reached" | "included_calls_used" | "extra_limit_reached" => "payment_required",
         "openrouter_rate_limited" | "rate_limited" | "daily_limit_reached" | "too_many_streams" | "render_limit_reached" => "rate_limit_exceeded",
         "account_suspended" => "permission_denied",
         "model_refused" => "content_policy_violation",
         "model_not_found" | "not_found" => "not_found",
         "model_timeout" => "timeout",
-        "payload_too_large" => "payload_too_large",
+        "payload_too_large" | "conversation_too_long" => "payload_too_large",
         "model_unavailable" | "model_error" | "model_stream_failed" | "model_stream_ended" => "provider_unavailable",
-        _ if reason.starts_with("invalid_") || matches!(reason, "model_required" | "text_required" | "unsupported_parameter" | "model_request_invalid") => "invalid_request",
+        _ if reason.starts_with("invalid_") || matches!(reason, "model_required" | "text_required" | "unsupported_parameter" | "model_request_invalid" | "model_needs_your_key") => "invalid_request",
         _ => "server",
     }
 }
