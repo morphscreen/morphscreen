@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { attrSpec, defaultCatalog, type Catalog, type Component } from "../spec/catalog.ts";
-import { stripEmoji } from "../spec/text.ts";
+import { safeUrl, stripEmoji } from "../spec/text.ts";
 import { synonym } from "../spec/synonyms.ts";
 
 // An alias read as "group" is a plain container: any content, no attributes.
@@ -377,6 +377,8 @@ function checkElement(n: Node, parent: Node, errs: BenchError[], notes: string[]
     } else if (s.type === "boolean") {
       if (value !== true && !/^(true|false)$/i.test(String(value)))
         errs.push({ cls: "signature-mismatch", detail: `${n.name}.${key} not true/false` });
+    } else if (s.type === "url") {
+      if (!safeUrl(String(value).trim(), key === "src")) errs.push({ cls: "unsafe-url", detail: `${n.name}.${key}` });
     } else if (s.type === "list") {
       const items = String(value).split(/\s*\|\s*/).filter(Boolean);
       // An empty list is only wrong where the list is required (options); an

@@ -188,9 +188,12 @@ fn html_tag(s: &str, i: usize) -> Option<(bool, &str, usize)> {
 }
 
 /// Links and images only to places that can't run script: javascript:,
-/// vbscript: and file: never, data: only for images.
+/// vbscript: and file: never, data: only for images. The scheme is read as
+/// a browser reads it, which drops spaces and control characters before it
+/// and tabs and line breaks anywhere ("java\tscript:" is javascript:).
 pub fn safe_url(u: &str, image: bool) -> bool {
-    let t = u.trim_start();
+    let t: String = u.trim_start_matches(|c: char| c <= ' ').chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect();
+    let t = t.as_str();
     let Some(p) = t.find(':') else { return true };
     let scheme = &t[..p];
     if scheme.is_empty() || !scheme.bytes().enumerate().all(|(k, c)| c.is_ascii_alphabetic() || (k > 0 && (c.is_ascii_digit() || c == b'+' || c == b'.' || c == b'-'))) {

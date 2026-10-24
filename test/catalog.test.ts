@@ -5,6 +5,7 @@ import { buildCatalog, fromJsonSchema, type Pack } from "../spec/catalog.ts";
 import { promptHash, systemPrompt } from "../prompt/prompt.ts";
 import { evaluate } from "../validator/validate.ts";
 import { escapeHtml, render } from "../render/html.ts";
+import { safeUrl } from "../spec/text.ts";
 
 const acme: Pack = {
   name: "acme",
@@ -72,6 +73,16 @@ test("the validator checks a customer's components like built-ins", () => {
   const viaAlias = evaluate('<Product name="Kettle" price="$40" />', { catalog: cat });
   assert.equal(viaAlias.complete, true);
   assert.match(viaAlias.notes.join(), /alias <Product> read as ProductCard/);
+});
+
+test("links never run script, however the scheme is spelled (as the core's safe_url)", () => {
+  // A browser drops spaces and control characters before the scheme and tabs and line breaks anywhere.
+  for (const u of ["javascript:alert(1)", "JaVaScRiPt:x", "java\tscript:x", "java\nscript:x", "\u0001javascript:x", " \u0000javascript:x", "vbscript:x", "file:///etc/passwd", "data:text/html,x"])
+    assert.equal(safeUrl(u, false), false, JSON.stringify(u));
+  for (const u of ["https://a.example/x", "/relative", "#top", "mailto:a@b.example", "jav&#x61;script:x"]) assert.equal(safeUrl(u, false), true, u);
+  assert.equal(safeUrl("data:image/png;base64,AAAA", true), true);
+  assert.equal(safeUrl("data:image/png;base64,AAAA", false), false);
+  assert.deepEqual(evaluate('<Button href="java\tscript:alert(1)">Go</Button>').errs.map((e) => e.cls), ["unsafe-url"]);
 });
 
 test("a registered renderer draws the component; without one its attributes still show", () => {

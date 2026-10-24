@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultCatalog, type Catalog } from "../spec/catalog.ts";
-import { stripEmoji } from "../spec/text.ts";
+import { safeUrl, stripEmoji } from "../spec/text.ts";
 import { synonym } from "../spec/synonyms.ts";
 
 export { stripEmoji };
@@ -215,13 +215,6 @@ function formatTags(html: string): string {
     return open.splice(k).reverse().map((x) => `</${x}>`).join("");
   });
   return out + open.reverse().map((x) => `</${x}>`).join("");
-}
-
-/** Links and images only to places that can't run script: no javascript:, no data: except images. */
-function safeUrl(u: string, image: boolean): boolean {
-  const scheme = u.trimStart().match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/)?.[1].toLowerCase();
-  if (!scheme || !["javascript", "vbscript", "file", "data"].includes(scheme)) return true;
-  return image && scheme === "data" && /^\s*data:image\/(png|jpe?g|gif|webp|avif);/i.test(u);
 }
 
 /** Roughly the length of a cell's text once markup is gone (tags, emphasis marks). */
