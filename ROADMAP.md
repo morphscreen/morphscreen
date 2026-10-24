@@ -52,7 +52,9 @@ Decided 2026-10-22: the first goal is to sell on the web as soon as it is
 production ready, opened to everyone as a public beta. Customers bring
 their own OpenRouter key and we charge per call; payments go through
 Razorpay; demos are booked with Calendly and noted with Fathom. Only what
-selling needs comes before the launch, in this order; iOS, Android and
+selling needs comes before the launch, in this order (re-ordered
+2026-10-25 at your request: the quickest steps first, keeping only the
+orders that are forced, like a live server before what needs one); iOS, Android and
 everything else follow it. The GitHub issues carry the same order: each
 step's milestone and its place in the pinned launch plan.
 
@@ -71,43 +73,43 @@ step's milestone and its place in the pinned launch plan.
 | 11 | Q12 | Fixes from answers filmed for the reels: the web map, photos, sliders, the date, streaming placeholders (issues #238 to #248) | 5 days |
 | 12 | Q13 | Answers to use, not just read: components where they show a thing better than words, a Product card with buttons, every pack by default | 1.5 days |
 | 13 | P8 | The model included on paid plans, and 100 calls a month to try it free: DeepSeek V4 Flash on our OpenRouter key | 1.5 days |
-| 14 | G11 | Billing with Razorpay | 3 days |
-| 15 | H3 | The dashboard: keys, usage, billing, what failed | 4 days |
-| 16 | V2 | The admin, ours only: the tailnet, a second factor, an audit log | 1 day |
-| 17 | V3 | The admin: every sign-up and account, with what they did | 1.5 days |
-| 18 | G7 | Security: limits, abuse controls, secrets, our own penetration test | 2 days |
-| 19 | G8 | Deployed on the VPS behind Caddy, monitored, backed up, load tested | 2 days |
-| 20 | C3 | The web SDK works in Safari and Firefox, not just Chrome | 1 day left |
-| 21 | Q6 | Photos filled in live answers (msapi calls the media rewrite as an answer streams), and photos and map tiles allowed at production traffic (an Openverse client, a tile provider, or maps off at launch) | 1.5 days and yours |
-| 22 | C5 | Answers drop into any app: styles scoped to the answer, variables named `--ms-*`, in a CSS layer | 2 days |
-| 23 | C6 | A test that answers and the host app leave each other's styles alone (Tailwind and shadcn/ui, Bootstrap, MUI) | 1 day |
-| 24 | H6 | The license, before anything is published (yours to decide) | 1 day |
-| 25 | H4 | `@morphscreen/web` on npm | 2 days |
-| 26 | H9 | READMEs, SECURITY.md and a support policy | 1 day |
-| 27 | H12 | What the SDKs run and load, and what the API keeps | 0.5 day |
-| 28 | H1 | Docs for the web and the API | 3 days |
-| 29 | H2 | The playground, on the web | 3 days |
-| 30 | N1 | The landing page, with pricing and Book a demo | 3 days |
-| 31 | N2 | The live demo | 2 days |
-| 32 | N3 | Sign-up straight to a first API key | 2 days |
-| 33 | N4 | The site deployed and secured | 1 day |
-| 34 | N5 | Search basics and the comparison pages | 2 days |
-| 35 | N6 | Analytics without cookies | 0.5 day |
-| 36 | V4 | The admin: the funnel, retention, revenue and what fails | 2.5 days |
-| 37 | V5 | Microsoft Clarity on the website, after consent | 1 day |
-| 38 | V6 | The decision log: every change names the number it moves | 0.5 day |
-| 39 | B8 | The validator flags tags it can't read, so a broken answer never passes as valid | 1 day |
+| 14 | H12 | What the SDKs run and load, and what the API keeps | 0.5 day |
+| 15 | V6 | The decision log: every change names the number it moves | 0.5 day |
+| 16 | B8 | The validator flags tags it can't read, so a broken answer never passes as valid | 1 day |
+| 17 | H9 | READMEs, SECURITY.md and a support policy | 1 day |
+| 18 | C3 | The web SDK works in Safari and Firefox, not just Chrome | 1 day left |
+| 19 | V2 | The admin, ours only: the tailnet, a second factor, an audit log | 1 day |
+| 20 | G8 | Deployed on the VPS behind Caddy, monitored, backed up, load tested | 2 days |
+| 21 | G7 | Security: limits, abuse controls, secrets, our own penetration test | 2 days |
+| 22 | Q6 | Photos filled in live answers (msapi calls the media rewrite as an answer streams), and photos and map tiles allowed at production traffic (an Openverse client, a tile provider, or maps off at launch) | 1.5 days and yours |
+| 23 | C5 | Answers drop into any app: styles scoped to the answer, variables named `--ms-*`, in a CSS layer | 2 days |
+| 24 | C6 | A test that answers and the host app leave each other's styles alone (Tailwind and shadcn/ui, Bootstrap, MUI) | 1 day |
+| 25 | N3 | Sign-up straight to a first API key | 2 days |
+| 26 | V3 | The admin: every sign-up and account, with what they did | 1.5 days |
+| 27 | N2 | The live demo | 2 days |
+| 28 | G11 | Billing with Razorpay | 3 days |
+| 29 | N1 | The landing page, with pricing and Book a demo | 3 days |
+| 30 | N4 | The site deployed and secured | 1 day |
+| 31 | H3 | The dashboard: keys, usage, billing, what failed | 4 days |
+| 32 | H6 | The license, before anything is published (yours to decide) | 1 day |
+| 33 | H4 | `@morphscreen/web` on npm | 2 days |
+| 34 | H1 | Docs for the web and the API | 3 days |
+| 35 | H2 | The playground, on the web | 3 days |
+| 36 | N5 | Search basics and the comparison pages | 2 days |
+| 37 | N6 | Analytics without cookies | 0.5 day |
+| 38 | V4 | The admin: the funnel, retention, revenue and what fails | 2.5 days |
+| 39 | V5 | Microsoft Clarity on the website, after consent | 1 day |
 | 40 | B7 | The final 24-hour fuzz run, on the finished core: the sixth ended clean (91.7M answers, 0 failures) on a core one refcount change older | 1 day, run last |
 | 41 | J1 | Release gates, for the web | 2 days |
 | 42 | J2 | The public benchmark page | 1 day |
 | 43 | J3 | Pricing live; a real payment and refund through Razorpay | 1 day |
 | 44 | J4 | API v1 and the web SDK 1.0, as a public beta | 1 day |
 | 45 | J5 | The launch posts | 2 days |
-| yours, before 14 | K2 | Company, PAN, bank account and GST: Razorpay's KYC asks for them | weeks 1 to 3 |
-| yours, before 14 | K3 | The Razorpay account, its KYC and international cards | weeks 1 to 3 |
-| yours, before 14 | K5 | The prices per call | week 3 |
-| yours, before 30 | K6 | Terms, privacy, refunds and cancellation, contact: the site and Razorpay need them | weeks 1 to 4 |
-| yours, before 32 | K9 | Email on the domain, for sign-up and support mail | week 4 |
+| yours, before 28 | K2 | Company, PAN, bank account and GST: Razorpay's KYC asks for them | weeks 1 to 3 |
+| yours, before 28 | K3 | The Razorpay account, its KYC and international cards | weeks 1 to 3 |
+| yours, before 28 | K5 | The prices per call | week 3 |
+| yours, before 29 | K6 | Terms, privacy, refunds and cancellation, contact: the site and Razorpay need them | weeks 1 to 4 |
+| yours, before 25 | K9 | Email on the domain, for sign-up and support mail | week 4 |
 | yours, before 13 | K14 | OpenRouter for the included model: auto top-up on, a credit limit on the key, the key given to the server (never in chat) | 10 minutes |
 | yours, now | K7 | Calendly, Fathom and a Microsoft Clarity project, all free | now |
 | yours, not blocking | K8 | The trademark filed in India | when you can |
@@ -190,7 +192,7 @@ phone, and Android has never been compiled for a device.
 | E | Partial: Compose on the desktop JVM; no Android build (E1 needs the Android SDK set up), device features not compiled (E3), no phone benchmark (E4) |
 | F | Packs done on web, macOS and the desktop JVM; Android waits on E1; the all-packs gate's "none unasked" rule fails (F1) |
 | Q | Q12 and Q13 done 2026-10-24 (the fixes from the reels' answers, issues #238 to #248; answers to use, not just read, every pack by default); Q2 to Q5, Q7 and Q9 done on web, macOS and the desktop JVM; Q8 too until 2026-10-22, when the web began drawing components as their lines stream in and layout shift rose to 0.014 against its 0.010 gate (yours: raise the gate, or hold tables in streaming rows back); Q11 done on the web (2026-10-20: the IBM Plex and petrol look on all 75 components with SVG morphs; 0 layout defects in three palettes, layout shift 0.004, axe 0, parity 20 of 20; the same layout-shift gate missed since 2026-10-22); Q1 lacks the ChatGPT screenshots; Q6 lacks an Openverse client and a tile provider; Q10 todo, next, and now judges the new look |
-| G to J | G2, G1, P2, P7 (2026-10-22), G3, G4, G10 and G6 (2026-10-23) done, G5 built with its warning mail waiting on K9: msapi on the core, with chat completions, AG-UI and render, models on the customer's own OpenRouter key in OpenRouter's own format, retries before the first word, repair, its OpenAPI description and contract test, accounts, keys, plans and metering on Postgres; V1 built as far as the steps before it allow (2026-10-23), its sign-up and payment events firing with N3 and G11; Q12, fixes from the answers filmed for the reels (issues #238 to #248), and Q13, answers to use rather than read, done 2026-10-24; P8, the model included on paid plans, done 2026-10-24 (your K14 left: top-up, a limit, the key on the server), then G11, billing with Razorpay, is next in the launch order (it needs your K2 and K3), else H3; the rest not started |
+| G to J | G2, G1, P2, P7 (2026-10-22), G3, G4, G10 and G6 (2026-10-23) done, G5 built with its warning mail waiting on K9: msapi on the core, with chat completions, AG-UI and render, models on the customer's own OpenRouter key in OpenRouter's own format, retries before the first word, repair, its OpenAPI description and contract test, accounts, keys, plans and metering on Postgres; V1 built as far as the steps before it allow (2026-10-23), its sign-up and payment events firing with N3 and G11; Q12, fixes from the answers filmed for the reels (issues #238 to #248), and Q13, answers to use rather than read, done 2026-10-24; P8, the model included on paid plans, done 2026-10-24 (your K14 left: top-up, a limit, the key on the server); the launch order re-ordered 2026-10-25, quickest first: H12 next, then V6, B8, H9, C3, V2, G8, billing with Razorpay, is next in the launch order (it needs your K2 and K3), else H3; the rest not started |
 | L | Not started; after the launch |
 | U | Not started; added 2026-10-22 at your request for after the first release: edit in place, runtime feedback (the TeleGen idea), elicitive UI and designer-taught rules (GUIDE) |
 | K | K1 done (name, domain, npm and GitHub orgs); trademark (K8) and the rest todo |
@@ -389,7 +391,7 @@ minutes on each platform, timed with two real people.
 |---|---|---|---|---|
 | K1 | Pick the name; register the domain, npm and GitHub orgs, store developer names, social handles (the trademark is K8) | Name chosen; domain and orgs held | week 1 | done: MorphScreen; morphscreen.com registered 2026-10-17 (until 2027-10-17), the @morphscreen npm org and the morphscreen GitHub org (the repo is github.com/morphscreen/morphscreen); store developer names and social handles still to take |
 | K2 | Company and tax with a CA: sole proprietorship to start fast, or LLP / private limited if you plan to raise; PAN and a bank account that takes foreign payments (Razorpay's KYC asks for the business details, K3); GST registration when it applies and a LUT for exported services | Registered; Razorpay's KYC has what it needs | weeks 1 to 3 | todo (yours) |
-| K3 | Payments with Razorpay (decided 2026-10-22): the account and its KYC (K2's business details, PAN, bank account), international cards turned on so customers abroad can pay, the website pages its review asks for (terms, privacy, refunds and cancellation, contact, pricing: K6, N1), settlement to the bank; the integration is G11 | Account active with international payments; real card, refund and failed payment tested (J3) | weeks 1 to 3 | todo (yours) |
+| K3 | Payments with Razorpay (decided 2026-10-22): the account and its KYC (K2's business details, PAN, bank account), international cards turned on so customers abroad can pay, the website pages its review asks for (terms, privacy, refunds and cancellation, contact, pricing: K6, N1), settlement to the bank; the integration is G11 | Account active with international payments; real card, refund and failed payment tested (J3) | weeks 1 to 3 | partial since 2026-10-25: the account exists and its test-mode keys work (kept in ~/.config/razorpay/test.env, never in the repository); Razorpay wants the website it verified, upnest.app, live with terms and conditions, privacy, refunds and contact pages (waiting on your business details); then morphscreen.com added as a website with N1 |
 | K4 | Model provider agreement, only for bundled tokens after the launch (we launch on the customer's own OpenRouter key and price per call, decided 2026-10-22): OpenRouter's and DeepSeek's terms forbid reselling, so bundled tokens need a written deal. Contact DeepSeek, Together, Fireworks and DeepInfra: reseller or enterprise terms, price per million tokens, zero data retention, rate limits; plus a fallback provider | Signed | after the launch | todo |
 | K5 | Pricing per call (decided 2026-10-22: the customer's OpenRouter key pays for the model, so we sell calls, not tokens): a free tier of some calls a month, then plans by calls a month with overage or a hard stop; what a call includes (validation, streaming, repair, the dashboard); the fair-use limit on renders, which are free but counted (decided 2026-10-22); compare Thesys ($49 for 25K calls plus the customer's own tokens) and Tambo ($25 for 200K messages), checked at the source on the day; what a call costs us (the VPS, bandwidth, the media service), so every plan keeps at least 60% gross margin | Price sheet decided, in rupees and dollars | before G11 | partial since 2026-10-23: in dollars, decided: free 3,000 calls a month and 100 a day on the customer's own key, 100 of them with the model included (10 requests a minute, 2 answers at once); Build $49 a month for 25,000 calls, Scale $499 a month for 500,000, every one with the model included (decided 2026-10-24), extra calls past the month $0.002 on Build and $0.001 on Scale (decided 2026-10-24), the free tier stopping at its limits; 20% off a year paid at once ($470 and $4,790); renders free to ten times a plan's calls; in rust/api/src/plans.rs. Thesys C1, checked at thesys.dev/pricing on 2026-10-23: 3K free, $49 for 25K, $499 for 500K, then $0.002 and $0.001 a call, tokens at the provider's rates. Planning assumes 50% profit per customer after every cost (decided 2026-10-24): costed for Build with the model included on our key (if OpenRouter agrees), it comes to 59% to 80% (GST inside the price for India, none on exports under an LUT, Razorpay 3% abroad and 2% at home, tokens at $0.00048 an answer measured, servers, $20 to win a customer over 12 months), so 50% leaves room; Scale at full use would fall to about 40% with the model included, so its included calls would be capped. Left, yours: the rupee prices; the plans' names (Build is Thesys's too) |
 | K6 | Legal: terms of service, privacy policy, refund and cancellation policy and a contact page (Razorpay's review asks for them, K3), acceptable use, data processing agreement, sub-processor list (OpenRouter, Razorpay, Calendly, Fathom and Microsoft Clarity included, since they handle customers' requests, payments, names, call recordings and recordings of visits to the site), SLA; India's DPDP Act and GDPR (camera, location and files make this matter; so do recording calls and visits to the site, V5); App Store and Play privacy labels after the launch; the terms make customers agree to OpenRouter's terms and the model's own (DeepSeek V4 Flash is MIT) and forbid misuse, as OpenRouter asks (sections 5.1, 5.2, 5.5) | Published on the site before the launch | weeks 1 to 4 | todo |
