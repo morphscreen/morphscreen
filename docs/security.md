@@ -58,10 +58,15 @@ Only what the app chose, and nothing until it's needed (docs/media.md).
   talks to the media origin. The proxy fetches only URLs we signed, only
   from known image hosts, passes on only images, and rate limits each
   reader's address (held in memory for the limit, never written down).
-- Map tiles come from the media origin. Without one, a map's pins sit on
-  a plain tile colour. One exception: an app that passes MapLibre for the
-  live map and gives no media origin gets OpenStreetMap's own tile
-  server.
+- Map tiles come from the media origin, on the web and on Android
+  (MapLibre). Without one, a web map's pins sit on a plain tile colour, and
+  an app that passes MapLibre for the live map with no media origin gets
+  OpenStreetMap's own tile server. SwiftUI draws maps with MapKit, so its
+  tiles come from Apple, as soon as a map with places shows.
+- A place written with only an address is found with the phone's own
+  geocoder, on iOS (Apple's) and Android (the system's, on most phones
+  Google's): its name and address go to that service. The web SDK places
+  only what has coordinates, and sends nothing.
 - Video and audio play from the address in the answer, and nothing is
   fetched until the reader presses play: `preload="none"` on the web, the
   player made on the tap in SwiftUI, a link that opens on the tap in
@@ -76,7 +81,8 @@ Only what the app chose, and nothing until it's needed (docs/media.md).
   go to the app's own handler.
 
 The SDKs send nothing of their own: no analytics, no telemetry, no calls
-home. The web SDK fetches the core's WASM file from wherever the app says,
+home. The phone's geocoder above is the one service a native SDK reaches
+that the app didn't name. The web SDK fetches the core's WASM file from wherever the app says,
 and `connectAgent` talks only to the agent URL the app gives it. The
 SwiftUI and Compose agents do the same.
 
