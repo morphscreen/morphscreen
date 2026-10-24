@@ -137,7 +137,7 @@ function check(state) {
   }
   // A marked answer in its own colour: right in the good tone, wrong in the bad, whatever was chosen.
   const tone = (v) => { const x = document.createElement("i"); x.style.color = `var(${v})`; document.body.append(x); const c = getComputedStyle(x).color; x.remove(); return c; };
-  for (const [cls, v] of [["right", "--good-bg"], ["wrong", "--bad-bg"]])
+  for (const [cls, v] of [["right", "--ms-good-bg"], ["wrong", "--ms-bad-bg"]])
     for (const l of document.querySelectorAll(`#app .question label.${cls}`)) if (seen(l) && getComputedStyle(l).backgroundColor !== tone(v)) out.push(`${nm(l)} is marked ${cls} but not in its colour`);
   // Cards in one grid share a height, turned over or not, so a row stays even.
   for (const list of document.querySelectorAll("#app .flashcards ol")) {

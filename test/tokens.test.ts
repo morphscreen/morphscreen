@@ -33,6 +33,19 @@ for (const path of themes) {
   });
 }
 
+test("every custom property is ours, named --ms-, so an app's own (shadcn/ui's --accent) are left alone", () => {
+  const root = join(import.meta.dirname, "..");
+  const sources = ["render/tokens.css", "render/theme.css", ...readdirSync(join(root, "sdk/web/src")).map((f) => `sdk/web/src/${f}`)];
+  for (const f of sources) {
+    const text = readFileSync(join(root, f), "utf8");
+    const other = [...text.matchAll(/(?<![\w-])--(?!ms-)[a-z][a-z0-9-]*/g)].map((m) => m[0]);
+    assert.deepEqual(other, [], f);
+  }
+  // The core's HTML sets its own on elements too (a bar's width, a slider's place).
+  const html = ["html.rs", "html/packs.rs"].map((f) => readFileSync(join(root, "rust/core/src", f), "utf8")).join("");
+  assert.deepEqual([...html.matchAll(/style=\\"--(?!ms-)[a-z]+/g)].map((m) => m[0]), []);
+});
+
 test("a theme with unreadable text fails the check", () => {
   const t = structuredClone(theme);
   t.modes.dark.color.ink3 = "#3a3d44";

@@ -96,7 +96,7 @@ function signature(el: HTMLElement) {
   const canvas = document.createElement("canvas");
   canvas.width = 600;
   canvas.height = 160;
-  canvas.style.cssText = "width:100%;height:140px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface);touch-action:none";
+  canvas.style.cssText = "width:100%;height:140px;border:1px solid var(--ms-line-2);border-radius:var(--ms-r);background:var(--ms-surface);touch-action:none";
   canvas.setAttribute("aria-label", "Signature pad");
   const data = document.createElement("input");
   data.type = "hidden";

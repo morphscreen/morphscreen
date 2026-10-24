@@ -34,7 +34,7 @@ const look = () =>
     const card = document.querySelector(".card");
     const cs = getComputedStyle(card);
     const root = getComputedStyle(document.documentElement);
-    return { radius: cs.borderRadius, padding: cs.paddingTop, font: getComputedStyle(card.querySelector("p")).fontFamily, accent: root.getPropertyValue("--accent").trim(), button: getComputedStyle(card.querySelector(".btn")).borderRadius };
+    return { radius: cs.borderRadius, padding: cs.paddingTop, font: getComputedStyle(card.querySelector("p")).fontFamily, accent: root.getPropertyValue("--ms-accent").trim(), button: getComputedStyle(card.querySelector(".btn")).borderRadius };
   });
 const before = await look();
 const clay = JSON.parse(readFileSync(join(repo, "test/fixtures/themes/clay.tokens.json"), "utf8"));

@@ -11,8 +11,8 @@ const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-r
 /** The tokens' fast duration and easing (render/tokens.css). */
 function tokens(el: Element) {
   const cs = getComputedStyle(el);
-  const ms = parseFloat(cs.getPropertyValue("--dur")) || 180;
-  const ease = (cs.getPropertyValue("--ease").match(/[\d.]+/g) ?? ["0.2", "0", "0", "1"]).map(Number) as [number, number, number, number];
+  const ms = parseFloat(cs.getPropertyValue("--ms-dur")) || 180;
+  const ease = (cs.getPropertyValue("--ms-ease").match(/[\d.]+/g) ?? ["0.2", "0", "0", "1"]).map(Number) as [number, number, number, number];
   return { duration: ms / 1000, ease };
 }
 

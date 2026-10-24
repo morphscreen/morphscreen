@@ -369,7 +369,7 @@ export function chartOutline(ph: HTMLElement, kind: string) {
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
   svg.dataset.msAdded = "1";
-  const stroke = "var(--line-2)";
+  const stroke = "var(--ms-line-2)";
   if (kind === "pie" || kind === "donut") {
     const c = svg.appendChild(document.createElementNS(NS, "circle"));
     c.setAttribute("cx", "120");

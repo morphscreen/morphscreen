@@ -549,7 +549,7 @@ function player(media: HTMLMediaElement, fig: HTMLElement): Off {
   };
   const tick = () => {
     if (media.duration) track.value = String(Math.round((media.currentTime / media.duration) * 1000));
-    track.style.setProperty("--p", `${(Number(track.value) / 10).toFixed(1)}%`);
+    track.style.setProperty("--ms-p", `${(Number(track.value) / 10).toFixed(1)}%`);
     at.textContent = media.duration ? `${clock(media.currentTime)} / ${clock(media.duration)}` : clock(media.currentTime);
   };
   toggle.addEventListener("click", () => (media.paused ? media.play().catch(() => {}) : media.pause()));

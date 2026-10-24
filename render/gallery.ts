@@ -27,10 +27,10 @@ if (existsSync(join(raw, "meta.jsonl")))
   }
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const PAGE_CSS = `.meta{max-width:800px;margin:0 auto;padding:20px 24px 0;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;font-size:13px;color:var(--ink-3)}
-.meta a{color:var(--ink-2);text-decoration:none}.meta .ok{color:var(--good)}.meta .no{color:var(--bad)}
-.brief{max-width:800px;margin:12px auto 0;padding:0 24px;font-size:13px;color:var(--ink-2)}
-.brief summary{font-weight:500;color:var(--ink-2)}.brief pre{margin-top:8px;white-space:pre-wrap;font:13px/1.6 var(--font);background:none;padding:0}
+const PAGE_CSS = `.meta{max-width:800px;margin:0 auto;padding:20px 24px 0;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;font-size:13px;color:var(--ms-ink-3)}
+.meta a{color:var(--ms-ink-2);text-decoration:none}.meta .ok{color:var(--ms-good)}.meta .no{color:var(--ms-bad)}
+.brief{max-width:800px;margin:12px auto 0;padding:0 24px;font-size:13px;color:var(--ms-ink-2)}
+.brief summary{font-weight:500;color:var(--ms-ink-2)}.brief pre{margin-top:8px;white-space:pre-wrap;font:13px/1.6 var(--ms-font);background:none;padding:0}
 .brief details{border:0;padding:0}.raw{max-width:800px;margin:0 auto 48px;padding:0 24px;font-size:13px}.raw pre{white-space:pre-wrap;font-size:12px}`;
 
 const rows: string[] = [];

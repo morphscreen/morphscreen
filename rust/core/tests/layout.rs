@@ -175,8 +175,8 @@ fn plans_keep_their_notes_place_and_products_take_a_tag() {
 
 #[test]
 fn a_slider_fills_to_its_value() {
-    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"200\" value=\"50\" />\n", &[]).contains("style=\"--p:25%\""));
-    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"10\" />\n", &[]).contains("style=\"--p:50%\""));
+    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"200\" value=\"50\" />\n", &[]).contains("style=\"--ms-p:25%\""));
+    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"10\" />\n", &[]).contains("style=\"--ms-p:50%\""));
 }
 
 #[test]

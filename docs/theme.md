@@ -8,8 +8,10 @@ tokens, then the theme. Load it once on the page that shows answers.
 Light and dark follow the reader's system setting. Pin one with
 `data-theme="light"` or `data-theme="dark"` on `<html>`; `data-theme="mono"`
 is the greyscale palette (tones become ink on light grey). Every colour is a
-token (`--accent`, `--ink`, `--surface`, `--c1` to `--c8` and so on, listed in
-`render/tokens.css`), so an app can set its own on `:root`. The token test
+token (`--ms-accent`, `--ms-ink`, `--ms-surface`, `--ms-c1` to `--ms-c8` and
+so on, listed in `render/tokens.css`), so an app can set its own on `:root`.
+Each starts `--ms-`, so an app's own (shadcn/ui's `--accent`, say) and ours
+never overwrite each other. The token test
 checks every text colour against its grounds at 4.5:1 in all three palettes;
 an app that changes colours should keep to that.
 
@@ -27,8 +29,8 @@ To use the app's own faces instead (its chrome's, say):
 
 ```css
 :root {
-  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ms-font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --ms-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 ```
 

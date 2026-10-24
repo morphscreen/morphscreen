@@ -343,7 +343,7 @@ impl R<'_> {
                     for c in r.iter().skip(1) {
                         let v = chart_num(c);
                         let f = if v.is_nan() || !(hi > lo) { 0.0 } else { (v - lo) / (hi - lo) };
-                        o.push_str(&format!("<td style=\"--v:{}\">{}</td>", fixed_num(f, 2), esc(c)));
+                        o.push_str(&format!("<td style=\"--ms-v:{}\">{}</td>", fixed_num(f, 2), esc(c)));
                     }
                     o.push_str("</tr>");
                 }

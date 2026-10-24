@@ -26,7 +26,7 @@ export function samePage(page, server) {
     });
     // Flashcards share the height of the tallest card turned over, measured by the SDK.
     t.content.querySelectorAll(".flashcards[style]").forEach((f) => {
-      f.style.removeProperty("--card-h");
+      f.style.removeProperty("--ms-card-h");
       if (!f.getAttribute("style")) f.removeAttribute("style");
     });
     const walk = (n) => {

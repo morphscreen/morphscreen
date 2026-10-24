@@ -945,7 +945,7 @@ impl R<'_> {
                 field(
                 a("label").unwrap_or(""),
                 format!(
-                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}{} style=\"--p:{}%\"><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
+                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}{} style=\"--ms-p:{}%\"><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
                     esc(&name),
                     s("min"),
                     s("max"),

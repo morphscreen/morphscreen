@@ -217,11 +217,11 @@ const cssShadow = (s: Shadow[]) =>
 /** A palette's custom properties. */
 function paletteVars(p: Palette): string[] {
   return [
-    ...roles.map((r) => `--${kebab(r)}: ${p.color[r]};`),
-    ...p.series.map((c, i) => `--c${i + 1}: ${c};`),
-    `--heat-max: ${Math.round(p.heat * 100)}%;`,
-    `--shadow-1: ${cssShadow(p.shadow.rest)};`,
-    `--shadow-2: ${cssShadow(p.shadow.lifted)};`,
+    ...roles.map((r) => `--ms-${kebab(r)}: ${p.color[r]};`),
+    ...p.series.map((c, i) => `--ms-c${i + 1}: ${c};`),
+    `--ms-heat-max: ${Math.round(p.heat * 100)}%;`,
+    `--ms-shadow-1: ${cssShadow(p.shadow.rest)};`,
+    `--ms-shadow-2: ${cssShadow(p.shadow.lifted)};`,
   ];
 }
 
@@ -235,14 +235,14 @@ export function themeCss(t: Theme, root = ":root"): string {
   const at = (attr: string) => (root === ":root" ? `:root${attr}` : `:root${attr} ${root}, ${root}${attr}`);
   const dark = [...paletteVars(t.modes.dark), "color-scheme: dark;"];
   const base = [
-    `--font: ${family(t.font.sans)};`,
-    `--mono: ${family(t.font.mono)};`,
-    ...Object.entries(t.space).map(([k, v]) => `--${k}: ${v}px;`),
-    `--r: ${t.radius.card}px; --r-ctl: ${t.radius.control}px; --r-sm: ${t.radius.small}px;`,
-    ...steps.map((k) => `--t-${k}: ${t.type[k].size}px; --lh-${k}: ${t.type[k].line}px;`),
-    `--dur-fast: ${t.motion.fast}ms; --dur: ${t.motion.base}ms; --dur-slow: ${t.motion.slow}ms;`,
-    `--ease: cubic-bezier(${t.motion.ease.join(", ")});`,
-    `--spring: cubic-bezier(${t.motion.spring.join(", ")});`,
+    `--ms-font: ${family(t.font.sans)};`,
+    `--ms-mono: ${family(t.font.mono)};`,
+    ...Object.entries(t.space).map(([k, v]) => `--ms-${k}: ${v}px;`),
+    `--ms-r: ${t.radius.card}px; --ms-r-ctl: ${t.radius.control}px; --ms-r-sm: ${t.radius.small}px;`,
+    ...steps.map((k) => `--ms-t-${k}: ${t.type[k].size}px; --ms-lh-${k}: ${t.type[k].line}px;`),
+    `--ms-dur-fast: ${t.motion.fast}ms; --ms-dur: ${t.motion.base}ms; --ms-dur-slow: ${t.motion.slow}ms;`,
+    `--ms-ease: cubic-bezier(${t.motion.ease.join(", ")});`,
+    `--ms-spring: cubic-bezier(${t.motion.spring.join(", ")});`,
     ...paletteVars(t.modes.light),
   ];
   const notPinned = root === ":root" ? ':root:not([data-theme="light"]):not([data-theme="mono"])' : `:root:not([data-theme="light"]):not([data-theme="mono"]) ${root}:not([data-theme="light"]):not([data-theme="mono"])`;

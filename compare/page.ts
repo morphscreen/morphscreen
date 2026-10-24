@@ -88,6 +88,6 @@ ${briefText.get(r.brief)?.replace(/\s+/g, " ").trim() ?? ""}
 writeFileSync(join(out, "index.md"), doc);
 writeFileSync(
   join(out, "index.html"),
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MorphScreen vs OpenUI</title><link rel="stylesheet" href="theme.css"><style>.answer{max-width:1240px}.answer img{border:1px solid var(--line)}td{vertical-align:top}</style></head><body><main class="answer">${render(doc)}</main></body></html>`,
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MorphScreen vs OpenUI</title><link rel="stylesheet" href="theme.css"><style>.answer{max-width:1240px}.answer img{border:1px solid var(--ms-line)}td{vertical-align:top}</style></head><body><main class="answer">${render(doc)}</main></body></html>`,
 );
 console.log(`wrote ${join(out, "index.html")}`);

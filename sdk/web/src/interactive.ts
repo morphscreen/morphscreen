@@ -278,7 +278,7 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
       tall = Math.max(tall, copy.getBoundingClientRect().height);
     }
     probe.remove();
-    if (tall) el.style.setProperty("--card-h", `${Math.ceil(tall)}px`);
+    if (tall) el.style.setProperty("--ms-card-h", `${Math.ceil(tall)}px`);
   };
   fit();
   let soon = 0;
@@ -288,7 +288,7 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
   document.fonts?.ready.then(fit);
   offs.push(() => {
     ro?.disconnect();
-    el.style.removeProperty("--card-h");
+    el.style.removeProperty("--ms-card-h");
     if (!el.getAttribute("style")) el.removeAttribute("style");
   });
   return {
@@ -428,7 +428,7 @@ function whatIf(el: HTMLElement, out: StateOut): Live {
         if (!s || typeof n !== "number" || !Number.isFinite(n)) return;
         s.value = String(n);
         const lo = Number(s.min || 0), hi = Number(s.max || 100);
-        if (hi > lo) s.style.setProperty("--p", `${(((n - lo) / (hi - lo)) * 100).toFixed(1)}%`);
+        if (hi > lo) s.style.setProperty("--ms-p", `${(((n - lo) / (hi - lo)) * 100).toFixed(1)}%`);
         const shown = s.parentElement?.querySelector(".range output");
         if (shown) shown.textContent = sliderText(s);
       });
@@ -445,7 +445,7 @@ export function liveSliders(root: HTMLElement) {
     const out = i.parentElement?.querySelector(".range output");
     if (out) out.textContent = sliderText(i);
     const lo = Number(i.min || 0), hi = Number(i.max || 100);
-    if (hi > lo) i.style.setProperty("--p", `${(((Number(i.value) - lo) / (hi - lo)) * 100).toFixed(1)}%`);
+    if (hi > lo) i.style.setProperty("--ms-p", `${(((Number(i.value) - lo) / (hi - lo)) * 100).toFixed(1)}%`);
   };
   root.addEventListener("input", on);
   return () => root.removeEventListener("input", on);
