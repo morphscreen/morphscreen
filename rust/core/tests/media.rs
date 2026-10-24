@@ -222,3 +222,14 @@ fn all_names_every_pack() {
     assert!(all.component("Quiz").is_some() && all.component("Map").is_some() && all.component("Carousel").is_some());
     assert_eq!(Catalog::build(&["all", "commerce", "core"], &[]).unwrap().hash, all.hash, "named twice, read once");
 }
+
+#[test]
+fn an_apps_own_component_replaces_a_pack_one_of_the_same_name_unless_the_pack_was_named() {
+    let own = r#"{"name":"shop","version":"1.0.0","components":{"Product":{"about":"a product from our shelves","attrs":{"sku":{"type":"string","required":true}},"content":"none"}}}"#;
+    // Every pack by default: the app's own Product stands in for commerce's.
+    let c = Catalog::build(&["all"], &[own]).unwrap();
+    assert_eq!(c.component("Product").unwrap().about, "a product from our shelves");
+    assert!(c.component("Cart").is_some(), "the rest of commerce stays");
+    // Asked for by name, the clash is an error, as ever.
+    assert!(Catalog::build(&["commerce"], &[own]).unwrap_err().contains("Product is already defined"));
+}

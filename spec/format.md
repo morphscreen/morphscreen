@@ -21,7 +21,10 @@ components, in that order:
   booleans, string enums, URLs and arrays of strings map to attributes; other
   shapes are rejected, since a model can't write them in an attribute.
 - A name defined twice is an error, never an override, so an app can't
-  replace a built-in component by accident. Definitions are checked when the
+  replace a built-in component by accident. The one exception: a pack that
+  comes in only through the default (`all`) gives way to the app's own, so
+  an app's own `Product` or `Map` replaces the pack's; a pack the app names
+  outright still clashes. Definitions are checked when the
   catalog is built: names, content kinds, attribute types, enum defaults,
   parents, alias targets, and that `tone` uses the shared values.
 - Each renderer draws the components it knows. An app registers renderers

@@ -212,9 +212,12 @@ impl Catalog {
     }
 
     /// Core, then the named embedded packs ("all" names every one), then the
-    /// app's own sets (pack JSON).
+    /// app's own sets (pack JSON). A pack that comes in only through "all"
+    /// gives way to the app's own: a component or alias the app defines too is
+    /// left out of it (an app's own Product replaces commerce's). Named
+    /// outright, a pack's clash with the app's own is an error, as ever.
     pub fn build(packs: &[&str], custom: &[&str]) -> Result<Catalog, String> {
-        let mut sets: Vec<Value> = Vec::new();
+        let mut sets: Vec<(Value, bool)> = Vec::new();
         let mut errors: Vec<String> = Vec::new();
         let mut named: Vec<&str> = Vec::new();
         for &p in packs {
@@ -224,21 +227,27 @@ impl Catalog {
                 }
             }
         }
+        let own: Vec<Value> = custom.iter().map(|s| json::parse(s)).collect::<Result<_, _>>()?;
+        let own_names: Vec<String> = own
+            .iter()
+            .flat_map(|s| ["components", "aliases"].into_iter().flat_map(move |k| s.get(k).and_then(Value::as_obj).unwrap_or(&[]).iter().map(|(n, _)| n.clone())))
+            .collect();
         for name in core::iter::once("core").chain(named) {
             match embedded(name) {
-                Some(src) => sets.push(json::parse(src)?),
+                Some(src) => sets.push((json::parse(src)?, name != "core" && !packs.contains(&name))),
                 None => errors.push(format!("no pack named \"{}\"", name)),
             }
         }
-        for src in custom {
-            sets.push(json::parse(src)?);
+        for s in own {
+            sets.push((s, false));
         }
         let mut cat = Catalog { packs: Vec::new(), components: Vec::new(), aliases: Vec::new(), hash: String::new() };
         let mut raw_components: Vec<(String, Value)> = Vec::new();
         let mut raw_aliases: Vec<(String, Value)> = Vec::new();
         let mut origin: Vec<(String, String)> = Vec::new();
         let origin_of = |origin: &Vec<(String, String)>, n: &str| origin.iter().find(|(k, _)| k == n).map(|(_, o)| o.clone());
-        for set in &sets {
+        for (set, yields) in &sets {
+            let gives_way = |n: &str| *yields && own_names.iter().any(|o| o == n);
             let name = set.get("name").and_then(Value::as_str).unwrap_or("").to_string();
             let version = set.get("version").and_then(Value::as_str).unwrap_or("").to_string();
             if cat.packs.iter().any(|(n, _)| *n == name) {
@@ -246,6 +255,9 @@ impl Catalog {
             }
             cat.packs.push((name.clone(), version));
             for (cname, cv) in set.get("components").and_then(Value::as_obj).unwrap_or(&[]) {
+                if gives_way(cname) {
+                    continue;
+                }
                 let c = component(cname, cv, &name, &mut errors);
                 if let Some(o) = origin_of(&origin, cname) {
                     errors.push(format!("{}: {} is already defined by {}", name, cname, o));
@@ -256,6 +268,9 @@ impl Catalog {
                 }
             }
             for (aname, av) in set.get("aliases").and_then(Value::as_obj).unwrap_or(&[]) {
+                if gives_way(aname) {
+                    continue;
+                }
                 if let Some(o) = origin_of(&origin, aname) {
                     errors.push(format!("{}: alias {} is already defined by {}", name, aname, o));
                 } else {

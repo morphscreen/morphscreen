@@ -85,16 +85,16 @@ final class StreamingTests: XCTestCase {
         XCTAssertEqual(inner.children[0].cardDepth, 2)
     }
 
-    func testDevicePackOnlyWhenAsked() throws {
+    func testEveryPackUnlessCoreAlone() throws {
         let text = "<Camera label=\"Receipt\" />\n"
-        let without = try Answer()
+        let without = try Answer(packs: [])
         without.push(text)
         without.finish()
-        let with = try Answer(packs: ["device"])
+        let with = try Answer()
         with.push(text)
         with.finish()
         XCTAssertEqual(with.root.children.first?.type, "Camera")
-        XCTAssertTrue(without.diagnostics.contains { $0.error }, "Camera outside the device pack should be reported")
+        XCTAssertTrue(without.diagnostics.contains { $0.error }, "Camera with the core alone should be reported")
     }
 
     func testHTMLMatchesTheTree() throws {

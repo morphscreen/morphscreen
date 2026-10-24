@@ -99,7 +99,15 @@ export const ALL_PACKS: string[] = readdirSync(join(here, "packs")).filter((f) =
 
 export function buildCatalog(opts: { packs?: string[]; custom?: Pack[] } = {}): Catalog {
   const named = [...new Set((opts.packs ?? []).flatMap((p) => (p === "all" ? ALL_PACKS : [p])))].filter((p) => p !== "core");
-  const sets = [loadPack("core"), ...named.map(loadPack), ...(opts.custom ?? [])];
+  // A pack that comes in only through "all" gives way to the app's own: a
+  // component or alias the app defines too is left out of it (as the core).
+  const own = new Set((opts.custom ?? []).flatMap((s) => [...Object.keys(s.components ?? {}), ...Object.keys(s.aliases ?? {})]));
+  const givesWay = (p: Pack): Pack => ({
+    ...p,
+    components: Object.fromEntries(Object.entries(p.components ?? {}).filter(([n]) => !own.has(n))),
+    ...(p.aliases ? { aliases: Object.fromEntries(Object.entries(p.aliases).filter(([n]) => !own.has(n))) } : {}),
+  });
+  const sets = [loadPack("core"), ...named.map((n) => ((opts.packs ?? []).includes(n) ? loadPack(n) : givesWay(loadPack(n)))), ...(opts.custom ?? [])];
   const cat: Catalog = { packs: [], components: {}, aliases: {}, origin: {}, hash: "" };
   const errors: string[] = [];
   for (const set of sets) {

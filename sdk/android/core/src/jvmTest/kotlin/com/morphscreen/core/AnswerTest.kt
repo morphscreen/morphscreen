@@ -69,10 +69,10 @@ class AnswerTest {
     }
 
     @Test
-    fun devicePackOnlyWhenAsked() {
+    fun everyPackUnlessCoreAlone() {
         val text = "<Camera label=\"Receipt\" />\n"
-        val without = Answer().apply { push(text); finish() }
-        val with = Answer(listOf("device")).apply { push(text); finish() }
+        val without = Answer(emptyList()).apply { push(text); finish() }
+        val with = Answer().apply { push(text); finish() }
         assertEquals("Camera", with.root.children.first().type)
         assertTrue(without.diagnostics.any { it.error })
     }
