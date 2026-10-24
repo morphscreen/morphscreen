@@ -55,8 +55,10 @@ Only what the app chose, and nothing until it's needed (docs/media.md).
   images load.
 - Photos the model asks for (`![Belém Tower](find)`) are found by the
   media service and served from our proxy, so a reader's browser only
-  talks to the media origin. The proxy fetches only URLs we signed, only
-  from known image hosts, passes on only images, and rate limits each
+  talks to the media origin. The search runs on our server: the request's
+  description (the model's alt text, never the conversation) goes to
+  Wikimedia Commons and Openverse. The proxy fetches only URLs we signed,
+  only from known image hosts, passes on only images, and rate limits each
   reader's address (held in memory for the limit, never written down).
 - Map tiles come from the media origin, on the web and on Android
   (MapLibre). Without one, a web map's pins sit on a plain tile colour, and

@@ -73,21 +73,36 @@ pub struct Report {
     pub errors: Vec<String>,
 }
 
+/// What each request's search came to, by its alt text; one missing is
+/// still being looked for, and stays a request.
+pub type Found = HashMap<String, Result<Option<Photo>, String>>;
+
 impl Media {
     /// The answer with its photo requests filled, four searches at a time;
     /// `hosts` are the app's own image hosts, whose photos stay as they are.
     pub async fn rewrite(&self, text: &str, hosts: &[&str]) -> (String, Report) {
-        let reqs = requests(text, &ImagePolicy::new(Some(&self.origin), hosts));
-        let mut alts: Vec<String> = reqs.iter().map(|r| r.2.clone()).collect();
+        let mut alts: Vec<String> = self.requests(text, hosts).into_iter().map(|r| r.2).collect();
         alts.sort();
         alts.dedup();
-        let results: HashMap<String, Result<Option<Photo>, String>> = stream::iter(alts).map(|a| async move { let r = self.find(&a).await; (a, r) }).buffer_unordered(4).collect().await;
+        let found: Found = stream::iter(alts).map(|a| async move { let r = self.find(&a).await; (a, r) }).buffer_unordered(4).collect().await;
+        self.fill(text, hosts, &found)
+    }
+
+    /// Where each photo request in `text` sits, and what it asks for:
+    /// (start, end, alt).
+    pub fn requests(&self, text: &str, hosts: &[&str]) -> Vec<(usize, usize, String)> {
+        requests(text, &ImagePolicy::new(Some(&self.origin), hosts))
+    }
+
+    /// `text` with each request whose photo is in `found` filled.
+    pub fn fill(&self, text: &str, hosts: &[&str], found: &Found) -> (String, Report) {
+        let reqs = self.requests(text, hosts);
         let mut report = Report { asked: reqs.len(), ..Default::default() };
         let mut out = String::with_capacity(text.len() + reqs.len() * 300);
         let mut last = 0;
         for (s, e, alt) in reqs {
             out.push_str(&text[last..s]);
-            match results.get(&alt) {
+            match found.get(&alt) {
                 Some(Ok(Some(p))) => {
                     report.found += 1;
                     out.push_str(&format!("![{alt}]({} \"{}\")", self.image_url(p), title(&credit(p))));

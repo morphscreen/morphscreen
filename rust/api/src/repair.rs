@@ -553,7 +553,7 @@ impl Repairer {
         let work = async move {
             let source = Source::open(&self.api, &call, &self.headers, &self.payer).await.map_err(|_| "the model couldn't be reached")?;
             let mut scratch = Parser::shared(self.kit.cat.clone());
-            Ok::<_, &'static str>(pipeline::collect(run, &mut scratch, source, None).await)
+            Ok::<_, &'static str>(pipeline::collect(run, &mut scratch, source, None, None).await)
         };
         // Boxed: a whole answer's run may call this, and this calls a run.
         let whole = match tokio::time::timeout_at(until, Box::pin(work)).await {

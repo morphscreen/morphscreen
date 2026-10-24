@@ -14,7 +14,9 @@
 //! Models run through OpenRouter on each caller's own key
 //! (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1 by default). The
 //! media routes take msmedia's settings (MORPHSCREEN_MEDIA_KEY and the rest);
-//! MORPHSCREEN_TRUST_PROXY=1 behind Caddy. MORPHSCREEN_REPAIR_LIMIT is the
+//! MORPHSCREEN_TRUST_PROXY=1 behind Caddy; MORPHSCREEN_PHOTO_WAIT is how long
+//! a live answer's photo line waits for its photos, in seconds (3).
+//! MORPHSCREEN_REPAIR_LIMIT is the
 //! longest a repair may take, in seconds (30). MORPHSCREEN_DATABASE_URL
 //! (postgres://...) turns on accounts, keys and metering: every request then
 //! needs its X-MorphScreen-Key; without it the server is open. With accounts,
@@ -158,14 +160,18 @@ async fn main() {
         eprintln!("replaying {} recorded answers ({pace:?} pace)", r.len());
         Some(r)
     };
-    let media = (!no_media).then(|| {
-        let m = Arc::new(Media::from_env(&origin));
-        serve::keep_pruned(m.cache.clone());
-        serve::router(m, serve::Config::from_env())
-    });
+    let media = (!no_media).then(|| Arc::new(Media::from_env(&origin)));
     let mut api = Api::new(replay);
     api.repair_limit = repair_limit();
     api.media_origin = media.is_some().then(|| origin.clone());
+    api.media = media.clone();
+    if let Some(s) = std::env::var("MORPHSCREEN_PHOTO_WAIT").ok().and_then(|v| v.parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0) {
+        api.photo_wait = std::time::Duration::from_secs_f64(s);
+    }
+    let media = media.map(|m| {
+        serve::keep_pruned(m.cache.clone());
+        serve::router(m, serve::Config::from_env())
+    });
     api.openrouter = Some(model_api());
     api.trust_proxy = std::env::var("MORPHSCREEN_TRUST_PROXY").is_ok_and(|v| v == "1");
     if let Ok(path) = std::env::var("MORPHSCREEN_COUNTRY_DB") {

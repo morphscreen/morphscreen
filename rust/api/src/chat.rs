@@ -111,9 +111,9 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let head = Head { id, created, model };
     if stream {
-        return Ok(pipeline::stream(run, core, source, Chunks { head, usage_chunk, started: false }, repairer));
+        return Ok(pipeline::stream(run, core, source, api.photos(&opts.image_hosts), Chunks { head, usage_chunk, started: false }, repairer));
     }
-    let whole = pipeline::collect(run, &mut core, source, repairer.as_ref()).await;
+    let whole = pipeline::collect(run, &mut core, source, api.photos(&opts.image_hosts), repairer.as_ref()).await;
     if let Some((code, message)) = whole.failed {
         return Err(Failure::new(StatusCode::BAD_GATEWAY, code, message));
     }

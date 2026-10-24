@@ -35,6 +35,19 @@ Licenses: public domain, CC0, CC BY and CC BY-SA only (nothing
 non-commercial or no-derivatives). Photos with personality-rights or
 trademark restrictions on Commons are skipped.
 
+### Through the API, as the answer streams
+
+The API fills an answer's requests as it streams (rust/api/src/photos.rs).
+Text goes on as it comes, except from a request's `![` to the end of its
+line: each search starts the moment its `)` arrives, the model is read on
+while the line waits, and the line goes on with the photos found by then,
+at most 3 seconds after it ends (`MORPHSCREEN_PHOTO_WAIT`). A search that
+takes longer leaves its request as `find` and runs on, so the next answer
+that asks gets the photo from the cache at once. On ten real requests with
+an empty cache (2026-10-25), searches took 1.3 to 9.6 seconds, half under
+1.8; four took over 3. A recorded answer (`replay/...`) is filled the same
+way, and so is a whole answer (`stream` false) before it's sent.
+
 ## Where images may load from
 
 Each SDK loads images only from the API's media origin and the hosts the app

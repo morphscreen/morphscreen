@@ -23,6 +23,9 @@
 //! each call's line (meter.rs) and the events no table keeps (events.rs).
 //! Where a sign-up came from is a country (country.rs), never an address.
 //!
+//! With the media routes mounted, an answer's photo requests are filled as
+//! it streams (photos.rs).
+//!
 //! Nothing a reader or a model wrote is logged or kept. A request's log line
 //! has its id, route, status and time; a run's adds the model, the answer's
 //! size, how the run ended and the core's verdict.
@@ -37,6 +40,7 @@ pub mod meter;
 pub mod model;
 pub mod openrouter;
 pub mod options;
+pub mod photos;
 pub mod pipeline;
 pub mod plans;
 pub mod render;
@@ -68,6 +72,10 @@ pub struct Api {
     /// Where our media routes are reached (the --origin), when they are mounted:
     /// the HTML's photos may load from there.
     pub media_origin: Option<String>,
+    /// The media service, when mounted: it fills a live answer's photo
+    /// requests (photos.rs), each line waiting at most `photo_wait`.
+    pub media: Option<Arc<morphscreen_media::Media>>,
+    pub photo_wait: std::time::Duration,
     /// A line on stderr per request and per run (on unless a test turns it off).
     pub log: bool,
     /// The longest a repair may take; past it the answer stands as it was.
@@ -101,7 +109,13 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media_origin: None, media: None, photo_wait: photos::WAIT, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), kits: Mutex::new(HashMap::new()) }
+    }
+
+    /// The photo filling for a call whose app allows pictures from `hosts`,
+    /// when the media service is mounted.
+    pub fn photos(&self, hosts: &[String]) -> Option<photos::Photos> {
+        self.media.clone().map(|m| photos::Photos::new(m, hosts, self.photo_wait))
     }
 
     /// Lets a request in against its key's plan, when there is a database

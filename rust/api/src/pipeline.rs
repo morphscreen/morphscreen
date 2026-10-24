@@ -2,6 +2,7 @@
 //! as they come, and the endpoint's encoder writing them out.
 
 use crate::meter::{Outcome, Quality};
+use crate::photos::Photos;
 use crate::repair::{Repairer, Report};
 use crate::source::{Piece, Source, Upstream, Usage};
 use axum::body::{Body, Bytes};
@@ -126,9 +127,9 @@ pub fn verdict(core: &Parser, truncated: bool) -> Value {
 }
 
 /// A run streamed as server-sent events; `repair`, when there's a model to ask.
-pub fn stream(run: Run, core: Parser, source: Source, enc: impl Encoder, repair: Option<Repairer>) -> Response {
+pub fn stream(run: Run, core: Parser, source: Source, photos: Option<Photos>, enc: impl Encoder, repair: Option<Repairer>) -> Response {
     let (tx, rx) = mpsc::channel::<Bytes>(64);
-    tokio::spawn(pump(run, core, source, enc, tx, repair));
+    tokio::spawn(pump(run, core, source, photos, enc, tx, repair));
     let body = Body::from_stream(futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, Infallible>(b), rx)) }));
     Response::builder()
         .header(header::CONTENT_TYPE, "text/event-stream")
@@ -156,7 +157,15 @@ async fn held<F: std::future::Future>(fut: F, tx: &mpsc::Sender<Bytes>) -> Optio
     }
 }
 
-async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Encoder, tx: mpsc::Sender<Bytes>, repair: Option<Repairer>) {
+/// The source's next piece, with its photo requests filled when there's a media service.
+async fn next(source: &mut Source, photos: &mut Option<Photos>) -> Piece {
+    match photos {
+        Some(p) => p.next(source).await,
+        None => source.next().await,
+    }
+}
+
+async fn pump(run: Run, mut core: Parser, mut source: Source, mut photos: Option<Photos>, mut enc: impl Encoder, tx: mpsc::Sender<Bytes>, repair: Option<Repairer>) {
     let t0 = Instant::now();
     let mut truncated = false;
     let mut text = String::new();
@@ -170,7 +179,7 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut enc: impl Enco
         }
         // One wait for the next piece, kept across keep-alives: only the
         // reader going away ends it part way.
-        let Some(piece) = held(source.next(), &tx).await else { break "gone" };
+        let Some(piece) = held(next(&mut source, &mut photos), &tx).await else { break "gone" };
         match piece {
             Piece::Text(t) => {
                 core.push(&t);
@@ -245,11 +254,11 @@ pub struct Whole {
     pub upstream: Option<Upstream>,
 }
 
-pub async fn collect(run: Run, core: &mut Parser, mut source: Source, repair: Option<&Repairer>) -> Whole {
+pub async fn collect(run: Run, core: &mut Parser, mut source: Source, mut photos: Option<Photos>, repair: Option<&Repairer>) -> Whole {
     let t0 = Instant::now();
     let (mut text, mut reasoning) = (String::new(), String::new());
     let (end, failed) = loop {
-        match source.next().await {
+        match next(&mut source, &mut photos).await {
             Piece::Text(t) => {
                 core.push(&t);
                 let _ = core.take_ops();

@@ -20,8 +20,8 @@ cargo run -p morphscreen-api -- admin account you@example.com build  # and proje
 `MORPHSCREEN_TRUST_PROXY=1` behind a proxy.
 
 Where things are: `chat.rs`, `ui.rs` and `render.rs` are the three ways in;
-`pipeline.rs` runs a model through the core; `repair.rs` fixes broken
-lines; `included.rs` decides whose OpenRouter key a call runs on;
+`pipeline.rs` runs a model through the core; `photos.rs` fills an
+answer's photo requests as it streams; `repair.rs` fixes broken lines; `included.rs` decides whose OpenRouter key a call runs on;
 `accounts.rs`, `meter.rs` and `plans.rs` are keys, limits and usage;
 `events.rs` and `country.rs` are what docs/tracking.md measures.
 
