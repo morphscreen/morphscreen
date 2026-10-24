@@ -69,6 +69,8 @@ const child = spawn(msapi, ["serve", "--addr", `127.0.0.1:${free}`, "--no-media"
   env: { ...process.env, MORPHSCREEN_OPENROUTER_URL: `http://127.0.0.1:${openrouter.address().port}/api/v1` },
   stdio: ["ignore", "ignore", "pipe"],
 });
+// A failed check mustn't leave the server running.
+process.on("exit", () => child.kill("SIGKILL"));
 let log = "";
 child.stderr.on("data", (d) => (log += d));
 for (let k = 0; ; k++) {

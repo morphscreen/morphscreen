@@ -38,6 +38,8 @@ const free = await new Promise((r) => {
 });
 const api = `http://127.0.0.1:${free}`;
 const child = spawn(msapi, ["serve", "--addr", `127.0.0.1:${free}`, "--no-media", "--replay-pace", "none", ...folders.flatMap((f) => ["--replay", join(repo, "bench/raw", f)])], { stdio: ["ignore", "ignore", "pipe"] });
+// A failed check mustn't leave the server running.
+process.on("exit", () => child.kill("SIGKILL"));
 let log = "";
 child.stderr.on("data", (d) => (log += d));
 for (let k = 0; ; k++) {
