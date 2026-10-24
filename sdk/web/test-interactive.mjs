@@ -35,7 +35,9 @@ await page.evaluate(() => (window.actions = []));
 const plain = '\n\n<Card title="Plain card">\nA paragraph in an ordinary Card.\n</Card>\n';
 // A What-if laid out in Columns, as a real answer had it (#239).
 const columns = '\n<WhatIf title="Mortgage">\n<Columns>\n<Slider label="Rate" name="rate" min="3" max="9" step="0.25" value="6.5" unit="%" />\n<Slider label="Price" name="price" min="100000" max="900000" step="1000" value="320000" unit="$" />\n<Slider label="Property tax (annual %)" name="tax" min="0.5" max="3" step="0.25" value="1.2" />\n</Columns>\n<Columns>\n<Result label="A month" value="round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))" unit="$" decimals="0" />\n<Result label="A year" value="12*round(price*(rate/100/12)/(1-(1+rate/100/12)^-360))" unit="$" decimals="0" />\n<Result label="Tax a month" value="400000*tax/100/12" unit="$" decimals="0" />\n</Columns>\n</WhatIf>\n';
-await page.evaluate((t) => window.run(t, { chunk: 48, packs: ["interactive"] }), readFileSync(join(repo, "test/fixtures/interactive.md"), "utf8") + plain + columns);
+// A product card with its Buttons, as a shopping answer writes it.
+const product = '\n<Product name="Brooks Ghost 16" price="$119" rating="4.6" count="2140">\nPlush and smooth for easy miles.\n<Button ask="Add the Brooks Ghost 16 to my cart">Add to cart</Button>\n<Button variant="secondary" ask="Tell me more about the Brooks Ghost 16">Tell me more</Button>\n</Product>\n';
+await page.evaluate((t) => window.run(t, { chunk: 48, packs: ["interactive", "commerce"] }), readFileSync(join(repo, "test/fixtures/interactive.md"), "utf8") + plain + columns + product);
 const actions = () => page.evaluate(() => window.actions);
 
 // Quiz: the wrong choice on the first, the right one on the second.
@@ -99,6 +101,10 @@ await page.evaluate(() => {
   s.dispatchEvent(new Event("input", { bubbles: true }));
 });
 want((await labels()) === "3%7%9% | $100,000$450,000$900,000", `slider labels moved ${await labels()}`);
+
+// A product's Button carries the conversation on.
+await page.click(".product .actions a.btn.primary");
+want((await actions()).some((a) => a.type === "ask" && a.text === "Add the Brooks Ghost 16 to my cart"), `product button ${JSON.stringify((await actions()).filter((a) => a.type === "ask"))}`);
 
 // Flashcards center their backs; an ordinary Card's paragraphs stay as they are.
 const para = await page.evaluate(() => {

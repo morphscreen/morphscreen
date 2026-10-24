@@ -140,7 +140,7 @@ class AgentConversation(
     private val transport: AgentTransport,
     private val scope: CoroutineScope,
     val threadId: String = uuid(),
-    private val packs: List<String> = emptyList(),
+    private val packs: List<String> = listOf("all"),
     private val custom: List<String> = emptyList(),
 ) : AutoCloseable {
     val turns = mutableStateListOf<AgentTurn>()

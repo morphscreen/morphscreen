@@ -145,7 +145,7 @@ public final class Session {
     private let handle: OpaquePointer
 
     /// `packs`: beyond core, like ["device"]. `custom`: the app's own packs (pack JSON).
-    public init(packs: [String] = [], custom: [String] = []) throws {
+    public init(packs: [String] = ["all"], custom: [String] = []) throws {
         let customJSON = custom.isEmpty ? nil : "[" + custom.joined(separator: ",") + "]"
         guard let h = packs.joined(separator: ",").withCString({ p in
             customJSON.map { c in c.withCString { ms_parser_new(p, $0) } } ?? ms_parser_new(p, nil)
@@ -190,7 +190,7 @@ public func parseInline(_ text: String) -> [Span] {
 }
 
 /// The system prompt for a catalog (servers usually build it; it's here too).
-public func systemPrompt(packs: [String] = [], custom: [String] = []) throws -> String {
+public func systemPrompt(packs: [String] = ["all"], custom: [String] = []) throws -> String {
     let customJSON = custom.isEmpty ? nil : "[" + custom.joined(separator: ",") + "]"
     let p = packs.joined(separator: ",").withCString { pp in customJSON.map { c in c.withCString { ms_prompt(pp, $0) } } ?? ms_prompt(pp, nil) }
     guard p != nil else { throw CoreError(description: lastError()) }

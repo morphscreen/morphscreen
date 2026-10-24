@@ -146,7 +146,7 @@ How the answer is checked and what comes back.
 
 | Field | Type | Required | What it is |
 |---|---|---|---|
-| `packs` | array of string |  | The core's packs to add: data, commerce, scheduling, media, docs, inputs, device, interactive. |
+| `packs` | array of string |  | The core's packs to add: data, commerce, scheduling, media, docs, inputs, device, interactive, or all. Left out, every pack ("all"); [] for the core alone, a prompt about half as long. |
 | `components` | array of object |  | Your own packs, in the shape of spec/packs/*.json; 256 KB at most. |
 | `image_hosts` | array of string |  | Hosts the HTML's pictures may load from, besides our media origin. |
 | `output` | string |  | What comes back; each endpoint has its own choices. |

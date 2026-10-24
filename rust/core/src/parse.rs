@@ -60,7 +60,7 @@ struct Blocks {
 }
 
 fn group_spec() -> Component {
-    Component { name: "group".into(), about: String::new(), attrs: Vec::new(), content: Content::Any, parent: None, numeric: false, origin: String::new() }
+    Component { name: "group".into(), about: String::new(), attrs: Vec::new(), content: Content::Any, parent: None, numeric: false, actions: false, origin: String::new() }
 }
 
 pub struct Parser {

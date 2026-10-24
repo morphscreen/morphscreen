@@ -2,7 +2,8 @@
 //! `morphscreen` object of a chat completion, an AG-UI run's
 //! `forwardedProps`, the body of a render.
 //!
-//!   packs        ["data", "commerce"]          the core's packs to add
+//!   packs        ["data", "commerce"]          the core's packs to add: every one ("all") unless
+//!                                               named, [] for the core alone
 //!   components   [{"name": "crm", ...}, ...]   the app's own packs (pack JSON, spec/packs/*.json's shape)
 //!   image_hosts  ["cdn.example.com"]            where the HTML's pictures may load from, besides our media origin
 //!   output       what comes back; each endpoint has its own choices
@@ -42,7 +43,10 @@ impl Options {
     pub fn read(o: Option<&Map<String, Value>>, at: &str, outputs: &[&'static str]) -> Result<Options, Failure> {
         let get = |k: &str| o.and_then(|o| o.get(k));
         let key = |k: &str| if at.is_empty() { k.to_string() } else { format!("{at}.{k}") };
-        let packs = names(get("packs"), &key("packs"), "pack names")?;
+        let packs = match get("packs") {
+            None | Some(Value::Null) => vec![String::from(morphscreen_core::catalog::ALL)],
+            p => names(p, &key("packs"), "pack names")?,
+        };
         let image_hosts = names(get("image_hosts"), &key("image_hosts"), "hosts")?;
         let components = match get("components") {
             None | Some(Value::Null) => Vec::new(),

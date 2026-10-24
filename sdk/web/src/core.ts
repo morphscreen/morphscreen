@@ -121,8 +121,8 @@ export class Core {
     return this.x;
   }
 
-  /** A parser for one answer. Core is always in; `packs` adds others. */
-  session(packs: string[] = [], custom: Pack[] = []): Session {
+  /** A parser for one answer. Core is always in; `packs` adds others: every one ("all") unless named, `[]` for core alone. */
+  session(packs: string[] = ["all"], custom: Pack[] = []): Session {
     const h = this.call([packs.join(","), custom.length ? JSON.stringify(custom) : ""], (pp, pl, cp, cl) => this.x.ms_new(pp, pl, cp, cl));
     if (!h) throw new Error(this.error());
     return new Session(this, h);
@@ -142,7 +142,7 @@ export class Core {
   }
 
   /** The system prompt for this catalog (servers usually build it, but it's here too). */
-  prompt(packs: string[] = [], custom: Pack[] = []): string {
+  prompt(packs: string[] = ["all"], custom: Pack[] = []): string {
     const p = this.call([packs.join(","), custom.length ? JSON.stringify(custom) : ""], (pp, pl, cp, cl) => this.x.ms_prompt(pp, pl, cp, cl));
     if (!p) throw new Error(this.error());
     return this.get(p);

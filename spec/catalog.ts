@@ -15,14 +15,15 @@
 // (inline text, a label), table (a Markdown table), images (Markdown images),
 // list (a Markdown list), only:<Tag> (just those tags), or none (self-closing).
 // "columns": "numeric" on a table component means the columns after the first
-// hold numbers, as a chart's do.
+// hold numbers, as a chart's do. "actions": true on a text component lets
+// Buttons go inside it, drawn as its actions (a Product's "Add to cart").
 // Aliases are names models write on their own: each is read as a component, or
 // as "group" (a plain container), reported as a note and never taught.
 //
 // One rule across every pack: an attribute name means the same thing
 // everywhere. tone is always neutral, info, success, warning or danger.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +37,8 @@ export type Component = {
   parent?: string;
   /** With content "table": "numeric" means every column after the first holds numbers (a chart's series). */
   columns?: "numeric";
+  /** With content "text": Buttons may go inside, drawn as its actions. */
+  actions?: true;
 };
 export type Alias = { as: string; about?: string };
 export type Pack = { name: string; version: string; about?: string; components: Record<string, Component>; aliases?: Record<string, Alias> };
@@ -73,6 +76,7 @@ function problems(name: string, c: Component, where: string): string[] {
   const only = c.content?.startsWith("only:") ? c.content.slice(5) : null;
   if (!CONTENT.has(c.content) && !(only && NAME.test(only))) out.push(`${at}: unknown content "${c.content}"`);
   if (c.columns !== undefined && (c.columns !== "numeric" || c.content !== "table")) out.push(`${at}: columns is "numeric", and only on a table`);
+  if (c.actions !== undefined && (c.actions !== true || c.content !== "text")) out.push(`${at}: actions is true, and only on a text component`);
   for (const [attr, raw] of Object.entries(c.attrs ?? {})) {
     if (!/^[a-z][A-Za-z0-9]*$/.test(attr)) out.push(`${at}.${attr}: attribute names are camelCase`);
     const s = attrSpec(raw);
@@ -90,8 +94,12 @@ function problems(name: string, c: Component, where: string): string[] {
  * name defined twice is an error, never a silent override: a customer can't
  * replace a built-in component by accident.
  */
+/** Every pack in spec/packs, as "all" names them (the core's NAMES, sorted). */
+export const ALL_PACKS: string[] = readdirSync(join(here, "packs")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort();
+
 export function buildCatalog(opts: { packs?: string[]; custom?: Pack[] } = {}): Catalog {
-  const sets = [loadPack("core"), ...(opts.packs ?? []).filter((p) => p !== "core").map(loadPack), ...(opts.custom ?? [])];
+  const named = [...new Set((opts.packs ?? []).flatMap((p) => (p === "all" ? ALL_PACKS : [p])))].filter((p) => p !== "core");
+  const sets = [loadPack("core"), ...named.map(loadPack), ...(opts.custom ?? [])];
   const cat: Catalog = { packs: [], components: {}, aliases: {}, origin: {}, hash: "" };
   const errors: string[] = [];
   for (const set of sets) {

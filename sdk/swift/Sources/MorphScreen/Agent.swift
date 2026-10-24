@@ -209,7 +209,7 @@ public final class AgentConversation {
     @ObservationIgnored private var task: Task<RunResult, Never>?
     @ObservationIgnored private var toolAnswers: [Task<Bool, Never>] = []
 
-    public init(url: URL, threadId: String = UUID().uuidString, packs: [String] = [], custom: [String] = [], session: URLSession = .shared) {
+    public init(url: URL, threadId: String = UUID().uuidString, packs: [String] = ["all"], custom: [String] = [], session: URLSession = .shared) {
         self.url = url
         self.threadId = threadId
         self.packs = packs

@@ -59,7 +59,7 @@ public final class Answer {
     @ObservationIgnored private let session: Session
 
     /// `packs`: beyond core, like ["device"]. `custom`: the app's own packs (pack JSON).
-    public init(packs: [String] = [], custom: [String] = []) throws {
+    public init(packs: [String] = ["all"], custom: [String] = []) throws {
         session = try Session(packs: packs, custom: custom)
         index[""] = root
     }

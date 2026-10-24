@@ -476,6 +476,18 @@ async fn an_outage_before_the_first_word_is_tried_again() {
 
 /// Our system prompt marked for the models that cache only what is marked.
 #[tokio::test]
+async fn an_app_that_names_no_packs_gets_every_pack() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    let mut body = chat("mock/ok", false);
+    body.as_object_mut().unwrap().remove("morphscreen");
+    let (s, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), body).await;
+    assert_eq!(s, 200, "{out}");
+    let all = Catalog::build(&["all"], &[]).unwrap();
+    assert_eq!(seen.lock().unwrap()[0].1["messages"][0]["content"], json!(morphscreen_api::model::with_today(&prompt::system_prompt(&all))));
+}
+
+#[tokio::test]
 async fn our_prompt_is_marked_for_caching_where_a_model_needs_it() {
     let (base, seen) = stand_in().await;
     let at = ours(&base).await;

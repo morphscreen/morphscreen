@@ -510,8 +510,11 @@ private fun ProductView(node: UINode) {
                 }
             }
             node.attr("price")?.let { PriceView(it, node.attr("was"), null, null) }
-            node.attr("rating")?.toDoubleOrNull()?.let { RatingView(it, 5.0, null) }
+            node.attr("rating")?.toDoubleOrNull()?.let { RatingView(it, 5.0, node.attr("count")) }
             if (node.spans.isNotEmpty()) Txt(inlineText(node.spans), Type.body.copy(color = c.ink2))
+            // Its Buttons, under it: what the reader can do with it.
+            val buttons = node.children.filter { it.type == "Button" }
+            if (buttons.isNotEmpty()) Row(Modifier.padding(top = Tokens.s1), horizontalArrangement = Arrangement.spacedBy(Tokens.s2)) { for (b in buttons) ButtonView(b) }
         }
     }
     val image = LocalImage.current

@@ -320,7 +320,19 @@ function validate(node: Node, parent: Node | null, errs: BenchError[], notes: st
   return count;
 }
 
+/** The elements around the one being checked, outermost first (it last). */
+const around: Node[] = [];
+
 function validateElement(n: Node, parent: Node, errs: BenchError[], notes: string[], strict: boolean): number {
+  around.push(n);
+  try {
+    return checkElement(n, parent, errs, notes, strict);
+  } finally {
+    around.pop();
+  }
+}
+
+function checkElement(n: Node, parent: Node, errs: BenchError[], notes: string[], strict: boolean): number {
   const alias = catalog.components[n.name] ? undefined : catalog.aliases[n.name]?.as;
   const spec = catalog.components[n.name] ?? (alias === "group" ? GROUP : alias ? catalog.components[alias] : undefined);
   if (alias && spec) {
@@ -334,7 +346,10 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
   if (!n.closed && spec.content !== "none") {
     errs.push({ cls: "malformed-syntax", detail: `<${n.name}> never closed (line ${n.line})` });
   }
-  if (spec.parent && parent.name !== spec.parent) {
+  // A Result works its What-if's sliders out wherever it sits inside it (in
+  // a Columns, say); the rest need theirs directly around them (as the core).
+  const inside = parent.name === spec.parent || (spec === catalog.components.Result && around.slice(0, -1).some((a) => a.name === "WhatIf"));
+  if (spec.parent && !inside) {
     errs.push({ cls: "placement", detail: `${n.name} outside ${spec.parent}` });
   }
   let count = 1;
@@ -394,7 +409,17 @@ function validateElement(n: Node, parent: Node, errs: BenchError[], notes: strin
       // A label attribute stands in for the text only where the component has one (Button).
       if (!stripEmoji(text).trim() && !tags.length && !(spec.attrs.label && typeof n.attrs.label === "string" && n.attrs.label.trim()))
         errs.push({ cls: "required-field", detail: `${n.name} label` });
-      if (tags.length) errs.push({ cls: "placement", detail: `components inside ${n.name}` });
+      {
+        // Buttons may go inside one with actions (a Product's Add to cart); nothing else may,
+        // but a Badge or a Button inside a sentence is part of the text (spec/format.md, inline components).
+        const inSentence = (t: Node) => {
+          const k = n.children.indexOf(t), before = n.children[k - 1], after = n.children[k + 1];
+          const words = (before?.kind === "text" && /\S[^\n]*$/.test(before.text)) || (after?.kind === "text" && /^[^\n]*\S/.test(after.text));
+          return (t.name === "Badge" || t.name === "Button") && words;
+        };
+        const stray = tags.filter((t) => !(spec.actions && t.name === "Button") && !inSentence(t));
+        if (stray.length) errs.push({ cls: "placement", detail: spec.actions ? `${stray[0].name} inside ${n.name}` : `components inside ${n.name}` });
+      }
       return count;
     case "code":
       if (!text.trim()) errs.push({ cls: "required-field", detail: `${n.name} needs code` });

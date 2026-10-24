@@ -264,8 +264,10 @@ pub fn check_content(spec: &Component, node: &Node, nodes: &[Node], diags: &mut 
             if text.is_empty() && tags.is_empty() && node.attr("label").map_or(true, |l| l.trim().is_empty()) {
                 diags.push(Diag::error(line, "required-field", format!("{} label", name)));
             }
-            if !tags.is_empty() {
-                diags.push(Diag::error(line, "placement", format!("components inside {}", name)));
+            // Buttons may go inside one with actions; nothing else may.
+            let stray: Vec<&&Node> = tags.iter().filter(|t| !(spec.actions && t.ty == "Button")).collect();
+            if !stray.is_empty() {
+                diags.push(Diag::error(line, "placement", if spec.actions { format!("{} inside {}", stray[0].written, name) } else { format!("components inside {}", name) }));
             }
         }
         Content::Table => match &node.data {

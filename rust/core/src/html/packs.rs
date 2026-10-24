@@ -63,6 +63,17 @@ pub fn slider_text(v: f64, unit: &str, places: usize) -> String {
     result_text(Some(v), unit, Some(d.unwrap_or(places)))
 }
 
+/// The heading level of a thing's name (a Product, a Plan, an Event): the
+/// level under its surroundings', as a Card's title is (h2 at the top, h3 in
+/// a Card), so the page's headings never skip one.
+fn item_heading(depth: usize) -> usize {
+    if depth > 1 {
+        4
+    } else {
+        3
+    }
+}
+
 const TONES: &[&str] = &["neutral", "info", "success", "warning", "danger"];
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -389,8 +400,17 @@ impl R<'_> {
             "Product" => {
                 let body = self.spans(&n.spans);
                 let name = if has("href") { format!("<a href=\"{}\">{}</a>", s("href"), s("name")) } else { s("name") };
+                // Its Buttons, in a row under it: what the reader can do with it.
+                let buttons: Vec<usize> = kids.iter().copied().filter(|&c| self.n(c).component && self.n(c).ty == "Button").collect();
+                let actions = self.list_of(&buttons, depth);
+                // How many rated it, grouped as a Result's number is ("2,140").
+                let count = a("count").map(|c| match c.trim().replace(',', "").parse::<f64>() {
+                    Ok(v) if v.is_finite() && v >= 0.0 => result_text(Some(v), "", Some(0)),
+                    _ => esc(c.trim()),
+                });
+                let h = item_heading(depth);
                 format!(
-                    "<article class=\"product\">{}<div><h4>{name}</h4>{}{}{}{}</div></article>",
+                    "<article class=\"product\">{}<div><h{h}>{name}</h{h}>{}{}{}{}{actions}</div></article>",
                     match a("image").filter(|v| !v.trim().is_empty()) {
                         Some(src) if self.images.allows(src) => format!("<img src=\"{}\" alt=\"{}\" loading=\"lazy\" referrerpolicy=\"no-referrer\">", s("image"), s("name")),
                         // A photo that may not load: a picture's outline beside the name.
@@ -403,7 +423,15 @@ impl R<'_> {
                     },
                     if has("badge") { format!("<span class=\"tag\">{}</span>", s("badge")) } else { String::new() },
                     if has("price") { format!("<p class=\"price\"><strong>{}</strong>{}</p>", s("price"), if has("was") { format!("<s>{}</s>", s("was")) } else { String::new() }) } else { String::new() },
-                    if has("rating") { stars(number(a("rating").unwrap()), 5.0) } else { String::new() },
+                    if has("rating") {
+                        let st = stars(number(a("rating").unwrap()), 5.0);
+                        match &count {
+                            Some(c) if !c.is_empty() => format!("<span class=\"rating\">{st}<small>({c})</small></span>"),
+                            _ => st,
+                        }
+                    } else {
+                        String::new()
+                    },
                     if body.is_empty() { String::new() } else { format!("<p>{body}</p>") }
                 )
             }
@@ -412,8 +440,9 @@ impl R<'_> {
                 for f in list_items(&raw) {
                     feats.push_str(&format!("<li>{}</li>", self.spans(&inline::parse(f))));
                 }
+                let h = item_heading(depth);
                 format!(
-                    "<article class=\"plan{}\"><h4>{}</h4><p class=\"price\"><strong>{}</strong>{}</p>{}<ul>{feats}</ul></article>",
+                    "<article class=\"plan{}\"><h{h}>{}</h{h}><p class=\"price\"><strong>{}</strong>{}</p>{}<ul>{feats}</ul></article>",
                     if n.flag("featured") { " featured" } else { "" },
                     s("name"),
                     s("price"),
@@ -533,8 +562,9 @@ impl R<'_> {
             "Event" => {
                 let body = self.spans(&n.spans);
                 let t = tone(a("tone"), TONES, "neutral");
+                let h = item_heading(depth);
                 format!(
-                    "<article class=\"event {t}\"><time datetime=\"{}\">{}{}</time><h4>{}</h4>{}{}</article>",
+                    "<article class=\"event {t}\"><time datetime=\"{}\">{}{}</time><h{h}>{}</h{h}>{}{}</article>",
                     s("start"),
                     when(a("start").unwrap_or("")),
                     if has("end") {

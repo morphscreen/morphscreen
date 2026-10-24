@@ -13,8 +13,9 @@ A catalog is built from packs (`spec/packs/<name>.json`) and an app's own
 components, in that order:
 
 - `core` is always included: layout, text blocks, numbers, charts, forms and
-  buttons. Other packs are opt-in per app, so a component costs prompt tokens
-  only where it's used (about 22 tokens a component).
+  buttons. The API and the SDKs add every other pack unless an app names the
+  ones it wants (`all` names every pack; `[]` is core alone, for a prompt
+  about half as long: 1,400 tokens against 2,900, about 22 a component).
 - An app's own components use the same JSON as a pack, or come from a JSON
   Schema of their props (Zod 4: `z.toJSONSchema`). Strings, numbers,
   booleans, string enums, URLs and arrays of strings map to attributes; other
@@ -111,7 +112,11 @@ component they mean and reported as a note, never taught in the prompt.
 | `only:<Tag>` | only those components (`Tabs` holds `Tab`s) |
 | `none` | nothing (void) |
 
-A component with a `parent` (like `Tab`) is only valid inside that parent.
+A component with a `parent` (like `Tab`) is only valid inside that parent; a
+`Result` may sit anywhere inside its `WhatIf` (in a `Columns`, say). A `text`
+component marked `"actions": true` (`Product`) also takes `Button`s inside,
+drawn under it as what the reader can do with it ("Add to cart"); nothing else
+goes inside it.
 
 ### Inline components
 

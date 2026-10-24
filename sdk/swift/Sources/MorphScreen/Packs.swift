@@ -422,8 +422,13 @@ struct ProductView: View {
                     .background(Theme.infoBg, in: RoundedRectangle(cornerRadius: 4))
                 }
                 if let p = node.attr("price") { PriceView(value: p, was: node.attr("was"), period: nil, note: nil) }
-                if let r = node.attr("rating"), let v = Double(r) { RatingView(value: v, max: 5) }
+                if let r = node.attr("rating"), let v = Double(r) { RatingView(value: v, max: 5, count: node.attr("count")) }
                 if !node.spans.isEmpty { inlineText(node.spans).foregroundColor(Theme.ink2).fixedSize(horizontal: false, vertical: true) }
+                // Its Buttons, under it: what the reader can do with it.
+                let buttons = node.children.filter { $0.type == "Button" }
+                if !buttons.isEmpty {
+                    HStack(spacing: Tokens.s2) { ForEach(buttons) { ButtonView(node: $0) } }.padding(.top, Tokens.s1)
+                }
             }
         }
         .contentShape(Rectangle())

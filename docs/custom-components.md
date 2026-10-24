@@ -32,6 +32,11 @@ Attribute types are `string`, `number`, `boolean`, `url`, `list` (values
 separated by ` | `), or an array of allowed values. One attribute, one
 meaning: `tone="warning"`, not `style="color: orange"`.
 
+A `text` component can take `"actions": true`: the model may then put
+`Button`s inside it, each with `ask` (the message a tap sends) or `href`, and
+they come to your renderer as its children. That's a card the reader acts on,
+like a shop's product with "Add to cart".
+
 Already have a Zod or JSON Schema for the props? Convert it on the server:
 
 ```ts

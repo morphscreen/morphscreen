@@ -8,6 +8,10 @@ use alloc::vec::Vec;
 
 include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 
+/// The pack name that stands for every pack the core carries, what the API
+/// and the SDKs use unless told otherwise.
+pub const ALL: &str = "all";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum AttrType {
     Str,
@@ -50,6 +54,8 @@ pub struct Component {
     pub parent: Option<String>,
     /// A table whose columns after the first must be numbers (a chart's series).
     pub numeric: bool,
+    /// A text component Buttons may go inside, drawn as its actions.
+    pub actions: bool,
     pub origin: String,
 }
 
@@ -184,10 +190,19 @@ fn component(name: &str, v: &Value, origin: &str, errors: &mut Vec<String>) -> O
         attrs.push(AttrSpec { name: attr.clone(), ty, required, default });
     }
     let parent = v.get("parent").and_then(Value::as_str).map(|s| s.to_string());
+    let actions = match v.get("actions") {
+        None => false,
+        Some(Value::Bool(true)) if content == Content::Text => true,
+        Some(_) => {
+            errors.push(format!("{}: actions is true, and only on a text component", at));
+            ok = false;
+            false
+        }
+    };
     if !ok {
         return None;
     }
-    Some(Component { name: name.to_string(), about, attrs, content, parent, numeric, origin: origin.to_string() })
+    Some(Component { name: name.to_string(), about, attrs, content, parent, numeric, actions, origin: origin.to_string() })
 }
 
 impl Catalog {
@@ -196,11 +211,20 @@ impl Catalog {
         Catalog::build(&[], &[]).expect("core pack is valid")
     }
 
-    /// Core, then the named embedded packs, then the app's own sets (pack JSON).
+    /// Core, then the named embedded packs ("all" names every one), then the
+    /// app's own sets (pack JSON).
     pub fn build(packs: &[&str], custom: &[&str]) -> Result<Catalog, String> {
         let mut sets: Vec<Value> = Vec::new();
         let mut errors: Vec<String> = Vec::new();
-        for name in core::iter::once("core").chain(packs.iter().copied().filter(|p| *p != "core")) {
+        let mut named: Vec<&str> = Vec::new();
+        for &p in packs {
+            for n in if p == ALL { NAMES } else { core::slice::from_ref(&p) } {
+                if *n != "core" && !named.contains(n) {
+                    named.push(n);
+                }
+            }
+        }
+        for name in core::iter::once("core").chain(named) {
             match embedded(name) {
                 Some(src) => sets.push(json::parse(src)?),
                 None => errors.push(format!("no pack named \"{}\"", name)),

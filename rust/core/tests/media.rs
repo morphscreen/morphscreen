@@ -196,3 +196,29 @@ fn a_slider_with_a_unit_shows_its_numbers_as_a_result_does() {
     assert!(h.contains("data-unit=\"%\" data-places=\"2\"") && h.contains("<small>3%</small><output>6.5%</output><small>9%</small>"), "no more decimals than it needs: {h}");
     assert!(h.contains("<small>2000</small><output>2026</output><small>2030</small>"), "without a unit, as written: {h}");
 }
+
+#[test]
+fn a_product_takes_buttons_for_what_the_reader_can_do_and_nothing_else() {
+    // The card a shopping answer wants: its Buttons under it, how many rated it.
+    let mut p = Parser::new(Catalog::build(&["commerce"], &[]).unwrap());
+    p.push("<Product name=\"Brooks Ghost 16\" price=\"$119\" rating=\"4.6\" count=\"2140\">\nPlush and smooth for easy miles.\n<Button ask=\"Add the Brooks Ghost 16 to my cart\">Add to cart</Button>\n<Button variant=\"secondary\" ask=\"Tell me more about the Brooks Ghost 16\">Tell me more</Button>\n</Product>\n");
+    p.finish(false);
+    let v = p.verdict(false, 0, false);
+    assert!(v.complete && v.errs.is_empty(), "{:?}", v.errs);
+    let h = render(&p);
+    assert!(h.contains("<small>(2,140)</small></span><p>Plush and smooth for easy miles.</p><div class=\"actions\"><a class=\"btn primary\" href=\"?ask=Add%20the%20Brooks%20Ghost%2016%20to%20my%20cart\">Add to cart</a>"), "{h}");
+    // Anything but a Button inside is out of place.
+    let mut p = Parser::new(Catalog::build(&["commerce"], &[]).unwrap());
+    p.push("<Product name=\"Ghost\" price=\"$119\">\nSoft.\n<Stat label=\"Weight\" value=\"280 g\" />\n</Product>\n");
+    p.finish(false);
+    assert_eq!(p.verdict(false, 0, false).errs, [("placement".to_string(), "Stat inside Product".to_string())]);
+}
+
+#[test]
+fn all_names_every_pack() {
+    let all = Catalog::build(&["all"], &[]).unwrap();
+    let named: Vec<&str> = morphscreen_core::catalog::NAMES.iter().copied().filter(|n| *n != "core").collect();
+    assert_eq!(all.hash, Catalog::build(&named, &[]).unwrap().hash);
+    assert!(all.component("Quiz").is_some() && all.component("Map").is_some() && all.component("Carousel").is_some());
+    assert_eq!(Catalog::build(&["all", "commerce", "core"], &[]).unwrap().hash, all.hash, "named twice, read once");
+}

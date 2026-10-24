@@ -29,7 +29,7 @@ export function signature(name: string, c: Component): string {
     c.content === "none"
       ? " />"
       : c.content === "text"
-        ? `>label</${name}>`
+        ? c.actions ? `>label, then Buttons</${name}>` : `>label</${name}>`
         : c.content === "table"
           ? `>Markdown table</${name}>`
           : c.content === "images"

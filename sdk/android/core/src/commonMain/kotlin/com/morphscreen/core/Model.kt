@@ -59,7 +59,7 @@ data class Diagnostic(val line: Int, val cls: String, val detail: String, val er
  * `packs`: beyond core, like listOf("device"). `custom`: the app's own packs
  * (pack JSON).
  */
-class Answer(packs: List<String> = emptyList(), custom: List<String> = emptyList()) : AutoCloseable {
+class Answer(packs: List<String> = listOf("all"), custom: List<String> = emptyList()) : AutoCloseable {
     val root = UINode("", "root", emptyMap(), null)
     var complete: Boolean by mutableStateOf(false)
         private set
@@ -113,7 +113,7 @@ class Answer(packs: List<String> = emptyList(), custom: List<String> = emptyList
 class CoreException(message: String) : Exception(message)
 
 /** One answer being read by the core. */
-expect class Session(packs: List<String> = emptyList(), custom: List<String> = emptyList()) : AutoCloseable {
+expect class Session(packs: List<String> = listOf("all"), custom: List<String> = emptyList()) : AutoCloseable {
     /** Feeds the next chunk of the model's text; returns the ops it produced. */
     fun push(text: String): List<Op>
 
@@ -133,7 +133,7 @@ expect class Session(packs: List<String> = emptyList(), custom: List<String> = e
 }
 
 /** The system prompt for a catalog (servers usually build it; it's here too). */
-expect fun systemPrompt(packs: List<String> = emptyList(), custom: List<String> = emptyList()): String
+expect fun systemPrompt(packs: List<String> = listOf("all"), custom: List<String> = emptyList()): String
 
 /** Inline text (a table cell, a list item) parsed as the core parses content. */
 expect fun parseInline(text: String): List<Span>

@@ -6,7 +6,7 @@ import { Renderer, type RenderOptions } from "./dom";
 
 export interface AnswerOptions extends RenderOptions {
   core: Core;
-  /** Packs beyond core, like ["device"]. */
+  /** Packs beyond core, like ["device"]: every one unless named, [] for core alone. */
   packs?: string[];
   /** The app's own components, as packs. */
   custom?: Pack[];
@@ -27,7 +27,7 @@ export interface Answer {
 }
 
 export function createAnswer(el: HTMLElement, opts: AnswerOptions): Answer {
-  const session = opts.core.session(opts.packs ?? [], opts.custom ?? []);
+  const session = opts.core.session(opts.packs ?? ["all"], opts.custom ?? []);
   // The core's HTML follows the page's rule for pictures, so the two match.
   session.allowImages(opts.media, opts.imageHosts);
   const renderer = new Renderer(el, session, opts);

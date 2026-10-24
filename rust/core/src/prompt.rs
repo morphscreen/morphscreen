@@ -34,6 +34,7 @@ pub fn signature(c: &Component) -> String {
     let open = format!("<{}", parts.join(" "));
     let content = match &c.content {
         Content::None => String::from(" />"),
+        Content::Text if c.actions => format!(">label, then Buttons</{}>", c.name),
         Content::Text => format!(">label</{}>", c.name),
         Content::Table => format!(">Markdown table</{}>", c.name),
         Content::Images => format!(">Markdown images</{}>", c.name),

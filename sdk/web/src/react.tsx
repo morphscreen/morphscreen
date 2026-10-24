@@ -34,7 +34,7 @@ export function Answer(props: AnswerProps) {
   const fed = useRef("");
   const onAction = useRef(props.onAction);
   onAction.current = props.onAction;
-  const key = `${(props.packs ?? []).join(",")}|${JSON.stringify(props.custom ?? [])}`;
+  const key = `${(props.packs ?? ["all"]).join(",")}|${JSON.stringify(props.custom ?? [])}`;
 
   useEffect(() => {
     const mounts: Record<string, Mount> = {};
