@@ -4,17 +4,19 @@
   "about": "Shopping: products, pricing plans, carts, ratings, comparisons and prices.",
   "components": {
     "Product": {
-      "about": "one product with its price; a short description between the tags",
+      "about": "one product with its price; a short description between the tags, then a Button with ask for each thing the reader can do with it (Add to cart, Tell me more); rating is out of 5, count how many rated it. When the reader is choosing what to buy, show each option as one, side by side in Columns",
       "attrs": {
         "name": { "type": "string", "required": true },
         "price": "string",
         "was": "string",
         "image": "url",
         "rating": "number",
+        "count": "number",
         "badge": "string",
         "href": "url"
       },
-      "content": "text"
+      "content": "text",
+      "actions": true
     },
     "Plan": {
       "about": "a pricing plan, its features as a Markdown list inside",

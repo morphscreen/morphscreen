@@ -24,7 +24,7 @@ const acme: Pack = {
 // v0.4 78bfdcad0955, v0.5 bf7c4304b0e6, v0.6 60b5d1ed5f28; v0.7 c9b9f2d860bb
 // and v0.8 a7822d38bc32 for the photo and icon pilots in bench/raw).
 test("core alone gives the v0.9 prompt", () => {
-  assert.equal(promptHash(), "6fe155458c4a");
+  assert.equal(promptHash(), "dcaf0a3f7f5d");
 });
 
 test("a customer's components are taught after core's", () => {

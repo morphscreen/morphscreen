@@ -4,12 +4,12 @@
   "about": "Things the reader does on the page, kept on their device and reported back: a quiz, flashcards, a poll, a checklist, and what-if sliders.",
   "components": {
     "Quiz": {
-      "about": "questions with one right answer each: the reader picks, sees right or wrong and why, then a score",
+      "about": "questions with one right answer each: the reader picks, sees right or wrong and why, then a score. End with one when the reader is learning something",
       "attrs": { "title": "string" },
       "content": "only:Question"
     },
     "Question": {
-      "about": "one question inside Quiz; its choices are the Markdown list inside; answer names the right one (its letter or words)",
+      "about": "one question inside Quiz; its choices are the Markdown list inside; answer, always given, names the right one (its letter or words)",
       "attrs": {
         "text": { "type": "string", "required": true },
         "answer": { "type": "string", "required": true },
@@ -19,7 +19,7 @@
       "parent": "Quiz"
     },
     "Flashcards": {
-      "about": "cards the reader flips, from the Markdown table inside: the front, then the back",
+      "about": "cards the reader flips, from the Markdown table inside: the front, then the back. For words, terms or facts to remember",
       "attrs": { "title": "string" },
       "content": "table"
     },
@@ -33,12 +33,12 @@
       "content": "none"
     },
     "Checklist": {
-      "about": "tasks to tick off, one per Markdown list item ([x] marks one done), with progress",
+      "about": "tasks to tick off, one per Markdown list item ([x] marks one done), with progress. For things the reader has to do, pack or buy",
       "attrs": { "title": "string", "name": "string" },
       "content": "list"
     },
     "WhatIf": {
-      "about": "Sliders and the Results they change, worked out as the reader moves them",
+      "about": "Sliders and the Results they change, worked out as the reader moves them. For an answer that turns on numbers the reader could change",
       "attrs": { "title": "string" },
       "content": "any"
     },
