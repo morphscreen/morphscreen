@@ -1,0 +1,161 @@
+# Decision log
+
+Every change to the site, onboarding, docs, pricing, the prompt or the
+product goes in here before it ships, with the number it should move. A
+change is judged by that number, not by how it feels (roadmap V6).
+
+## An entry
+
+Each entry has these lines, in this order:
+
+- **Change**: what changed, the day it shipped, and the roadmap step or
+  issue it came from.
+- **Moves**: the number it should move, and which way. Name it as it's
+  measured: a number in docs/tracking.md ("the funnel: a call within 7
+  days"), a benchmark column, a Clarity view, Fathom's notes.
+- **Before**: that number before the change, with its sample. "None" for
+  something new, which is most of the launch.
+- **Counts at**: the sample a result needs before it counts (the
+  defaults are below). Under it, the entry is a guess still being
+  measured, and says so.
+- **Read on**: the day to look again.
+- **Result**: what happened. The number after, its sample, and what was
+  done: kept, changed (a new entry) or undone. Empty until it's read.
+
+The weekly review (roadmap I5) reads every entry whose day has come, from
+the admin (V4), Clarity (V5) and Fathom's notes on the calls (I1), and
+fills in its result or moves its day on. A change the review makes is a
+new entry here.
+
+### When a result counts
+
+A rate means little on a handful of people. Unless an entry sets its own,
+a result counts once it has at least:
+
+| A rate over | At least |
+|---|---|
+| Visits (the site, a page, a version of one) | 500 visits |
+| Sign-ups (verified, a key, a first call, paid) | 50 sign-ups |
+| Paid accounts (upgrades, yearly, cancellations) | 20 paid accounts |
+| Calls (validity, how calls end, time to the first component) | 1,000 calls |
+| Benchmark answers | the whole run it names, with its cost |
+
+At these sizes a result can tell a change that doubles a rate from noise,
+not a small lift. Two versions shown side by side (V7) need the sample for
+each version.
+
+## The launch
+
+The choices the launch makes, set up before it and read in its first
+week. None has a number before: the launch is the before for everything
+after it.
+
+### The headline
+
+- **Change**: the landing page's headline, at the launch (N1). The words
+  go in here when N1 writes them.
+- **Moves**: visits to sign-ups, up (the funnel, with N6's visits).
+- **Before**: none.
+- **Counts at**: 500 visits.
+- **Read on**: a week after the launch.
+- **Result**:
+
+### The free tier
+
+- **Change**: 3,000 calls a month, 100 a day, of which 100 a month run
+  with the model included, so an app can try MorphScreen without an
+  OpenRouter account (K5 and P8, decided 2026-10-23 and 24).
+- **Moves**: sign-ups that make a call within 7 days, up (the funnel), and
+  free accounts that go on to pay within 30 days (the funnel: paid).
+- **Before**: none.
+- **Counts at**: 50 sign-ups for the first call; 50 sign-ups 30 days old
+  for paying.
+- **Read on**: a week after the launch for the first call; 30 days after
+  for paying.
+- **Result**:
+
+### The model included
+
+- **Change**: paid plans run DeepSeek V4 Flash on our OpenRouter key, with
+  no key of the customer's own needed (P8, decided 2026-10-24).
+- **Moves**: first calls on our key (calls.ours: a high share says the
+  included model is what gets people started), and what each account
+  costs us against what it pays, at a margin of 50% or more (the margin
+  per account).
+- **Before**: none.
+- **Counts at**: 50 accounts with a call for the share; 20 paid accounts
+  for the margin.
+- **Read on**: a week after the launch, then at the first month's end.
+- **Result**:
+
+### The prices
+
+- **Change**: Build at $49 a month ($470 a year) for 25,000 calls, Scale
+  at $499 ($4,790 a year) for 500,000; extra calls at $0.002 and $0.001,
+  up to twice the month (K5, decided 2026-10-23 and 24).
+- **Moves**: free accounts that pay (the funnel: paid), the share that
+  pay yearly, and accounts that reach their month (quota warnings at
+  100%), which says whether Build's 25,000 is the right size.
+- **Before**: none.
+- **Counts at**: 20 paid accounts.
+- **Read on**: the first month's end.
+- **Result**:
+
+### The onboarding mail
+
+- **Change**: the mail after sign-up, with the first key and the first
+  call to make (N3). The words go in here when N3 writes them.
+- **Moves**: verified sign-ups that make a key and then a call within 7
+  days, up (the funnel).
+- **Before**: none.
+- **Counts at**: 50 sign-ups.
+- **Read on**: a week after the launch.
+- **Result**:
+
+### Every pack by default
+
+- **Change**: the API and every SDK load every pack unless an app names
+  its own (Q13, decided 2026-10-24), so the components a reader can use
+  reach every answer.
+- **Moves**: validity in real use (answers: validity), which every pack
+  costs on the benchmark, and time to the first component, which a longer
+  prompt costs; both should hold where the benchmark had them.
+- **Before**: the 46-brief benchmark, 91.3% valid with the core alone and
+  87.0% with every pack (2026-10-24); no real use yet.
+- **Counts at**: 1,000 calls.
+- **Read on**: a week after the launch.
+- **Result**:
+
+## Before the launch
+
+Changes already measured, kept here so the log starts with its own
+examples.
+
+### Answers to use, not just read
+
+- **Change**: the prompt's first rule asks for a component wherever one
+  shows a thing better than words; a Product card with buttons; every
+  pack by default (Q13, 2026-10-24).
+- **Moves**: everyday answers with something the reader can use, up,
+  without validity falling (bench/briefs/everyday.ts, 14 questions with
+  every pack).
+- **Before**: 55% of answers with something to use, 1.0 such components
+  an answer, the fitting component 75%, plain paragraphs 28%, valid 83%.
+- **Counts at**: the whole everyday run, and the 46-brief benchmark.
+- **Read on**: 2026-10-24.
+- **Result**: 100% with something to use, 6.7 components an answer, the
+  fitting component 94%, plain paragraphs 20%, valid 88%; the 46-brief
+  benchmark 87.0% with every pack, level with OpenUI. About $0.16. Kept.
+
+### Fixes from the answers filmed for the reels
+
+- **Change**: photos, maps with coordinates, no hotlinked pictures, and
+  the prompt rules that ask for them (Q12, issues #238 to #248,
+  2026-10-24).
+- **Moves**: answers with a photo where one fits, maps with coordinates,
+  fewer hotlinked pictures, validity holding (bench/media-use.ts).
+- **Before**: photos 0%, maps 25%, coordinates 0%, 28 hotlinks, valid 78%.
+- **Counts at**: the whole media run, and the 46-brief benchmark.
+- **Read on**: 2026-10-24.
+- **Result**: photos 73%, maps 91%, coordinates 100%, 2 hotlinks, valid
+  81%; the 46-brief benchmark 89.1%. About $0.20. Kept.
