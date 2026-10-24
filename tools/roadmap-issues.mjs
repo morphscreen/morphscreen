@@ -271,6 +271,7 @@ const TITLES = {
   R4: "Act on what the benchmarks and tracking find",
   R5: "Be listed where agents and developers look",
   P7: "OpenRouter's format both ways: your key, or switch by base URL",
+  P8: "The model included on paid plans",
   S1: "SEO: searches, a page per intent, rankings tracked",
   S2: "GEO: be the answer AI assistants give",
   S3: "Content: posts, tutorials and videos in your voice",
