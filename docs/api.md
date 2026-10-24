@@ -23,7 +23,7 @@ Errors come as `{"error": {"code": <HTTP status>, "message", "type": <our reason
 
 A chat completion in our format, OpenAI's and OpenRouter's request and response.
 
-Keys: `openRouterKey`, `morphscreenKey`, `morphscreenKey`.
+Keys: `openRouterKey` and `morphscreenKey`, or `morphscreenKey`.
 
 Body: [ChatCompletionRequest](#chatcompletionrequest).
 
@@ -45,7 +45,7 @@ Body: [ChatCompletionRequest](#chatcompletionrequest).
 
 An AG-UI run (protocol 1.0), what the MorphScreen SDKs read.
 
-Keys: `openRouterKey`, `morphscreenKey`, `morphscreenKey`.
+Keys: `openRouterKey` and `morphscreenKey`, or `morphscreenKey`.
 
 Body: [RunAgentInput](#runagentinput).
 

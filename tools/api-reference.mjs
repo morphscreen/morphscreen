@@ -54,8 +54,9 @@ const lines = [
 for (const [path, ops] of Object.entries(spec.paths)) {
   for (const [method, op] of Object.entries(ops)) {
     lines.push("", `### ${method.toUpperCase()} ${path}`, "", `${op.summary}.`);
-    const keys = (op.security ?? []).flatMap((s) => Object.keys(s));
-    if (keys.length) lines.push("", `Keys: ${keys.map((k) => `\`${k}\``).join(", ")}.`);
+    // Each alternative is the keys sent together: [{a, b}, {b}] reads "a and b, or b".
+    const keys = (op.security ?? []).map((s) => Object.keys(s).map((k) => `\`${k}\``).join(" and ")).filter(Boolean);
+    if (keys.length) lines.push("", `Keys: ${keys.join(", or ")}.`);
     if (op.parameters?.length) {
       lines.push("", "| Parameter | In | Type | What it is |", "|---|---|---|---|", ...op.parameters.map((p) => `| \`${p.name}\` | ${p.in} | ${cell(type(p.schema))} | ${cell(p.description)} |`));
     }
