@@ -20,7 +20,8 @@
 //! needs its X-MorphScreen-Key; without it the server is open. With accounts,
 //! MORPHSCREEN_OPENROUTER_KEY is our own OpenRouter key: a call without the
 //! customer's runs the included model on it (included.rs), and its balance is
-//! looked at hourly, a warning under MORPHSCREEN_CREDIT_ALERT dollars (10).
+//! looked at hourly, a warning under MORPHSCREEN_CREDIT_ALERT dollars (10), the
+//! free trial on it paused under MORPHSCREEN_TRIAL_RESERVE (3).
 //! MORPHSCREEN_COUNTRY_DB
 //! is DB-IP's country file (tools/country-db.sh fetches it), to tell where a
 //! sign-up came from; read again when it changes. MORPHSCREEN_MODEL_API=openai
@@ -184,8 +185,9 @@ async fn main() {
             eprintln!("MORPHSCREEN_OPENROUTER_KEY is set without a database: the included model needs accounts, so it stays off");
         } else {
             let alert = std::env::var("MORPHSCREEN_CREDIT_ALERT").ok().and_then(|v| v.parse().ok()).unwrap_or(10.0);
+            let reserve = std::env::var("MORPHSCREEN_TRIAL_RESERVE").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
             let base = std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into());
-            morphscreen_api::included::keep_watch(base.trim_end_matches('/').to_string(), key.clone(), alert, pool.clone());
+            morphscreen_api::included::keep_watch(base.trim_end_matches('/').to_string(), key.clone(), alert, reserve, api.trial_paused.clone(), pool.clone());
             api.included = Some(key);
             eprintln!("the model included on paid plans: {} on our key", morphscreen_api::included::MODEL);
         }

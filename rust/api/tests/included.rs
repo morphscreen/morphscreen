@@ -86,7 +86,12 @@ async fn account(pool: &deadpool_postgres::Pool, plan: &str) -> (String, String)
 }
 
 async fn server(pool: &deadpool_postgres::Pool, base: &str, ours: &str) -> String {
+    server_with(pool, base, ours, false).await
+}
+
+async fn server_with(pool: &deadpool_postgres::Pool, base: &str, ours: &str, trial_paused: bool) -> String {
     let mut api = Api::new(None);
+    api.trial_paused.store(trial_paused, std::sync::atomic::Ordering::Relaxed);
     api.meter = Some(Arc::new(Meter::with_plans(pool.clone(), PLANS)));
     let mut or = OpenRouter::new(base);
     or.waits = Vec::new();
@@ -206,11 +211,25 @@ async fn our_key_never_shows_in_a_refusal() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_low_balance_on_our_key_is_said_once() {
+async fn while_our_key_is_low_the_free_trial_waits_and_paying_customers_go_on() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server_with(&pool, &base, OURS, true).await;
+    let (_, free) = account(&pool, "free").await;
+    let (_, paid) = account(&pool, "build").await;
+    let (s, out) = chat(&at, &free, None, MODEL, "Hi").await;
+    assert_eq!((s, reason(&out)), (402, "included_calls_paused".into()), "{out}");
+    assert_eq!(chat(&at, &free, Some(THEIRS), MODEL, "Hi").await.0, 200, "its own key still runs");
+    assert_eq!(chat(&at, &paid, None, MODEL, "Hi").await.0, 200, "a paying customer's call goes on");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_low_balance_on_our_key_is_said_once_and_pauses_the_trial() {
     let Some(pool) = pool().await else { return };
     let (base, _) = stand_in().await;
     let before: i64 = pool.get().await.unwrap().query_one("SELECT count(*) FROM events WHERE name = 'credit_low'", &[]).await.unwrap().get(0);
-    morphscreen_api::included::keep_watch(base, OURS.into(), 10.0, Some(pool.clone()));
+    let paused = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    morphscreen_api::included::keep_watch(base, OURS.into(), 10.0, 3.0, paused.clone(), Some(pool.clone()));
     let mut after = before;
     for _ in 0..50 {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -220,4 +239,5 @@ async fn a_low_balance_on_our_key_is_said_once() {
         }
     }
     assert_eq!(after, before + 1, "$0.50 left, under the $10 warning");
+    assert!(paused.load(std::sync::atomic::Ordering::Relaxed), "and under the $3 reserve: the trial waits");
 }

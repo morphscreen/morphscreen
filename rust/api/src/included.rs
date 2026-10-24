@@ -7,13 +7,17 @@
 //! confirmed by email (2026-10-24) that this builds their service into our
 //! product (their terms' section 5.1) rather than reselling access to models
 //! (section 7). Free accounts get 100 such calls a month; paid plans, every
-//! call. The key's balance is looked at every hour.
+//! call. The key's balance is looked at every hour: under its reserve
+//! ($3 unless set) the free trial pauses, so what's left keeps paying
+//! customers' calls running until the account is topped up.
 
 use crate::meter::Admitted;
 use crate::model::Call;
 use crate::{quote, Failure};
 use axum::http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// The model a call on our key runs.
@@ -52,8 +56,9 @@ impl Payer {
 
 /// Decides whose key runs `call`, and fits the call to ours when it's ours.
 /// `ours` is our key when the server has one; `admitted`, the caller's
-/// account when there is a database (no account, no included model).
-pub fn payer(ours: Option<&str>, headers: &HeaderMap, call: &mut Call, admitted: Option<&Admitted>) -> Result<Payer, Failure> {
+/// account when there is a database (no account, no included model);
+/// `trial_paused`, whether our key is down to its reserve.
+pub fn payer(ours: Option<&str>, headers: &HeaderMap, call: &mut Call, admitted: Option<&Admitted>, trial_paused: bool) -> Result<Payer, Failure> {
     if call.model.starts_with("replay/") {
         return Ok(Payer::Nobody);
     }
@@ -64,6 +69,14 @@ pub fn payer(ours: Option<&str>, headers: &HeaderMap, call: &mut Call, admitted:
     let (Some(key), Some(a)) = (ours, admitted) else { return Ok(Payer::Nobody) };
     if call.model.trim_start_matches('~') != MODEL {
         return Err(Failure::bad("model_needs_your_key", format!("calls without your own OpenRouter key run {MODEL}; to run {}, send your key as the Authorization header", quote(&call.model))));
+    }
+    // Low on credit: the free trial waits, paying customers' calls go on.
+    if trial_paused && a.plan().included.is_some() {
+        return Err(Failure::new(
+            StatusCode::PAYMENT_REQUIRED,
+            "included_calls_paused",
+            "the free plan's calls with the model included are paused for now: send your own OpenRouter key, or move up a plan",
+        ));
     }
     if !a.included_left() {
         return Err(Failure::new(
@@ -122,13 +135,21 @@ async fn balance(http: &reqwest::Client, base: &str, key: &str) -> Result<f64, S
 
 /// Looks at our key's balance every hour, for as long as the server runs; under
 /// `alert` dollars it says so in the log and as a credit_low event, at most
-/// once a day, so it's topped up before calls on it stop.
-pub fn keep_watch(base: String, key: String, alert: f64, pool: Option<deadpool_postgres::Pool>) {
+/// once a day, so it's topped up before calls on it stop; under `reserve` it
+/// sets `trial_paused`, and clears it once the balance is back above.
+pub fn keep_watch(base: String, key: String, alert: f64, reserve: f64, trial_paused: Arc<AtomicBool>, pool: Option<deadpool_postgres::Pool>) {
     tokio::spawn(async move {
         let http = reqwest::Client::new();
         let mut said: Option<std::time::Instant> = None;
         loop {
-            match balance(&http, &base, &key).await {
+            let left = balance(&http, &base, &key).await;
+            if let Ok(left) = left {
+                let low = left < reserve;
+                if trial_paused.swap(low, Ordering::Relaxed) != low {
+                    eprintln!("the free trial on our key {}: ${left:.2} left (the reserve is ${reserve:.2})", if low { "pauses" } else { "resumes" });
+                }
+            }
+            match left {
                 Ok(left) if left < alert && said.is_none_or(|t| t.elapsed() > Duration::from_secs(86_400)) => {
                     said = Some(std::time::Instant::now());
                     eprintln!("credit low: ${left:.2} left on our OpenRouter key (the warning is at ${alert:.2})");

@@ -61,7 +61,7 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     // Let in against the key's plan before the model starts (when there is a database).
     let admitted = api.admit(&headers, Kind::Call).await?;
     // The customer's own key, or ours for the included model (included.rs).
-    let payer = match crate::included::payer(api.included.as_deref(), &headers, &mut call, admitted.as_ref()) {
+    let payer = match crate::included::payer(api.included.as_deref(), &headers, &mut call, admitted.as_ref(), api.trial_paused.load(std::sync::atomic::Ordering::Relaxed)) {
         Ok(p) => p,
         Err(f) => {
             if let Some(a) = admitted {

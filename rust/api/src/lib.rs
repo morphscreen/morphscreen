@@ -81,6 +81,8 @@ pub struct Api {
     /// Our OpenRouter key, for the model included on paid plans (included.rs;
     /// MORPHSCREEN_OPENROUTER_KEY); only with accounts. Never logged.
     pub included: Option<String>,
+    /// Our key is down to its reserve: the free trial on it waits (included.rs).
+    pub trial_paused: Arc<std::sync::atomic::AtomicBool>,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -99,7 +101,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media_origin: None, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), kits: Mutex::new(HashMap::new()) }
     }
 
     /// Lets a request in against its key's plan, when there is a database
@@ -270,7 +272,7 @@ pub fn error_body(status: u16, reason: &str, message: &str) -> serde_json::Value
 fn category(reason: &str) -> &'static str {
     match reason {
         "openrouter_key_required" | "openrouter_key_invalid" | "morphscreen_key_required" | "morphscreen_key_invalid" => "authentication",
-        "openrouter_out_of_credit" | "plan_quota_reached" | "included_calls_used" | "extra_limit_reached" => "payment_required",
+        "openrouter_out_of_credit" | "plan_quota_reached" | "included_calls_used" | "included_calls_paused" | "extra_limit_reached" => "payment_required",
         "openrouter_rate_limited" | "rate_limited" | "daily_limit_reached" | "too_many_streams" | "render_limit_reached" => "rate_limit_exceeded",
         "account_suspended" => "permission_denied",
         "model_refused" => "content_policy_violation",
