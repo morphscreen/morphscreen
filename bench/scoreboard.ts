@@ -84,7 +84,21 @@ benchRows("deepseek-v4-flash", "DeepSeek V4 Flash, 46 briefs x 4", "generative-u
 benchRows("deepseek-v4-flash-noreason", "DeepSeek V4 Flash, reasoning off, 46 briefs x 4", "the same, with reasoning off for both formats (roadmap A2: whether reasoning off should be the API's default for this model)");
 benchRows("deepseek-v4-flash-noreason-q12", "DeepSeek V4 Flash, reasoning off, our Q12 prompt, 46 x 4", "ours with the prompt of 2026-10-24 (photos where people want to see things, specific and never linked from another site; maps with coordinates; sliders with units), OpenUI's answers from the run above (its prompt didn't change)", "deepseek-v4-flash-noreason");
 
+benchRows("deepseek-v4-flash-noreason-rich", "DeepSeek V4 Flash, reasoning off, answers to use (Q13), core alone, 46 x 2", "ours with the prompt of 2026-10-24 that asks for components wherever they show a thing better than words, the core's components only; OpenUI's answers from the reasoning-off run (its prompt didn't change)", "deepseek-v4-flash-noreason");
+benchRows("deepseek-v4-flash-noreason-all", "DeepSeek V4 Flash, reasoning off, answers to use (Q13), every pack (the API's default), 46 x 2", "the same prompt with every pack, as the API and the SDKs now load unless an app names its packs: more components to use, more ways to slip (chart data, tabs left open); repair takes them on", "deepseek-v4-flash-noreason");
+
 // ---- Media in answers to everyday questions (Q12; bench/media-use.ts) ----
+// ---- Answers to use, not just read (Q13; the same questions and four more) ----
+for (const [label, when] of [["deepseek-everyday-final+deepseek-everyday-rich-before", "before Q13"], ["deepseek-everyday-rich", "Q13, every pack"]]) {
+  const f = join(here, `results/media-${label}.json`);
+  if (!existsSync(f)) continue;
+  const m = JSON.parse(readFileSync(f, "utf8"));
+  const how = `DeepSeek V4 Flash, reasoning off, every pack, ${m.answers} answers to 14 everyday questions (bench/briefs/everyday.ts), ${when}`;
+  rows.push({ axis: `Answers with something to use, ${when}`, ours: `${m.something_to_use}; ${m.responding_components_mean} such components an answer`, openui: "not measured", winner: "not measured", how: `${how}; a quiz, flashcards, a map, a carousel, a button, a form or a what-if (follow-ups, tabs and details counted apart)` });
+  rows.push({ axis: `The component a question calls for, ${when}`, ours: m.the_fitting_component, openui: "not measured", winner: "not measured", how: `${how}; Products for shoes to buy, a Quiz or Flashcards for a lesson or phrases, a Compare for two phones` });
+  rows.push({ axis: `Valid answers to everyday questions, ${when}`, ours: m.valid, openui: "not measured", winner: "not measured", how });
+}
+
 for (const [label, when] of [["deepseek-everyday-before", "before Q12"], ["deepseek-everyday-final", "the Q12 prompt"]]) {
   const f = join(here, `results/media-${label}.json`);
   if (!existsSync(f)) continue;
