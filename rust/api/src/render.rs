@@ -30,7 +30,7 @@ pub async fn render(State(api): State<Arc<Api>>, Extension(RequestId(req)): Exte
     let admitted = api.admit(&headers, Kind::Render).await?;
     let t0 = Instant::now();
     let mut core = Parser::shared(kit.cat.clone());
-    core.allow_images(api.media_origin.as_deref(), &opts.image_hosts.iter().map(String::as_str).collect::<Vec<_>>());
+    core.allow_images(api.media_origin.as_deref(), &opts.hosts().iter().map(String::as_str).collect::<Vec<_>>());
     core.push(text);
     core.finish(false);
     let verdict = crate::pipeline::verdict(&core, false);

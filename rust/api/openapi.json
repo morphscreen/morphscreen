@@ -54,6 +54,17 @@
             },
             "description": "Hosts the HTML's pictures may load from, besides our media origin."
           },
+          "images": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/AppImage"
+            },
+            "description": "Your own pictures, which the model shows by id."
+          },
+          "photos": {
+            "$ref": "#/components/schemas/PhotoKey"
+          },
           "output": {
             "type": "string",
             "description": "What comes back; each endpoint has its own choices."
@@ -520,6 +531,16 @@
                   "type": "string"
                 }
               },
+              "images": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "$ref": "#/components/schemas/AppImage"
+                }
+              },
+              "photos": {
+                "$ref": "#/components/schemas/PhotoKey"
+              },
               "output": {
                 "type": "string",
                 "enum": [
@@ -635,6 +656,16 @@
               "type": "string"
             }
           },
+          "images": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/AppImage"
+            }
+          },
+          "photos": {
+            "$ref": "#/components/schemas/PhotoKey"
+          },
           "output": {
             "type": "string",
             "enum": [
@@ -717,6 +748,106 @@
             "$ref": "#/components/schemas/ErrorBody"
           }
         }
+      },
+      "AppImage": {
+        "type": "object",
+        "description": "One of your own pictures. The model shows it as ![alt](img:ID) and the API puts its URL and credit in; its host is allowed with it.",
+        "required": [
+          "id",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Letters, digits, '-', '_' or '.'."
+          },
+          "url": {
+            "type": "string",
+            "description": "Where it loads from, http(s)."
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "What it shows, told to the model."
+          },
+          "credit": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Shown under it, as written (Markdown links allowed)."
+          }
+        }
+      },
+      "PhotoKey": {
+        "description": "false: photo requests aren't searched for. Or your own key for one provider, searched after Wikimedia Commons in place of our Openverse, on your quota.",
+        "oneOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "object",
+            "required": [
+              "pexels"
+            ],
+            "properties": {
+              "pexels": {
+                "type": "string",
+                "description": "A Pexels API key."
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "unsplash"
+            ],
+            "properties": {
+              "unsplash": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "app"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "An Unsplash access key."
+                  },
+                  "app": {
+                    "type": "string",
+                    "description": "Your app's name on Unsplash, for the credit's links."
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "openverse"
+            ],
+            "properties": {
+              "openverse": {
+                "type": "object",
+                "required": [
+                  "client_id",
+                  "client_secret"
+                ],
+                "properties": {
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
       }
     },
     "responses": {

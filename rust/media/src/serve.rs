@@ -8,6 +8,7 @@
 //! known image hosts are fetched, only images are passed on, and each
 //! reader's address is rate limited.
 
+use crate::files::{cached, image_path, sized, sniff, IMAGE_HOSTS};
 use crate::Media;
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Path, Query, State};
@@ -20,32 +21,10 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// Hosts photos may be fetched from: the ones our sources serve files from.
-const IMAGE_HOSTS: &[&str] = &["upload.wikimedia.org", "thumb.wikimedia.org", "live.staticflickr.com", "api.openverse.org"];
-const MAX_BYTES: usize = 12 << 20;
 
 #[derive(serde::Deserialize)]
 pub struct Size {
     w: Option<u32>,
-}
-
-/// The same photo at a smaller width, where the host makes one: Commons'
-/// standard thumbnail widths, Flickr's size suffixes. Anything else is the
-/// photo as resolved.
-fn sized(url: &str, w: Option<u32>) -> String {
-    let Some(w) = w else { return url.to_string() };
-    if url.contains("wikimedia.org/") && url.contains("/1280px-") && matches!(w, 330 | 500 | 960) {
-        return url.replacen("/1280px-", &format!("/{w}px-"), 1);
-    }
-    if url.starts_with("https://live.staticflickr.com/") && url.ends_with("_b.jpg") {
-        // _b is 1024 wide; no suffix is 500, _c 800.
-        return match w {
-            330 | 500 => url.replace("_b.jpg", ".jpg"),
-            960 => url.replace("_b.jpg", "_c.jpg"),
-            _ => url.to_string(),
-        };
-    }
-    url.to_string()
 }
 
 pub struct Config {
@@ -138,17 +117,6 @@ impl App {
     }
 }
 
-/// What a file is, by its first bytes: only images go out.
-fn sniff(b: &[u8]) -> Option<&'static str> {
-    match b {
-        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
-        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
-        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
-        _ => None,
-    }
-}
-
 fn file(bytes: Vec<u8>, max_age: u32) -> Response {
     let Some(kind) = sniff(&bytes) else { return status(StatusCode::BAD_GATEWAY) };
     let mut r = Response::new(Body::from(bytes));
@@ -163,56 +131,16 @@ fn file(bytes: Vec<u8>, max_age: u32) -> Response {
     r
 }
 
-/// The file from disk, or fetched (and kept) when it's missing or older than `keep` seconds.
-async fn cached(app: &App, path: std::path::PathBuf, url: &str, keep: u64) -> Result<Vec<u8>, StatusCode> {
-    if let Ok(meta) = tokio::fs::metadata(&path).await {
-        let fresh = meta.modified().ok().and_then(|m| m.elapsed().ok()).is_some_and(|age| age.as_secs() < keep);
-        if fresh {
-            if let Ok(b) = tokio::fs::read(&path).await {
-                // A photo read again stays in the cache (prune keeps the recently used).
-                if keep == u64::MAX {
-                    if let Ok(f) = std::fs::File::options().write(true).open(&path) {
-                        let _ = f.set_modified(std::time::SystemTime::now());
-                    }
-                }
-                return Ok(b);
-            }
-        }
-    }
-    let mut r = app.media.http.get(url).send().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
-    if !r.status().is_success() {
-        return Err(if r.status() == reqwest::StatusCode::NOT_FOUND { StatusCode::NOT_FOUND } else { StatusCode::BAD_GATEWAY });
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = r.chunk().await.map_err(|_| StatusCode::BAD_GATEWAY)? {
-        body.extend_from_slice(&chunk);
-        if body.len() > MAX_BYTES {
-            return Err(StatusCode::BAD_GATEWAY);
-        }
-    }
-    if sniff(&body).is_none() {
-        return Err(StatusCode::BAD_GATEWAY);
-    }
-    let _ = tokio::fs::create_dir_all(path.parent().unwrap()).await;
-    let tmp = path.with_extension("tmp");
-    if tokio::fs::write(&tmp, &body).await.is_ok() {
-        let _ = tokio::fs::rename(&tmp, &path).await;
-    }
-    Ok(body)
-}
-
 async fn image(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, Path(token): Path<String>, Query(size): Query<Size>) -> Response {
     if !app.allow(app.reader(addr, &headers), 0, 120.0, 4.0) {
         return status(StatusCode::TOO_MANY_REQUESTS);
     }
     let Some(url) = app.media.signer.open(&token) else { return status(StatusCode::NOT_FOUND) };
-    let host = url.strip_prefix("https://").and_then(|r| r.split('/').next()).unwrap_or("");
-    if !IMAGE_HOSTS.contains(&host) {
+    if !IMAGE_HOSTS.contains(&crate::files::host(&url)) {
         return status(StatusCode::NOT_FOUND);
     }
     let url = sized(&url, size.w);
-    let path = app.media.cache.join("images").join(crate::hash(&url));
-    match cached(&app, path, &url, u64::MAX).await {
+    match cached(&app.media, image_path(&app.media.cache, &url), &url, u64::MAX).await {
         Ok(b) => file(b, 31_536_000),
         Err(code) => status(code),
     }
@@ -229,7 +157,7 @@ async fn tile(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<Socket
     let url = app.cfg.tiles.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string());
     let path = app.media.cache.join("tiles").join(z.to_string()).join(x.to_string()).join(format!("{y}.png"));
     // Tiles change as the map is edited: a week on disk, a day in browsers.
-    match cached(&app, path, &url, 7 * 86400).await {
+    match cached(&app.media, path, &url, 7 * 86400).await {
         Ok(b) => file(b, 86400),
         Err(code) => status(code),
     }

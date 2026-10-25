@@ -6,7 +6,7 @@
 //! a tile, so a candidate has to match the request well enough or nothing
 //! is shown.
 
-use crate::search::{self, Photo};
+use crate::search::{self, AppPhotos, Net, Photo};
 
 /// Words that carry no meaning for matching.
 const STOP: &[&str] = &[
@@ -232,11 +232,14 @@ pub fn best(q: &str, mut found: Vec<Photo>) -> Option<(f64, Photo)> {
     scored.into_iter().find(|(s, _)| *s >= PASS)
 }
 
-/// Searches Commons with the whole request and with its subject (its first
-/// words), scores everything found together, and asks Openverse (Flickr's
-/// open photos, good for dishes and everyday things) only when Commons has
-/// nothing convincing: it allows few searches.
-pub async fn find(http: &reqwest::Client, alt: &str) -> Result<Option<Photo>, String> {
+/// Searches Commons with the whole request, then with its subject (its first
+/// words) when that found nothing convincing, and asks Openverse (Flickr's
+/// open photos, good for dishes and everyday things), or the app's own
+/// provider when it gave a key, only when Commons has nothing convincing:
+/// they allow few searches. `commons` false skips Commons, when it's known
+/// to have nothing. A search that couldn't run (a source busy or down) is an
+/// error, never "nothing good enough", so it isn't kept as one.
+pub async fn find(net: &Net, alt: &str, app: Option<&AppPhotos>, commons: bool) -> Result<Option<Photo>, String> {
     let q = query(alt);
     if refuse(&q).is_some() {
         return Ok(None);
@@ -244,12 +247,12 @@ pub async fn find(http: &reqwest::Client, alt: &str) -> Result<Option<Photo>, St
     // Something that reads like a name gets a photo only when it's a known
     // thing: a fictional designer must never get a stranger's face.
     if could_be_a_name(&q) {
-        let ok = match search::kind_of(http, &q).await {
-            Ok(search::Kind::Thing) => true,
-            Ok(search::Kind::Person) | Err(_) => false,
-            Ok(search::Kind::Unknown) => {
+        let ok = match search::kind_of(net, &q).await? {
+            search::Kind::Thing => true,
+            search::Kind::Person => false,
+            search::Kind::Unknown => {
                 let first = q.split_whitespace().next().unwrap_or("");
-                matches!(search::is_given_name(http, first).await, Ok(false))
+                !search::is_given_name(net, first).await?
             }
         };
         if !ok {
@@ -260,34 +263,38 @@ pub async fn find(http: &reqwest::Client, alt: &str) -> Result<Option<Photo>, St
     let ws: Vec<&str> = q.split_whitespace().collect();
     let mut errs = Vec::new();
     let mut all = Vec::new();
-    let subject = (ws.len() > 3).then(|| ws[..2].join(" "));
-    let (a, b) = futures::join!(search::commons(http, &q, drawings), async {
-        match &subject {
-            Some(s) => Some(search::commons(http, s, drawings).await),
-            None => None,
-        }
-    });
-    for r in [Some(a), b].into_iter().flatten() {
-        match r {
+    if commons {
+        match search::commons(net, &q, drawings).await {
             Ok(v) => all.extend(v),
             Err(e) => errs.push(e),
         }
-    }
-    all.sort_by(|x, y| x.url.cmp(&y.url));
-    all.dedup_by(|x, y| x.url == y.url);
-    let commons = best(&q, all.clone());
-    if let Some((s, p)) = &commons {
-        if *s >= 0.8 {
-            return Ok(Some(p.clone()));
+        let good = best(&q, all.clone()).is_some_and(|(s, _)| s >= 0.8);
+        if !good && ws.len() > 3 {
+            match search::commons(net, &ws[..2].join(" "), drawings).await {
+                Ok(v) => all.extend(v),
+                Err(e) => errs.push(e),
+            }
+        }
+        all.sort_by(|x, y| x.url.cmp(&y.url));
+        all.dedup_by(|x, y| x.url == y.url);
+        if let Some((s, p)) = best(&q, all.clone()) {
+            if s >= 0.8 {
+                return Ok(Some(p));
+            }
         }
     }
-    match search::openverse(http, &q).await {
+    let more = match app {
+        Some(a @ AppPhotos::Pexels { .. }) => search::pexels(net, a, &q).await,
+        Some(a @ AppPhotos::Unsplash { .. }) => search::unsplash(net, a, &q).await,
+        _ => search::openverse(net, &q, app).await,
+    };
+    match more {
         Ok(v) => all.extend(v),
         Err(e) => errs.push(e),
     }
     match best(&q, all) {
         Some((_, p)) => Ok(Some(p)),
-        None if !errs.is_empty() && errs.len() >= 2 => Err(errs.join("; ")),
+        None if !errs.is_empty() => Err(errs.join("; ")),
         None => Ok(None),
     }
 }
@@ -297,7 +304,7 @@ mod tests {
     use super::*;
 
     fn photo(text: &str, w: u32, h: u32) -> Photo {
-        Photo { url: "u".into(), width: w, height: h, title: text.into(), text: String::new(), creator: "A".into(), license: "CC BY 2.0".into(), license_url: "l".into(), page: "p".into(), source: "Flickr".into(), rank: 0 }
+        Photo { url: "u".into(), width: w, height: h, title: text.into(), text: String::new(), creator: "A".into(), license: "CC BY 2.0".into(), license_url: "l".into(), page: "p".into(), source: "Flickr".into(), rank: 0, hotlink: false, ping: String::new() }
     }
 
     #[test]

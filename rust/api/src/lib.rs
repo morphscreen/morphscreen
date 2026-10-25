@@ -114,8 +114,8 @@ impl Api {
 
     /// The photo filling for a call whose app allows pictures from `hosts`,
     /// when the media service is mounted.
-    pub fn photos(&self, hosts: &[String]) -> Option<photos::Photos> {
-        self.media.clone().map(|m| photos::Photos::new(m, hosts, self.photo_wait))
+    pub fn photos(&self, opts: &options::Options) -> Option<photos::Photos> {
+        ((self.media.is_some() && opts.search) || !opts.images.is_empty()).then(|| photos::Photos::new(self.media.clone(), self.media_origin.as_deref(), opts, self.photo_wait))
     }
 
     /// Lets a request in against its key's plan, when there is a database

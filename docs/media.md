@@ -35,6 +35,71 @@ Licenses: public domain, CC0, CC BY and CC BY-SA only (nothing
 non-commercial or no-derivatives). Photos with personality-rights or
 trademark restrictions on Commons are skipped.
 
+### The app's own pictures
+
+An app with pictures of its own (a shop's products, a listing's rooms)
+gives them with the request, and the model shows them by id:
+
+```json
+"morphscreen": {
+  "images": [
+    { "id": "3", "url": "https://cdn.shop.example/mugs/blue.jpg", "alt": "Blue mug", "credit": "Photo: [Shop](https://shop.example)" }
+  ]
+}
+```
+
+The model is told each id and its `alt` (never the address, which it would
+mangle, and which costs more tokens than an id) and writes
+`![The blue one](img:3)`. The API puts the URL in, with the credit as its
+title when there is one, and the picture's host is allowed with it. An id
+it doesn't have shows as its description. Up to 200 a request.
+
+### The app's own photo key
+
+With `photos` set to the app's own key for Pexels, Unsplash or Openverse,
+its photo requests are searched on Commons first, as always, then on that
+provider in place of our Openverse, on the app's quota:
+
+```json
+"photos": { "pexels": "<key>" }
+"photos": { "unsplash": { "key": "<access key>", "app": "<your app's name on Unsplash>" } }
+"photos": { "openverse": { "client_id": "...", "client_secret": "..." } }
+"photos": false
+```
+
+`false` turns the searches off: requests stay `find`. A key is used for the
+request and never kept. Pexels' photos come through our proxy like the
+rest. Unsplash's terms ask that its photos load from Unsplash itself, that
+each use be counted, and that the credit link the photographer and
+Unsplash with the app's name; the API does all three, and allows
+images.unsplash.com in its HTML. An app that renders the text itself adds
+`images.unsplash.com` to its SDK's `imageHosts`. What Commons or our
+Openverse found serves every app; what an app's key found is kept for that
+key alone.
+
+### Within each source's rules
+
+Every call goes out through its source's gate (rust/media/src/pace.rs):
+
+- Wikimedia's API (Commons and Wikidata together): one call at a time and
+  under five a second, or three at a time and ten a second with a Wikimedia
+  login (`MORPHSCREEN_WIKIMEDIA_TOKEN`, an OAuth 2 owner-only token); after a
+  call slower than a second, five seconds before that slot's next.
+- upload.wikimedia.org: two downloads at a time, 25 Mbps at most.
+- Openverse: 20 searches a minute and 200 a day anonymous, 100 and 10,000
+  with our registered client.
+- An app's own key: a few at a time, stopping when its provider's
+  rate-limit headers say nothing is left.
+
+A 429 or 503 pauses that source for its Retry-After. A search that would
+wait behind too many others, or past a day's limit, is refused at once: the
+request stays `find`, nothing is kept, and the next answer that asks tries
+again. A request's subject (its first two words) is searched on Commons
+only when the whole request found nothing convincing. When a photo is
+picked, its file is fetched at the widths readers ask for (1280, 960 and
+500), so the readers who open the answer next only hit our cache; two
+readers asking for one file at once fetch it once.
+
 ### Through the API, as the answer streams
 
 The API fills an answer's requests as it streams (rust/api/src/photos.rs).
@@ -132,7 +197,8 @@ Environment: `MORPHSCREEN_MEDIA_KEY` (base64url, 32 bytes or more; made once in
 `~/.config/morphscreen/media.key` if unset), `MORPHSCREEN_MEDIA_CACHE`,
 `MORPHSCREEN_MEDIA_CACHE_MAX`, `MORPHSCREEN_TILES` (the tile server),
 `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` (a registered Openverse
-client; its token is fetched and renewed by itself).
+client; its token is fetched and renewed by itself), `MORPHSCREEN_WIKIMEDIA_TOKEN`
+(a Wikimedia OAuth 2 owner-only token: three calls at a time instead of one).
 
 It runs at https://media.morphscreen.com: a static binary
 (`cargo zigbuild --release -p morphscreen-media --target x86_64-unknown-linux-musl`)
@@ -142,7 +208,8 @@ dynamic user, behind Caddy. Its key is in `/etc/morphscreen/media.env`; the API
 until then `msmedia rewrite` on the box (as the service's user) fills
 answers for demos.
 
-Still to set before real traffic: Openverse allows 200 searches a day
-without credentials, and OpenStreetMap's tile servers don't allow heavy
-use by apps. Both need a registered client or another provider (tiles from
-a commercial provider or our own); the proxy hides which from the SDKs.
+Still to set before real traffic: our Openverse client and a Wikimedia
+login, both registered to support@morphscreen.com (until then Openverse
+allows 200 searches a day, Wikimedia one call at a time); and maps on the
+app's own provider key (roadmap Q15), since OpenStreetMap's tile servers
+don't allow heavy use by apps.

@@ -57,7 +57,11 @@ Only what the app chose, and nothing until it's needed (docs/media.md).
   media service and served from our proxy, so a reader's browser only
   talks to the media origin. The search runs on our server: the request's
   description (the model's alt text, never the conversation) goes to
-  Wikimedia Commons and Openverse. The proxy fetches only URLs we signed,
+  Wikimedia Commons and Openverse, or to Pexels or Unsplash when the app
+  gave its own key for one (the key is used for that request and never
+  kept). Unsplash's terms ask that its photos load from Unsplash, so with
+  an Unsplash key a reader's browser does talk to images.unsplash.com: the
+  app's choice. The proxy fetches only URLs we signed,
   only from known image hosts, passes on only images, and rate limits each
   reader's address (held in memory for the limit, never written down).
 - Map tiles come from the media origin, on the web and on Android

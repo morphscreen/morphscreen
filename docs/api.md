@@ -149,6 +149,8 @@ How the answer is checked and what comes back.
 | `packs` | array of string |  | The core's packs to add: data, commerce, scheduling, media, docs, inputs, device, interactive, or all. Left out, every pack ("all"); [] for the core alone, a prompt about half as long. |
 | `components` | array of object |  | Your own packs, in the shape of spec/packs/*.json; 256 KB at most. |
 | `image_hosts` | array of string |  | Hosts the HTML's pictures may load from, besides our media origin. |
+| `images` | array of [AppImage](#appimage) |  | Your own pictures, which the model shows by id. |
+| `photos` | [PhotoKey](#photokey) |  |  |
 | `output` | string |  | What comes back; each endpoint has its own choices. |
 | `repair` | boolean |  | Repair an answer with errors, and give a blank one a fresh try. |
 
@@ -305,6 +307,8 @@ An answer you already have, in our format, with the options. output: html (the d
 | `packs` | array of string |  |  |
 | `components` | array of object |  |  |
 | `image_hosts` | array of string |  |  |
+| `images` | array of [AppImage](#appimage) |  |  |
+| `photos` | [PhotoKey](#photokey) |  |  |
 | `output` | `html`, `ops`, `tree` |  |  |
 
 ### RenderResponse
@@ -332,3 +336,20 @@ One of html, ops or tree, as output asked, with the verdict.
 | Field | Type | Required | What it is |
 |---|---|---|---|
 | `error` | [ErrorBody](#errorbody) | yes |  |
+
+### AppImage
+
+One of your own pictures. The model shows it as ![alt](img:ID) and the API puts its URL and credit in; its host is allowed with it.
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `id` | string | yes | Letters, digits, '-', '_' or '.'. |
+| `url` | string | yes | Where it loads from, http(s). |
+| `alt` | string |  | What it shows, told to the model. |
+| `credit` | string |  | Shown under it, as written (Markdown links allowed). |
+
+### PhotoKey
+
+false: photo requests aren't searched for. Or your own key for one provider, searched after Wikimedia Commons in place of our Openverse, on your quota.
+
+boolean or object or object or object.

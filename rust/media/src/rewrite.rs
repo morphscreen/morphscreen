@@ -2,7 +2,9 @@
 //! URL with the photo's credit as its title, or stays as it is when nothing
 //! good enough was found. A photo the model linked from another site
 //! (Unsplash, say) is asked for the same way, by its alt text: the reader
-//! would never load it, and a wrong or dead link is worse than none.
+//! would never load it, and a wrong or dead link is worse than none. The
+//! app's own pictures, given with the request, are asked for by id,
+//! `![alt](img:3)`, and get their URL and credit at once (roadmap Q14).
 
 use crate::search::Photo;
 use crate::Media;
@@ -28,6 +30,104 @@ fn link(u: &str) -> String {
 
 fn title(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// One of the app's own pictures.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AppImage {
+    pub url: String,
+    /// Shown under it, as written (Markdown links allowed).
+    pub credit: String,
+}
+
+/// The app's pictures by id.
+pub type Images = HashMap<String, AppImage>;
+
+/// What an image request asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    /// A photo searched for by its alt text.
+    Find(String),
+    /// One of the app's pictures: its id, and the alt text written.
+    Image(String, String),
+}
+
+/// Where each image request sits: (start, end, what it asks), skipping code.
+/// `img:` ids always are; with `search`, `find` and a described photo from a
+/// host the reader may not load from are too.
+pub fn asks(text: &str, loads: &ImagePolicy, search: bool) -> Vec<(usize, usize, Ask)> {
+    let mut out = Vec::new();
+    let mut fenced = false;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fenced = !fenced;
+        } else if !fenced {
+            let mut i = 0;
+            while let Some(p) = line[i..].find("![") {
+                let s = i + p;
+                // Not inside `inline code`.
+                if line[..s].matches('`').count() % 2 == 1 {
+                    i = s + 2;
+                    continue;
+                }
+                match image_at(line, s) {
+                    Some((src, alt, _, end)) => {
+                        if let Some(id) = src.strip_prefix("img:") {
+                            out.push((at + s, at + end, Ask::Image(id.trim().to_string(), alt)));
+                        } else if search && (src == "find" || (!alt.trim().is_empty() && !loads.allows(&src))) {
+                            out.push((at + s, at + end, Ask::Find(alt)));
+                        }
+                        i = end;
+                    }
+                    None => i = s + 2,
+                }
+            }
+        }
+        at += line.len();
+    }
+    out
+}
+
+/// `text` with its requests filled: the app's pictures by id, the searched
+/// photos found so far (`url` says where a reader loads one). An unknown id
+/// becomes `find`, which the renderers show as its description.
+pub fn fill_with(text: &str, loads: &ImagePolicy, search: bool, found: &Found, images: &Images, url: &dyn Fn(&Photo) -> String) -> (String, Report) {
+    let reqs = asks(text, loads, search);
+    let mut report = Report::default();
+    let mut out = String::with_capacity(text.len() + reqs.len() * 300);
+    let mut last = 0;
+    for (s, e, ask) in reqs {
+        out.push_str(&text[last..s]);
+        match ask {
+            Ask::Image(id, alt) => match images.get(&id) {
+                Some(img) if img.credit.is_empty() => out.push_str(&format!("![{alt}]({})", link(&img.url))),
+                Some(img) => out.push_str(&format!("![{alt}]({} \"{}\")", link(&img.url), title(&img.credit))),
+                None => out.push_str(&format!("![{alt}](find)")),
+            },
+            Ask::Find(alt) => {
+                report.asked += 1;
+                match found.get(&alt) {
+                    Some(Ok(Some(p))) => {
+                        report.found += 1;
+                        if !p.ping.is_empty() {
+                            report.pings.push(p.ping.clone());
+                        }
+                        out.push_str(&format!("![{alt}]({} \"{}\")", url(p), title(&credit(p))));
+                    }
+                    Some(Err(err)) => {
+                        report.errors.push(err.clone());
+                        out.push_str(&asked(&text[s..e], &alt));
+                    }
+                    _ => out.push_str(&asked(&text[s..e], &alt)),
+                }
+            }
+        }
+        last = e;
+    }
+    out.push_str(&text[last..]);
+    (out, report)
 }
 
 /// Where each photo request sits: (start, end, alt), skipping code. A request
@@ -71,6 +171,8 @@ pub struct Report {
     pub asked: usize,
     pub found: usize,
     pub errors: Vec<String>,
+    /// Download links to call, one per photo shown (Unsplash's).
+    pub pings: Vec<String>,
 }
 
 /// What each request's search came to, by its alt text; one missing is
@@ -80,7 +182,7 @@ pub type Found = HashMap<String, Result<Option<Photo>, String>>;
 impl Media {
     /// The answer with its photo requests filled, four searches at a time;
     /// `hosts` are the app's own image hosts, whose photos stay as they are.
-    pub async fn rewrite(&self, text: &str, hosts: &[&str]) -> (String, Report) {
+    pub async fn rewrite(self: &std::sync::Arc<Self>, text: &str, hosts: &[&str]) -> (String, Report) {
         let mut alts: Vec<String> = self.requests(text, hosts).into_iter().map(|r| r.2).collect();
         alts.sort();
         alts.dedup();
@@ -96,27 +198,7 @@ impl Media {
 
     /// `text` with each request whose photo is in `found` filled.
     pub fn fill(&self, text: &str, hosts: &[&str], found: &Found) -> (String, Report) {
-        let reqs = self.requests(text, hosts);
-        let mut report = Report { asked: reqs.len(), ..Default::default() };
-        let mut out = String::with_capacity(text.len() + reqs.len() * 300);
-        let mut last = 0;
-        for (s, e, alt) in reqs {
-            out.push_str(&text[last..s]);
-            match found.get(&alt) {
-                Some(Ok(Some(p))) => {
-                    report.found += 1;
-                    out.push_str(&format!("![{alt}]({} \"{}\")", self.image_url(p), title(&credit(p))));
-                }
-                Some(Err(err)) => {
-                    report.errors.push(err.clone());
-                    out.push_str(&asked(&text[s..e], &alt));
-                }
-                _ => out.push_str(&asked(&text[s..e], &alt)),
-            }
-            last = e;
-        }
-        out.push_str(&text[last..]);
-        (out, report)
+        fill_with(text, &ImagePolicy::new(Some(&self.origin), hosts), true, found, &Images::new(), &|p| self.image_url(p))
     }
 }
 
@@ -156,8 +238,8 @@ mod tests {
     #[tokio::test]
     async fn one_found_becomes_ours_and_one_not_found_is_left_asking() {
         let cache = std::env::temp_dir().join(format!("msmedia-rewrite-{}", std::process::id()));
-        let media = Media::new(&[9u8; 32], "https://api.example.com", cache.clone());
-        let photo = Photo { url: "https://upload.wikimedia.org/shibuya.jpg".into(), width: 1280, height: 853, title: String::new(), text: String::new(), creator: "Jane Doe".into(), license: "CC BY 2.0".into(), license_url: "https://creativecommons.org/licenses/by/2.0".into(), page: "https://commons.wikimedia.org/wiki/File:Shibuya.jpg".into(), source: "Wikimedia Commons".into(), rank: 0 };
+        let media = std::sync::Arc::new(Media::new(&[9u8; 32], "https://api.example.com", cache.clone()));
+        let photo = Photo { url: "https://upload.wikimedia.org/shibuya.jpg".into(), width: 1280, height: 853, title: String::new(), text: String::new(), creator: "Jane Doe".into(), license: "CC BY 2.0".into(), license_url: "https://creativecommons.org/licenses/by/2.0".into(), page: "https://commons.wikimedia.org/wiki/File:Shibuya.jpg".into(), source: "Wikimedia Commons".into(), rank: 0, hotlink: false, ping: String::new() };
         // Searches answered from the cache, so nothing goes out.
         for (alt, p) in [("Shibuya Crossing at dusk", Some(photo)), ("A dashboard mock-up", None)] {
             let path = cache.join("found").join(format!("{}.json", crate::hash(&crate::pick::query(alt).to_lowercase())));
@@ -186,6 +268,8 @@ mod tests {
             page: "https://commons.wikimedia.org/wiki/File:Torre_(Lisboa).jpg".into(),
             source: "Wikimedia Commons".into(),
             rank: 0,
+            hotlink: false,
+            ping: String::new(),
         };
         let md = format!("![Belém Tower](https://x/v1/media/images/t \"{}\")", title(&credit(&p)));
         let (src, alt, credit, end) = image_at(&md, 0).unwrap();

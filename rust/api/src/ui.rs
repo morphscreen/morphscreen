@@ -56,7 +56,7 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     };
     let opts = Options::read(props, "forwardedProps", &["agui", "ops"])?;
     let kit = api.kit(&opts)?;
-    let mut call = Call::agui(&model, &crate::model::with_today(&kit.prompt), &messages)?;
+    let mut call = Call::agui(&model, &crate::model::with_images(crate::model::with_today(&kit.prompt), &opts.image_alts), &messages)?;
     call.blank_retry = opts.repair;
     // Let in against the key's plan before the model starts (when there is a database).
     let admitted = api.admit(&headers, Kind::Call).await?;
@@ -90,8 +90,8 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), payer: payer.clone(), kit: kit.clone(), req: req.clone() });
     let run_log = Run { req, endpoint: "ui", model, prompt: Some(kit.version.clone()), ours: payer.ours(), log: api.log, billing };
     Ok(match opts.output {
-        "ops" => pipeline::stream(run_log, core, source, api.photos(&opts.image_hosts), Ops, repairer),
-        _ => pipeline::stream(run_log, core, source, api.photos(&opts.image_hosts), Agui { events: Emitter::new(&thread, &run), message: new_id("msg"), messages }, repairer),
+        "ops" => pipeline::stream(run_log, core, source, api.photos(&opts), Ops, repairer),
+        _ => pipeline::stream(run_log, core, source, api.photos(&opts), Agui { events: Emitter::new(&thread, &run), message: new_id("msg"), messages }, repairer),
     })
 }
 

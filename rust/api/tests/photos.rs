@@ -89,3 +89,80 @@ async fn without_the_media_service_an_answer_goes_as_written() {
     let v: Value = serde_json::from_str(&chat(&at, json!({})).await).unwrap();
     assert_eq!(v["choices"][0]["message"]["content"], ANSWER);
 }
+
+const SHOP: &str = "## Mugs\n\n![The blue one](img:3) and ![The green one](img:g-1)\n![A mug we don't have](img:9)\n";
+
+async fn shop() -> String {
+    let mut replay = Replay::new(Pace::None);
+    replay.add("own/shop", Recording { text: SHOP.into(), ms: 0, tokens: 0, prompt_tokens: 0, truncated: false, packs: Vec::new() });
+    // No media service: the app's own pictures need none.
+    serve(Api::new(Some(replay))).await
+}
+
+fn images() -> Value {
+    json!([
+        { "id": "3", "url": "https://cdn.shop.example/mugs/blue.jpg?sig=a(b)", "alt": "Blue mug", "credit": "Photo: [Shop](https://shop.example)" },
+        { "id": "g-1", "url": "https://img.other.example/green.jpg" }
+    ])
+}
+
+async fn shop_chat(at: &str, extra: Value) -> reqwest::Response {
+    let mut body = json!({ "model": "replay/own/shop", "messages": [{ "role": "user", "content": "Mugs" }] });
+    for (k, v) in extra.as_object().unwrap() {
+        body[k] = v.clone();
+    }
+    reqwest::Client::new().post(format!("{at}/v1/chat/completions")).body(body.to_string()).send().await.unwrap()
+}
+
+fn shown(text: &str) {
+    assert!(text.contains("![The blue one](https://cdn.shop.example/mugs/blue.jpg?sig=a%28b%29 \"Photo: [Shop](https://shop.example)\")"), "its URL and credit: {text}");
+    assert!(text.contains(" and ![The green one](https://img.other.example/green.jpg)\n"), "no credit given, none written: {text}");
+    assert!(text.contains("![A mug we don't have](find)"), "an unknown id shows its description: {text}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_apps_own_pictures_are_shown_by_id() {
+    let at = shop().await;
+    let opts = json!({ "morphscreen": { "images": images() } });
+    let v: Value = shop_chat(&at, opts.clone()).await.json().await.unwrap();
+    shown(v["choices"][0]["message"]["content"].as_str().unwrap());
+    let mut streamed = opts.clone();
+    streamed["stream"] = json!(true);
+    let sse = shop_chat(&at, streamed).await.text().await.unwrap();
+    let text: String = events(&sse).into_iter().filter_map(|(_, d)| serde_json::from_str::<Value>(&d).ok()).filter_map(|v| v["choices"][0]["delta"]["content"].as_str().map(String::from)).collect();
+    shown(&text);
+    // In HTML the pictures' hosts are allowed with them.
+    let v: Value = shop_chat(&at, json!({ "morphscreen": { "images": images(), "output": "html" } })).await.json().await.unwrap();
+    let html = v["choices"][0]["message"]["content"].as_str().unwrap();
+    assert!(html.contains("<img src=\"https://cdn.shop.example/mugs/blue.jpg?sig=a%28b%29\"") && html.contains("<img src=\"https://img.other.example/green.jpg\""), "{html}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn photos_false_leaves_photo_requests_as_written() {
+    let mut replay = Replay::new(Pace::None);
+    replay.add("own/lisbon", Recording { text: ANSWER.into(), ms: 0, tokens: 0, prompt_tokens: 0, truncated: false, packs: Vec::new() });
+    let mut api = Api::new(Some(replay));
+    api.media_origin = Some(ORIGIN.into());
+    api.media = Some(media());
+    let at = serve(api).await;
+    let v: Value = serde_json::from_str(&chat(&at, json!({ "morphscreen": { "photos": false } })).await).unwrap();
+    assert_eq!(v["choices"][0]["message"]["content"], ANSWER, "the cache has its photo, but no search was asked for");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bad_images_and_photo_keys_are_refused_with_where() {
+    let at = shop().await;
+    for (opts, want) in [
+        (json!({ "images": [{ "id": "a b", "url": "https://x.example/a.jpg" }] }), "morphscreen.images[0].id"),
+        (json!({ "images": [{ "id": "1", "url": "javascript:alert(1)" }] }), "morphscreen.images[0].url"),
+        (json!({ "images": [{ "id": "1", "url": "https://x.example/a.jpg" }, { "id": "1", "url": "https://x.example/b.jpg" }] }), "given twice"),
+        (json!({ "photos": { "flickr": "key" } }), "morphscreen.photos"),
+        (json!({ "photos": { "unsplash": { "key": "k" } } }), "morphscreen.photos"),
+        (json!({ "photos": { "pexels": "k", "unsplash": { "key": "k", "app": "a" } } }), "morphscreen.photos"),
+    ] {
+        let r = shop_chat(&at, json!({ "morphscreen": opts })).await;
+        assert_eq!(r.status().as_u16(), 400);
+        let v: Value = r.json().await.unwrap();
+        assert!(v["error"]["message"].as_str().unwrap().contains(want), "{v}");
+    }
+}

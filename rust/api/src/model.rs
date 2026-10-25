@@ -24,6 +24,25 @@ pub fn with_today(prompt: &str) -> String {
     format!("{}\n{}\n", prompt.trim_end(), today(days as i64))
 }
 
+/// The app's own pictures (the `images` option), listed after the prompt for
+/// the model to show by id: their addresses never go to it, so it can't
+/// mangle them, and an id costs fewer tokens than a signed URL.
+pub fn with_images(prompt: String, images: &[(String, String)]) -> String {
+    if images.is_empty() {
+        return prompt;
+    }
+    let mut p = prompt;
+    p.push_str("The app's own pictures, to show where they fit: write ![what it shows](img:ID) with the ID below, never another address, and ask for a photo with find only for what none of these shows.\n");
+    for (id, alt) in images {
+        if alt.is_empty() {
+            p.push_str(&format!("- img:{id}\n"));
+        } else {
+            p.push_str(&format!("- img:{id}: {alt}\n"));
+        }
+    }
+    p
+}
+
 /// "Today is Friday, 2026-10-23." for a day counted from 1970-01-01.
 fn today(days: i64) -> String {
     // Howard Hinnant's days-to-civil.
@@ -137,6 +156,13 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_apps_pictures_follow_the_prompt_by_id_never_by_address() {
+        assert_eq!(with_images("P\n".into(), &[]), "P\n");
+        let p = with_images("P\n".into(), &[("3".into(), "Blue mug".into()), ("g-1".into(), String::new())]);
+        assert!(p.starts_with("P\nThe app's own pictures") && p.ends_with("- img:3: Blue mug\n- img:g-1\n"), "{p}");
+    }
 
     #[test]
     fn our_prompt_goes_first_and_the_apps_messages_follow_unchanged() {

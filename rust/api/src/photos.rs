@@ -7,13 +7,18 @@
 //! and the credit in place of `find`. A search that takes longer than the
 //! wait leaves its request as written (the SDKs show its description) and
 //! runs on, so the next answer that asks gets it from the cache. Code, in a
-//! fence or inline, is never touched.
+//! fence or inline, is never touched. The app's own pictures (the `images`
+//! option) are asked for by id, `![alt](img:3)`, and filled at once; with
+//! the app's own photo key (`photos`), its searches go there after Commons
+//! (roadmap Q14).
 
+use crate::options::Options;
 use crate::source::{Piece, Source};
 use futures::future::BoxFuture;
+use morphscreen_core::images::ImagePolicy;
 use morphscreen_core::inline::image_at;
-use morphscreen_media::rewrite::Found;
-use morphscreen_media::search::Photo;
+use morphscreen_media::rewrite::{asks, fill_with, Ask, Found, Images};
+use morphscreen_media::search::{AppPhotos, Photo};
 use morphscreen_media::Media;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -38,8 +43,12 @@ impl Pieces for Source {
 }
 
 pub struct Photos {
-    media: Arc<Media>,
+    /// The media service, when photo requests are searched for.
+    media: Option<Arc<Media>>,
+    origin: Option<String>,
     hosts: Vec<String>,
+    images: Arc<Images>,
+    app: Option<AppPhotos>,
     wait: Duration,
     search: Search,
     /// Text that can go on now.
@@ -61,20 +70,34 @@ pub struct Photos {
 }
 
 impl Photos {
-    /// Filling for a call whose app allows pictures from `hosts`.
-    pub fn new(media: Arc<Media>, hosts: &[String], wait: Duration) -> Photos {
-        let m = media.clone();
+    /// Filling for a call with these options; `media` searches its photo
+    /// requests, and without it only the app's own pictures are filled.
+    pub fn new(media: Option<Arc<Media>>, origin: Option<&str>, opts: &Options, wait: Duration) -> Photos {
+        let media = media.filter(|_| opts.search);
+        let (m, app) = (media.clone(), opts.photos.clone());
         let search: Search = Arc::new(move |alt: String| {
-            let m = m.clone();
-            Box::pin(async move { m.find(&alt).await })
+            let (m, app) = (m.clone(), app.clone());
+            Box::pin(async move {
+                match m {
+                    Some(m) => m.find_for(&alt, app.as_ref()).await,
+                    None => Ok(None),
+                }
+            })
         });
-        Photos::with_search(media, hosts, wait, search)
+        let mut p = Photos::with_search(media, &opts.hosts(), wait, search);
+        p.origin = origin.map(String::from);
+        p.images = opts.images.clone();
+        p.app = opts.photos.clone();
+        p
     }
 
-    fn with_search(media: Arc<Media>, hosts: &[String], wait: Duration, search: Search) -> Photos {
+    fn with_search(media: Option<Arc<Media>>, hosts: &[String], wait: Duration, search: Search) -> Photos {
         Photos {
+            origin: media.as_ref().map(|m| m.origin.clone()),
             media,
             hosts: hosts.to_vec(),
+            images: Arc::new(Images::new()),
+            app: None,
             wait,
             search,
             ready: String::new(),
@@ -141,8 +164,18 @@ impl Photos {
         self.start_searches();
     }
 
-    fn hosts(&self) -> Vec<&str> {
-        self.hosts.iter().map(String::as_str).collect()
+    fn loads(&self) -> ImagePolicy {
+        ImagePolicy::new(self.origin.as_deref(), &self.hosts.iter().map(String::as_str).collect::<Vec<_>>())
+    }
+
+    /// The requests in `text`: the app's pictures by id, and photo requests when searching.
+    fn asks(&self, text: &str) -> Vec<(usize, usize, Ask)> {
+        asks(text, &self.loads(), self.media.is_some())
+    }
+
+    /// The photo requests' alt texts in `text`.
+    fn finds(&self, text: &str) -> Vec<String> {
+        self.asks(text).into_iter().filter_map(|(_, _, a)| if let Ask::Find(alt) = a { Some(alt) } else { None }).collect()
     }
 
     /// Lets everything before the first possible request go on.
@@ -196,7 +229,7 @@ impl Photos {
             }
             match image_at(line, s) {
                 Some((_, _, _, e)) => {
-                    if !self.media.requests(&line[s..e], &self.hosts()).is_empty() {
+                    if !self.asks(&line[s..e]).is_empty() {
                         return Some(s);
                     }
                     i = e;
@@ -211,7 +244,7 @@ impl Photos {
     /// A search for each complete request held, once each.
     fn start_searches(&mut self) {
         let text = format!("{}{}", self.line, self.held);
-        for (_, _, alt) in self.media.requests(&text, &self.hosts()) {
+        for alt in self.finds(&text) {
             if self.found.contains_key(&alt) || self.searching.contains_key(&alt) {
                 continue;
             }
@@ -228,7 +261,7 @@ impl Photos {
         self.start_searches();
         let nl = self.held.find('\n').expect("a held line");
         let line = format!("{}{}", self.line, &self.held[..=nl]);
-        let alts: Vec<String> = self.media.requests(&line, &self.hosts()).into_iter().map(|r| r.2).collect();
+        let alts = self.finds(&line);
         let deadline = Instant::now() + self.wait;
         loop {
             let done = alts.iter().all(|a| self.searching.get(a).is_none_or(|s| s.is_finished()));
@@ -254,9 +287,17 @@ impl Photos {
         let Some(nl) = self.held.find('\n') else { return };
         let part: String = self.held.drain(..=nl).collect();
         let line = format!("{}{}", self.line, part);
-        let (filled, report) = self.media.fill(&line, &self.hosts(), &self.found);
+        let media = self.media.clone();
+        let (filled, report) = fill_with(&line, &self.loads(), media.is_some(), &self.found, &self.images, &|p| media.as_ref().map(|m| m.image_url(p)).unwrap_or_default());
         self.asked += report.asked;
         self.filled += report.found;
+        // Unsplash counts each use at its download link, as its terms ask.
+        if let (Some(m), Some(app)) = (&self.media, &self.app) {
+            for url in report.pings {
+                let (m, app) = (m.clone(), app.clone());
+                tokio::spawn(async move { morphscreen_media::search::ping(&m.net, &app, &url).await });
+            }
+        }
         self.ready.push_str(&filled[self.line.len()..]);
         self.line.clear();
         self.split();
@@ -286,7 +327,7 @@ mod tests {
 
     /// Photos whose searches answer after `delay`: a photo for any request but "Nothing".
     fn photos(delay: Duration, wait: Duration) -> Photos {
-        let media = Arc::new(Media::new(&[7u8; 32], "https://api.example.com", std::env::temp_dir().join("ms-photos-test")));
+        let media = Some(Arc::new(Media::new(&[7u8; 32], "https://api.example.com", std::env::temp_dir().join("ms-photos-test"))));
         let search: Search = Arc::new(move |alt: String| {
             Box::pin(async move {
                 tokio::time::sleep(delay).await;

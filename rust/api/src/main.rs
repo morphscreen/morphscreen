@@ -220,7 +220,7 @@ async fn repair(mut args: Vec<String>) {
     api.repair_limit = repair_limit();
     api.openrouter = Some(model_api());
     let api = Arc::new(api);
-    let opts = Options { packs, components: Vec::new(), image_hosts: Vec::new(), output: "text", repair: true };
+    let opts = Options { packs, components: Vec::new(), image_hosts: Vec::new(), images: Default::default(), image_alts: Vec::new(), search: true, photos: None, output: "text", repair: true };
     let kit = api.kit(&opts).map_err(|f| f.message).expect("packs");
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(axum::http::header::AUTHORIZATION, format!("Bearer {key}").parse().expect("key"));
