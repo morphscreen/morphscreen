@@ -1,6 +1,6 @@
 //! An answer's image requests, filled. The app's own pictures, given with
-//! the request, are asked for by id, `![alt](img:3)`, and get their URL and
-//! credit at once. With the app's own photo key, each `![alt](find)` becomes
+//! the request, are asked for by id, `![alt](img:3)` or a component's
+//! `image="img:3"`, and get their URL (and in an image, their credit) at once. With the app's own photo key, each `![alt](find)` becomes
 //! the photo its provider had (its address there, the credit as its title),
 //! or stays as it is when nothing good enough was found; a photo the model
 //! linked from a host the reader may not load from is asked for the same way,
@@ -48,11 +48,15 @@ pub enum Ask {
     Find(String),
     /// One of the app's pictures: its id, and the alt text written.
     Image(String, String),
+    /// One of the app's pictures as a component's attribute, `image="img:3"`:
+    /// its id, the address going between the quotes.
+    Address(String),
 }
 
 /// Where each image request sits: (start, end, what it asks), skipping code.
-/// `img:` ids always are; with `search`, `find` and a described photo from a
-/// host the reader may not load from are too.
+/// `img:` ids always are, in an image or as an attribute's whole value; with
+/// `search`, `find` and a described photo from a host the reader may not
+/// load from are too.
 pub fn asks(text: &str, loads: &ImagePolicy, search: bool) -> Vec<(usize, usize, Ask)> {
     let mut out = Vec::new();
     let mut fenced = false;
@@ -82,10 +86,40 @@ pub fn asks(text: &str, loads: &ImagePolicy, search: bool) -> Vec<(usize, usize,
                     None => i = s + 2,
                 }
             }
+            let mut i = 0;
+            while let Some(p) = line[i..].find("\"img:") {
+                let s = i + p + 1;
+                i = s;
+                let Some(len) = line[s..].find('"') else { break };
+                if line[..s].matches('`').count() % 2 == 0 {
+                    out.push((at + s, at + s + len, Ask::Address(line[s + 4..s + len].trim().to_string())));
+                }
+                i = s + len + 1;
+            }
         }
         at += line.len();
     }
+    out.sort_by_key(|r| r.0);
     out
+}
+
+/// Where in `line` an attribute that may be one of the app's pictures,
+/// `"img:3"`, starts its value; with the line not over, also a `"` at its end
+/// that may yet start one.
+pub fn address_at(line: &str, complete: bool) -> Option<usize> {
+    let mut i = 0;
+    while let Some(p) = line[i..].find("\"img:") {
+        let s = i + p;
+        if line[..s].matches('`').count() % 2 == 0 {
+            return Some(s + 1);
+        }
+        i = s + 5;
+    }
+    if complete {
+        return None;
+    }
+    let tail = line.rfind('"')?;
+    ("\"img:".starts_with(&line[tail..]) && line[..tail].matches('`').count() % 2 == 0).then_some(tail + 1)
 }
 
 /// `text` with its requests filled: the app's pictures by id, the searched
@@ -103,6 +137,11 @@ pub fn fill_with(text: &str, loads: &ImagePolicy, search: bool, found: &Found, i
                 Some(img) if img.credit.is_empty() => out.push_str(&format!("![{alt}]({})", link(&img.url))),
                 Some(img) => out.push_str(&format!("![{alt}]({} \"{}\")", link(&img.url), title(&img.credit))),
                 None => out.push_str(&format!("![{alt}](find)")),
+            },
+            // An id it doesn't have stays as written: the renderers show no picture.
+            Ask::Address(id) => match images.get(&id) {
+                Some(img) => out.push_str(&link(&img.url)),
+                None => out.push_str(&text[s..e]),
             },
             Ask::Find(alt) => {
                 report.asked += 1;
@@ -187,6 +226,24 @@ mod tests {
         assert!(out.starts_with("![Shibuya Crossing at dusk](https://images.pexels.com/photos/1/shibuya.jpeg?auto=compress&cs=tinysrgb&w=1280 \"[Jane Doe](https://www.pexels.com/photo/1/), [Pexels License](https://www.pexels.com/license/), via Pexels\")"), "{out}");
         assert!(out.ends_with("\n![A dashboard mock-up](find)\n") && !out.contains("unsplash"), "{out}");
         assert_eq!((report.asked, report.found), (2, 1));
+    }
+
+    /// From a real answer (2026-10-26): a shop's products took the app's
+    /// pictures as their image attribute, which was left as the id.
+    #[test]
+    fn the_apps_pictures_fill_attributes_too() {
+        let images: Images = [("1".to_string(), AppImage { url: "https://cdn.shop.test/shoes/1.jpg".into(), credit: "Photo: Shop".into() })].into_iter().collect();
+        let t = "<Product name=\"Pegasus 41\" price=\"$119.99\" image=\"img:1\" rating=\"4.6\">\n<Product name=\"Other\" image=\"img:9\">\n`image=\"img:1\"` stays\n![Pegasus](img:1)\n";
+        let (out, _) = fill_with(t, &ours(), false, &Found::new(), &images);
+        assert_eq!(
+            out,
+            "<Product name=\"Pegasus 41\" price=\"$119.99\" image=\"https://cdn.shop.test/shoes/1.jpg\" rating=\"4.6\">\n<Product name=\"Other\" image=\"img:9\">\n`image=\"img:1\"` stays\n![Pegasus](https://cdn.shop.test/shoes/1.jpg \"Photo: Shop\")\n"
+        );
+        assert_eq!(address_at("<Product image=\"img:1\">", true), Some(16));
+        assert_eq!(address_at("<Product name=\"Pega", false), None, "a value under way that isn't one");
+        assert_eq!(address_at("<Product image=\"im", false), Some(16), "one that may yet be");
+        assert_eq!(address_at("<Product image=\"", false), Some(16));
+        assert_eq!(address_at("<Product image=\"", true), None);
     }
 
     #[test]

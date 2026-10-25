@@ -92,7 +92,7 @@ async fn without_the_apps_photo_key_nothing_is_searched() {
     }
 }
 
-const SHOP: &str = "## Mugs\n\n![The blue one](img:3) and ![The green one](img:g-1)\n![A mug we don't have](img:9)\n";
+const SHOP: &str = "## Mugs\n\n![The blue one](img:3) and ![The green one](img:g-1)\n![A mug we don't have](img:9)\n<Product name=\"Blue mug\" price=\"$12\" image=\"img:3\" />\n";
 
 async fn shop() -> String {
     let mut replay = Replay::new(Pace::None);
@@ -120,6 +120,7 @@ fn shown(text: &str) {
     assert!(text.contains("![The blue one](https://cdn.shop.example/mugs/blue.jpg?sig=a%28b%29 \"Photo: [Shop](https://shop.example)\")"), "its URL and credit: {text}");
     assert!(text.contains(" and ![The green one](https://img.other.example/green.jpg)\n"), "no credit given, none written: {text}");
     assert!(text.contains("![A mug we don't have](find)"), "an unknown id shows its description: {text}");
+    assert!(text.contains("<Product name=\"Blue mug\" price=\"$12\" image=\"https://cdn.shop.example/mugs/blue.jpg?sig=a%28b%29\" />"), "a component's picture by id: {text}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

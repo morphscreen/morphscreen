@@ -159,3 +159,27 @@ examples.
 - **Read on**: 2026-10-24.
 - **Result**: photos 73%, maps 91%, coordinates 100%, 2 hotlinks, valid
   81%; the 46-brief benchmark 89.1%. About $0.20. Kept.
+
+### No photos of ours
+
+- **Change**: we supply no photos (2026-10-26). The core prompt (v0.10)
+  says to show a picture only from an address the conversation gave; the
+  API adds the photo line only with the app's own photo key, lists the
+  app's own pictures by id, and tells an app with neither (and no image
+  hosts) to write no images. The app's pictures fill a component's
+  `image="img:3"` too.
+- **Moves**: made-up image addresses without a key, photo requests with
+  one, the app's pictures on its product cards, validity holding
+  (bench/api-run.ts through msapi, bench/media-use.ts).
+- **Before**: v0.9 asked every answer for photos: 20 hotlinks in 56
+  everyday answers. With v0.10 alone and no key, 10 made-up addresses in
+  28. Product cards kept the app's pictures as ids.
+- **Counts at**: the everyday questions x 2 with and without a key, three
+  shop and hotel questions x 3, and the 46-brief benchmark.
+- **Read on**: 2026-10-26.
+- **Result**: no key, 0 made-up addresses and 0 find requests in 28,
+  valid 27 of 28; a photo key, photos in 44% of answers that want them,
+  0 hotlinks; every product card showed the app's picture; the 46-brief
+  benchmark 90.2% against 91.3%, the prompt 79 tokens shorter. About
+  $0.07. Kept.
+

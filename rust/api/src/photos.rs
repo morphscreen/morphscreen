@@ -16,7 +16,7 @@ use crate::source::{Piece, Source};
 use futures::future::BoxFuture;
 use morphscreen_core::images::ImagePolicy;
 use morphscreen_core::inline::image_at;
-use morphscreen_media::rewrite::{asks, fill_with, Ask, Found, Images};
+use morphscreen_media::rewrite::{address_at, asks, fill_with, Ask, Found, Images};
 use morphscreen_media::search::{AppPhotos, Photo};
 use morphscreen_media::Media;
 use std::collections::HashMap;
@@ -214,8 +214,15 @@ impl Photos {
     }
 
     /// Where in `line` the first photo request starts, or what may still
-    /// become one while the line isn't over.
+    /// become one while the line isn't over; with the app's own pictures, an
+    /// attribute that may be one of them (`image="img:3"`) too.
     fn request_at(&self, line: &str, complete: bool) -> Option<usize> {
+        let image = self.image_at(line, complete);
+        let address = if self.images.is_empty() { None } else { address_at(line, complete) };
+        image.into_iter().chain(address).min()
+    }
+
+    fn image_at(&self, line: &str, complete: bool) -> Option<usize> {
         let mut i = 0;
         while let Some(p) = line[i..].find("![") {
             let s = i + p;
@@ -396,6 +403,27 @@ mod tests {
             let refs: Vec<&str> = chunks.iter().map(String::as_str).collect();
             let (out, _) = run(photos(Duration::from_millis(1), WAIT), &refs).await;
             assert_eq!(out.concat(), whole, "in chunks of {n}");
+        }
+    }
+
+    /// The app's pictures as attributes: never sent half-written, whatever the chunking.
+    #[tokio::test]
+    async fn an_attributes_picture_is_filled_in_any_chunking() {
+        let images: Images = [("1".to_string(), morphscreen_media::rewrite::AppImage { url: "https://cdn.shop.test/1.jpg".into(), credit: String::new() })].into_iter().collect();
+        let shop = || {
+            let mut p = photos(Duration::from_millis(1), WAIT);
+            p.images = Arc::new(images.clone());
+            p
+        };
+        let text = "<Product name=\"Pegasus\" image=\"img:1\" badge=\"new\">\nLight and \"quick\".\n</Product>\n<Avatar name=\"Ann\" src=\"img:9\" />";
+        let want = text.replace("img:1", "https://cdn.shop.test/1.jpg");
+        for n in [1, 2, 3, 5, 100] {
+            let chars: Vec<char> = text.chars().collect();
+            let chunks: Vec<String> = chars.chunks(n).map(|c| c.iter().collect()).collect();
+            let refs: Vec<&str> = chunks.iter().map(String::as_str).collect();
+            let (out, _) = run(shop(), &refs).await;
+            assert_eq!(out.concat(), want, "in chunks of {n}");
+            assert!(!out.iter().any(|piece| piece.contains("\"img:1") || piece.ends_with("\"im")), "the id itself never goes out: {out:?}");
         }
     }
 }

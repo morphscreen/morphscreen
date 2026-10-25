@@ -28,14 +28,20 @@ pub fn with_today(prompt: &str) -> String {
 /// prompt itself stays the same, cached): with the app's own photo key it may
 /// ask for photos; the app's own pictures (the `images` option) are listed by
 /// id, their addresses never going to it, so it can't mangle them, and an id
-/// costs fewer tokens than a signed URL.
-pub fn with_pictures(prompt: String, photos: bool, images: &[(String, String)]) -> String {
+/// costs fewer tokens than a URL. An app with none of these and no image
+/// hosts of its own shows no pictures, so the model is told to write none:
+/// told only that an address must come from the conversation, DeepSeek V4
+/// Flash still made some up in 2 of 28 everyday answers (2026-10-26).
+pub fn with_pictures(prompt: String, photos: bool, hosts: &[String], images: &[(String, String)]) -> String {
     let mut p = prompt;
+    if !photos && hosts.is_empty() && images.is_empty() {
+        p.push_str("This app has no pictures to show: write no images.\n");
+    }
     if photos {
         p.push_str("Photos: when an answer is about real places, food, animals, plants, artworks, things in space or how something works, show them: write ![what it shows](find) and a photo is found for it, and put several in a Gallery. Make what it shows specific, the subject and the kind of picture: ![Mars in true colour from the Hubble telescope](find), not ![Mars](find). Don't ask for photos of people.\n");
     }
     if !images.is_empty() {
-        p.push_str("The app's own pictures, to show where they fit: write ![what it shows](img:ID) with the ID below, never another address");
+        p.push_str("The app's own pictures, each only beside what it shows: write ![what it shows](img:ID), or image=\"img:ID\" on a Product, with the ID below, never another address");
         p.push_str(if photos { ", and ask for a photo with find only for what none of these shows.\n" } else { ".\n" });
         for (id, alt) in images {
             if alt.is_empty() {
@@ -164,12 +170,13 @@ mod tests {
 
     #[test]
     fn pictures_follow_the_prompt_photos_with_a_key_and_the_apps_own_by_id() {
-        assert_eq!(with_pictures("P\n".into(), false, &[]), "P\n", "nothing about pictures without a key or pictures");
-        let photos = with_pictures("P\n".into(), true, &[]);
+        assert_eq!(with_pictures("P\n".into(), false, &[], &[]), "P\nThis app has no pictures to show: write no images.\n", "no key, hosts or pictures: none");
+        assert_eq!(with_pictures("P\n".into(), false, &["cdn.shop.example".into()], &[]), "P\n", "the app's hosts: pictures from the conversation");
+        let photos = with_pictures("P\n".into(), true, &[], &[]);
         assert!(photos.starts_with("P\nPhotos: ") && photos.contains("](find)"), "{photos}");
-        let own = with_pictures("P\n".into(), false, &[("3".into(), "Blue mug".into()), ("g-1".into(), String::new())]);
+        let own = with_pictures("P\n".into(), false, &[], &[("3".into(), "Blue mug".into()), ("g-1".into(), String::new())]);
         assert!(own.starts_with("P\nThe app's own pictures") && !own.contains("find") && own.ends_with("- img:3: Blue mug\n- img:g-1\n"), "{own}");
-        assert!(with_pictures("P\n".into(), true, &[("3".into(), String::new())]).contains("ask for a photo with find only for what none of these shows"));
+        assert!(with_pictures("P\n".into(), true, &[], &[("3".into(), String::new())]).contains("ask for a photo with find only for what none of these shows"));
     }
 
     #[test]
