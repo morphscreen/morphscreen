@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserName, launchOptions } from "./browser.mjs";
+import { browserName, launch } from "./browser.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../..");
@@ -27,7 +27,7 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/sdk/web/example/components.html`;
-const browser = await puppeteer.launch(launchOptions());
+const browser = await launch(puppeteer);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const quiet = (p) => p.evaluate(async () => {
   await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));

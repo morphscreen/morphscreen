@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchOptions } from "./browser.mjs";
+import { browserName, launch } from "./browser.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
@@ -59,18 +59,21 @@ Our numbers ![chart](${elsewhere}/track.png?q=revenue-412k) are in.
 </Map>
 `;
 
-const browser = await puppeteer.launch(launchOptions());
+const browser = await launch(puppeteer);
 const failures = [];
 const page = await browser.newPage();
 page.on("pageerror", (e) => failures.push(e.message));
 const outside = [];
-await page.setRequestInterception(true);
-page.on("request", (r) => {
-  const u = r.url();
-  if (u.startsWith(base) || u.startsWith(elsewhere) || u.startsWith("data:")) return r.continue();
-  outside.push(u);
-  r.abort();
-});
+// Safari's WebDriver can't see requests: there the second server alone catches a leak.
+if (browserName !== "safari") {
+  await page.setRequestInterception(true);
+  page.on("request", (r) => {
+    const u = r.url();
+    if (u.startsWith(base) || u.startsWith(elsewhere) || u.startsWith("data:")) return r.continue();
+    outside.push(u);
+    r.abort();
+  });
+}
 await page.goto(`${base}/bench/web/ours.html`);
 await page.waitForFunction("window.ready === true");
 // Small chunks: the streaming spans are guarded as well as the final HTML.
@@ -142,27 +145,30 @@ async function drawMap(maps, theme) {
   await p.close();
   return { ...got, calls };
 }
-const none = await drawMap(undefined);
-want(none.tiles.length === 0 && none.credit === "" && none.calls.length === 0 && none.pins === 2, `no provider: pins on a plain ground, nothing loaded ${JSON.stringify(none)}`);
-const shapes = [
-  [{ provider: "stadia", key: "K" }, null, /^https:\/\/tiles\.stadiamaps\.com\/tiles\/alidade_smooth\/15\/\d+\/\d+\.png\?api_key=K$/, /© Stadia Maps © OpenMapTiles © OpenStreetMap contributors/],
-  [{ provider: "stadia", key: "K" }, "dark", /\/tiles\/alidade_smooth_dark\/15\//, /© Stadia Maps/],
-  [{ provider: "maptiler", key: "K" }, null, /^https:\/\/api\.maptiler\.com\/maps\/streets-v2\/256\/15\/\d+\/\d+\.png\?key=K$/, /© MapTiler © OpenStreetMap contributors/],
-  [{ provider: "thunderforest", key: "K" }, null, /^https:\/\/api\.thunderforest\.com\/atlas\/15\/\d+\/\d+\.png\?apikey=K$/, /Maps © Thunderforest, Data © OpenStreetMap contributors/],
-  [{ provider: "google", key: "K", language: "en-GB", region: "GB" }, null, /^https:\/\/tile\.googleapis\.com\/v1\/2dtiles\/15\/\d+\/\d+\?session=S1&key=K$/, /^Google Maps · Map data ©2026 Google$/],
-];
-for (const [maps, theme, tile, credit] of shapes) {
-  const got = await drawMap(maps, theme);
-  const what = `${maps.provider}${theme ? " " + theme : ""}`;
-  want(got.tiles.length >= 2 && got.tiles.every((u) => tile.test(u)), `${what} tiles ${got.tiles.join(", ")}`);
-  want(credit.test(got.credit), `${what} credit "${got.credit}"`);
-  want(got.pins === 2, `${what} pins ${got.pins}`);
-  if (maps.provider === "google") {
-    const session = got.calls.filter((c) => c.startsWith("POST https://tile.googleapis.com/v1/createSession?key=K"));
-    const sent = session[0]?.split(" ").slice(2).join(" ");
-    want(session.length === 1 && (!sent || JSON.parse(sent).mapType === "roadmap"), `one Google session: ${got.calls.join(" | ")}`);
-    want(got.calls.some((c) => c.startsWith("GET https://tile.googleapis.com/tile/v1/viewport?session=S1&key=K&zoom=15")), "Google's copyright for what the map shows");
-  } else want(got.links.includes("https://www.openstreetmap.org/copyright"), `${what} credit links ${got.links.join(", ")}`);
+// The providers are answered by intercepting their requests, which Safari's WebDriver can't: Chrome and Firefox check them.
+if (browserName !== "safari") {
+  const none = await drawMap(undefined);
+  want(none.tiles.length === 0 && none.credit === "" && none.calls.length === 0 && none.pins === 2, `no provider: pins on a plain ground, nothing loaded ${JSON.stringify(none)}`);
+  const shapes = [
+    [{ provider: "stadia", key: "K" }, null, /^https:\/\/tiles\.stadiamaps\.com\/tiles\/alidade_smooth\/15\/\d+\/\d+\.png\?api_key=K$/, /© Stadia Maps © OpenMapTiles © OpenStreetMap contributors/],
+    [{ provider: "stadia", key: "K" }, "dark", /\/tiles\/alidade_smooth_dark\/15\//, /© Stadia Maps/],
+    [{ provider: "maptiler", key: "K" }, null, /^https:\/\/api\.maptiler\.com\/maps\/streets-v2\/256\/15\/\d+\/\d+\.png\?key=K$/, /© MapTiler © OpenStreetMap contributors/],
+    [{ provider: "thunderforest", key: "K" }, null, /^https:\/\/api\.thunderforest\.com\/atlas\/15\/\d+\/\d+\.png\?apikey=K$/, /Maps © Thunderforest, Data © OpenStreetMap contributors/],
+    [{ provider: "google", key: "K", language: "en-GB", region: "GB" }, null, /^https:\/\/tile\.googleapis\.com\/v1\/2dtiles\/15\/\d+\/\d+\?session=S1&key=K$/, /^Google Maps · Map data ©2026 Google$/],
+  ];
+  for (const [maps, theme, tile, credit] of shapes) {
+    const got = await drawMap(maps, theme);
+    const what = `${maps.provider}${theme ? " " + theme : ""}`;
+    want(got.tiles.length >= 2 && got.tiles.every((u) => tile.test(u)), `${what} tiles ${got.tiles.join(", ")}`);
+    want(credit.test(got.credit), `${what} credit "${got.credit}"`);
+    want(got.pins === 2, `${what} pins ${got.pins}`);
+    if (maps.provider === "google") {
+      const session = got.calls.filter((c) => c.startsWith("POST https://tile.googleapis.com/v1/createSession?key=K"));
+      const sent = session[0]?.split(" ").slice(2).join(" ");
+      want(session.length === 1 && (!sent || JSON.parse(sent).mapType === "roadmap"), `one Google session: ${got.calls.join(" | ")}`);
+      want(got.calls.some((c) => c.startsWith("GET https://tile.googleapis.com/tile/v1/viewport?session=S1&key=K&zoom=15")), "Google's copyright for what the map shows");
+    } else want(got.links.includes("https://www.openstreetmap.org/copyright"), `${what} credit links ${got.links.join(", ")}`);
+  }
 }
 await browser.close();
 server.close();

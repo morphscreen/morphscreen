@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserName, launchOptions } from "./browser.mjs";
+import { browserName, launch, launchOptions } from "./browser.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
@@ -20,7 +20,7 @@ const server = createServer((req, res) => {
   res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" }).end(readFileSync(p));
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const browser = await puppeteer.launch(launchOptions());
+const browser = await launch(puppeteer);
 const answer = readFileSync(join(repo, "test/fixtures/interactive.md"), "utf8") + "\n\n| Line | Rate (units/hr) | Last changeover |\n|---|---|---|\n| Line A – Injection | 1,420 | 2h 14m ago |\n| Line B – Extrusion | 890 | 5h 02m ago |\n\n\n<Card title=\"Notes\">\nA section that rises.\n</Card>\n\n<Chart type=\"bar\" title=\"Signups\">\n| Month | Signups |\n|---|---|\n| Jan | 120 |\n| Feb | 180 |\n</Chart>\n";
 const failures = [];
 
@@ -29,7 +29,8 @@ async function streamed(motion) {
   const own = browserName === "firefox" ? await puppeteer.launch(launchOptions([], { "ui.prefersReducedMotion": motion === "reduce" ? 1 : 0 })) : null;
   const page = await (own ?? browser).newPage();
   page.on("pageerror", (e) => failures.push(e.message));
-  if (!own) await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: motion }]);
+  // Safari can't switch it at all: it runs with the Mac's own setting (motion on).
+  if (!own && browserName === "chrome") await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: motion }]);
   await page.setViewport({ width: 760, height: 900 });
   await page.goto(`http://127.0.0.1:${server.address().port}/bench/web/ours.html`);
   await page.waitForFunction("window.ready === true");
@@ -75,7 +76,7 @@ async function streamed(motion) {
 }
 
 const moving = await streamed("no-preference");
-const still = await streamed("reduce");
+const still = browserName === "safari" ? { count: 0 } : await streamed("reduce");
 if (!(moving.count > 0 && moving.kinds.includes("ms-card"))) failures.push(`with motion, sections and components animate: ${JSON.stringify(moving)}`);
 if (moving.bare) failures.push(`a table was shown with only its header (${moving.bare} times)`);
 if (moving.left.length) failures.push(`styles left after the animations: ${moving.left.slice(0, 3).join(", ")}`);
@@ -86,4 +87,4 @@ if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log(`motion: ok (${moving.count} animations as it streams; none with reduced motion)`);
+console.log(`motion: ok (${moving.count} animations as it streams; ${browserName === "safari" ? "reduced motion left to Chrome and Firefox" : "none with reduced motion"})`);

@@ -91,7 +91,7 @@ Each SDK's README has its own start: [web](sdk/web/README.md),
 
 | SDK | Runs on | Tested in CI on every push |
 |---|---|---|
-| Web (`@morphscreen/web`: plain DOM, or React 18+) | Browsers with WebAssembly | Chrome and Firefox. Safari is next (roadmap C3) |
+| Web (`@morphscreen/web`: plain DOM, or React 18+) | Browsers with WebAssembly | Chrome and Firefox; Safari on a Mac (`BROWSER=safari`, sdk/web/safari.mjs) |
 | SwiftUI (the `MorphScreen` Swift package) | iOS 17+, macOS 14+ | macOS |
 | Compose (`sdk/android`, its `core` and `ui` modules) | Android 7.0+ (API 24), desktop JVM | Desktop JVM; the Android build needs the Android SDK |
 

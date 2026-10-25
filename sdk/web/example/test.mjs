@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchOptions } from "../browser.mjs";
+import { launch } from "../browser.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
@@ -30,7 +30,7 @@ const server = createServer((req, res) => {
   res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" }).end(readFileSync(p));
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const browser = await puppeteer.launch(launchOptions(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]));
+const browser = await launch(puppeteer, ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]);
 const page = await browser.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));

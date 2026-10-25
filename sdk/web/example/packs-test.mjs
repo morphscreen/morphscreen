@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchOptions } from "../browser.mjs";
+import { browserName, launch } from "../browser.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../../..");
@@ -23,18 +23,21 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await puppeteer.launch(launchOptions());
+const browser = await launch(puppeteer);
 const page = await browser.newPage();
 await page.setViewport({ width: 860, height: 1200 });
 const errors = [];
 const outside = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-await page.setRequestInterception(true);
-page.on("request", (r) => {
-  if (r.url().startsWith(base)) return r.continue();
-  outside.push(r.url());
-  r.abort();
-});
+// What loads from outside is seen by intercepting requests, which Safari's WebDriver can't: Chrome and Firefox check it.
+if (browserName !== "safari") {
+  await page.setRequestInterception(true);
+  page.on("request", (r) => {
+    if (r.url().startsWith(base)) return r.continue();
+    outside.push(r.url());
+    r.abort();
+  });
+}
 await page.goto(`${base}/sdk/web/example/packs.html`);
 await page.waitForFunction("window.ready === true", { timeout: 15000 });
 const before = await page.evaluate(() => ({
