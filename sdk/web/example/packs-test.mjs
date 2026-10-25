@@ -37,19 +37,19 @@ page.on("request", (r) => {
 await page.goto(`${base}/sdk/web/example/packs.html`);
 await page.waitForFunction("window.ready === true", { timeout: 15000 });
 const before = await page.evaluate(() => ({
-  countdown: document.querySelector(".countdown time")?.textContent,
-  classes: ["kv", "timeline", "gauge", "heatmap", "funnel", "spark", "tree", "product", "plan", "cart", "stars", "compare", "price", "calendar", "event", "chips", "agenda", "countdown", "video", "audio", "embed", "carousel", "codefile", "diff", "math", "filetree", "citation", "star-input", "stepper", "signature", "contact", "share", "voice", "qr"].filter((c) => !document.querySelector("." + c)),
+  countdown: document.querySelector(".ms-countdown time")?.textContent,
+  classes: ["kv", "timeline", "gauge", "heatmap", "funnel", "spark", "tree", "product", "plan", "cart", "stars", "compare", "price", "calendar", "event", "chips", "agenda", "countdown", "video", "audio", "embed", "carousel", "codefile", "diff", "math", "filetree", "citation", "star-input", "stepper", "signature", "contact", "share", "voice", "qr"].filter((c) => !document.querySelector(".ms-" + c)),
   iframes: document.querySelectorAll("iframe").length,
-  canvas: !!document.querySelector(".signature canvas"),
+  canvas: !!document.querySelector(".ms-signature canvas"),
 }));
 // What loaded from outside before anyone clicked: the images and media are the model's URLs (the example.com placeholders).
 const beforeClick = outside.filter((u) => !u.startsWith("https://example.com/") && !u.startsWith("data:"));
 await new Promise((r) => setTimeout(r, 1100));
-const ticked = await page.evaluate(() => document.querySelector(".countdown time")?.textContent);
-await page.click(".embed a");
-const iframe = await page.evaluate(() => document.querySelector(".embed iframe")?.getAttribute("src"));
+const ticked = await page.evaluate(() => document.querySelector(".ms-countdown time")?.textContent);
+await page.click(".ms-embed a");
+const iframe = await page.evaluate(() => document.querySelector(".ms-embed iframe")?.getAttribute("src"));
 const box = await page.evaluate(() => {
-  const c = document.querySelector(".signature canvas");
+  const c = document.querySelector(".ms-signature canvas");
   c.scrollIntoView({ block: "center" });
   const r = c.getBoundingClientRect();
   return { x: r.x, y: r.y, w: r.width, h: r.height };
@@ -58,7 +58,7 @@ await page.mouse.move(box.x + 20, box.y + 30);
 await page.mouse.down();
 await page.mouse.move(box.x + 120, box.y + 80, { steps: 8 });
 await page.mouse.up();
-const signed = await page.evaluate(() => (document.querySelector(".signature input[type=hidden]")?.value ?? "").slice(0, 22));
+const signed = await page.evaluate(() => (document.querySelector(".ms-signature input[type=hidden]")?.value ?? "").slice(0, 22));
 await page.evaluate(axeSource);
 const axe = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`));
 await browser.close();

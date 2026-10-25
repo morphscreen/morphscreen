@@ -42,11 +42,11 @@ interface Geometry {
 }
 
 const num = (e: Element | SVGElement, k: string) => parseFloat(e.getAttribute(k) ?? "NaN");
-const seriesOf = (e: Element) => (e.getAttribute("class") ?? "").split(/\s+/).find((c) => /^s\d+$/.test(c)) ?? "s1";
+const seriesOf = (e: Element) => (e.getAttribute("class") ?? "").split(/\s+/).find((c) => /^ms-s\d+$/.test(c)) ?? "ms-s1";
 
 /** The chart drawing that is showing (a chart comes drawn at up to three widths). */
 export function visibleSvg(root: Element): SVGSVGElement | null {
-  const all = [...root.querySelectorAll<SVGSVGElement>("figure.chart svg[data-kind]")];
+  const all = [...root.querySelectorAll<SVGSVGElement>("figure.ms-chart svg[data-kind]")];
   return all.find((s) => (s as unknown as HTMLElement).getClientRects().length > 0) ?? all[0] ?? null;
 }
 
@@ -105,9 +105,9 @@ function read(svg: SVGSVGElement, table: Element | null): Geometry {
   };
   const bw = g.pw / Math.max(1, g.n);
   const cols = columns(table);
-  for (const p of svg.querySelectorAll<SVGPathElement>("path.line")) {
+  for (const p of svg.querySelectorAll<SVGPathElement>("path.ms-line")) {
     const s = seriesOf(p);
-    const vals = cols[Number(s.slice(1)) - 1] ?? [];
+    const vals = cols[Number(s.slice("ms-s".length)) - 1] ?? [];
     // The core leaves out values that aren't numbers; a line with gaps isn't morphed.
     if (!vals.length || vals.some((v) => !Number.isFinite(v))) continue;
     g.lines.set(s, along(vals.map((v, i) => [g.l + bw * i + bw / 2, yOf(g, v)] as Pt)));
@@ -124,7 +124,7 @@ function read(svg: SVGSVGElement, table: Element | null): Geometry {
 
 /** A round chart's slices as [start, end] angles, from its data table (as the core works them out). */
 function sliceAngles(root: Element): [number, number][] | null {
-  const table = root.querySelector("table.chart-data");
+  const table = root.querySelector("table.ms-chart-data");
   if (!table) return null;
   const vals = [...table.querySelectorAll("tbody tr")].map((r) => {
     const v = parseFloat((r.children[1]?.textContent ?? "").replace(/[^0-9.\-]/g, ""));
@@ -156,21 +156,21 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
   const next = tpl.content.firstElementChild as HTMLElement | null;
   if (!next) return null;
   const oldSvg = visibleSvg(current);
-  const old = oldSvg && (oldSvg as unknown as HTMLElement).getClientRects().length ? read(oldSvg, current.querySelector("table.chart-data")) : null;
+  const old = oldSvg && (oldSvg as unknown as HTMLElement).getClientRects().length ? read(oldSvg, current.querySelector("table.ms-chart-data")) : null;
   const oldSlices = old && (old.kind === "pie" || old.kind === "donut") ? sliceAngles(current) : null;
   current.replaceWith(next);
   // The SDK moves these charts itself: the theme's draw-in (for pages without script) stays off.
-  for (const f of [next, ...next.querySelectorAll<HTMLElement>("figure.chart")]) if (f.matches("figure.chart")) f.dataset.msMorph = "1";
+  for (const f of [next, ...next.querySelectorAll<HTMLElement>("figure.ms-chart")]) if (f.matches("figure.ms-chart")) f.dataset.msMorph = "1";
   const svg = visibleSvg(next);
   if (!svg || reduced() || !(svg as unknown as HTMLElement).getClientRects().length) return next;
-  const now = read(svg, next.querySelector("table.chart-data"));
+  const now = read(svg, next.querySelector("table.ms-chart-data"));
   const kind = now.kind;
   if ((kind === "pie" || kind === "donut") && oldSlices?.length) {
     // Slices re-split: each turns from its old angles to its new ones; a new one grows out of the end.
     const now = sliceAngles(next);
     const vb = svg.viewBox.baseVal;
     const end = oldSlices[oldSlices.length - 1][1];
-    const paths = [...svg.querySelectorAll<SVGPathElement>("path.slice[data-i]")];
+    const paths = [...svg.querySelectorAll<SVGPathElement>("path.ms-slice[data-i]")];
     const ends = paths.map((p) => p.getAttribute("d") ?? "");
     if (now) {
       play((v) => paths.forEach((p, k) => {
@@ -198,7 +198,7 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
   const frames: ((v: number) => void)[] = [];
 
   // Lines (and the areas under them): points move; a new segment grows from the old end.
-  for (const p of svg.querySelectorAll<SVGPathElement>("path.line")) {
+  for (const p of svg.querySelectorAll<SVGPathElement>("path.ms-line")) {
     const s = seriesOf(p);
     const to = now.lines.get(s);
     if (!to?.length) continue;
@@ -213,7 +213,7 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
       const end = from[from.length - 1];
       return [Math.min(end[0] + (k - from.length + 1) * step, right), end[1]];
     });
-    const fill = svg.querySelector<SVGPathElement>(`path.fill.${s}`);
+    const fill = svg.querySelector<SVGPathElement>(`path.ms-fill.${s}`);
     const endD = p.getAttribute("d") ?? "";
     const endFill = fill?.getAttribute("d") ?? "";
     const poly = (pts: Pt[]) => "M" + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L");
@@ -301,7 +301,7 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
       const g = document.createElementNS(NS, "g");
       g.dataset.msAdded = "1";
       const line = g.appendChild(document.createElementNS(NS, "line"));
-      line.setAttribute("class", "grid");
+      line.setAttribute("class", "ms-grid");
       line.setAttribute("x1", String(now.l));
       line.setAttribute("x2", String(now.l + now.pw));
       const tx = g.appendChild(document.createElementNS(NS, "text"));
@@ -339,7 +339,7 @@ export function growChart(current: HTMLElement, html: string): HTMLElement | nul
     for (const [s, pts] of old.lines) {
       if (now.lines.has(s)) continue;
       const p = gone.appendChild(document.createElementNS(NS, "path"));
-      p.setAttribute("class", `line ${s}`);
+      p.setAttribute("class", `ms-line ${s}`);
       p.setAttribute("d", "M" + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L"));
     }
     for (const [key, r] of old.rects) {

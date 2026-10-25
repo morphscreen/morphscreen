@@ -14,9 +14,9 @@ export function samePage(page, server) {
     t.content.querySelectorAll("[data-ms-player] :is(video, audio)").forEach((m) => m.setAttribute("controls", ""));
     // A map's pins and their numbers keep one size on screen at any width (device.ts
     // pinSize, since Q6), so their radius and label position are the SDK's, on both sides.
-    t.content.querySelectorAll("figure.map svg circle.pin").forEach((c) => c.removeAttribute("r"));
-    t.content.querySelectorAll("figure.map svg text").forEach((x) => { x.removeAttribute("y"); x.removeAttribute("style"); });
-    t.content.querySelectorAll("figure.map svg .route").forEach((x) => x.removeAttribute("style"));
+    t.content.querySelectorAll("figure.ms-map svg circle.ms-pin").forEach((c) => c.removeAttribute("r"));
+    t.content.querySelectorAll("figure.ms-map svg text").forEach((x) => { x.removeAttribute("y"); x.removeAttribute("style"); });
+    t.content.querySelectorAll("figure.ms-map svg .ms-route").forEach((x) => x.removeAttribute("style"));
     // A combobox's input lists the answer's suggestions through the SDK's own menu: its
     // datalist link comes back and the menu's ARIA goes (controls.ts combobox).
     t.content.querySelectorAll("input[data-ms-list]").forEach((i) => {
@@ -25,7 +25,7 @@ export function samePage(page, server) {
       for (const k of ["role", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) i.removeAttribute(k);
     });
     // Flashcards share the height of the tallest card turned over, measured by the SDK.
-    t.content.querySelectorAll(".flashcards[style]").forEach((f) => {
+    t.content.querySelectorAll(".ms-flashcards[style]").forEach((f) => {
       f.style.removeProperty("--ms-card-h");
       if (!f.getAttribute("style")) f.removeAttribute("style");
     });
@@ -39,7 +39,7 @@ export function samePage(page, server) {
           walk({ childNodes: kids });
         }
         else if (c.nodeType === 1) {
-          for (const a of [...c.attributes]) if (a.name.startsWith("data-") || (c.matches(".tabs > input, .tabs > .tablist > label") && ["name", "id", "for"].includes(a.name))) c.removeAttribute(a.name);
+          for (const a of [...c.attributes]) if (a.name.startsWith("data-") || (c.matches(".ms-tabs > input, .ms-tabs > .ms-tablist > label") && ["name", "id", "for"].includes(a.name))) c.removeAttribute(a.name);
           walk(c);
         }
       }

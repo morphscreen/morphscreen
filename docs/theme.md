@@ -3,6 +3,33 @@
 `morphscreen.css` (in `@morphscreen/web`'s `dist`) is the faces, then the
 tokens, then the theme. Load it once on the page that shows answers.
 
+## On your page
+
+It styles answers and nothing else. The SDK puts `ms-answer` on the
+element it draws an answer into (and `ms-thread` on an agent's), and
+every rule is inside one of them, so the rest of your page looks the same
+with or without it. Every class an answer uses starts with `ms-`
+(`ms-card`, `ms-btn`), so Bootstrap's or daisyUI's `.card` and `.btn` never
+reach an answer, and ours never reach your page. Each of our selectors
+carries one `.ms-answer` more than it needs, which keeps your page's own
+element rules (a reset's `h1`, `p`, `table`) off answers whichever
+stylesheet loads first. Your own components inside an answer
+(`.ms-custom`) are left to your styles; they inherit only the answer's font
+and colour.
+
+To change the look, set the tokens below. To change one of our rules
+itself, write yours with `.ms-answer.ms-answer` in front and load it after
+ours.
+
+A page that is just one answer (one rendered on a server, say) also loads
+`morphscreen-page.css`, for the page's background and the answer's column:
+
+```html
+<link rel="stylesheet" href="morphscreen.css">
+<link rel="stylesheet" href="morphscreen-page.css">
+<main class="ms-answer"><!-- the answer's HTML --></main>
+```
+
 ## Palettes
 
 Light and dark follow the reader's system setting. Pin one with

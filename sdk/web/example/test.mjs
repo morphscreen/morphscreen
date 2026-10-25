@@ -42,17 +42,17 @@ if (process.argv.includes("--debug")) {
 }
 await page.goto(`http://127.0.0.1:${server.address().port}/example/index.html`);
 await page.waitForSelector(".product", { timeout: 15000 });
-await page.waitForSelector("a.btn", { timeout: 15000 });
-await page.waitForFunction(() => document.querySelector(".maplive canvas") || document.querySelector(".map svg"), { timeout: 15000 });
+await page.waitForSelector("a.ms-btn", { timeout: 15000 });
+await page.waitForFunction(() => document.querySelector(".ms-maplive canvas") || document.querySelector(".ms-map svg"), { timeout: 15000 });
 await new Promise((r) => setTimeout(r, 1500));
 const state = await page.evaluate(() => ({
   product: document.querySelector(".product")?.textContent,
-  badge: document.querySelector(".badge.success")?.textContent,
-  liveMap: !!document.querySelector(".maplive canvas"),
-  pins: document.querySelectorAll(".maplive .pin").length,
-  places: document.querySelectorAll(".places li").length,
+  badge: document.querySelector(".ms-badge.ms-success")?.textContent,
+  liveMap: !!document.querySelector(".ms-maplive canvas"),
+  pins: document.querySelectorAll(".ms-maplive .ms-pin").length,
+  places: document.querySelectorAll(".ms-places li").length,
 }));
-await page.click("a.btn");
+await page.click("a.ms-btn");
 const actions = await page.evaluate(() => window.actions);
 await browser.close();
 server.close();

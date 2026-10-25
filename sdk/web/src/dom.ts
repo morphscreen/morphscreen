@@ -82,13 +82,13 @@ function fallbackImages(root: HTMLElement) {
     if (watched.has(img)) continue;
     watched.add(img);
     const fail = () => {
-      const avatar = img.parentElement?.classList.contains("avatar") ? img.parentElement : null;
+      const avatar = img.parentElement?.classList.contains("ms-avatar") ? img.parentElement : null;
       if (avatar) {
         const name = avatar.querySelector("strong")?.textContent ?? "";
         const s = document.createElement("span");
         s.textContent = name.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
         img.replaceWith(s);
-      } else (img.closest(".pic") ?? img).replaceWith(imageTile(img.alt, !!img.closest(".product")));
+      } else (img.closest(".ms-pic") ?? img).replaceWith(imageTile(img.alt, !!img.closest(".ms-product")));
     };
     if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) fail();
     else img.addEventListener("error", fail, { once: true });
@@ -106,7 +106,7 @@ const str = (v: string | true | undefined) => (typeof v === "string" ? v : "");
 /** An icon (its path on Phosphor's 256-unit grid, from the core), as the core's HTML draws it. */
 function iconSvg(path: string): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "icon");
+  svg.setAttribute("class", "ms-icon");
   svg.setAttribute("viewBox", "0 0 256 256");
   svg.setAttribute("aria-hidden", "true");
   const p = svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path"));
@@ -151,7 +151,7 @@ function spans(target: HTMLElement, raw: Span[] | string, media: MediaOptions) {
         break;
       }
       case "el": {
-        const e = s.type === "Badge" ? h("span", `badge ${str(s.attrs.tone) || "neutral"}`) : h("span");
+        const e = s.type === "Badge" ? h("span", `ms-badge ms-${str(s.attrs.tone) || "neutral"}`) : h("span");
         s.c.forEach((c) => add(e, c));
         parent.appendChild(e);
         break;
@@ -170,6 +170,8 @@ export class Renderer {
   private entries = new Map<string, Entry>();
   private tabs = 0;
   private cleanups: (() => void)[] = [];
+  /** Whether we put ms-answer on the root, to take it off again. */
+  private marked = false;
   /** Components whose state can be set, by node id. */
   private live = new Map<string, (v: any) => void>();
   /** The state each component last showed, as JSON, so setting it again is a no-op. */
@@ -183,6 +185,9 @@ export class Renderer {
     private opts: RenderOptions = {},
   ) {
     this.entries.set("", { id: "", type: "root", attrs: {}, parent: null, el: root, own: root, cards: 0, leaf: false });
+    // The stylesheet styles answers only, inside this class (theme.css, roadmap C5).
+    this.marked = !root.classList.contains("ms-answer");
+    root.classList.add("ms-answer");
     root.addEventListener("click", this.onClick);
     root.addEventListener("submit", this.onSubmit, true);
   }
@@ -262,6 +267,7 @@ export class Renderer {
   }
 
   destroy() {
+    if (this.marked) this.root.classList.remove("ms-answer");
     this.root.removeEventListener("click", this.onClick);
     this.root.removeEventListener("submit", this.onSubmit, true);
     this.cleanups.forEach((c) => c());
@@ -275,7 +281,7 @@ export class Renderer {
     // Where this node goes in its parent.
     let slot = parent.el;
     if (parent.type === "Columns") {
-      slot = h("div", "cell");
+      slot = h("div", "ms-cell");
       parent.el.appendChild(slot);
       if (!parent.leaf && !parent.closed) this.streamingCols.add(parent);
     }
@@ -288,7 +294,7 @@ export class Renderer {
         const last = slot.lastElementChild as HTMLElement | null;
         let actions = last && last.dataset.actions ? last : null;
         if (!actions) {
-          actions = h("div", "actions");
+          actions = h("div", "ms-actions");
           actions.dataset.actions = "1";
           slot.appendChild(actions);
         }
@@ -303,7 +309,7 @@ export class Renderer {
     }
     switch (type) {
       case "Card": {
-        const s = h("section", cards > 0 ? "group" : "card");
+        const s = h("section", cards > 0 ? "ms-group" : "ms-card");
         const t = str(attrs.title), sub = str(attrs.subtitle);
         if (t || sub) {
           const head = h("header");
@@ -329,7 +335,7 @@ export class Renderer {
         // closes it takes its final columns (fewer than its slots if fewer
         // cells came), the cells gliding there. Inside a component drawn
         // whole, built off-page.
-        const cols = h("div", "cols streaming");
+        const cols = h("div", "ms-cols ms-streaming");
         e.el = e.own = cols;
         if (parent.leaf) {
           e.leaf = true;
@@ -341,10 +347,10 @@ export class Renderer {
         return;
       }
       case "Tabs": {
-        const d = h("div", "tabs");
+        const d = h("div", "ms-tabs");
         d.dataset.tabs = `h${++this.tabs}`;
-        d.appendChild(h("div", "tablist"));
-        d.appendChild(h("div", "panels"));
+        d.appendChild(h("div", "ms-tablist"));
+        d.appendChild(h("div", "ms-panels"));
         e.el = e.own = d;
         break;
       }
@@ -360,8 +366,8 @@ export class Renderer {
         const label = h("label");
         label.innerHTML = str(attrs.title) ? withPair(str(attrs.title)) : `Tab ${k + 1}`;
         label.htmlFor = input.id;
-        const list = tabs.querySelector(":scope > .tablist")!;
-        const panels = tabs.querySelector(":scope > .panels")!;
+        const list = tabs.querySelector(":scope > .ms-tablist")!;
+        const panels = tabs.querySelector(":scope > .ms-panels")!;
         tabs.insertBefore(input, list);
         list.appendChild(label);
         const panel = h("div");
@@ -378,23 +384,23 @@ export class Renderer {
         break;
       }
       case "Steps":
-        e.el = e.own = h("ol", "steps");
+        e.el = e.own = h("ol", "ms-steps");
         break;
       case "Step": {
-        const li = h("li", str(attrs.status) || "todo");
+        const li = h("li", `ms-${str(attrs.status) || "todo"}`);
         li.appendChild(h("strong")).innerHTML = withPair(str(attrs.title));
         if (str(attrs.subtitle).trim()) li.appendChild(h("small")).innerHTML = keepIds(str(attrs.subtitle));
         e.el = e.own = li;
         break;
       }
       case "Callout": {
-        const a = h("aside", `callout ${str(attrs.tone) || "info"}`);
+        const a = h("aside", `ms-callout ms-${str(attrs.tone) || "info"}`);
         if (str(attrs.title)) a.appendChild(h("strong")).innerHTML = withPair(str(attrs.title));
         e.el = e.own = a;
         break;
       }
       case "Form": {
-        const f = h("form", "form");
+        const f = h("form", "ms-form");
         f.method = "post";
         f.enctype = "multipart/form-data";
         e.el = e.own = f;
@@ -441,10 +447,10 @@ export class Renderer {
         e.el = e.own = h(type);
         break;
       case "li":
-        e.el = e.own = h("li", attrs.task === "done" ? "task done" : attrs.task === "open" ? "task" : undefined);
+        e.el = e.own = h("li", attrs.task === "done" ? "ms-task ms-done" : attrs.task === "open" ? "ms-task" : undefined);
         break;
       case "table": {
-        const wrap = h("div", "table");
+        const wrap = h("div", "ms-table");
         wrap.tabIndex = 0;
         // Shown with its first body row: a header alone takes column widths
         // the rows then change.
@@ -487,9 +493,9 @@ export class Renderer {
           if (str(attrs.title) || y) {
             const cap = ph.appendChild(h("figcaption"));
             cap.appendChild(h("span")).innerHTML = withPair(str(attrs.title));
-            if (y) cap.appendChild(h("span", "axis", y));
+            if (y) cap.appendChild(h("span", "ms-axis", y));
           }
-          chartOutline(ph.appendChild(h("div", "plot")), kind);
+          chartOutline(ph.appendChild(h("div", "ms-plot")), kind);
         }
         if (type === "Chart" && !parent.leaf) this.streaming.add(e);
         // Anything else the core draws is shown from its first complete line (an app's own component waits for its close).
@@ -532,8 +538,8 @@ export class Renderer {
     // so nothing re-flows when the cell or its table closes.
     if (e.type === "cell" && target?.tagName === "TD") {
       const n = [...(target.textContent ?? "")].length;
-      target.classList.toggle("wide", n > 12);
-      target.classList.toggle("long", n > 32);
+      target.classList.toggle("ms-wide", n > 12);
+      target.classList.toggle("ms-long", n > 32);
     }
   }
 
@@ -560,7 +566,7 @@ export class Renderer {
       const align = (data?.align as string[] | undefined) ?? [];
       e.own!.querySelectorAll("tr").forEach((tr) =>
         [...tr.children].forEach((c, k) => {
-          c.classList.toggle("num", align[k] === "right");
+          c.classList.toggle("ms-num", align[k] === "right");
           if (!c.classList.length) c.removeAttribute("class");
         }),
       );
@@ -599,7 +605,7 @@ export class Renderer {
     const added = patch(e.own, next);
     fallbackImages(e.own);
     // A photo that arrives inside a sentence fades in.
-    appear(added.filter((a) => a.tagName === "IMG" || a.classList.contains("pic")));
+    appear(added.filter((a) => a.tagName === "IMG" || a.classList.contains("ms-pic")));
   }
 
   /**
@@ -635,7 +641,7 @@ export class Renderer {
     if (!own?.isConnected) return;
     cols.slots = 1;
     this.streamingCols.delete(cols);
-    glide(Array.from(own.children), () => (own.className = "cols streaming up1"));
+    glide(Array.from(own.children), () => (own.className = "ms-cols ms-streaming ms-up1"));
   }
 
   /** Rows of columns streaming whose slots may still change (until a second cell shows). */
@@ -651,9 +657,9 @@ export class Renderer {
     const own = cols.own;
     if (!own?.isConnected || cols.closed) return void this.streamingCols.delete(cols);
     const plan = fromHtml(this.session.nodeHtml(cols.id));
-    if (!plan?.classList.contains("cols")) return;
+    if (!plan?.classList.contains("ms-cols")) return;
     const c = plan.classList;
-    const min = plan.className.match(/\bm(\d+)\b/)?.[1];
+    const min = plan.className.match(/\bms-m(\d+)\b/)?.[1];
     // The core's caps (layout.rs): no min is a wide table, one a row; small
     // tiles four. Cards may go three across, but most rows of cards end with
     // two (175 of 233 in the recorded answers), so they stream in two slots.
@@ -662,7 +668,7 @@ export class Renderer {
     if (fixed && cap !== 1) return void this.streamingCols.delete(cols);
     if (cap === cols.slots) return;
     cols.slots = cap;
-    own.className = `cols streaming up${cap}${min ? ` m${min}` : ""}`;
+    own.className = `ms-cols ms-streaming ms-up${cap}${min ? ` ms-m${min}` : ""}`;
     if (fixed) this.streamingCols.delete(cols);
   }
 
@@ -683,7 +689,7 @@ export class Renderer {
   private swap(e: Entry, data: any) {
     const custom = this.opts.components?.[e.type];
     if (custom && !BLOCK_LEAVES.has(e.type)) {
-      const el = h("div", "custom");
+      const el = h("div", "ms-custom");
       el.dataset.type = e.type;
       e.own!.replaceWith(el);
       e.own = el;
@@ -695,11 +701,11 @@ export class Renderer {
     // What's already shown (a block's text, a component drawn while it
     // streamed) is patched to the final drawing in place, so nothing on it
     // blinks or loads again; a placeholder is replaced.
-    const shown = !!e.own && !e.own.classList.contains("pending") && e.type !== "Chart";
+    const shown = !!e.own && !e.own.classList.contains("ms-pending") && e.type !== "Chart";
     // A chart morphs from what it showed while streaming (or rises from its baseline).
     let el = e.type === "Chart" && e.own ? growChart(e.own, html) : fromHtml(html);
     if (!el || !e.own) return;
-    const num = e.type === "cell" && e.own.classList.contains("num");
+    const num = e.type === "cell" && e.own.classList.contains("ms-num");
     guardImages(el, this.opts);
     if (shown && el.tagName === e.own.tagName) {
       patch(e.own, el);
@@ -707,16 +713,16 @@ export class Renderer {
       e.own.removeAttribute("data-ms-streaming");
       el = e.own;
     }
-    if (num) el.classList.add("num");
+    if (num) el.classList.add("ms-num");
     el.dataset.msType = e.type;
     el.dataset.msId = e.id;
-    const wasPending = e.own.classList.contains("pending");
+    const wasPending = e.own.classList.contains("ms-pending");
     if (el !== e.own && !el.isConnected) e.own.replaceWith(el);
     e.own = el;
     // A component that waited behind a placeholder fades in where it stood.
     if (wasPending && e.type !== "Chart") fadeIn(el);
     fallbackImages(el);
-    if (el.matches("figure.chart, .chart-fit") || el.querySelector("figure.chart")) this.chartLive(e, el, []);
+    if (el.matches("figure.ms-chart, .ms-chart-fit") || el.querySelector("figure.ms-chart")) this.chartLive(e, el, []);
     // Our controls over the native ones; numbers, bars and arcs arrive moving.
     const controls = enhanceControls(el, e.type);
     if (controls) this.cleanups.push(controls);
@@ -754,7 +760,7 @@ export class Renderer {
   private closeColumns(e: Entry) {
     const el = fromHtml(this.session.nodeHtml(e.id));
     if (!el || !e.own) return;
-    if (!el.classList.contains("cols")) {
+    if (!el.classList.contains("ms-cols")) {
       guardImages(el, this.opts);
       // Buttons side by side: a row of actions, swapped whole.
       e.own.replaceWith(el);

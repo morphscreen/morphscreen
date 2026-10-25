@@ -46,9 +46,9 @@ function check(state) {
   const seen = (el) => { const r = el.getBoundingClientRect(); const shut = el.closest("details:not([open])"); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden], [data-ms-hidden]") && !(shut && !el.closest("summary")); };
   const text = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return [...rg.getClientRects()].filter((r) => r.width > 0.5); };
   const lines = (el) => { let n = 0, bottom = -Infinity; for (const r of text(el).sort((a, b) => a.top - b.top)) { if (r.top > bottom - Math.min(4, r.height / 2)) { n++; bottom = r.bottom; } else bottom = Math.max(bottom, r.bottom); } return n; };
-  const scrolls = ".table, pre, .tablist, .carousel > div, .ms-menu, .chart-fit, .gallery";
+  const scrolls = ".ms-table, pre, .ms-tablist, .ms-carousel > div, .ms-menu, .ms-chart-fit, .ms-gallery";
   // Inside its box.
-  const boxes = ".card, .group, .stat, .spark, .product, .plan, .event, .countdown, .callout, .btn, .ms-field, .ms-menu, .ms-step, .chips span, .question label, .poll label, .flashcards details.card, .ms-drop, .ms-audio, .embed a, .qr, .tag, .ms-cal, .citation";
+  const boxes = ".ms-card, .ms-group, .ms-stat, .ms-spark, .ms-product, .ms-plan, .ms-event, .ms-countdown, .ms-callout, .ms-btn, .ms-control, .ms-menu, .ms-step, .ms-chips span, .ms-question label, .ms-poll label, .ms-flashcards details.ms-card, .ms-drop, .ms-audio, .ms-embed a, .ms-qr, .ms-tag, .ms-cal, .ms-citation";
   for (const box of document.querySelectorAll(boxes)) {
     if (!seen(box)) continue;
     const c = box.getBoundingClientRect();
@@ -56,7 +56,7 @@ function check(state) {
       const sc = el.closest(scrolls);
       if (sc && sc !== el && box.contains(sc)) continue;
       if (el.closest(".ms-menu") && !box.matches(".ms-menu") && box.contains(el.closest(".ms-menu"))) continue;
-      if (!seen(el) || el.matches(".ms-key, .chart-tip, .chart-tip *")) continue;
+      if (!seen(el) || el.matches(".ms-mark, .ms-chart-tip, .ms-chart-tip *")) continue;
       // Folded away on purpose (inside something clipped to no height).
       let folded = false;
       for (let a = el.parentElement; a && a !== box; a = a.parentElement) if (getComputedStyle(a).overflow !== "visible" && a.getBoundingClientRect().height < 1) folded = true;
@@ -69,24 +69,24 @@ function check(state) {
   // Text clipped where it shouldn't be, or run past its box on one line.
   for (const el of document.querySelectorAll("#app *")) {
     // A star rating's filled share is clipped on purpose.
-    if (!seen(el) || el.closest(scrolls + ", svg, .stars")) continue;
+    if (!seen(el) || el.closest(scrolls + ", svg, .ms-stars")) continue;
     const cs = getComputedStyle(el);
-    if ((cs.overflowX === "hidden" || cs.textOverflow === "ellipsis") && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && !el.matches(".ms-field > span, .ms-title, .chips span")) out.push(`${nm(el)} clips its text (${el.scrollWidth} > ${el.clientWidth})`);
+    if ((cs.overflowX === "hidden" || cs.textOverflow === "ellipsis") && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && !el.matches(".ms-control > span, .ms-title, .ms-chips span")) out.push(`${nm(el)} clips its text (${el.scrollWidth} > ${el.clientWidth})`);
     if (cs.whiteSpace === "nowrap" && el.children.length === 0 && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && cs.display !== "inline") out.push(`${nm(el)} text runs past its box`);
   }
   // Text that can't wrap runs out of its own box into its neighbour's (a
   // time like "12:30–1:00pm" in a column narrower than it).
   for (const el of document.querySelectorAll("#app *")) {
-    if (!seen(el) || el.closest(scrolls + ", svg, .stars") || getComputedStyle(el).display === "inline") continue;
+    if (!seen(el) || el.closest(scrolls + ", svg, .ms-stars") || getComputedStyle(el).display === "inline") continue;
     if ([...el.children].some((k) => getComputedStyle(k).display !== "inline")) continue;
     const c = el.getBoundingClientRect();
     const over = Math.max(0, ...text(el).map((r) => Math.max(r.right - c.right, c.left - r.left)));
     if (over > 1) out.push(`${nm(el)} text runs out of its box by ${Math.round(over)}px`);
   }
   // One line where it should be.
-  for (const el of document.querySelectorAll("#app :is(.btn.small, .tag, .chips span, .ms-opt, .ms-cal-head > span, .stat .change, thead th, .tablist label, .ms-time, .ms-field > span, .rating)")) if (seen(el) && lines(el) > 1) out.push(`${nm(el)} wraps onto ${lines(el)} lines`);
+  for (const el of document.querySelectorAll("#app :is(.ms-btn.ms-small, .ms-tag, .ms-chips span, .ms-opt, .ms-cal-head > span, .ms-stat .ms-change, thead th, .ms-tablist label, .ms-time, .ms-control > span, .ms-rating)")) if (seen(el) && lines(el) > 1) out.push(`${nm(el)} wraps onto ${lines(el)} lines`);
   // Labels in the middle of their buttons.
-  for (const b of document.querySelectorAll("#app :is(.btn, .chips span, .ms-day, .ms-icon-btn, .ms-play, .ms-copy, .ms-step button)")) {
+  for (const b of document.querySelectorAll("#app :is(.ms-btn, .ms-chips span, .ms-day, .ms-icon-btn, .ms-play, .ms-copy, .ms-step button)")) {
     if (!seen(b)) continue;
     const r = b.getBoundingClientRect(), t = text(b);
     if (!t.length || b.closest(".ms-step") && !b.matches("button")) continue;
@@ -98,10 +98,10 @@ function check(state) {
     if (Math.abs(off) > 2 && lines(b) === 1) out.push(`${nm(b)} label is off-centre by ${Math.round(off)}px`);
   }
   // Fields side by side start at the same height.
-  for (const cols of document.querySelectorAll("#app .cols")) {
+  for (const cols of document.querySelectorAll("#app .ms-cols")) {
     const rows = new Map();
     for (const cell of cols.children) {
-      const f = cell.querySelector(":scope > .field > :is(input, select, textarea, .ms-pick, .ms-step), :scope > .field > span > .ms-step");
+      const f = cell.querySelector(":scope > .ms-field > :is(input, select, textarea, .ms-pick, .ms-step), :scope > .ms-field > span > .ms-step");
       if (!f || !seen(f)) continue;
       const k = Math.round(cell.getBoundingClientRect().top);
       rows.set(k, [...(rows.get(k) ?? []), Math.round(f.getBoundingClientRect().top)]);
@@ -124,29 +124,29 @@ function check(state) {
     if (r.left < -1 || r.right > innerWidth + 1) out.push(`${nm(m)} runs off the screen (${Math.round(r.left)} to ${Math.round(r.right)} of ${innerWidth})`);
   }
   // A chart's tooltip speaks only for what is drawn, and stays in its chart.
-  for (const tip of document.querySelectorAll(".chart-tip.on")) {
-    const fig = tip.closest("figure.chart");
+  for (const tip of document.querySelectorAll(".ms-chart-tip.ms-on")) {
+    const fig = tip.closest("figure.ms-chart");
     const tr = tip.getBoundingClientRect(), fr = fig.getBoundingClientRect();
     if (tr.left < fr.left - 1 || tr.right > fr.right + 1) out.push("a chart tooltip leaves its chart");
   }
-  if (state.startsWith("chart hover") && !document.querySelector(".chart-tip.on")) out.push("no tooltip under the pointer");
+  if (state.startsWith("chart hover") && !document.querySelector(".ms-chart-tip.ms-on")) out.push("no tooltip under the pointer");
   // A choice's key shows one thing: its letter, or the check or cross it turned into.
-  for (const l of document.querySelectorAll("#app label:has(> .ms-key)")) {
+  for (const l of document.querySelectorAll("#app label:has(> .ms-mark)")) {
     const b = getComputedStyle(l, "::before");
     if (seen(l) && b.content.includes("counter") && b.color !== "rgba(0, 0, 0, 0)") out.push(`${nm(l)} shows its letter under its mark`);
   }
   // A marked answer in its own colour: right in the good tone, wrong in the bad, whatever was chosen.
   const tone = (v) => { const x = document.createElement("i"); x.style.color = `var(${v})`; document.body.append(x); const c = getComputedStyle(x).color; x.remove(); return c; };
   for (const [cls, v] of [["right", "--ms-good-bg"], ["wrong", "--ms-bad-bg"]])
-    for (const l of document.querySelectorAll(`#app .question label.${cls}`)) if (seen(l) && getComputedStyle(l).backgroundColor !== tone(v)) out.push(`${nm(l)} is marked ${cls} but not in its colour`);
+    for (const l of document.querySelectorAll(`#app .ms-question label.ms-${cls}`)) if (seen(l) && getComputedStyle(l).backgroundColor !== tone(v)) out.push(`${nm(l)} is marked ${cls} but not in its colour`);
   // Cards in one grid share a height, turned over or not, so a row stays even.
-  for (const list of document.querySelectorAll("#app .flashcards ol")) {
+  for (const list of document.querySelectorAll("#app .ms-flashcards ol")) {
     // (A closed card is itself a closed disclosure, so it counts as shown when it has a box.)
-    const hs = [...list.querySelectorAll(":scope > li > details.card, :scope > details.card")].map((c) => Math.round(c.getBoundingClientRect().height)).filter((h) => h > 0);
+    const hs = [...list.querySelectorAll(":scope > li > details.ms-card, :scope > details.ms-card")].map((c) => Math.round(c.getBoundingClientRect().height)).filter((h) => h > 0);
     if (hs.length > 1 && Math.max(...hs) - Math.min(...hs) > 1) out.push(`flashcards differ in height (${Math.min(...hs)} to ${Math.max(...hs)}px)`);
   }
   // A step's connector is a thin line; the last step has none (a done last step once filled its row).
-  for (const li of document.querySelectorAll("#app .steps > li:last-child")) if (seen(li) && getComputedStyle(li).backgroundImage !== "none") out.push(`${nm(li)} paints its whole row`);
+  for (const li of document.querySelectorAll("#app .ms-steps > li:last-child")) if (seen(li) && getComputedStyle(li).backgroundImage !== "none") out.push(`${nm(li)} paints its whole row`);
   // A carousel's two arrows sit together.
   for (const nav of document.querySelectorAll("#app .ms-rail-nav")) {
     const [a, b] = [...nav.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
@@ -169,27 +169,27 @@ const hover = (sel, fx) => async (p) => { const b = await shown(p, sel); await p
 const click = (sel) => async (p) => { await p.click(sel); await wait(250); };
 const states = [
   ["at rest", null, async () => {}],
-  ["select open", ["core-form-fields"], click("#core-form-fields .ms-pick:has([aria-haspopup=listbox]) > .ms-field")],
-  ["date open", ["core-form-fields"], click("#core-form-fields .ms-pick:has([aria-haspopup=dialog]) > .ms-field")],
-  ["date next month", ["core-form-fields"], async (p) => { await click("#core-form-fields .ms-pick:has([aria-haspopup=dialog]) > .ms-field")(p); await click("#core-form-fields .ms-cal [aria-label='Next month']")(p); }],
-  ["date picked", ["core-form-fields"], async (p) => { await click("#core-form-fields .ms-pick:has([aria-haspopup=dialog]) > .ms-field")(p); await click("#core-form-fields .ms-day:not(:disabled):nth-of-type(20)")(p); }],
-  ["time open", ["inputs-time"], click("#inputs-time .ms-field")],
+  ["select open", ["core-form-fields"], click("#core-form-fields .ms-pick:has([aria-haspopup=listbox]) > .ms-control")],
+  ["date open", ["core-form-fields"], click("#core-form-fields .ms-pick:has([aria-haspopup=dialog]) > .ms-control")],
+  ["date next month", ["core-form-fields"], async (p) => { await click("#core-form-fields .ms-pick:has([aria-haspopup=dialog]) > .ms-control")(p); await click("#core-form-fields .ms-cal [aria-label='Next month']")(p); }],
+  ["date picked", ["core-form-fields"], async (p) => { await click("#core-form-fields .ms-pick:has([aria-haspopup=dialog]) > .ms-control")(p); await click("#core-form-fields .ms-day:not(:disabled):nth-of-type(20)")(p); }],
+  ["time open", ["inputs-time"], click("#inputs-time .ms-control")],
   ["stepper up", ["inputs-stepper"], click("#inputs-stepper .ms-step button[aria-label='More']")],
-  ["quiz wrong", ["interactive-quiz-question"], click("#interactive-quiz-question li.question label")],
-  ["quiz done", ["interactive-quiz-question"], async (p) => { for (const q of [1, 2]) await click(`#interactive-quiz-question li.question:nth-child(${q}) label:nth-of-type(2)`)(p); }],
-  ["card turned", ["interactive-flashcards"], click("#interactive-flashcards details.card > summary")],
-  ["card known", ["interactive-flashcards"], async (p) => { await click("#interactive-flashcards details.card > summary")(p); await click("#interactive-flashcards details.card[open] .card-actions button")(p); }],
+  ["quiz wrong", ["interactive-quiz-question"], click("#interactive-quiz-question li.ms-question label")],
+  ["quiz done", ["interactive-quiz-question"], async (p) => { for (const q of [1, 2]) await click(`#interactive-quiz-question li.ms-question:nth-child(${q}) label:nth-of-type(2)`)(p); }],
+  ["card turned", ["interactive-flashcards"], click("#interactive-flashcards details.ms-card > summary")],
+  ["card known", ["interactive-flashcards"], async (p) => { await click("#interactive-flashcards details.ms-card > summary")(p); await click("#interactive-flashcards details.ms-card[open] .ms-card-actions button")(p); }],
   ["combobox typed", ["inputs-combobox"], async (p) => { await p.click("#inputs-combobox input"); await p.keyboard.type("o"); await wait(250); }],
-  ["poll voted", ["interactive-poll"], click("#interactive-poll .poll label")],
+  ["poll voted", ["interactive-poll"], click("#interactive-poll .ms-poll label")],
   ["checklist ticked", ["interactive-checklist"], click("#interactive-checklist label:nth-child(1)")],
   ["details open", ["core-details"], click("#core-details details:not([open]) > summary")],
-  ["tab two", ["core-tabs-tab"], click("#core-tabs-tab .tablist label:nth-child(2)")],
+  ["tab two", ["core-tabs-tab"], click("#core-tabs-tab .ms-tablist label:nth-child(2)")],
   ["code copied", ["docs-code"], click("#docs-code .ms-copy")],
   ["carousel next", ["media-carousel"], async (p) => { await click("#media-carousel .ms-rail-nav [aria-label='Next']")(p); await wait(600); }],
-  ["slot picked", ["scheduling-timeslots"], click("#scheduling-timeslots .chips label:nth-child(2)")],
+  ["slot picked", ["scheduling-timeslots"], click("#scheduling-timeslots .ms-chips label:nth-child(2)")],
   ["stars picked", ["inputs-ratinginput"], click("#inputs-ratinginput label")],
-  ["chart hover", ["core-chart-line"], hover("#core-chart-line figure.chart svg", 0.6)],
-  ["chart hover at the edge", ["core-chart-line"], hover("#core-chart-line figure.chart svg", 0.99)],
+  ["chart hover", ["core-chart-line"], hover("#core-chart-line figure.ms-chart svg", 0.6)],
+  ["chart hover at the edge", ["core-chart-line"], hover("#core-chart-line figure.ms-chart svg", 0.99)],
   ["chart while streaming", ["core-chart-bar"], async (p) => { p.evaluate(() => window.draw("core-chart-bar", true)); await wait(700); }],
 ];
 

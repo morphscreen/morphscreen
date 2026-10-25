@@ -36,7 +36,7 @@ window.layoutCheck = (root) => {
   const inCode = (e) => !!e.closest("pre, code, kbd, textarea, input, select, svg, canvas") || /mono/i.test(cs(e).fontFamily);
   const rootRect = root.getBoundingClientRect();
   // Visually hidden text (a chart's data table for screen readers) isn't on screen.
-  const els = [...root.querySelectorAll("*")].filter((e) => shown(e) && !e.closest(".sr"));
+  const els = [...root.querySelectorAll("*")].filter((e) => shown(e) && !e.closest(".ms-sr"));
 
   // Page scrolls sideways.
   const vw = document.documentElement.clientWidth;

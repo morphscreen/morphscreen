@@ -19,6 +19,9 @@
   .composer textarea { flex: 1; min-width: 0; resize: none; font: inherit; color: var(--ms-ink); background: var(--ms-surface); border: 1px solid var(--ms-line-2); border-radius: var(--ms-r); padding: var(--ms-s2) var(--ms-s3); min-height: 44px; max-height: 160px; box-sizing: border-box; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .composer textarea:focus-visible { outline: 2px solid var(--ms-focus); outline-offset: 1px; }
+  .composer button { min-height: 44px; padding: 8px 16px; font: inherit; font-size: var(--ms-t-callout); font-weight: 600; border-radius: var(--ms-r-ctl); border: 1px solid var(--ms-ink); background: var(--ms-ink); color: var(--ms-page); cursor: pointer; }
+  .composer button:hover { background: color-mix(in srgb, var(--ms-ink) 86%, var(--ms-page)); }
+  .composer button:focus-visible { outline: 2px solid var(--ms-focus); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -29,7 +32,7 @@
   <form id="composer">
     <label class="visually-hidden" for="say">Message</label>
     <textarea id="say" rows="1" placeholder="Message the agent" autocomplete="off"></textarea>
-    <button class="btn" type="submit" id="send">Send</button>
+    <button type="submit" id="send">Send</button>
   </form>
 </div>
 <script type="module" src="./build/agent.js"></script>

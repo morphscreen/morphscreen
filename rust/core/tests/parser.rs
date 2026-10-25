@@ -129,7 +129,7 @@ fn every_pack_component_in_one_answer() {
     p.push(text);
     p.finish(false);
     let html = morphscreen_core::html::render(&p);
-    for class in ["class=\"kv\"", "class=\"timeline\"", "class=\"gauge warning\"", "class=\"heatmap\"", "class=\"funnel\"", "class=\"spark\"", "class=\"tree\"", "class=\"product\"", "class=\"plan featured\"", "class=\"cart\"", "class=\"stars\"", "class=\"compare\"", "class=\"price\"", "class=\"calendar\"", "class=\"event info\"", "class=\"field chips\"", "class=\"agenda\"", "class=\"countdown\"", "class=\"video\"", "class=\"audio\"", "class=\"embed\"", "class=\"carousel\"", "class=\"codefile\"", "class=\"diff\"", "class=\"math\"", "class=\"filetree\"", "class=\"citation\"", "class=\"field star-input\"", "<datalist", "type=\"time\"", "class=\"field stepper\"", "class=\"field signature\"", "class=\"field contact\"", "text/calendar", "class=\"btn secondary share\"", "class=\"field voice\"", "class=\"qr\""] {
+    for class in ["class=\"ms-kv\"", "class=\"ms-timeline\"", "class=\"ms-gauge ms-warning\"", "class=\"ms-heatmap\"", "class=\"ms-funnel\"", "class=\"ms-spark\"", "class=\"ms-tree\"", "class=\"ms-product\"", "class=\"ms-plan ms-featured\"", "class=\"ms-cart\"", "class=\"ms-stars\"", "class=\"ms-compare\"", "class=\"ms-price\"", "class=\"ms-calendar\"", "class=\"ms-event ms-info\"", "class=\"ms-field ms-chips\"", "class=\"ms-agenda\"", "class=\"ms-countdown\"", "class=\"ms-video\"", "class=\"ms-audio\"", "class=\"ms-embed\"", "class=\"ms-carousel\"", "class=\"ms-codefile\"", "class=\"ms-diff\"", "class=\"ms-math\"", "class=\"ms-filetree\"", "class=\"ms-citation\"", "class=\"ms-field ms-star-input\"", "<datalist", "type=\"time\"", "class=\"ms-field ms-stepper\"", "class=\"ms-field ms-signature\"", "class=\"ms-field ms-contact\"", "text/calendar", "class=\"ms-btn ms-secondary ms-share\"", "class=\"ms-field ms-voice\"", "class=\"ms-qr\""] {
         assert!(html.contains(class), "no {class} in the HTML");
     }
     // Nothing from an embed's host loads until asked: a link, the player URL kept aside.
@@ -253,7 +253,7 @@ fn synonyms_coerce_with_a_note() {
     let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
     p.push("<Badge tone=\"current\">On track</Badge>\n");
     p.finish(false);
-    assert!(morphscreen_core::html::render(&p).contains("badge info"));
+    assert!(morphscreen_core::html::render(&p).contains("ms-badge ms-info"));
 }
 
 #[test]
@@ -271,7 +271,7 @@ fn step_subtitle_and_default_status() {
     p.finish(false);
     let html = morphscreen_core::html::render(&p);
     assert!(html.contains("<strong>Pack</strong><small>Monday</small>"), "{html}");
-    assert!(html.contains("<li class=\"todo\"><strong>Ship</strong><p>"), "an empty subtitle draws nothing: {html}");
+    assert!(html.contains("<li class=\"ms-todo\"><strong>Ship</strong><p>"), "an empty subtitle draws nothing: {html}");
     assert!(morphscreen_core::prompt::system_prompt(&Catalog::build(&[], &[]).unwrap()).contains("status=todo|done|current"));
 }
 

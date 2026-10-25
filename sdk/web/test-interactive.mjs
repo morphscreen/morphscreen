@@ -41,15 +41,15 @@ await page.evaluate((t) => window.run(t, { chunk: 48, packs: ["interactive", "co
 const actions = () => page.evaluate(() => window.actions);
 
 // Quiz: the wrong choice on the first, the right one on the second.
-await page.click(".question:nth-child(1) label:nth-of-type(1) input");
-await page.click(".question:nth-child(2) label:nth-of-type(2) input");
+await page.click(".ms-question:nth-child(1) label:nth-of-type(1) input");
+await page.click(".ms-question:nth-child(2) label:nth-of-type(2) input");
 const quiz = await page.evaluate(() => ({
-  first: [...document.querySelectorAll(".question:nth-child(1) label")].map((l) => l.className),
-  open: [...document.querySelectorAll(".question details.explain")].map((d) => d.open),
-  score: document.querySelector(".quiz .score")?.textContent,
-  disabled: [...document.querySelectorAll(".question input")].every((i) => i.disabled),
+  first: [...document.querySelectorAll(".ms-question:nth-child(1) label")].map((l) => l.className),
+  open: [...document.querySelectorAll(".ms-question details.ms-explain")].map((d) => d.open),
+  score: document.querySelector(".ms-quiz .ms-score")?.textContent,
+  disabled: [...document.querySelectorAll(".ms-question input")].every((i) => i.disabled),
 }));
-want(quiz.first.join() === "wrong,right,", `quiz marks ${quiz.first.join()}`);
+want(quiz.first.join() === "ms-wrong,ms-right,", `quiz marks ${quiz.first.join()}`);
 want(quiz.open.every(Boolean), "explanations open once answered");
 want(quiz.score === "1 of 2 right", `score ${quiz.score}`);
 want(quiz.disabled, "answers can't change");
@@ -57,58 +57,58 @@ const qa = (await actions()).find((a) => a.type === "quiz");
 want(qa?.score === 1 && qa.total === 2 && qa.answers[0].right === false && qa.answers[1].choice === "Carbon dioxide", `quiz action ${JSON.stringify(qa)}`);
 
 // Flashcards: turn the first over, mark it known.
-await page.click(".card summary");
-await page.click(".card .card-actions .btn");
-const cards = await page.evaluate(() => ({ line: document.querySelector(".flashcards .progress-line span")?.textContent, known: document.querySelector(".card")?.classList.contains("known") }));
+await page.click(".ms-card summary");
+await page.click(".ms-card .ms-card-actions .ms-btn");
+const cards = await page.evaluate(() => ({ line: document.querySelector(".ms-flashcards .ms-progress-line span")?.textContent, known: document.querySelector(".ms-card")?.classList.contains("ms-known") }));
 want(cards.line === "1 of 3 known" && cards.known, `cards ${JSON.stringify(cards)}`);
 want((await actions()).some((a) => a.type === "state" && a.name === "known" && a.value[0] === "Chlorophyll"), "known cards reported");
 
 // Poll and checklist.
-await page.click(".poll label:nth-of-type(2) input");
+await page.click(".ms-poll label:nth-of-type(2) input");
 want((await actions()).some((a) => a.type === "vote" && a.name === "next" && a.choice === "Transpiration"), "vote reported");
-await page.click(".checklist li:nth-child(2) input");
-const check = await page.evaluate(() => document.querySelector(".checklist .progress-line span")?.textContent);
+await page.click(".ms-checklist li:nth-child(2) input");
+const check = await page.evaluate(() => document.querySelector(".ms-checklist .ms-progress-line span")?.textContent);
 want(check === "2 of 3 done", `checklist ${check}`);
 want((await actions()).some((a) => a.type === "state" && a.name === "revision" && a.value.length === 2), "ticks reported");
 
 // What-if: quantity 3 to 5 gives 20 * 5 * 0.9 = 90.
 await page.evaluate(() => {
-  const s = document.querySelectorAll(".whatif")[0].querySelectorAll("input[type=range]")[1];
+  const s = document.querySelectorAll(".ms-whatif")[0].querySelectorAll("input[type=range]")[1];
   s.value = "5";
   s.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const results = (k) => page.evaluate((k) => [...document.querySelectorAll(".whatif")[k].querySelectorAll(".result output")].map((o) => o.textContent).join(), k);
+const results = (k) => page.evaluate((k) => [...document.querySelectorAll(".ms-whatif")[k].querySelectorAll(".ms-result output")].map((o) => o.textContent).join(), k);
 want((await results(0)) === "$90.00,$10.00", `results ${await results(0)}`);
-const shown = await page.evaluate(() => document.querySelectorAll(".whatif")[0].querySelectorAll(".range output")[1]?.textContent);
+const shown = await page.evaluate(() => document.querySelectorAll(".ms-whatif")[0].querySelectorAll(".ms-range output")[1]?.textContent);
 want(shown === "5", `slider shows ${shown}`);
 // Results and sliders in Columns: worked out at the start, and as the rate moves to 7%.
 want((await results(1)) === "$2,023,$24,276,$417", `results in Columns ${await results(1)}`);
 await page.evaluate(() => {
-  const s = document.querySelectorAll(".whatif")[1].querySelector("input[type=range]");
+  const s = document.querySelectorAll(".ms-whatif")[1].querySelector("input[type=range]");
   s.value = "7";
   s.dispatchEvent(new Event("input", { bubbles: true }));
 });
 want((await results(1)) === "$2,129,$25,548,$417", `results in Columns at 7% ${await results(1)}`);
 // A value off its step (1.2 on 0.5 + k * 0.25) starts on it, so moving another slider changes nothing else (#240).
-const tax = await page.evaluate(() => { const w = document.querySelectorAll(".whatif")[1]; return `${w.querySelectorAll("input[type=range]")[2].value} ${w.querySelectorAll(".range output")[2].textContent}`; });
+const tax = await page.evaluate(() => { const w = document.querySelectorAll(".ms-whatif")[1]; return `${w.querySelectorAll("input[type=range]")[2].value} ${w.querySelectorAll(".ms-range output")[2].textContent}`; });
 want(tax === "1.25 1.25", `tax slider and its label ${tax}`);
 // A slider with a unit shows its numbers the way a Result does, as it moves too (#241).
-const labels = () => page.evaluate(() => [...document.querySelectorAll(".whatif")[1].querySelectorAll(".range")].slice(0, 2).map((r) => r.textContent).join(" | "));
+const labels = () => page.evaluate(() => [...document.querySelectorAll(".ms-whatif")[1].querySelectorAll(".ms-range")].slice(0, 2).map((r) => r.textContent).join(" | "));
 want((await labels()) === "3%7%9% | $100,000$320,000$900,000", `slider labels ${await labels()}`);
 await page.evaluate(() => {
-  const s = document.querySelectorAll(".whatif")[1].querySelectorAll("input[type=range]")[1];
+  const s = document.querySelectorAll(".ms-whatif")[1].querySelectorAll("input[type=range]")[1];
   s.value = "450000";
   s.dispatchEvent(new Event("input", { bubbles: true }));
 });
 want((await labels()) === "3%7%9% | $100,000$450,000$900,000", `slider labels moved ${await labels()}`);
 
 // A product's Button carries the conversation on.
-await page.click(".product .actions a.btn.primary");
+await page.click(".ms-product .ms-actions a.ms-btn.ms-primary");
 want((await actions()).some((a) => a.type === "ask" && a.text === "Add the Brooks Ghost 16 to my cart"), `product button ${JSON.stringify((await actions()).filter((a) => a.type === "ask"))}`);
 
 // Flashcards center their backs; an ordinary Card's paragraphs stay as they are.
 const para = await page.evaluate(() => {
-  const p = [...document.querySelectorAll("section.card p")].find((x) => x.textContent.includes("ordinary Card"));
+  const p = [...document.querySelectorAll("section.ms-card p")].find((x) => x.textContent.includes("ordinary Card"));
   const s = p && getComputedStyle(p);
   return s ? `${s.textAlign} ${s.paddingLeft}` : "missing";
 });

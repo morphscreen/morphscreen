@@ -100,7 +100,7 @@ export function fill(form: HTMLFormElement, fields: Record<string, unknown>) {
       default:
         if (input && (typeof v === "string" || typeof v === "number")) {
           input.value = String(v);
-          const shown = input.parentElement?.querySelector(".range output");
+          const shown = input.parentElement?.querySelector(".ms-range output");
           if (shown) shown.textContent = sliderText(input);
         }
     }

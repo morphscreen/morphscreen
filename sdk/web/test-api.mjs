@@ -98,7 +98,7 @@ for (const a of answers) {
     whole.push(text);
     whole.end();
     const verdict = updates.find((u) => u.t === "custom" && u.name === "morphscreen.verdict")?.value;
-    return { result, text, verdict, drawn: chat.querySelector(".turn.assistant")?.innerHTML ?? "", html: whole.html() };
+    return { result, text, verdict, drawn: chat.querySelector(".ms-turn.ms-assistant")?.innerHTML ?? "", html: whole.html() };
   }, a.packs);
   const same = r.drawn && (await page.evaluate(`(${samePage})(${JSON.stringify(r.drawn)}, ${JSON.stringify(r.html)})`));
   if (r.result.error || r.result.rejected || r.result.truncated || r.result.outcome !== "success") failures.push(`${a.name}: the run ended ${JSON.stringify(r.result)}`);

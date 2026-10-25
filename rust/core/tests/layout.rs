@@ -30,19 +30,19 @@ fn cards(k: usize, words: usize) -> String {
 
 #[test]
 fn small_tiles_share_a_row_and_rows_balance() {
-    assert!(html(&stats(3), &[]).contains("class=\"cols n3 m140"));
-    assert!(html(&stats(4), &[]).contains("class=\"cols n4 m140"));
+    assert!(html(&stats(3), &[]).contains("class=\"ms-cols ms-n3 ms-m140"));
+    assert!(html(&stats(4), &[]).contains("class=\"ms-cols ms-n4 ms-m140"));
     // Five fit one row of five; six become two rows of three, never four and two.
-    assert!(html(&stats(5), &[]).contains("class=\"cols n5 m140"));
-    assert!(html(&stats(6), &[]).contains("class=\"cols n3 m140"));
+    assert!(html(&stats(5), &[]).contains("class=\"ms-cols ms-n5 ms-m140"));
+    assert!(html(&stats(6), &[]).contains("class=\"ms-cols ms-n3 ms-m140"));
 }
 
 #[test]
 fn cards_with_more_text_get_fewer_to_a_row() {
-    assert!(html(&cards(3, 4), &[]).contains("class=\"cols n3 m200"));
+    assert!(html(&cards(3, 4), &[]).contains("class=\"ms-cols ms-n3 ms-m200"));
     // Long text: two to a row at most, and wide enough to read.
-    assert!(html(&cards(4, 30), &[]).contains("class=\"cols n2 m260"));
-    assert!(html(&cards(5, 30), &[]).contains("class=\"cols n2 m260"));
+    assert!(html(&cards(4, 30), &[]).contains("class=\"ms-cols ms-n2 ms-m260"));
+    assert!(html(&cards(5, 30), &[]).contains("class=\"ms-cols ms-n2 ms-m260"));
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn a_dash_between_words_never_starts_a_line() {
 #[test]
 fn titles_keep_ids_whole_like_body_text() {
     let h = html("<Steps>\n<Step title=\"Separate 14-day cooling-off period\" />\n</Steps>\n", &[]);
-    assert!(h.contains("<strong>Separate <span class=\"nb\">14-day</span> <span class=\"pair\">cooling-off period</span></strong>"), "{h}");
+    assert!(h.contains("<strong>Separate <span class=\"ms-nb\">14-day</span> <span class=\"ms-pair\">cooling-off period</span></strong>"), "{h}");
 }
 
 #[test]
@@ -73,18 +73,18 @@ fn long_table_cells_are_marked_to_wrap() {
     // Each cell is sized by its own text, so nothing changes width when the table closes.
     let long = "Gearbox vibration alarm on the main extruder";
     let h = html(&format!("| WO | Description | Hours |\n|---|---|---|\n| WO-1 | {long} | 12 |\n| WO-2 | Belt replacement | 3 |\n| WO-3 | Belt | 1 |\n"), &[]);
-    assert!(h.contains(&format!("<td class=\"wide long\">{long}</td>")), "{h}");
-    assert!(h.contains("<td class=\"wide\">Belt replacement</td>"), "{h}");
+    assert!(h.contains(&format!("<td class=\"ms-wide ms-long\">{long}</td>")), "{h}");
+    assert!(h.contains("<td class=\"ms-wide\">Belt replacement</td>"), "{h}");
     assert!(h.contains("<td>Belt</td>"), "{h}");
-    assert!(h.contains("<td class=\"num\">12</td>"), "{h}");
+    assert!(h.contains("<td class=\"ms-num\">12</td>"), "{h}");
 }
 
 #[test]
 fn key_values_with_long_values_stack_on_a_phone() {
     let short = html("<KeyValue>\n| Key | Value |\n|---|---|\n| Name | Sarah |\n</KeyValue>\n", &["data"]);
-    assert!(short.contains("class=\"kv\""), "{short}");
+    assert!(short.contains("class=\"ms-kv\""), "{short}");
     let long = html("<KeyValue>\n| Key | Value |\n|---|---|\n| Moderate | Acceptable; some pollutants may affect sensitive groups |\n</KeyValue>\n", &["data"]);
-    assert!(long.contains("class=\"kv long\""), "{long}");
+    assert!(long.contains("class=\"ms-kv ms-long\""), "{long}");
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn long_urls_and_paths_break_at_their_slashes() {
 #[test]
 fn times_in_packs_stay_whole() {
     let h = html("<Agenda>\n| Time | What |\n|---|---|\n| 09:00–09:30 | Standup |\n</Agenda>\n", &["scheduling"]);
-    assert!(h.contains("<time><span class=\"nb\">09:00–09:30</span></time>"), "{h}");
+    assert!(h.contains("<time><span class=\"ms-nb\">09:00–09:30</span></time>"), "{h}");
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_charts_data_table_is_hidden_in_a_box() {
     // A table keeps its own width whatever it's given: hidden itself, it
     // widened the page on a phone. The box around it is what's hidden.
     let h = html("<Chart type=\"bar\" title=\"Latency\">\n| Endpoint | p99 |\n|---|---|\n| /api/v1/orders/search | 412 |\n</Chart>\n", &[]);
-    assert!(h.contains("<div class=\"sr\"><table class=\"chart-data\"><caption>Latency</caption>"), "{h}");
+    assert!(h.contains("<div class=\"ms-sr\"><table class=\"ms-chart-data\"><caption>Latency</caption>"), "{h}");
     assert!(!h.contains("<table class=\"sr"), "{h}");
 }
 
@@ -159,7 +159,7 @@ fn deeply_nested_columns_still_draw_a_chart() {
 #[test]
 fn a_rating_stays_in_its_sentence() {
     let h = html("The headphones are rated <Rating value=\"4.6\" count=\"1,203\" /> by buyers.\n", &["commerce"]);
-    assert!(h.contains("<p>The headphones are rated <span class=\"rating\">"), "{h}");
+    assert!(h.contains("<p>The headphones are rated <span class=\"ms-rating\">"), "{h}");
     assert!(h.contains("</span> by buyers.</p>"), "{h}");
     // On a line of its own it is still a block.
     assert!(!html("<Rating value=\"4.6\" />\n", &["commerce"]).contains("<p>"));
@@ -168,9 +168,9 @@ fn a_rating_stays_in_its_sentence() {
 #[test]
 fn plans_keep_their_notes_place_and_products_take_a_tag() {
     let h = html("<Plan name=\"Free\" price=\"$0\">\n- One\n</Plan>\n", &["commerce"]);
-    assert!(h.contains("<p class=\"note\"></p><ul>"), "{h}");
+    assert!(h.contains("<p class=\"ms-note\"></p><ul>"), "{h}");
     let p = html("<Product name=\"Headphones\" price=\"$249\" badge=\"Sale\" />\n", &["commerce"]);
-    assert!(p.contains("<span class=\"tag\">Sale</span>"), "{p}");
+    assert!(p.contains("<span class=\"ms-tag\">Sale</span>"), "{p}");
 }
 
 #[test]
@@ -259,18 +259,40 @@ fn a_chart_drawn_without_a_series_fits_the_rest_and_keeps_its_legend() {
     // The axis fits what's left (B tops out at 36), A isn't drawn, B keeps its color.
     assert!(all.contains("data-hi=\"150\""), "{all}");
     assert!(without.contains("data-hi=\"40\""), "{without}");
-    assert!(!without.contains("<rect class=\"s1\"") && without.contains("<rect class=\"s2\""), "{without}");
+    assert!(!without.contains("<rect class=\"ms-s1\"") && without.contains("<rect class=\"ms-s2\""), "{without}");
     // The legend still lists both, so A can come back.
-    assert!(without.contains("<i class=\"s1\"></i>A") && without.contains("<i class=\"s2\"></i>B"), "{without}");
+    assert!(without.contains("<i class=\"ms-s1\"></i>A") && without.contains("<i class=\"ms-s2\"></i>B"), "{without}");
     // Its bars take the room the hidden ones had: alone in their slot, they move to its middle.
-    let x = |h: &str| -> f64 { let at = h.find("class=\"s2\" data-i=\"0\"").unwrap(); let k = h[at..].find("x=\"").unwrap() + at + 3; h[k..k + h[k..].find('"').unwrap()].parse().unwrap() };
+    let x = |h: &str| -> f64 { let at = h.find("class=\"ms-s2\" data-i=\"0\"").unwrap(); let k = h[at..].find("x=\"").unwrap() + at + 3; h[k..k + h[k..].find('"').unwrap()].parse().unwrap() };
     assert!(x(&without) < x(&all), "{} vs {}", x(&without), x(&all));
 }
 
 #[test]
 fn a_stats_change_is_its_number_then_what_its_compared_with() {
     let h = html("<Stat label=\"Revenue\" value=\"$487,200\" change=\"+12% vs same day last week\" tone=\"success\" />\n", &[]);
-    assert!(h.contains("<span class=\"change success up\"><b>+12%</b>vs same day last week</span>"), "{h}");
+    assert!(h.contains("<span class=\"ms-change ms-success ms-up\"><b>+12%</b>vs same day last week</span>"), "{h}");
     assert!(html("<Stat label=\"Churn\" value=\"2.8%\" change=\"+0.6 pts worse\" />\n", &[]).contains(" pts</b>worse"));
-    assert!(html("<Stat label=\"Users\" value=\"3,904\" change=\"+3.1%\" />\n", &[]).contains("</b></span><span class=\"note\">"));
+    assert!(html("<Stat label=\"Users\" value=\"3,904\" change=\"+3.1%\" />\n", &[]).contains("</b></span><span class=\"ms-note\">"));
+}
+
+/// Every class goes out with ms- in front (roadmap C5), so an app's own
+/// `.card` or `.btn` never meets ours: every component of every pack, in the
+/// fixtures that show them all.
+#[test]
+fn every_class_goes_out_with_ms() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures");
+    let mut seen = 0;
+    for f in ["packs-all.md", "interactive.md", "charts.md"] {
+        let h = html(&std::fs::read_to_string(format!("{dir}/{f}")).unwrap(), &["all"]);
+        for at in h.match_indices(" class=\"") {
+            let rest = &h[at.0 + 8..];
+            let value = &rest[..rest.find('"').unwrap()];
+            for c in value.split(' ').filter(|c| !c.is_empty()) {
+                assert!(c.starts_with("ms-"), "{f}: class {c:?} in {value:?}");
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 500, "{seen} classes seen");
+    assert_eq!(morphscreen_core::html::prefix_classes("<p class=\"a  ms-b\">x class=\"y\"</p>"), "<p class=\"ms-a ms-b\">x class=\"ms-y\"</p>");
 }

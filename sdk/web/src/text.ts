@@ -5,7 +5,7 @@
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const len = (s: string) => [...s].length;
-const nb = (s: string) => `<span class="nb">${esc(s)}</span>`;
+const nb = (s: string) => `<span class="ms-nb">${esc(s)}</span>`;
 
 function token(tok: string): string {
   const core = tok.replace(/^[(),;"'[\]]+|[(),;"'[\]]+$/g, "");
@@ -44,5 +44,5 @@ export function withPair(s: string): string {
   const last = t.lastIndexOf(" ");
   const start = t.slice(0, last).trimEnd().lastIndexOf(" ") + 1;
   if (start <= 0 || len(t.slice(start)) > 30) return keepIds(dashes(s));
-  return `${keepIds(dashes(s.slice(0, start)))}<span class="pair">${keepIds(dashes(s.slice(start)))}</span>`;
+  return `${keepIds(dashes(s.slice(0, start)))}<span class="ms-pair">${keepIds(dashes(s.slice(start)))}</span>`;
 }

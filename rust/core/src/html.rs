@@ -2,6 +2,12 @@
 //! strict CSP), charts and maps as SVG drawn with attributes. A port of
 //! render/html.ts, which it matches output for output; render/theme.css
 //! styles it.
+//!
+//! Classes are written here by their short names (`card`, `btn primary`)
+//! and go out with `ms-` in front of each (`ms-card`, `ms-btn ms-primary`,
+//! roadmap C5), so an app's own `.card` or `.btn` (Bootstrap's, daisyUI's)
+//! never reaches an answer and ours never reach the app: [`prefix_classes`]
+//! does it once, on the way out of [`render`] and [`render_node`].
 
 use crate::catalog::Catalog;
 use crate::images::ImagePolicy;
@@ -223,7 +229,37 @@ fn cell_width(row: f64, per_row: usize, rich: bool) -> f64 {
     round((row - 12.0 * (per_row as f64 - 1.0)) / per_row as f64 - if rich { 32.0 } else { 0.0 }).max(MIN_CELL_WIDTH)
 }
 
+/// Every class in `html` with `ms-` in front, those that have it already
+/// left as they are. Text and attribute values are escaped, so `class="` is
+/// only ever an attribute.
+pub fn prefix_classes(html: &str) -> String {
+    const AT: &str = " class=\"";
+    let mut out = String::with_capacity(html.len() + html.len() / 8);
+    let mut rest = html;
+    while let Some(i) = rest.find(AT) {
+        out.push_str(&rest[..i + AT.len()]);
+        rest = &rest[i + AT.len()..];
+        let end = rest.find('"').unwrap_or(rest.len());
+        for (k, name) in rest[..end].split(' ').filter(|c| !c.is_empty()).enumerate() {
+            if k > 0 {
+                out.push(' ');
+            }
+            if !name.starts_with("ms-") {
+                out.push_str("ms-");
+            }
+            out.push_str(name);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn render(p: &Parser) -> String {
+    prefix_classes(&render_short(p))
+}
+
+fn render_short(p: &Parser) -> String {
     let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0, hidden: Vec::new() };
     r.children(0, 0)
 }
@@ -239,6 +275,10 @@ pub fn render_node(p: &Parser, id: &str) -> Option<String> {
 /// (0 is the first after the label column): its axis fits the series still
 /// shown and their bars share the room; the legend lists them all.
 pub fn render_node_without(p: &Parser, id: &str, hidden: &[usize]) -> Option<String> {
+    node_short(p, id, hidden).map(|h| prefix_classes(&h))
+}
+
+fn node_short(p: &Parser, id: &str, hidden: &[usize]) -> Option<String> {
     let i = p.nodes.iter().position(|n| n.id == id)?;
     let mut r = R { cat: &p.cat, rc: &p.cat, nodes: &p.nodes, images: &p.images, tabs: 0, chart_width: CONTENT_WIDTH, form: 0, hidden: hidden.to_vec() };
     let mut chain = Vec::new();

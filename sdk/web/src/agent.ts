@@ -125,9 +125,9 @@ export function connectAgent(el: HTMLElement, opts: AgentOptions): Conversation 
   let running = false;
   let ctrl: AbortController | null = null;
   let toolAnswers: Promise<boolean>[] = [];
-  el.classList.add("thread");
+  el.classList.add("ms-thread");
   const note = document.createElement("p");
-  note.className = "run-note";
+  note.className = "ms-run-note";
   note.setAttribute("role", "status");
   note.hidden = true;
 
@@ -148,7 +148,7 @@ export function connectAgent(el: HTMLElement, opts: AgentOptions): Conversation 
     const w = working;
     working = null;
     if (!w) return;
-    const target = into?.querySelector(":scope > * :is(.icon, h1, h2, h3, p, li, span), :scope > *") as HTMLElement | null;
+    const target = into?.querySelector(":scope > * :is(.ms-icon, h1, h2, h3, p, li, span), :scope > *") as HTMLElement | null;
     if (!target || reduce()) return w.remove();
     const a = w.getBoundingClientRect(), b = target.getBoundingClientRect();
     w.animate([{ transform: "translate(0, 0) scale(1)", opacity: 1 }, { transform: `translate(${b.left - a.left}px, ${b.top + Math.min(b.height, 22) / 2 - (a.top + a.height / 2)}px) scale(.4)`, opacity: 0 }], { duration: 260, easing: "cubic-bezier(.2, .9, .25, 1)" }).finished.then(() => w.remove(), () => w.remove());
@@ -179,16 +179,16 @@ export function connectAgent(el: HTMLElement, opts: AgentOptions): Conversation 
   const place = (u: { id: string; role: string; index: number }) => {
     const t: Turn = { el: document.createElement("div"), role: u.role };
     // An assistant's turn is an answer, with the answer's own spacing.
-    t.el.className = u.role === "assistant" ? "turn assistant answer" : "turn user";
+    t.el.className = u.role === "assistant" ? "ms-turn ms-assistant ms-answer" : "ms-turn ms-user";
     t.el.dataset.msMessage = u.id;
     // Only what a reader reads is shown; an assistant turn waits for its text.
     t.el.hidden = true;
     // After the last shown turn that comes before it among the core's messages
     // (which also hold tool, reasoning and activity messages, never shown).
     const before = new Set(agent.messages().slice(0, u.index).map((m) => m.id));
-    const prev = [...el.querySelectorAll<HTMLElement>(":scope > .turn")].filter((x) => before.has(x.dataset.msMessage!)).at(-1);
+    const prev = [...el.querySelectorAll<HTMLElement>(":scope > .ms-turn")].filter((x) => before.has(x.dataset.msMessage!)).at(-1);
     if (prev) prev.after(t.el);
-    else el.insertBefore(t.el, el.querySelector(":scope > .turn") ?? (note.parentElement === el ? note : null));
+    else el.insertBefore(t.el, el.querySelector(":scope > .ms-turn") ?? (note.parentElement === el ? note : null));
     turns.set(u.id, t);
   };
 
@@ -366,7 +366,7 @@ export function connectAgent(el: HTMLElement, opts: AgentOptions): Conversation 
       for (const t of turns.values()) t.answer?.destroy();
       turns.clear();
       el.textContent = "";
-      el.classList.remove("thread");
+      el.classList.remove("ms-thread");
       agent.free();
     },
   };

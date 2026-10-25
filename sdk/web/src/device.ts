@@ -11,7 +11,7 @@ const str = (v: string | true | undefined) => (typeof v === "string" ? v : "");
 function button(text: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
-  b.className = "btn secondary small";
+  b.className = "ms-btn ms-secondary ms-small";
   b.textContent = text;
   b.dataset.msAdded = "1";
   return b;
@@ -188,7 +188,7 @@ function tiles(fig: HTMLElement, media?: string) {
   if (![z, ox, oy, w, h].every(Number.isFinite)) return;
   const n = 2 ** z;
   const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-  g.setAttribute("class", "tiles");
+  g.setAttribute("class", "ms-tiles");
   for (let ty = Math.floor(oy / 256); ty * 256 < oy + h; ty++) {
     for (let tx = Math.floor(ox / 256); tx * 256 < ox + w; tx++) {
       if (ty < 0 || ty >= n) continue;
@@ -204,7 +204,7 @@ function tiles(fig: HTMLElement, media?: string) {
   }
   svg.prepend(g);
   const credit = document.createElement("small");
-  credit.className = "credit";
+  credit.className = "ms-credit";
   credit.dataset.msAdded = "1";
   credit.innerHTML = 'Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors';
   svg.after(credit);
@@ -225,13 +225,13 @@ function pinSize(fig: HTMLElement) {
   const fit = () => {
     const k = svg.viewBox.baseVal.width / (svg.clientWidth || svg.viewBox.baseVal.width);
     if (!Number.isFinite(k) || k <= 0) return;
-    svg.querySelectorAll("circle.pin").forEach((c) => c.setAttribute("r", (11 * k).toFixed(1)));
+    svg.querySelectorAll("circle.ms-pin").forEach((c) => c.setAttribute("r", (11 * k).toFixed(1)));
     svg.querySelectorAll<SVGTextElement>("text").forEach((t) => {
       t.style.fontSize = `${11 * k}px`;
       const cy = Number(t.previousElementSibling?.getAttribute("cy"));
       if (Number.isFinite(cy)) t.setAttribute("y", (cy + 4 * k).toFixed(1));
     });
-    const route = svg.querySelector<SVGPathElement>(".route");
+    const route = svg.querySelector<SVGPathElement>(".ms-route");
     if (route) route.style.strokeWidth = String(2 * k);
   };
   fit();
@@ -257,7 +257,7 @@ function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, m
     const gl = lib.default ?? lib;
     if (gone) return;
     const box = document.createElement("div");
-    box.className = "maplive";
+    box.className = "ms-maplive";
     box.dataset.msAdded = "1";
     const svg = fig.querySelector("svg");
     if (svg) svg.replaceWith(box);
@@ -274,7 +274,7 @@ function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, m
     });
     pts.forEach((p, i) => {
       const m = document.createElement("div");
-      m.className = "pin";
+      m.className = "ms-pin";
       m.textContent = String(i + 1);
       new gl.Marker({ element: m }).setLngLat([p.lng, p.lat]).addTo(map);
     });
@@ -312,7 +312,7 @@ function scanner(wrap: HTMLElement, attrs: Attrs): (() => void) | void {
       return;
     }
     const overlay = document.createElement("div");
-    overlay.className = "scan-overlay";
+    overlay.className = "ms-scan-overlay";
     const video = document.createElement("video");
     video.playsInline = true;
     video.muted = true;
@@ -371,7 +371,7 @@ function previews(wrap: HTMLElement): () => void {
   const input = wrap.querySelector<HTMLInputElement>("input[type=file]");
   const urls: string[] = [];
   const box = document.createElement("div");
-  box.className = "previews";
+  box.className = "ms-previews";
   box.dataset.msAdded = "1";
   wrap.appendChild(box);
   input?.addEventListener("change", () => {

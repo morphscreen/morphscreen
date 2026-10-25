@@ -25,6 +25,7 @@ export interface AnswerProps {
   media?: string;
   /** The app's own image hosts; images from anywhere else show their description. */
   imageHosts?: string[];
+  /** The app's own classes for the answer's element (it also gets ms-answer, which the stylesheet styles). */
   className?: string;
 }
 
@@ -89,5 +90,6 @@ export function Answer(props: AnswerProps) {
     };
   }, [props.stream, key]);
 
-  return <div ref={ref} className={props.className ?? "answer"} />;
+  // ms-answer in React's own className, so a change to the app's classes keeps it.
+  return <div ref={ref} className={props.className ? `ms-answer ${props.className}` : "ms-answer"} />;
 }

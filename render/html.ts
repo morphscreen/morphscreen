@@ -904,7 +904,8 @@ function renderNode(n: Node, depth: number): string {
       return `<button class="btn ${variant}">${label}</button>`;
     }
     default: {
-      if (custom[n.name]) return custom[n.name](a, { html: children(n, depth), text: textOf(n) });
+      // The app's own drawing keeps its own classes (see prefixClasses).
+      if (custom[n.name]) return `${OWN}${custom[n.name](a, { html: prefixClasses(children(n, depth)), text: textOf(n) })}${OWN_END}`;
       // A component with no renderer here (or no definition at all) still shows
       // what the model wrote: its attributes as a list, then its content.
       const listed = Object.entries(a).filter(([, v]) => v !== true && String(v).trim());
@@ -916,13 +917,23 @@ function renderNode(n: Node, depth: number): string {
   }
 }
 
+const OWN = "\u0001", OWN_END = "\u0002";
+
+/** Every class with ms- in front, as the core writes them (roadmap C5), outside what the app's own components drew. */
+export function prefixClasses(html: string): string {
+  return html
+    .split(new RegExp(`(${OWN}[^${OWN_END}]*${OWN_END})`))
+    .map((part) => (part.startsWith(OWN) ? part.slice(1, -1) : part.replace(/ class="([^"]*)"/g, (_, v: string) => ` class="${v.split(" ").filter(Boolean).map((c) => (c.startsWith("ms-") ? c : `ms-${c}`)).join(" ")}"`)))
+    .join("");
+}
+
 export function render(answer: string, opts: { catalog?: Catalog; components?: Record<string, CustomRenderer> } = {}): string {
   catalog = opts.catalog ?? defaultCatalog;
   custom = opts.components ?? {};
   tabsCounter = 0;
   formDepth = 0;
   chartWidth = CONTENT_WIDTH;
-  return children(parse(protectInline(stripEmoji(unwrap(answer)))), 0);
+  return prefixClasses(children(parse(protectInline(stripEmoji(unwrap(answer)))), 0));
 }
 
 export const css = readFileSync(join(here, "theme.css"), "utf8");

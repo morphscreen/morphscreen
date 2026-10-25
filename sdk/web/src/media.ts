@@ -43,13 +43,13 @@ const PICTURE = "M216 40l-176 0c-9 0-16 7-16 16l0 144c0 9 7 16 16 16l176 0c9 0 1
 export function imageTile(alt: string, small = false): HTMLElement {
   const tile = document.createElement("span");
   if (small) {
-    tile.className = "img-missing icon-only";
+    tile.className = "ms-img-missing ms-icon-only";
     tile.setAttribute("role", "img");
     tile.setAttribute("aria-label", alt || "Image");
-    tile.innerHTML = `<svg class="icon" viewBox="0 0 256 256" aria-hidden="true"><path d="${PICTURE}"/></svg>`;
+    tile.innerHTML = `<svg class="ms-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="${PICTURE}"/></svg>`;
     return tile;
   }
-  tile.className = [...(alt || "")].length > 32 ? "img-missing long" : "img-missing";
+  tile.className = [...(alt || "")].length > 32 ? "ms-img-missing ms-long" : "ms-img-missing";
   tile.setAttribute("role", "img");
   tile.setAttribute("aria-label", alt || "Image");
   tile.innerHTML = keepIds(alt || "Image");
@@ -68,19 +68,19 @@ export function guardImages(root: ParentNode, o: MediaOptions) {
     img.removeAttribute("src");
     // Its credit goes with it, and a caption left empty (the core's HTML does the same).
     if (img.parentElement?.tagName === "FIGURE") {
-      const credit = img.parentElement.querySelector(".credit");
+      const credit = img.parentElement.querySelector(".ms-credit");
       const cap = credit?.parentElement;
       credit?.remove();
       if (cap?.tagName === "FIGCAPTION" && !cap.childNodes.length) cap.remove();
     }
-    const pic = img.closest(".pic");
-    const avatar = img.parentElement?.classList.contains("avatar") ? img.parentElement : null;
+    const pic = img.closest(".ms-pic");
+    const avatar = img.parentElement?.classList.contains("ms-avatar") ? img.parentElement : null;
     if (avatar) {
       const name = avatar.querySelector("strong")?.textContent ?? "";
       const s = document.createElement("span");
       s.textContent = name.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
       img.replaceWith(s);
-    } else (pic ?? img).replaceWith(imageTile(img.alt, !!img.closest(".product")));
+    } else (pic ?? img).replaceWith(imageTile(img.alt, !!img.closest(".ms-product")));
   }
   for (const v of Array.from(root.querySelectorAll("video[poster]"))) {
     if (!allowedImage(v.getAttribute("poster") ?? "", o)) v.removeAttribute("poster");

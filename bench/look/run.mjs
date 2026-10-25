@@ -50,7 +50,7 @@ for (const theme of themes) {
       await page.evaluate(() => document.fonts.ready);
       await new Promise((r) => setTimeout(r, 900)); // arrival motion settles
       for (const id of ids) {
-        const el = await page.$(`section[id="${id}"] > .answer`);
+        const el = await page.$(`section[id="${id}"] > .ms-answer`);
         await el?.screenshot({ path: join(dirs.web, `${id}.png`) });
       }
       await page.close();

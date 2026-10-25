@@ -77,13 +77,13 @@ const seen = await page.evaluate(() => ({
   loaded: [...document.images].filter((i) => i.naturalWidth > 0).map((i) => i.alt),
   debug: [...document.images].map((i) => [i.complete, i.naturalWidth, i.currentSrc, i.loading]),
   imgs: [...document.images].map((i) => i.getAttribute("src")),
-  tiles: [...document.querySelectorAll(".img-missing")].map((t) => t.getAttribute("aria-label")),
-  credit: document.querySelector(".pic .credit")?.textContent,
-  creditLink: document.querySelector(".pic .credit a")?.getAttribute("href"),
-  avatar: document.querySelector(".avatar > span")?.textContent,
-  icon: !!document.querySelector(".stat .label > svg.icon path[d^='M']"),
-  mapTiles: [...document.querySelectorAll(".map .tiles image")].map((i) => i.getAttribute("href")),
-  mapCredit: document.querySelector(".map .credit")?.textContent,
+  tiles: [...document.querySelectorAll(".ms-img-missing")].map((t) => t.getAttribute("aria-label")),
+  credit: document.querySelector(".ms-pic .ms-credit")?.textContent,
+  creditLink: document.querySelector(".ms-pic .ms-credit a")?.getAttribute("href"),
+  avatar: document.querySelector(".ms-avatar > span")?.textContent,
+  icon: !!document.querySelector(".ms-stat .ms-label > svg.ms-icon path[d^='M']"),
+  mapTiles: [...document.querySelectorAll(".ms-map .ms-tiles image")].map((i) => i.getAttribute("href")),
+  mapCredit: document.querySelector(".ms-map .ms-credit")?.textContent,
 }));
 const want = (ok, what) => ok || failures.push(what);
 want(leaks.length === 0, `requests to another host: ${leaks.join(", ")}`);

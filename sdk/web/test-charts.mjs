@@ -35,14 +35,14 @@ for (const width of [390, 760]) {
   await page.evaluate((t) => window.run(t, { chunk: 64 }), answer);
   await new Promise((r) => setTimeout(r, 1200));
   const kinds = new Set();
-  for (const fig of await page.$$("figure.chart")) {
+  for (const fig of await page.$$("figure.ms-chart")) {
     if (!(await fig.boundingBox())?.width) continue;
     await fig.evaluate((f) => f.scrollIntoView({ block: "center" }));
     // A point inside the first mark: a bar's middle, a point on a line, a slice's inner edge.
     const target = await fig.evaluate((f) => {
       const svg = f.querySelector("svg");
       const kind = svg.dataset.kind;
-      const m = f.querySelector("svg rect[data-i], svg path.slice, svg > circle, svg path.line, svg polygon.radar");
+      const m = f.querySelector("svg rect[data-i], svg path.ms-slice, svg > circle, svg path.ms-line, svg polygon.ms-radar");
       const pt = svg.createSVGPoint();
       if (m.tagName === "rect") {
         const b = m.getBBox();
@@ -51,7 +51,7 @@ for (const width of [390, 760]) {
       } else if (m.tagName === "circle") {
         pt.x = +m.getAttribute("cx");
         pt.y = +m.getAttribute("cy");
-      } else if (m.classList.contains("slice")) {
+      } else if (m.classList.contains("ms-slice")) {
         const q = m.getPointAtLength(m.getTotalLength() * 0.3);
         const c = { x: svg.viewBox.baseVal.width / 2, y: svg.viewBox.baseVal.height / 2 };
         pt.x = q.x + (c.x - q.x) * 0.15;
@@ -70,7 +70,7 @@ for (const width of [390, 760]) {
     });
     await page.mouse.move(target.x, target.y, { steps: 3 });
     await new Promise((r) => setTimeout(r, 200));
-    const tip = await fig.evaluate((f) => f.querySelector(".chart-tip.on")?.innerText ?? "");
+    const tip = await fig.evaluate((f) => f.querySelector(".ms-chart-tip.ms-on")?.innerText ?? "");
     // Each fixture's first row: what the tooltip must show.
     const first = { bar: ["Jan", "120"], line: ["1", "25"], area: ["Mon", "1,200"], stacked: ["W1", "12"], horizontal: ["CS 101", "98"], scatter: ["A", "4.1"], pie: ["Search", "5,400"], donut: ["Free", "1,842"], radar: ["Speed", "8"] }[target.kind];
     kinds.add(target.kind);
@@ -79,18 +79,18 @@ for (const width of [390, 760]) {
   for (const k of ["bar", "line", "area", "stacked", "horizontal", "scatter", "pie", "donut", "radar"]) if (!kinds.has(k)) failures.push(`${width}: no ${k} chart drawn`);
   // A legend item switches its series off.
   let legend = null;
-  for (const b of await page.$$(".chart .legend button")) if ((await b.boundingBox())?.width) { legend = b; break; }
+  for (const b of await page.$$(".ms-chart .ms-legend button")) if ((await b.boundingBox())?.width) { legend = b; break; }
   if (!legend) failures.push(`${width}: no legend buttons`);
   else {
     await legend.evaluate((b) => b.scrollIntoView({ block: "center" }));
     // Which chart it is, so it can be found again: a chart whose axis fits its series is drawn
     // again without the one switched off (the rest re-flow); a round one fades it.
-    const at = await legend.evaluate((b) => [[...document.querySelectorAll("figure.chart")].indexOf(b.closest("figure")), b.querySelector("i").className]);
+    const at = await legend.evaluate((b) => [[...document.querySelectorAll("figure.ms-chart")].indexOf(b.closest("figure")), b.querySelector("i").className]);
     await legend.click();
     await new Promise((r) => setTimeout(r, 700));
     const off = await page.evaluate(([k, s]) => {
-      const fig = [...document.querySelectorAll("figure.chart")][k];
-      const b = [...fig.querySelectorAll(".legend button")].find((x) => x.querySelector("i")?.className === s);
+      const fig = [...document.querySelectorAll("figure.ms-chart")][k];
+      const b = [...fig.querySelectorAll(".ms-legend button")].find((x) => x.querySelector("i")?.className === s);
       const drawn = fig.querySelectorAll(`svg > .${s}:not([data-ms-added] *)`).length;
       return [b?.getAttribute("aria-pressed"), fig.className, drawn];
     }, at);

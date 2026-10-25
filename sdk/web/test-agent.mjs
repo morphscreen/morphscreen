@@ -102,15 +102,15 @@ await page.type("#say", "Quiz me on photosynthesis");
 await page.keyboard.press("Enter");
 await idle();
 const first = await page.evaluate(() => ({
-  turns: [...document.querySelectorAll("#chat > .turn")].map((t) => `${t.classList[1]}:${t.dataset.msMessage}`),
-  user: document.querySelector("#chat > .turn.user")?.textContent,
-  parts: ["quiz", "flashcards", "poll", "checklist", "whatif", "form"].map((c) => !!document.querySelector(`.turn.answer .${c}`)),
+  turns: [...document.querySelectorAll("#chat > .ms-turn")].map((t) => `${t.classList[1]}:${t.dataset.msMessage}`),
+  user: document.querySelector("#chat > .ms-turn.ms-user")?.textContent,
+  parts: ["quiz", "flashcards", "poll", "checklist", "whatif", "form"].map((c) => !!document.querySelector(`.ms-turn.ms-answer .ms-${c}`)),
   ids: {
-    checklist: document.querySelector(".checklist")?.closest("[data-ms-id]")?.dataset.msId,
-    flashcards: document.querySelector(".flashcards")?.closest("[data-ms-id]")?.dataset.msId,
+    checklist: document.querySelector(".ms-checklist")?.closest("[data-ms-id]")?.dataset.msId,
+    flashcards: document.querySelector(".ms-flashcards")?.closest("[data-ms-id]")?.dataset.msId,
   },
 }));
-want(first.turns.length === 2 && first.turns[1] === "assistant:m1", `turns ${first.turns}`);
+want(first.turns.length === 2 && first.turns[1] === "ms-assistant:m1", `turns ${first.turns}`);
 want(first.user === "Quiz me on photosynthesis", `user turn ${first.user}`);
 want(first.parts.every(Boolean), `answer parts ${first.parts}`);
 want(requests[0]?.protocolVersion === "1.0" && requests[0].messages.length === 1, `first request ${JSON.stringify(requests[0])}`);
@@ -118,8 +118,8 @@ Object.assign(ids, first.ids);
 
 // 2. Tick a box and type a name: kept as state, not a new turn. (A form is
 // built as it streams, so its node id comes from the state it reports.)
-await page.click(".checklist li:nth-child(2) input");
-await page.type("form.form input[name=name]", "A");
+await page.click(".ms-checklist li:nth-child(2) input");
+await page.type("form.ms-form input[name=name]", "A");
 const kept = await page.evaluate(() => window.chat.state());
 want(JSON.stringify(kept?.morphscreen?.m1?.[ids.checklist]) === '{"done":[0,1]}', `checklist state ${JSON.stringify(kept)}`);
 want(kept?.lesson === "photosynthesis", "the agent's own state is kept");
@@ -129,9 +129,9 @@ ids.form = formId;
 want(requests.length === 1, "a tick starts no run");
 
 // 3. Finish the quiz: the next user message, with the state, starts run 2.
-await page.click(".question:nth-child(1) label:nth-of-type(2) input");
-await page.click(".question:nth-child(2) label:nth-of-type(1) input");
-await page.waitForFunction("document.querySelectorAll('#chat > .turn').length >= 4");
+await page.click(".ms-question:nth-child(1) label:nth-of-type(2) input");
+await page.click(".ms-question:nth-child(2) label:nth-of-type(1) input");
+await page.waitForFunction("document.querySelectorAll('#chat > .ms-turn').length >= 4");
 await idle();
 const second = requests[1];
 const said = second?.messages.at(-1);
@@ -141,19 +141,19 @@ want(second?.messages.some((m) => m.id === "m1" && m.content.startsWith("# Photo
 
 // 4. The agent's patch: all ticked, the second card known, the form filled.
 const set = await page.evaluate(() => ({
-  ticks: [...document.querySelectorAll(".checklist input")].map((i) => i.checked),
-  line: document.querySelector(".checklist .progress-line span")?.textContent,
-  known: [...document.querySelectorAll(".flashcards details.card")].map((c) => c.classList.contains("known")),
-  name: document.querySelector("form.form input[name=name]")?.value,
-  meal: document.querySelector("form.form select[name=meal]")?.value,
-  guest: document.querySelector("form.form input[name=guest]")?.checked,
+  ticks: [...document.querySelectorAll(".ms-checklist input")].map((i) => i.checked),
+  line: document.querySelector(".ms-checklist .ms-progress-line span")?.textContent,
+  known: [...document.querySelectorAll(".ms-flashcards details.ms-card")].map((c) => c.classList.contains("ms-known")),
+  name: document.querySelector("form.ms-form input[name=name]")?.value,
+  meal: document.querySelector("form.ms-form select[name=meal]")?.value,
+  guest: document.querySelector("form.ms-form input[name=guest]")?.checked,
   m2: document.querySelector('[data-ms-message="m2"]')?.textContent?.trim(),
 }));
 want(set.ticks.join() === "true,true,true" && set.line === "3 of 3 done", `ticks ${set.ticks} ${set.line}`);
 want(set.known.join() === "false,true,false", `known ${set.known}`);
 want(set.name === "Ana" && set.meal === "Fish" && set.guest === true, `form ${set.name} ${set.meal} ${set.guest}`);
 want(set.m2 === "Nice work. Respiration is next.", `m2 ${set.m2}`);
-const order = await page.evaluate(() => [...document.querySelectorAll("#chat > .turn:not([hidden])")].map((t) => t.dataset.msMessage));
+const order = await page.evaluate(() => [...document.querySelectorAll("#chat > .ms-turn:not([hidden])")].map((t) => t.dataset.msMessage));
 want(order.length === 4 && order[1] === "m1" && order[3] === "m2", `turn order ${order}`);
 const actions = await page.evaluate(() => window.chat.messages().filter((m) => m.role === "user").length);
 want(actions === 2, `setting state sent nothing (${actions} user messages)`);
@@ -165,7 +165,7 @@ await idle();
 const third = await page.evaluate(() => ({
   m2: document.querySelector('[data-ms-message="m2"]')?.textContent?.trim(),
   m3: document.querySelector('[data-ms-message="m3"]')?.textContent?.trim(),
-  note: document.querySelector(".run-note:not([hidden])")?.textContent,
+  note: document.querySelector(".ms-run-note:not([hidden])")?.textContent,
 }));
 want(third.m2 === "Good work. Respiration is next.", `snapshot ${third.m2}`);
 want(third.m3?.startsWith("Respiration") && third.m3.includes("Cells break gluc"), `cut-off answer ${third.m3}`);
@@ -175,7 +175,7 @@ want(third.note === "The reply was cut off.", `note ${third.note}`);
 await page.type("#say", "Again");
 await page.keyboard.press("Enter");
 await idle();
-const failed = await page.evaluate(() => document.querySelector(".run-note:not([hidden])")?.textContent);
+const failed = await page.evaluate(() => document.querySelector(".ms-run-note:not([hidden])")?.textContent);
 want(failed === "The agent stopped: the model is overloaded", `error note ${failed}`);
 
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
@@ -190,11 +190,11 @@ const before = requests.length;
 await page.goto(`${origin}/example/agent.html`);
 await page.waitForFunction("window.ready === true");
 const back = await page.evaluate(() => ({
-  turns: document.querySelectorAll("#chat > .turn:not([hidden])").length,
-  ticks: [...document.querySelectorAll(".checklist input")].map((i) => i.checked).join(),
-  quiz: document.querySelector(".quiz .score")?.textContent,
-  disabled: [...document.querySelectorAll(".question input")].every((i) => i.disabled),
-  name: document.querySelector("form.form input[name=name]")?.value,
+  turns: document.querySelectorAll("#chat > .ms-turn:not([hidden])").length,
+  ticks: [...document.querySelectorAll(".ms-checklist input")].map((i) => i.checked).join(),
+  quiz: document.querySelector(".ms-quiz .ms-score")?.textContent,
+  disabled: [...document.querySelectorAll(".ms-question input")].every((i) => i.disabled),
+  name: document.querySelector("form.ms-form input[name=name]")?.value,
 }));
 want(back.turns === 7, `turns after reload ${back.turns}`);
 want(back.ticks === "true,true,true", `ticks after reload ${back.ticks}`);

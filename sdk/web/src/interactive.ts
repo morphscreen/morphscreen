@@ -19,7 +19,7 @@ import { CHECK, CROSS, lerp, mark, morph, play, point, reduced, reveal } from ".
 /** A choice's key turning into a check or a cross (an SVG the SDK adds over the letter). */
 function keyMark(label: Element | null | undefined, shape: typeof CHECK) {
   if (!label || label.querySelector(":scope > svg[data-ms-added]")) return;
-  const m = mark(point(shape), "ms-key");
+  const m = mark(point(shape), "ms-mark");
   label.append(m.svg);
   morph(m.path, point(shape), shape, { duration: 0.26, bounce: 0.3 });
 }
@@ -87,8 +87,8 @@ export function sliderText(i: HTMLInputElement): string {
 }
 
 function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
-  const qs = Array.from(el.querySelectorAll<HTMLElement>("li.question"));
-  const score = el.querySelector<HTMLElement>(".score");
+  const qs = Array.from(el.querySelectorAll<HTMLElement>("li.ms-question"));
+  const score = el.querySelector<HTMLElement>(".ms-score");
   const answers: ({ question: string; choice: string; right: boolean | null } | undefined)[] = [];
   const picked: (number | null)[] = qs.map(() => null);
   const offs: (() => void)[] = [];
@@ -104,16 +104,16 @@ function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
       i.disabled = true;
       const label = i.closest("label");
       if (right !== undefined && i.value === right) {
-        label?.classList.add("right");
+        label?.classList.add("ms-right");
         keyMark(label, CHECK);
       } else if (i === input) {
-        label?.classList.add("wrong");
+        label?.classList.add("ms-wrong");
         keyMark(label, CROSS);
         shake(label);
       }
     });
-    q.classList.add(ok === null ? "answered" : ok ? "is-right" : "is-wrong");
-    const why = q.querySelector<HTMLDetailsElement>("details.explain");
+    q.classList.add(ok === null ? "ms-answered" : ok ? "ms-is-right" : "ms-is-wrong");
+    const why = q.querySelector<HTMLDetailsElement>("details.ms-explain");
     if (why) {
       why.open = true;
       why.dataset.msShown = "1";
@@ -125,14 +125,14 @@ function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
   const unmark = (q: HTMLElement, k: number) => {
     delete q.dataset.answered;
     q.dataset.msUnanswered = "1";
-    q.classList.remove("answered", "is-right", "is-wrong");
+    q.classList.remove("ms-answered", "ms-is-right", "ms-is-wrong");
     q.querySelectorAll<HTMLInputElement>("input").forEach((i) => {
       i.disabled = false;
       i.checked = false;
-      i.closest("label")?.classList.remove("right", "wrong");
+      i.closest("label")?.classList.remove("ms-right", "ms-wrong");
     });
-    q.querySelectorAll(".ms-key").forEach((x) => x.remove());
-    const why = q.querySelector<HTMLDetailsElement>("details.explain");
+    q.querySelectorAll(".ms-mark").forEach((x) => x.remove());
+    const why = q.querySelector<HTMLDetailsElement>("details.ms-explain");
     if (why) {
       why.open = false;
       delete why.dataset.msShown;
@@ -162,8 +162,8 @@ function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
           c.setAttribute("cy", "28");
           c.setAttribute("r", "24");
         }
-        ring.setAttribute("class", "ring");
-        fill.setAttribute("class", "fill");
+        ring.setAttribute("class", "ms-ring");
+        fill.setAttribute("class", "ms-fill");
         fill.setAttribute("transform", "rotate(-90 28 28)");
         const L = 2 * Math.PI * 24;
         fill.setAttribute("stroke-dasharray", `${L}`);
@@ -209,10 +209,10 @@ function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
 }
 
 function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
-  const cards = Array.from(el.querySelectorAll<HTMLDetailsElement>("details.card"));
+  const cards = Array.from(el.querySelectorAll<HTMLDetailsElement>("details.ms-card"));
   const known = new Set<number>();
   const line = document.createElement("p");
-  line.className = "progress-line";
+  line.className = "ms-progress-line";
   line.dataset.msAdded = "1";
   const bar = document.createElement("progress");
   bar.max = cards.length;
@@ -222,7 +222,7 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
   const show = () => {
     bar.value = known.size;
     words.textContent = `${known.size} of ${cards.length} known`;
-    cards.forEach((c, k) => c.classList.toggle("known", known.has(k)));
+    cards.forEach((c, k) => c.classList.toggle("ms-known", known.has(k)));
   };
   show();
   const offs: (() => void)[] = [];
@@ -235,12 +235,12 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
   cards.forEach((card, k) => {
     // Once turned over, the card asks whether the reader knew it.
     const row = document.createElement("div");
-    row.className = "card-actions";
+    row.className = "ms-card-actions";
     row.dataset.msAdded = "1";
     for (const [label, knew] of [["Got it", true], ["Again", false]] as const) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "btn secondary small";
+      b.className = "ms-btn ms-secondary ms-small";
       b.textContent = label;
       const on = () => {
         if (knew) known.add(k);
@@ -271,7 +271,7 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
     for (const c of cards) {
       const copy = c.cloneNode(true) as HTMLDetailsElement;
       copy.removeAttribute("id");
-      copy.classList.remove("known");
+      copy.classList.remove("ms-known");
       copy.open = true;
       copy.style.minHeight = "0";
       probe.appendChild(copy);
@@ -307,25 +307,25 @@ function flashcards(el: HTMLElement, report: Report, out: StateOut): Live {
 function poll(el: HTMLElement, report: Report, out: StateOut): Live {
   const name = el.dataset.name ?? "";
   const status = document.createElement("p");
-  status.className = "poll-status";
+  status.className = "ms-poll-status";
   status.dataset.msAdded = "1";
   status.hidden = true;
   el.appendChild(status);
   const change = document.createElement("button");
   change.type = "button";
-  change.className = "btn tertiary small";
+  change.className = "ms-btn ms-tertiary ms-small";
   change.textContent = "Change vote";
   const inputs = () => Array.from(el.querySelectorAll<HTMLInputElement>("input[type=radio]"));
   const voted = (i: HTMLInputElement) => {
     i.checked = true;
-    el.querySelectorAll(".ms-key").forEach((x) => x.remove());
+    el.querySelectorAll(".ms-mark").forEach((x) => x.remove());
     keyMark(i.closest("label"), CHECK);
     inputs().forEach((x) => (x.disabled = true));
     status.replaceChildren(`You voted for ${text(i.closest("label"))}. `, change);
     status.hidden = false;
   };
   const open = () => {
-    el.querySelectorAll(".ms-key").forEach((x) => x.remove());
+    el.querySelectorAll(".ms-mark").forEach((x) => x.remove());
     inputs().forEach((x) => {
       x.disabled = false;
       x.checked = false;
@@ -362,7 +362,7 @@ function checklist(el: HTMLElement, report: Report, out: StateOut): Live {
   const name = el.dataset.name ?? "";
   const boxes = () => Array.from(el.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
   const bar = el.querySelector("progress");
-  const words = el.querySelector(".progress-line span");
+  const words = el.querySelector(".ms-progress-line span");
   const show = () => {
     const all = boxes();
     const done = all.filter((b) => b.checked);
@@ -397,9 +397,9 @@ function whatIf(el: HTMLElement, out: StateOut): Live {
     vars = JSON.parse(el.dataset.vars ?? "[]");
   } catch {}
   // Its own, wherever they sit in it (in Columns, say), not a What-if's inside it.
-  const own = (x: Element) => x.closest(".whatif") === el;
+  const own = (x: Element) => x.closest(".ms-whatif") === el;
   const sliders = Array.from(el.querySelectorAll<HTMLInputElement>("input[type=range]")).filter(own);
-  const results = Array.from(el.querySelectorAll<HTMLElement>(".result")).filter(own).map((r) => {
+  const results = Array.from(el.querySelectorAll<HTMLElement>(".ms-result")).filter(own).map((r) => {
     let rpn: string[] = [];
     try {
       rpn = JSON.parse(r.dataset.formula ?? "[]");
@@ -429,7 +429,7 @@ function whatIf(el: HTMLElement, out: StateOut): Live {
         s.value = String(n);
         const lo = Number(s.min || 0), hi = Number(s.max || 100);
         if (hi > lo) s.style.setProperty("--ms-p", `${(((n - lo) / (hi - lo)) * 100).toFixed(1)}%`);
-        const shown = s.parentElement?.querySelector(".range output");
+        const shown = s.parentElement?.querySelector(".ms-range output");
         if (shown) shown.textContent = sliderText(s);
       });
       run();
@@ -442,7 +442,7 @@ export function liveSliders(root: HTMLElement) {
   const on = (ev: Event) => {
     const i = ev.target as HTMLInputElement;
     if (i.type !== "range") return;
-    const out = i.parentElement?.querySelector(".range output");
+    const out = i.parentElement?.querySelector(".ms-range output");
     if (out) out.textContent = sliderText(i);
     const lo = Number(i.min || 0), hi = Number(i.max || 100);
     if (hi > lo) i.style.setProperty("--ms-p", `${(((Number(i.value) - lo) / (hi - lo)) * 100).toFixed(1)}%`);

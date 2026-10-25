@@ -15,7 +15,7 @@ const num = (s: string) => {
 };
 
 function readTable(fig: HTMLElement): Data | null {
-  const table = (fig.closest(".chart-fit") ?? fig).querySelector<HTMLTableElement>("table.chart-data");
+  const table = (fig.closest(".ms-chart-fit") ?? fig).querySelector<HTMLTableElement>("table.ms-chart-data");
   if (!table?.tHead || !table.tBodies[0]) return null;
   const head = Array.from(table.tHead.rows[0].cells, (c) => c.textContent ?? "");
   const rows = Array.from(table.tBodies[0].rows, (r) => Array.from(r.cells, (c) => c.textContent ?? ""));
@@ -43,7 +43,7 @@ export interface ChartOptions {
 export function enhanceCharts(root: ParentNode, opts: ChartOptions = {}): () => void {
   const offs: (() => void)[] = [];
   // The root itself may be the chart (a chart drawn alone in a narrow cell).
-  const figs = [...(root instanceof HTMLElement && root.matches("figure.chart") ? [root] : []), ...root.querySelectorAll<HTMLElement>("figure.chart")];
+  const figs = [...(root instanceof HTMLElement && root.matches("figure.ms-chart") ? [root] : []), ...root.querySelectorAll<HTMLElement>("figure.ms-chart")];
   for (const fig of figs) {
     if (fig.dataset.live) continue;
     const off = enhance(fig, opts);
@@ -76,7 +76,7 @@ function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
   const layer = svgEl("g", { class: "hover", "aria-hidden": "true", "data-ms-added": "1" });
   svg.appendChild(layer);
   const tip = document.createElement("div");
-  tip.className = "chart-tip";
+  tip.className = "ms-chart-tip";
   tip.dataset.msAdded = "1";
   tip.setAttribute("aria-hidden", "true");
   fig.appendChild(tip);
@@ -91,8 +91,8 @@ function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
 
   function hide() {
     layer.replaceChildren();
-    tip.classList.remove("on");
-    svg.querySelectorAll("path.slice.on").forEach((x) => x.classList.remove("on"));
+    tip.classList.remove("ms-on");
+    svg.querySelectorAll("path.ms-slice.ms-on").forEach((x) => x.classList.remove("ms-on"));
   }
 
   /** The tooltip for category `i`: its label, then each shown series' value as written. */
@@ -110,7 +110,7 @@ function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
       const total = data.rows.reduce((a, r) => a + Math.max(0, num(r[1] ?? "") || 0), 0);
       const share = total ? Math.round((Math.max(0, num(row[1] ?? "")) / total) * 100) : 0;
       items = [{ ...items[0], value: `${items[0].value} · ${share}%` }];
-      svg.querySelector(`path.slice[data-i="${i}"]`)?.classList.add("on");
+      svg.querySelector(`path.ms-slice[data-i="${i}"]`)?.classList.add("ms-on");
     } else if (kind === "horizontal") {
       const bh = ph / n;
       layer.appendChild(svgEl("rect", { class: "band", x: l, y: t + bh * i, width: pw, height: bh }));
@@ -132,7 +132,7 @@ function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
     for (const s of items) {
       const line = document.createElement("div");
       const dot = document.createElement("i");
-      dot.className = `s${s.j + 1}`;
+      dot.className = `ms-s${s.j + 1}`;
       const name = document.createElement("span");
       name.textContent = s.name;
       const value = document.createElement("b");
@@ -140,7 +140,7 @@ function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
       line.append(dot, name, value);
       tip.appendChild(line);
     }
-    tip.classList.add("on");
+    tip.classList.add("ms-on");
     // Beside the pointer, kept inside the figure.
     const fr = fig.getBoundingClientRect();
     const sr = svg.getBoundingClientRect();
@@ -183,7 +183,7 @@ function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
   const move = (e: PointerEvent) => {
     const i = pick(e);
     if (i == null) return hide();
-    svg.querySelectorAll("path.slice.on").forEach((s) => s.classList.remove("on"));
+    svg.querySelectorAll("path.ms-slice.ms-on").forEach((s) => s.classList.remove("ms-on"));
     show(i, toSvg(e));
   };
   // Touch: a tap shows it, a tap elsewhere hides it.
@@ -204,8 +204,8 @@ function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
   // Legend items switch their series on and off: each gets a real button
   // (the list stays a list for screen readers).
   const toggles: (() => void)[] = [];
-  fig.querySelectorAll<HTMLLIElement>(".legend li").forEach((li) => {
-    const j = Number((li.querySelector("i")?.className.match(/s(\d+)/) ?? [])[1]) - 1;
+  fig.querySelectorAll<HTMLLIElement>(".ms-legend li").forEach((li) => {
+    const j = Number((li.querySelector("i")?.className.match(/\bms-s(\d+)\b/) ?? [])[1]) - 1;
     if (!(j >= 0) || li.querySelector("button")) return;
     const button = document.createElement("button");
     button.type = "button";
@@ -225,7 +225,7 @@ function enhance(fig: HTMLElement, opts: ChartOptions): (() => void) | null {
         opts.redraw!([...off].sort((a, b) => a - b));
         return;
       }
-      fig.classList.toggle(`off-s${j + 1}`, !on);
+      fig.classList.toggle(`ms-off-s${j + 1}`, !on);
     };
     button.addEventListener("click", flip);
     toggles.push(() => button.removeEventListener("click", flip));

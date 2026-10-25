@@ -11,7 +11,7 @@ test("synonyms coerce with a note", () => {
   assert.ok(v.complete, JSON.stringify(v.errs));
   assert.ok(v.notes.some((n) => n.includes("Badge.tone=current")));
   assert.ok(v.notes.some((n) => n.includes("Chart.type=grouped")));
-  assert.ok(render('<Badge tone="current">On track</Badge>\n').includes("badge info"));
+  assert.ok(render('<Badge tone="current">On track</Badge>\n').includes("ms-badge ms-info"));
 });
 
 test("synonyms only for their own attribute", () => {

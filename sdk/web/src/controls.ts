@@ -52,7 +52,7 @@ const chevron = () => {
 // ---------- Select: our own list ----------
 function select(sel: HTMLSelectElement): Off {
   const wrap = h("div", "ms-pick");
-  const btn = h("button", "ms-field");
+  const btn = h("button", "ms-control");
   btn.type = "button";
   btn.setAttribute("role", "combobox");
   btn.setAttribute("aria-haspopup", "listbox");
@@ -98,7 +98,7 @@ function select(sel: HTMLSelectElement): Off {
   const move = (k: number) => {
     const all = items();
     active = Math.max(0, Math.min(all.length - 1, k));
-    all.forEach((x, i) => x.classList.toggle("active", i === active));
+    all.forEach((x, i) => x.classList.toggle("ms-active", i === active));
     all[active]?.scrollIntoView({ block: "nearest" });
     if (all[active]) btn.setAttribute("aria-activedescendant", all[active].id);
   };
@@ -177,7 +177,7 @@ function combobox(input: HTMLInputElement): Off | void {
     const all = items();
     if (!all.length) return;
     active = Math.max(0, Math.min(all.length - 1, k));
-    all.forEach((x, i) => x.classList.toggle("active", i === active));
+    all.forEach((x, i) => x.classList.toggle("ms-active", i === active));
     all[active].scrollIntoView({ block: "nearest" });
     input.setAttribute("aria-activedescendant", all[active].id);
   };
@@ -263,13 +263,13 @@ const parseIso = (s: string) => {
 };
 function date(input: HTMLInputElement): Off {
   const wrap = h("div", "ms-pick");
-  const btn = h("button", "ms-field");
+  const btn = h("button", "ms-control");
   btn.type = "button";
   btn.setAttribute("aria-haspopup", "dialog");
   btn.setAttribute("aria-expanded", "false");
   const label = input.closest("label")?.querySelector(":scope > span")?.textContent ?? "Date";
   const shown = h("span");
-  const icon = mark([[[4, 10], [20, 10]], [[8.5, 3.5], [8.5, 7.5]], [[15.5, 3.5], [15.5, 7.5]]], "ms-icon");
+  const icon = mark([[[4, 10], [20, 10]], [[8.5, 3.5], [8.5, 7.5]], [[15.5, 3.5], [15.5, 7.5]]], "ms-cal-icon");
   const box = icon.svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "rect"));
   Object.entries({ x: 4, y: 5.5, width: 16, height: 14.5, rx: 2 }).forEach(([k, v]) => box.setAttribute(k, String(v)));
   btn.append(shown, icon.svg);
@@ -321,7 +321,7 @@ function date(input: HTMLInputElement): Off {
       b.type = "button";
       b.dataset.day = iso(day);
       b.setAttribute("aria-label", day.toDateString());
-      if (iso(day) === today) b.classList.add("today");
+      if (iso(day) === today) b.classList.add("ms-today");
       if (iso(day) === picked) b.setAttribute("aria-pressed", "true");
       b.tabIndex = -1;
       if (out(day)) b.disabled = true;
@@ -463,7 +463,7 @@ function stepper(input: HTMLInputElement): Off {
 function dropZone(input: HTMLInputElement): Off {
   const zone = h("div", "ms-drop");
   const what = input.accept.includes("audio") ? "a voice note" : input.accept.includes("image") ? (input.multiple ? "photos" : "a photo") : input.multiple ? "files" : "a file";
-  const pick = h("button", "btn secondary small", input.hasAttribute("capture") ? (what === "a voice note" ? "Record" : "Take a photo") : "Choose");
+  const pick = h("button", "ms-btn ms-secondary ms-small", input.hasAttribute("capture") ? (what === "a voice note" ? "Record" : "Take a photo") : "Choose");
   pick.type = "button";
   const icon = mark(input.accept.includes("audio") ? [[[12, 3.5], [12, 14.5]], [[5.5, 11.5], [12, 18], [18.5, 11.5]]] : [[[12, 15.5], [12, 4.5]], [[7.5, 9], [12, 4.5], [16.5, 9]]], "ms-drop-icon");
   const words = h("span", "ms-drop-text", `Drop ${what} here, or`);
@@ -475,13 +475,13 @@ function dropZone(input: HTMLInputElement): Off {
   const show = () => {
     const files = [...(input.files ?? [])];
     list.replaceChildren(...files.map((f) => h("li", undefined, `${f.name} · ${f.size < 1e6 ? Math.max(1, Math.round(f.size / 1e3)) + " KB" : (f.size / 1e6).toFixed(1) + " MB"}`)));
-    zone.classList.toggle("has", files.length > 0);
+    zone.classList.toggle("ms-has", files.length > 0);
   };
   const over = (e: DragEvent) => {
     e.preventDefault();
-    zone.classList.add("over");
+    zone.classList.add("ms-over");
   };
-  const leave = () => zone.classList.remove("over");
+  const leave = () => zone.classList.remove("ms-over");
   const drop = (e: DragEvent) => {
     e.preventDefault();
     leave();
@@ -508,7 +508,7 @@ function player(media: HTMLMediaElement, fig: HTMLElement): Off {
   const video = media instanceof HTMLVideoElement;
   fig.dataset.msPlayer = "1";
   media.controls = false;
-  const bar = h("div", video ? "ms-player ms-video" : "ms-player ms-audio");
+  const bar = h("div", video ? "ms-player ms-video-bar" : "ms-player ms-audio-bar");
   const toggle = h("button", "ms-play");
   toggle.type = "button";
   toggle.setAttribute("aria-label", "Play");
@@ -534,7 +534,7 @@ function player(media: HTMLMediaElement, fig: HTMLElement): Off {
     stage.dataset.msWrap = "1";
     media.before(stage);
     stage.append(media, big, bar);
-    if (!media.poster) stage.classList.add("no-poster");
+    if (!media.poster) stage.classList.add("ms-no-poster");
     big.addEventListener("click", () => media.play().catch(() => {}));
   } else (fig.querySelector("audio") ?? media).after(bar);
   let playing = false;
@@ -544,7 +544,7 @@ function player(media: HTMLMediaElement, fig: HTMLElement): Off {
       playing = now;
       morph(icon.path, now ? PLAY : PAUSE, now ? PAUSE : PLAY, { closed: true, duration: 0.18 });
       toggle.setAttribute("aria-label", now ? "Pause" : "Play");
-      fig.classList.toggle("ms-on", now || media.currentTime > 0);
+      fig.classList.toggle("ms-playing", now || media.currentTime > 0);
     }
   };
   const tick = () => {
@@ -598,7 +598,7 @@ function carousel(fig: HTMLElement): Off | void {
 // ---------- Details: the plus turns into a minus, the body opens ----------
 export function details(d: HTMLDetailsElement): Off | void {
   const summary = d.querySelector(":scope > summary");
-  if (!summary || summary.querySelector("[data-ms-added]") || d.matches(".explain, .card")) return;
+  if (!summary || summary.querySelector("[data-ms-added]") || d.matches(".ms-explain, .ms-card")) return;
   const m = mark(d.open ? MINUS : PLUS);
   summary.append(m.svg);
   const click = (e: Event) => {
@@ -630,7 +630,7 @@ export function details(d: HTMLDetailsElement): Off | void {
 
 // ---------- Tabs: the underline slides to the chosen tab ----------
 export function tabs(el: HTMLElement): Off | void {
-  const list = el.querySelector<HTMLElement>(":scope > .tablist");
+  const list = el.querySelector<HTMLElement>(":scope > .ms-tablist");
   if (!list || list.querySelector("[data-ms-added]")) return;
   const line = h("span");
   list.append(line);
@@ -650,7 +650,7 @@ export function tabs(el: HTMLElement): Off | void {
       line.style.left = `${lerp(from[0], l.offsetLeft, v)}px`;
       line.style.width = `${lerp(from[1], l.offsetWidth, v)}px`;
     }, { duration: 0.26, bounce: 0.15, key: line });
-    const panel = el.querySelector<HTMLElement>(`:scope > .panels > div:nth-child(${labels.indexOf(l) + 1})`);
+    const panel = el.querySelector<HTMLElement>(`:scope > .ms-panels > div:nth-child(${labels.indexOf(l) + 1})`);
     if (panel && !reduced()) animate(panel, { opacity: [0, 1], transform: ["translateY(3px)", "translateY(0)"] }, { duration: 0.18 }).finished.then(() => panel.removeAttribute("style"));
   };
   radios.forEach((r) => r.addEventListener("change", change));
@@ -686,13 +686,13 @@ function copyButton(fig: HTMLElement): Off | void {
     try {
       await navigator.clipboard.writeText(text);
     } catch {}
-    b.classList.add("ok");
+    b.classList.add("ms-ok");
     b.setAttribute("aria-label", "Copied");
     morph(m.path, SHEET, CHECK, { duration: 0.24, bounce: 0.25 });
     play((v) => (back.style.opacity = String(1 - v)), { duration: 0.14, bounce: 0, key: back });
     clearTimeout(t);
     t = window.setTimeout(() => {
-      b.classList.remove("ok");
+      b.classList.remove("ms-ok");
       b.setAttribute("aria-label", "Copy code");
       morph(m.path, CHECK, SHEET, { duration: 0.22 });
       play((v) => (back.style.opacity = String(v)), { duration: 0.2, bounce: 0, key: back });
@@ -715,7 +715,7 @@ function numberParts(s: string) {
 export function arrive(el: HTMLElement, type: string) {
   if (reduced()) return;
   if (type === "Stat" || type === "Sparkline") {
-    const v = el.querySelector(".value");
+    const v = el.querySelector(".ms-value");
     const p = v ? numberParts(v.textContent ?? "") : null;
     if (v && p && Math.abs(p.n) > 0) {
       const text = v.textContent!;
@@ -739,7 +739,7 @@ export function arrive(el: HTMLElement, type: string) {
       play((t) => (bar.value = to * t), { duration: 0.45, bounce: 0, key: bar }).then(() => (bar.value = to));
     }
   } else if (type === "Gauge") {
-    const arc = el.querySelector<SVGPathElement>("path.value");
+    const arc = el.querySelector<SVGPathElement>("path.ms-value");
     const big = el.querySelector("strong");
     let L = 0;
     try {
@@ -756,7 +756,7 @@ export function arrive(el: HTMLElement, type: string) {
       play((t) => (first.textContent = p.fmt(lerp(0, p.n, t))), { duration: 0.55, bounce: 0, key: first }).then(() => (first.textContent = text));
     }
   } else if (type === "Funnel") {
-    el.querySelectorAll<HTMLElement>(".bar > span").forEach((s, k) => {
+    el.querySelectorAll<HTMLElement>(".ms-bar > span").forEach((s, k) => {
       s.style.transformOrigin = "0 50%";
       animate(s, { transform: ["scaleX(0)", "scaleX(1)"] }, { duration: 0.4, delay: k * 0.05, ease: [0.2, 0.9, 0.25, 1] }).finished.then(() => {
         s.style.removeProperty("transform");
@@ -768,7 +768,7 @@ export function arrive(el: HTMLElement, type: string) {
 
 /** A Step that arrives done: its check draws from a point. */
 export function stepDone(li: HTMLElement) {
-  if (reduced() || !li.classList.contains("done") || li.querySelector("[data-ms-added]")) return;
+  if (reduced() || !li.classList.contains("ms-done") || li.querySelector("[data-ms-added]")) return;
   const m = mark(point(CHECK), "ms-step-check");
   li.append(m.svg);
   li.dataset.msDrawn = "1";
@@ -804,7 +804,7 @@ export function enhanceControls(el: HTMLElement, type: string): Off | void {
   for (const i of el.querySelectorAll<HTMLInputElement>("input[list]")) add(combobox(i));
   for (const i of el.querySelectorAll<HTMLInputElement>("input[type=date]")) add(date(i));
   for (const i of el.querySelectorAll<HTMLInputElement>("input[type=time]")) add(time(i));
-  for (const i of el.querySelectorAll<HTMLInputElement>(".stepper input[type=number]")) add(stepper(i));
+  for (const i of el.querySelectorAll<HTMLInputElement>(".ms-stepper input[type=number]")) add(stepper(i));
   for (const i of el.querySelectorAll<HTMLInputElement>("input[type=file]")) add(dropZone(i));
   for (const d of el.querySelectorAll<HTMLDetailsElement>("details")) add(details(d));
   return offs.length ? () => offs.forEach((f) => f()) : undefined;

@@ -31,10 +31,10 @@ await page.evaluate(() => window.run(`<Card title="Trip budget">\nFlights are bo
 
 const look = () =>
   page.evaluate(() => {
-    const card = document.querySelector(".card");
+    const card = document.querySelector(".ms-card");
     const cs = getComputedStyle(card);
     const root = getComputedStyle(document.documentElement);
-    return { radius: cs.borderRadius, padding: cs.paddingTop, font: getComputedStyle(card.querySelector("p")).fontFamily, accent: root.getPropertyValue("--ms-accent").trim(), button: getComputedStyle(card.querySelector(".btn")).borderRadius };
+    return { radius: cs.borderRadius, padding: cs.paddingTop, font: getComputedStyle(card.querySelector("p")).fontFamily, accent: root.getPropertyValue("--ms-accent").trim(), button: getComputedStyle(card.querySelector(".ms-btn")).borderRadius };
   });
 const before = await look();
 const clay = JSON.parse(readFileSync(join(repo, "test/fixtures/themes/clay.tokens.json"), "utf8"));
@@ -59,10 +59,11 @@ want((await page.evaluate(() => document.querySelectorAll("style[data-ms-theme]"
 const scoped = await page.evaluate(async (t) => {
   const b = document.createElement("div");
   b.id = "b";
-  b.innerHTML = `<section class="card"><p>Second</p><a class="btn primary">Go</a></section>`;
+  b.className = "ms-answer";
+  b.innerHTML = `<section class="ms-card"><p>Second</p><a class="ms-btn ms-primary">Go</a></section>`;
   document.body.append(b);
   (await import("/sdk/web/dist/theme.js")).applyTheme(t, { scope: "#b" });
-  return { inside: getComputedStyle(b.querySelector(".card")).borderRadius, outside: getComputedStyle(document.querySelector("#answer .card")).borderRadius };
+  return { inside: getComputedStyle(b.querySelector(".ms-card")).borderRadius, outside: getComputedStyle(document.querySelector("#answer .ms-card")).borderRadius };
 }, clay);
 want(scoped.inside === "2px" && scoped.outside === before.radius, `scoped: inside ${scoped.inside}, outside ${scoped.outside}`);
 

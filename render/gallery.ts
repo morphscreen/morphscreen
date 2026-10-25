@@ -14,7 +14,7 @@ const THEME = process.env.THEME ? ` data-theme="${process.env.THEME}"` : "";
 const raw = join(here, "../bench/raw", label);
 const out = join(here, "../bench/gallery", label);
 mkdirSync(out, { recursive: true });
-copyFileSync(join(here, "theme.css"), join(out, "theme.css"));
+for (const f of ["tokens.css", "theme.css", "page.css"]) copyFileSync(join(here, f), join(out, f));
 
 const { SCENARIOS } = await import(join(here, "../bench/.vendor/briefs/briefs.ts"));
 type Brief = { name: string; band: string; reqs: number; prompt: string };
@@ -48,10 +48,10 @@ for (const f of files) {
     : `not complete: ${[...new Set(v.errs.map((e) => `${e.cls} (${e.detail})`))].slice(0, 4).join("; ")}`;
   writeFileSync(
     join(out, `${id}.html`),
-    `<!doctype html><html lang="en"${THEME}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(scenario)} run ${r}</title><link rel="stylesheet" href="theme.css"><style>${PAGE_CSS}</style></head><body>
+    `<!doctype html><html lang="en"${THEME}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(scenario)} run ${r}</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="page.css"><style>${PAGE_CSS}</style></head><body>
 <div class="meta"><a href="index.html">All runs</a><span>${esc(scenario)}, run ${r}</span><span>${(bytes / 1000).toFixed(1)} KB of HTML, no JavaScript</span><span class="${v.complete ? "ok" : "no"}">${esc(verdict)}</span></div>
 <div class="brief"><details><summary>Brief, ${brief?.reqs ?? 0} requirements</summary><pre>${esc(brief?.prompt ?? "")}</pre></details></div>
-<main class="answer">${body}</main>
+<main class="ms-answer">${body}</main>
 <div class="raw"><details><summary>What the model wrote</summary><pre>${esc(text)}</pre></details></div>
 </body></html>`,
   );
@@ -61,10 +61,10 @@ for (const f of files) {
 }
 writeFileSync(
   join(out, "index.html"),
-  `<!doctype html><html lang="en"${THEME}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MorphScreen: ${esc(label)} runs</title><link rel="stylesheet" href="theme.css"></head><body><main class="answer">
+  `<!doctype html><html lang="en"${THEME}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MorphScreen: ${esc(label)} runs</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="page.css"></head><body><main class="ms-answer">
 <h1>${esc(label)}: ${files.length} answers in the MorphScreen format</h1>
 <p>Each run is the model's real output for one of generative-ui-bench's briefs, rendered by the prototype HTML renderer. Plain HTML and CSS, no JavaScript. Sizes are the rendered answer without the shared stylesheet.</p>
-<div class="table"><table><thead><tr><th>Brief</th><th>Requirements</th><th>Run</th><th>Validator</th><th>Bytes</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
+<div class="ms-table"><table><thead><tr><th>Brief</th><th>Requirements</th><th>Run</th><th>Validator</th><th>Bytes</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
 </main></body></html>`,
 );
 console.log(`wrote ${files.length} pages to ${out}`);

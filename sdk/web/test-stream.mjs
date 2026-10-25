@@ -68,7 +68,7 @@ for (const id of ids) {
           for (const n of rec.addedNodes)
             if (n.nodeType === 1) {
               for (const i of [n, ...n.querySelectorAll("img")]) if (i.tagName === "IMG") photos.add(i);
-              for (const p of [n, ...n.querySelectorAll(".pending")]) if (p.classList.contains("pending")) shown.add(p);
+              for (const p of [n, ...n.querySelectorAll(".ms-pending")]) if (p.classList.contains("ms-pending")) shown.add(p);
             }
       });
       mo.observe(el, { childList: true, subtree: true });

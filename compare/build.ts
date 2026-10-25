@@ -18,7 +18,7 @@ mkdirSync(out, { recursive: true });
 const openuiRepo = process.env.OPENUI_REPO ?? join(process.env.HOME ?? "", "openui");
 copyFileSync(join(here, "build/openui.js"), join(out, "openui.js"));
 copyFileSync(join(openuiRepo, "packages/react-ui/dist/styles/index.css"), join(out, "react-ui.css"));
-copyFileSync(join(here, "../render/theme.css"), join(out, "theme.css"));
+for (const f of ["tokens.css", "theme.css", "page.css"]) copyFileSync(join(here, "../render", f), join(out, f));
 
 // Our answers record the packs their prompt had (bench/run.ts BENCH_PACKS).
 const packs = new Set<string>();
@@ -40,7 +40,7 @@ for (const brief of [...briefs].sort()) {
   for (const theme of ["light", "dark"]) {
     writeFileSync(
       join(out, `${brief}-ours-${theme}.html`),
-      `<!doctype html><html lang="en" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"></head><body><main class="answer">${render(readFileSync(ours, "utf8"), { catalog })}</main></body></html>`,
+      `<!doctype html><html lang="en" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="page.css"></head><body><main class="ms-answer">${render(readFileSync(ours, "utf8"), { catalog })}</main></body></html>`,
     );
     writeFileSync(
       join(out, `${brief}-openui-${theme}.html`),

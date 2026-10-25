@@ -129,7 +129,8 @@ rows.push({ axis: "Answer tokens against the chat library, total", ours: n(tOurs
 
 // ---- What a browser downloads ----
 const dist = join(root, "sdk/web/dist");
-const ourCss = brotli(Buffer.concat([readFileSync(join(root, "render/tokens.css")), readFileSync(join(root, "render/theme.css"))]));
+// What a page that is one server-rendered answer loads: the tokens, the theme and the page around it.
+const ourCss = brotli(Buffer.concat([readFileSync(join(root, "render/tokens.css")), readFileSync(join(root, "render/theme.css")), readFileSync(join(root, "render/page.css"))]));
 const bundle = join(root, "compare/build/openui.js");
 if (existsSync(bundle)) {
   const theirsKb = brotli(readFileSync(bundle)) + brotli(readFileSync(join(openuiRepo, "packages/react-ui/dist/styles/index.css")));

@@ -35,7 +35,7 @@ async function streamed(motion) {
   await page.evaluate(() => {
     window.bare = 0;
     new MutationObserver(() => {
-      for (const t of document.querySelectorAll("#answer .table:not([hidden])")) if (!t.querySelector("tbody tr")) window.bare++;
+      for (const t of document.querySelectorAll("#answer .ms-table:not([hidden])")) if (!t.querySelector("tbody tr")) window.bare++;
     }).observe(document, { subtree: true, childList: true, attributes: true });
     window.seen = new Set();
     const watch = () => {
@@ -72,7 +72,7 @@ async function streamed(motion) {
 
 const moving = await streamed("no-preference");
 const still = await streamed("reduce");
-if (!(moving.count > 0 && moving.kinds.includes("card"))) failures.push(`with motion, sections and components animate: ${JSON.stringify(moving)}`);
+if (!(moving.count > 0 && moving.kinds.includes("ms-card"))) failures.push(`with motion, sections and components animate: ${JSON.stringify(moving)}`);
 if (moving.bare) failures.push(`a table was shown with only its header (${moving.bare} times)`);
 if (moving.left.length) failures.push(`styles left after the animations: ${moving.left.slice(0, 3).join(", ")}`);
 if (still.count !== 0) failures.push(`reduced motion animates nothing: ${JSON.stringify(still)}`);

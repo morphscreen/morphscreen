@@ -80,6 +80,10 @@ function ProductCard({ attrs }: CustomProps) {
 <Answer core={core} custom={[shop]} components={{ ProductCard }} stream={stream} onAction={send} />
 ```
 
+Your component is drawn in a `<div class="ms-custom">` inside the answer.
+Our stylesheet leaves everything in it to yours: it only inherits the
+answer's font and colour.
+
 Without React, a component is a function that fills an element and may
 return a cleanup:
 
