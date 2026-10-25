@@ -183,3 +183,23 @@ examples.
   benchmark 90.2% against 91.3%, the prompt 79 tokens shorter. About
   $0.07. Kept.
 
+### DeepSeek V4.1 Flash, measured
+
+- **Change**: none yet; DeepSeek V4.1 Flash measured against V4 Flash for
+  the included model (2026-10-26).
+- **Moves**: validity, the components an answer uses, speed and cost per
+  answer.
+- **Before**: V4 Flash on our route (GMICloud first): the 46 briefs 90.2%
+  (83/92) at $0.00026 an answer, median 9.0 s; everyday questions through
+  the API valid 27 of 28, 6.9 components to use an answer, maps 6 of 8,
+  $0.00040 an answer, median 13.8 s.
+- **Counts at**: the 46 briefs x 1 on OpenRouter's default route and on
+  Baidu, the everyday questions x 2 on Baidu, reasoning off.
+- **Read on**: 2026-10-26.
+- **Result**: the default route (out $1.00 a million) 93.5% (43/46) at
+  $0.00106 an answer, four times V4, median 5.1 s. On Baidu ($0.054 in,
+  $0.215 out) 97.8% (45/46) at $0.00030, median 7.6 s; everyday valid
+  27 of 28, but 3.9 components to use an answer and maps 4 of 8, $0.00036
+  an answer, median 9.7 s. About $0.07. Not switched: the price holds on
+  one provider only, the validity gain is within what repair already
+  fixes, and it uses fewer of the components that make an answer usable.
