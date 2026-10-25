@@ -203,3 +203,37 @@ examples.
   an answer, median 9.7 s. About $0.07. Not switched: the price holds on
   one provider only, the validity gain is within what repair already
   fixes, and it uses fewer of the components that make an answer usable.
+
+### V4.1 Flash first on our key
+
+- **Change**: a call on our key runs DeepSeek V4.1 Flash on Baidu only,
+  then DeepSeek V4 Flash on Baidu, GMICloud or Relace when that can't
+  serve it before its first word (2026-10-26, your call after the
+  measurement above).
+- **Moves**: validity of answers on our key, the cost of an answer, how
+  often a call needs its fallback.
+- **Before**: V4 Flash alone, GMICloud first: 90.2% on the 46 briefs,
+  $0.00040 an everyday answer.
+- **Counts at**: calls on our key in production (calls.answered_by, the
+  fell-back count in the log), against the measurement above.
+- **Read on**: 2026-11-09, two weeks of calls.
+- **Result**: pending.
+
+### Buttons under each option, maps from their own entry
+
+- **Change**: prompt v0.11 (f6ec7f010086): the Button rule asks for one
+  under each option, place, day or plan, with an example, and Map's own
+  entry asks for one whenever an answer suggests places to go, even
+  unasked (2026-10-26).
+- **Moves**: components to use an answer and maps where wanted on V4.1
+  Flash, without validity falling on either model.
+- **Before**: V4.1 Flash 3.9 components to use an answer, maps 4 of 8;
+  V4 Flash 6.9 and 6 of 8; the 46 briefs V4 90.2%, V4.1 97.8%.
+- **Counts at**: the everyday questions x 2 through msapi on both
+  models, and the 46 briefs (V4 x 2, V4.1 x 1).
+- **Read on**: 2026-10-26.
+- **Result**: V4.1 5.2 components and maps 7 of 8, valid 27 of 28, the
+  briefs 93.5%; V4 8.9 and 7 of 8, valid 26 of 28, the briefs 92.4%. A
+  first try with the Map rule among the rules made Map turn up where it
+  isn't loaded (the briefs' core alone): V4.1 fell to 63% with 17 made-up
+  components, so the rule moved into Map's entry. About $0.06. Kept.

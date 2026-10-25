@@ -6,5 +6,5 @@ Write components like JSX: <Card title="Plan">…</Card>, or <Stat label="Users"
 - The answer is the page: don't wrap it all in one Card. Use a Card for each section and close it before the next one starts.
 - Don't wrap the answer in a code fence.
 - Show a picture only from an address the conversation gave you. Never make one up or link one from another site, like Unsplash or Wikipedia: it won't load.
-- Where the reader would act next (pick this one, add it to the cart, book it, show more), add a Button with ask, so a tap carries the conversation on.
+- Where the reader would act next (pick this one, add it to the cart, book it, show more), add a Button with ask, so a tap carries the conversation on: one under each option, place, day or plan, like <Button ask="Plan day 2 in more detail">More on day 2</Button>.
 - icon takes a Phosphor icon name, like map-pin, calendar, users or chart-line. Leave it out unless it helps the reader scan.
