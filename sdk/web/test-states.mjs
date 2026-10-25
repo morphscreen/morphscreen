@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserName, launchOptions } from "./browser.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../..");
@@ -26,7 +27,7 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/sdk/web/example/components.html`;
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true });
+const browser = await puppeteer.launch(launchOptions());
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const quiet = (p) => p.evaluate(async () => {
   await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
@@ -201,7 +202,8 @@ for (const width of [1280, 760, 390]) {
       const page = await browser.newPage();
       page.on("pageerror", (e) => problems.set(`error: ${e.message}`, `${name} @${width} ${theme}`));
       await page.setViewport({ width, height: 900 });
-      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+      // The page pins its palette with ?theme=; Chrome's controls follow the scheme too (Firefox can't emulate it per page).
+      if (browserName === "chrome") await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
       await page.goto(`${base}?theme=${theme}${only ? `&only=${only.join(",")}` : ""}`);
       await page.waitForFunction("window.ready === true", { timeout: 30000 });
       await page.evaluate(() => document.fonts.ready);

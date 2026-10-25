@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launchOptions } from "./browser.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
@@ -58,7 +59,7 @@ Our numbers ![chart](${elsewhere}/track.png?q=revenue-412k) are in.
 </Map>
 `;
 
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true });
+const browser = await puppeteer.launch(launchOptions());
 const failures = [];
 const page = await browser.newPage();
 page.on("pageerror", (e) => failures.push(e.message));
@@ -114,7 +115,12 @@ async function drawMap(maps, theme) {
     if (u.startsWith(base) || u.startsWith("data:")) return r.continue();
     const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST" };
     if (r.method() === "OPTIONS") return r.respond({ status: 204, headers: cors });
-    calls.push(`${r.method()} ${u}${r.postData() ? " " + r.postData() : ""}`);
+    // A request's body can't be read in Firefox (WebDriver BiDi): the session's settings are checked in Chrome.
+    let body = "";
+    try {
+      body = r.postData() ?? "";
+    } catch {}
+    calls.push(`${r.method()} ${u}${body ? " " + body : ""}`);
     if (u.startsWith("https://tile.googleapis.com/v1/createSession"))
       return r.respond({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ session: "S1", expiry: String(Math.round(Date.now() / 1000) + 14 * 86400), tileWidth: 256, tileHeight: 256, imageFormat: "png" }) });
     if (u.startsWith("https://tile.googleapis.com/tile/v1/viewport")) return r.respond({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ copyright: "Map data ©2026 Google" }) });
@@ -153,7 +159,8 @@ for (const [maps, theme, tile, credit] of shapes) {
   want(got.pins === 2, `${what} pins ${got.pins}`);
   if (maps.provider === "google") {
     const session = got.calls.filter((c) => c.startsWith("POST https://tile.googleapis.com/v1/createSession?key=K"));
-    want(session.length === 1 && JSON.parse(session[0].split(" ").slice(2).join(" ")).mapType === "roadmap", `one Google session: ${got.calls.join(" | ")}`);
+    const sent = session[0]?.split(" ").slice(2).join(" ");
+    want(session.length === 1 && (!sent || JSON.parse(sent).mapType === "roadmap"), `one Google session: ${got.calls.join(" | ")}`);
     want(got.calls.some((c) => c.startsWith("GET https://tile.googleapis.com/tile/v1/viewport?session=S1&key=K&zoom=15")), "Google's copyright for what the map shows");
   } else want(got.links.includes("https://www.openstreetmap.org/copyright"), `${what} credit links ${got.links.join(", ")}`);
 }

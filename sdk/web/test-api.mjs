@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { samePage } from "./same-page.mjs";
+import { launchOptions } from "./browser.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const tools = process.env.TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web");
@@ -68,7 +69,7 @@ const server = createServer(async (req, res) => {
   res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" }).end(readFileSync(p));
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true });
+const browser = await puppeteer.launch(launchOptions());
 const failures = [];
 
 for (const a of answers) {

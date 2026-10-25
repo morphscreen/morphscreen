@@ -92,6 +92,11 @@ jobs:
       - run: node sdk/web/test-stream.mjs
       - run: node sdk/web/test-api.mjs
       - run: node test/api-sdks.mjs
+      - name: The same web tests in Firefox (roadmap C3)
+        env:
+          BROWSER: firefox
+          FIREFOX: /usr/bin/firefox
+        run: for t in sdk/web/example/test.mjs sdk/web/example/packs-test.mjs sdk/web/test-*.mjs; do node "$t"; done
       - name: The API reference matches the API's description
         run: node tools/api-reference.mjs --check
       - uses: actions/setup-python@v5
