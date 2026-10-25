@@ -85,6 +85,7 @@ Each SDK's README has its own start: [web](sdk/web/README.md),
 - [Security: what runs, what loads, what's kept](docs/security.md)
 - [What we track](docs/tracking.md) and [the decision log](docs/decisions.md)
 - [Getting help](SUPPORT.md) and [reporting a security problem](SECURITY.md)
+- [Running it](docs/operations.md): the API on our VPS, backups, health and load
 
 ## Where it runs
 
