@@ -22,6 +22,8 @@ pub fn every_folder() -> Vec<PathBuf> {
 pub async fn start(replay: Option<Replay>, media_origin: Option<&str>) -> String {
     let mut api = Api::new(replay);
     api.media_origin = media_origin.map(String::from);
+    // Each recorded piece as it comes, so the core reads the pieces these tests read.
+    api.batch = std::time::Duration::ZERO;
     serve(api).await
 }
 

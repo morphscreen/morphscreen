@@ -30,6 +30,11 @@
 //! for an OpenAI-compatible server at MORPHSCREEN_OPENROUTER_URL that isn't
 //! OpenRouter (a measurement on Google's, say): no OpenRouter-only fields.
 
+
+/// Each answer's events are many small allocations; musl's malloc (the static
+/// Linux build's) is slow at that, mimalloc isn't (roadmap G8).
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use morphscreen_api::country::Countries;
 use morphscreen_api::meter::Meter;
 use morphscreen_api::openrouter::OpenRouter;

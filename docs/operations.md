@@ -59,27 +59,35 @@ sampler on the box). Readers each stream one answer after another from a
 recorded model at its recorded pace (DeepSeek V4 Flash's benchmark answers,
 8.7 s at the median), with accounts and metering on, so everything but the
 model runs as in production: TLS at Caddy, the core reading every answer,
-a call written to Postgres. Ten Scale keys, two minutes a level:
+a call written to Postgres. Scale keys, two minutes a level.
 
-| Streams at once | Answers a minute | Failed | First byte, p50 / p95 | Time over recorded, p95 / p99 | Box CPU, mean / max | msapi CPU, memory |
+| Streams at once | Answers a minute | Failed | First byte, p50 / p95 | Time over recorded, p95 / p99 | Box CPU, mean / max | msapi CPU |
 |---|---|---|---|---|---|---|
-| 10 | 64 | 0 | 34 / 58 ms | 1.04 / 1.04 | 11 / 25% | 2%, 9 MB |
-| 50 | 317 | 0 | 34 / 77 ms | 1.04 / 1.04 | 24 / 39% | 6%, 14 MB |
-| 100 | 627 | 0 | 34 / 245 ms | 1.04 / 1.06 | 37 / 50% | 10%, 21 MB |
-| 200 | 1,240 | 0 | 38 / 373 ms | 1.06 / 1.09 | 58 / 68% | 17%, 31 MB |
-| 300 | 1,804 | 0 | 107 / 615 ms | 1.18 / 1.26 | 77 / 93% | 23%, 45 MB |
-| 400 | 1,954 | 1 of 3,907 | 270 / 1,451 ms | 1.98 / 3.51 | 84 / 96% | 25%, 54 MB |
-| 500 | 2,025 | 19 of 4,050 | 508 / 1,979 ms | 3.00 / 7.07 | 87 / 93% | 26%, 59 MB |
+| 200 | 1,247 | 0 | 36 ms | 1.08 | 43% | 10% |
+| 300 | 1,868 | 0 | 40 ms | 1.08 | 56% | 14% |
+| 400 | 2,460 | 0 | 41 / 855 ms | 1.10 / 1.19 | 66% | 17% |
+| 500 | 3,043 | 0 | 96 / 1,218 ms | 1.14 / 1.27 | 79% | 21% |
+| 600 | 3,291 | 0 | 254 / 1,634 ms | 1.50 / 2.30 | 82 / 95% | 21% |
+| 700 | 3,402 | 21 of 6,805 | 302 / 1,989 ms | 2.02 / 4.51 | 83 / 93% | 22% |
 
-Up to 200 answers at once nothing slows; from 300 the box's one CPU is
-nearly full and answers start to lag; past 400 it tops out near 2,000
-answers a minute and some time out. msapi itself is a quarter of the CPU at
-most: Caddy's TLS is about as much, the rest the kernel and the box's other
-sites. A bigger box, or msapi on its own, moves the line.
+Up to 500 answers at once they arrive within 14% of their recorded time at
+the 95th percentile; from 600 the box's one CPU is full and they lag; it
+tops out near 3,400 answers a minute. msapi is about a fifth of the CPU, its
+memory under 60 MB; Caddy's TLS is about as much, Postgres a little, the
+rest the kernel and the box's other sites.
+
+The same day, before two changes, the box topped out near 2,000 answers a
+minute (400 at once: the 95th percentile twice its recorded time; 500: 19
+of 4,050 timed out). The changes, at 300 at once: the model's text
+gathered into one piece per 50 ms after the first (source.rs: a few tokens
+a piece became a few pieces a batch, so far fewer events for msapi, Caddy
+and the kernel), and mimalloc in place of musl's allocator in the static
+build. msapi went from 7.6 to 4.5 ms of CPU an answer, the whole box from
+25.6 to 17.9 ms, the first byte from 107 to 40 ms at the median.
 
 In customers (an estimate from these numbers, not a measurement): a Build
 customer using all 25,000 calls in working hours (22 days, 10 hours) makes
 about 1.9 calls a minute, a quarter of a stream at once on average and about
-one at its peak hour; so 200 streams is about 200 Build customers all at
+one at its peak hour; so 500 streams is about 500 Build customers all at
 their peak together, many more in practice. A Scale customer (500,000 calls)
 is about twenty Build ones; a free one (100 a day) a fraction of one.

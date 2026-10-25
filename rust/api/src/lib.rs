@@ -76,6 +76,8 @@ pub struct Api {
     /// requests (photos.rs), each line waiting at most `photo_wait`.
     pub media: Option<Arc<morphscreen_media::Media>>,
     pub photo_wait: std::time::Duration,
+    /// How long a model's text is gathered into one piece after its first (source.rs).
+    pub batch: std::time::Duration,
     /// A line on stderr per request and per run (on unless a test turns it off).
     pub log: bool,
     /// The longest a repair may take; past it the answer stands as it was.
@@ -109,7 +111,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media_origin: None, media: None, photo_wait: photos::WAIT, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media_origin: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), kits: Mutex::new(HashMap::new()) }
     }
 
     /// The photo filling for a call whose app allows pictures from `hosts`,

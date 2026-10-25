@@ -22,6 +22,8 @@ sha2 = "0.10"
 tokio-postgres = { version = "0.7", features = ["with-serde_json-1"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 maxminddb = "0.32"
+# The server's allocator: musl's own, in the static Linux build, is slow under many small allocations.
+mimalloc = { version = "0.1", default-features = false }
 
 [dev-dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["stream"] }
