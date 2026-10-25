@@ -7,7 +7,7 @@
 //!   POST /v1/render              an answer the app already has, drawn again with no model (render.rs)
 //!   GET  /v1/health              "ok"
 //!   GET  /v1/openapi.json        this API described in OpenAPI 3.1 (openapi.json, its contract)
-//!   GET  /v1/media/...           photos and map tiles (morphscreen-media), when mounted
+//!   GET  /v1/media/...           photos (morphscreen-media), when mounted
 //!
 //! Each takes the same options (options.rs): the packs, the app's own
 //! components, where pictures may load from, and what comes back.

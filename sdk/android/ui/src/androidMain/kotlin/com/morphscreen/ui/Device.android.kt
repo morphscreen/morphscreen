@@ -1,4 +1,4 @@
-// The device pack on Android: MapLibre with OpenStreetMap tiles through the media origin (places
+// The device pack on Android: MapLibre with tiles from the app's own map provider (places
 // geocoded on the device), CameraX capture and the photo picker, ML Kit's code
 // scanner (Google Play services shows the camera, no permission needed), the
 // fused location provider, and the document picker.
@@ -62,7 +62,14 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.morphscreen.core.UINode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.luminance
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -77,12 +84,38 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import java.io.File
 
-/**
- * OpenStreetMap's raster tiles through the API's media origin, the same as
- * the web SDK: the reader's phone only talks to us.
- */
-private fun tileStyle(origin: String) =
-    """{"version":8,"sources":{"osm":{"type":"raster","tiles":["${origin.trimEnd('/')}/v1/media/tiles/{z}/{x}/{y}.png"],"tileSize":256,"attribution":"© OpenStreetMap contributors"}},"layers":[{"id":"osm","type":"raster","source":"osm"}]}"""
+/** A MapLibre style of the provider's raster tiles. */
+private fun tileStyle(src: TileSource): String {
+    val source = JSONObject().put("type", "raster").put("tiles", org.json.JSONArray().put(src.url)).put("tileSize", 256).put("maxzoom", src.maxZoom)
+    return JSONObject().put("version", 8).put("sources", JSONObject().put("tiles", source)).put("layers", org.json.JSONArray().put(JSONObject().put("id", "tiles").put("type", "raster").put("source", "tiles"))).toString()
+}
+
+/** Google's sessions, by key and settings: a session lasts two weeks; one is made again a day before it ends. */
+private val googleSessions = mutableMapOf<String, Pair<String, Long>>()
+
+private fun googleSession(m: MapTiles.Google): String {
+    val k = listOf(m.key, m.mapType, m.language, m.region).joinToString("|")
+    googleSessions[k]?.let { (s, until) -> if (System.currentTimeMillis() < until - 86_400_000) return s }
+    val body = JSONObject().put("mapType", m.mapType).put("language", m.language).put("region", m.region)
+    if (m.mapType == "terrain") body.put("layerTypes", org.json.JSONArray().put("layerRoadmap"))
+    val c = URL("https://tile.googleapis.com/v1/createSession?key=" + URLEncoder.encode(m.key, "UTF-8")).openConnection() as HttpURLConnection
+    c.requestMethod = "POST"
+    c.doOutput = true
+    c.setRequestProperty("Content-Type", "application/json")
+    c.outputStream.use { it.write(body.toString().toByteArray()) }
+    val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+    val s = j.getString("session")
+    googleSessions[k] = s to j.optString("expiry", "0").toLong() * 1000
+    return s
+}
+
+/** Google's copyright line for what the map shows (its viewport call). */
+private fun googleCopyright(m: MapTiles.Google, session: String, zoom: Int, north: Double, south: Double, east: Double, west: Double): String {
+    val q = listOf("session" to session, "key" to m.key, "zoom" to "$zoom", "north" to "$north", "south" to "$south", "east" to "$east", "west" to "$west")
+        .joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") }
+    val c = URL("https://tile.googleapis.com/tile/v1/viewport?$q").openConnection() as HttpURLConnection
+    return JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("copyright")
+}
 
 @Composable
 internal actual fun MapBlock(node: UINode) {
@@ -109,9 +142,9 @@ internal actual fun MapBlock(node: UINode) {
     val pins = list.filter { it.lat != null && it.lng != null }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         node.attr("title")?.let { Txt(it, Type.callout.copy(fontWeight = FontWeight.SemiBold)) }
-        // The map needs the media origin for its tiles; without one the places are a list.
-        val origin = LocalMedia.current.origin
-        if (pins.isNotEmpty() && origin != null) PlacesMap(pins, node.flag("route"), Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(Radius)), origin)
+        // The map needs the app's map provider for its tiles; without one the places are a list.
+        val maps = LocalMaps.current
+        if (pins.isNotEmpty() && maps != null) PlacesMap(pins, node.flag("route"), Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(Radius)), maps)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (p in list) {
                 Column(Modifier.clickable(role = Role.Button) { uri.openUri(mapLink(p)) }) {
@@ -124,9 +157,27 @@ internal actual fun MapBlock(node: UINode) {
 }
 
 @Composable
-private fun PlacesMap(pins: List<Place>, route: Boolean, modifier: Modifier, origin: String) {
+private fun PlacesMap(pins: List<Place>, route: Boolean, modifier: Modifier, maps: MapTiles) {
+    val dark = colors.page.luminance() < 0.5f
+    var src by remember(maps, dark) { mutableStateOf<TileSource?>(null) }
+    var session by remember(maps) { mutableStateOf<String?>(null) }
+    var credit by remember(maps, dark) { mutableStateOf("") }
+    LaunchedEffect(maps, dark) {
+        if (maps is MapTiles.Google) session = withContext(Dispatchers.IO) { runCatching { googleSession(maps) }.getOrNull() } ?: return@LaunchedEffect
+        src = tileSource(maps, dark, session).also { credit = it.credit }
+    }
+    val tiles = src ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PlacesMapView(pins, modifier, tiles, maps, session) { line -> credit = "Google Maps · $line" }
+        Txt(credit, Type.caption.copy(color = colors.ink3))
+    }
+}
+
+@Composable
+private fun PlacesMapView(pins: List<Place>, modifier: Modifier, tiles: TileSource, maps: MapTiles, session: String?, onCopyright: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
     val accent = colors.series[0]
     val map = remember {
         MapLibre.getInstance(context)
@@ -150,7 +201,19 @@ private fun PlacesMap(pins: List<Place>, route: Boolean, modifier: Modifier, ori
     }
     AndroidView({ map }, modifier) { view ->
         view.getMapAsync { m ->
-            m.setStyle(Style.Builder().fromJson(tileStyle(origin))) { style ->
+            // The provider's credit is shown under the map.
+            m.uiSettings.isAttributionEnabled = false
+            if (maps is MapTiles.Google && session != null) {
+                m.addOnCameraIdleListener {
+                    val b = m.projection.visibleRegion.latLngBounds
+                    val z = m.cameraPosition.zoom.toInt()
+                    scope.launch {
+                        val line = withContext(Dispatchers.IO) { runCatching { googleCopyright(maps, session, z, b.latitudeNorth, b.latitudeSouth, b.longitudeEast, b.longitudeWest) }.getOrNull() }
+                        if (!line.isNullOrEmpty()) onCopyright(line)
+                    }
+                }
+            }
+            m.setStyle(Style.Builder().fromJson(tileStyle(tiles))) { style ->
                 val points = pins.map { Feature.fromGeometry(Point.fromLngLat(it.lng!!, it.lat!!)) }
                 style.removeLayer("places")
                 style.removeSource("places")

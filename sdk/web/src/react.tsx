@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
-import { createAnswer, type Action, type Answer as Handle, type Attrs, type Core, type Mount, type Pack } from "./index.js";
+import { createAnswer, type Action, type Answer as Handle, type Attrs, type Core, type MapTiles, type Mount, type Pack } from "./index.js";
 
 export type CustomProps = { attrs: Attrs; html: string; text: string };
 
@@ -20,8 +20,11 @@ export interface AnswerProps {
   /** React components for the app's own components, by name. */
   components?: Record<string, ComponentType<CustomProps>>;
   onAction?: (a: Action) => void;
+  /** MapLibre GL for live maps; they need `maps` too. */
   maplibre?: unknown;
-  /** The API's media origin: photos it found and map tiles load from there. */
+  /** The app's own map provider and key: a Map's tiles load from it, with its credit. */
+  maps?: MapTiles;
+  /** The API's media origin: the photos it found load from there. */
   media?: string;
   /** The app's own image hosts; images from anywhere else show their description. */
   imageHosts?: string[];
@@ -54,6 +57,7 @@ export function Answer(props: AnswerProps) {
       custom: props.custom,
       components: mounts,
       maplibre: props.maplibre,
+      maps: props.maps,
       media: props.media,
       imageHosts: props.imageHosts,
       onAction: (a) => onAction.current?.(a),

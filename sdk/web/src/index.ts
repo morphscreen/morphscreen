@@ -28,3 +28,4 @@ export type { AgentOptions, Conversation, RunResult, ToolCall } from "./agent";
 export type { Action, FieldValue } from "./actions";
 export type { Mount, RenderOptions } from "./dom";
 export type { MediaOptions } from "./media";
+export type { MapTiles } from "./maps";

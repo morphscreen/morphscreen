@@ -7,8 +7,7 @@
 //! MORPHSCREEN_MEDIA_KEY (base64url, 32+ bytes) signs media URLs; without it a
 //! key is made once in ~/.config/morphscreen/media.key. MORPHSCREEN_MEDIA_CACHE is
 //! where files are kept (~/.cache/morphscreen/media) and MORPHSCREEN_MEDIA_CACHE_MAX
-//! how many bytes of photos (2 GB), MORPHSCREEN_TILES the tile server
-//! ({z}/{x}/{y}), MORPHSCREEN_TRUST_PROXY=1 behind Caddy.
+//! how many bytes of photos (2 GB), MORPHSCREEN_TRUST_PROXY=1 behind Caddy.
 
 use morphscreen_media::{serve, Media};
 use std::path::PathBuf;

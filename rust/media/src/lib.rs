@@ -1,4 +1,4 @@
-//! Photos and map tiles for answers, from our own host.
+//! Photos for answers, from our own host.
 //!
 //! The model asks for a photo with `![what it shows](find)`. Before the answer
 //! reaches the app, [`Media::rewrite`] finds a licensed photo for each

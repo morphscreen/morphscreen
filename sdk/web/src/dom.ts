@@ -18,6 +18,7 @@ import { enhanceInteractive } from "./interactive";
 import { fieldState, fill, serialize, type Action } from "./actions";
 import { allowedImage, guardImages, imageTile, type MediaOptions } from "./media";
 import { appear, glide, patch } from "./patch";
+import type { MapTiles } from "./maps";
 
 /** Mounts an app's own component into `el`; may return a cleanup. */
 export type Mount = (el: HTMLElement, props: { attrs: Attrs; html: string; text: string }) => void | (() => void);
@@ -27,8 +28,14 @@ export interface RenderOptions extends MediaOptions {
   onAction?: (a: Action) => void;
   /** The app's own components, by name. */
   components?: Record<string, Mount>;
-  /** MapLibre GL (the module, or a function that loads it) for live maps. */
+  /** MapLibre GL (the module, or a function that loads it) for live maps; they need `maps` too. */
   maplibre?: unknown;
+  /**
+   * The app's own map provider and key (roadmap Q15): tiles under a Map's
+   * pins load from it, with its credit. Without one a map is its pins on a
+   * plain ground.
+   */
+  maps?: MapTiles;
   /**
    * An interactive component's state changed because the reader acted
    * (interactive.ts and fill() list the shapes), keyed by its node id.

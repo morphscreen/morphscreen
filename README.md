@@ -51,7 +51,7 @@ import "@morphscreen/web/morphscreen.css";
 const core = await loadCore("/assets/morphscreen.wasm");
 const answer = createAnswer(document.querySelector("#answer"), {
   core,
-  media: "https://api.morphscreen.com", // photos and map tiles
+  media: "https://api.morphscreen.com", // the photos it finds
   onAction: (a) => console.log(a), // a button, a form, a quiz: the app decides
 });
 for await (const text of chunksFromYourServer()) answer.push(text);
@@ -69,7 +69,7 @@ Each SDK's README has its own start: [web](sdk/web/README.md),
 | `prompt/` | The system prompt, built from the catalog, and its rules |
 | `rust/core` | The core: the streaming parser, the validator and the HTML renderer, built as WASM for the web and a C library for Swift and Kotlin ([README](rust/core/README.md)) |
 | `rust/api` | `msapi`, the hosted API ([README](rust/api/README.md)) |
-| `rust/media` | Photos and map tiles from our own host ([README](rust/media/README.md)) |
+| `rust/media` | Photos from our own host ([README](rust/media/README.md)) |
 | `rust/ffi`, `rust/cli` | The C ABI and JNI bindings; `mscore`, the core on the command line |
 | `sdk/` | The web, SwiftUI and Compose SDKs |
 | `validator/`, `render/` | The TypeScript reference validator and renderer, held to the core by the parity test |

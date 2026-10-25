@@ -116,6 +116,8 @@ fun AnswerView(
     image: ImageContent? = null,
     /** Where images may load from; anything else shows its description. */
     media: MediaPolicy = MediaPolicy(),
+    /** The app's own map provider and key: a Map's tiles load from it. Without one a Map is its places as a list. */
+    maps: MapTiles? = null,
     onAction: (Action) -> Unit = {},
 ) {
     CompositionLocalProvider(
@@ -125,6 +127,7 @@ fun AnswerView(
         LocalComponents provides answer.components,
         LocalCustom provides components,
         LocalMedia provides media,
+        LocalMaps provides maps,
         LocalImage provides guarded(image ?: MediaImageLoader, media),
     ) {
         Box(modifier.fillMaxWidth()) { Children(answer.root.children) }

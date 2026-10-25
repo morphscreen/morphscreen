@@ -5,6 +5,7 @@
 
 import type { Attrs } from "./core";
 import type { Action } from "./actions";
+import { googleCopyright, tileAt, tileSource, type MapTiles, type TileSource } from "./maps";
 
 const str = (v: string | true | undefined) => (typeof v === "string" ? v : "");
 
@@ -17,18 +18,19 @@ function button(text: string): HTMLButtonElement {
   return b;
 }
 
-export function enhance(el: HTMLElement, type: string, attrs: Attrs, data: any, opts: { maplibre?: unknown; media?: string; onAction?: (a: Action) => void }): (() => void) | void {
+export function enhance(el: HTMLElement, type: string, attrs: Attrs, data: any, opts: { maplibre?: unknown; maps?: MapTiles; onAction?: (a: Action) => void }): (() => void) | void {
   switch (type) {
     case "Map":
-      if (!opts.maplibre) {
-        const offTiles = tiles(el, opts.media);
+      // A live map needs tiles to move over: without a provider the core's map stays, its pins on a plain ground.
+      if (!opts.maplibre || !opts.maps) {
+        const offTiles = tiles(el, opts.maps);
         const offPins = pinSize(el);
         return () => {
           offTiles?.();
           offPins?.();
         };
       }
-      return liveMap(el, attrs, data, opts.maplibre, opts.media);
+      return liveMap(el, attrs, data, opts.maplibre, opts.maps);
     case "Scan":
       return scanner(el, attrs);
     case "Location":
@@ -171,46 +173,71 @@ function contact(label: HTMLElement) {
   input.after(b);
 }
 
-/** Map tiles through the API's media origin: readers' details stay with us. */
-const tileUrl = (media: string) => `${media.replace(/\/$/, "")}/v1/media/tiles/{z}/{x}/{y}.png`;
+/** The credit under a map, from its provider. */
+function credit(after: Element, html: string): HTMLElement {
+  const c = document.createElement("small");
+  c.className = "ms-credit";
+  c.dataset.msAdded = "1";
+  c.innerHTML = html;
+  after.after(c);
+  return c;
+}
+
+/** Longitude and latitude of a world pixel at zoom `z` (Web Mercator, 256-pixel tiles). */
+const lngLat = (x: number, y: number, z: number): [number, number] => {
+  const size = 256 * 2 ** z;
+  return [(x / size) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / size))) * 180) / Math.PI];
+};
+
+/** Google's line for what the map shows, after its name. */
+async function googleCredit(c: HTMLElement, src: TileSource, z: number, x0: number, y0: number, x1: number, y1: number) {
+  if (!src.google) return;
+  const [west, north] = lngLat(x0, y0, z), [east, south] = lngLat(x1, y1, z);
+  const line = await googleCopyright(src.google, z, north, Math.max(south, -85), east, west).catch(() => "");
+  if (line && c.isConnected) c.textContent = `Google Maps · ${line}`;
+}
 
 /**
  * The core's map (pins on Web Mercator at a whole zoom, data-z/ox/oy on the
  * SVG) with the map itself under the pins: the tiles that cover it, from
- * the media origin, and OpenStreetMap's credit. Without a media origin the
- * pins stay on a plain tile color.
+ * the app's map provider, and the provider's credit. Without one the pins
+ * stay on a plain tile color.
  */
-function tiles(fig: HTMLElement, media?: string) {
+function tiles(fig: HTMLElement, maps?: MapTiles) {
   const svg = fig.querySelector<SVGSVGElement>("svg[data-z]");
-  if (!media || !svg) return;
+  if (!maps || !svg) return;
   const z = Number(svg.dataset.z), ox = Number(svg.dataset.ox), oy = Number(svg.dataset.oy);
   const { width: w, height: h } = svg.viewBox.baseVal;
   if (![z, ox, oy, w, h].every(Number.isFinite)) return;
   const n = 2 ** z;
   const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
   g.setAttribute("class", "ms-tiles");
-  for (let ty = Math.floor(oy / 256); ty * 256 < oy + h; ty++) {
-    for (let tx = Math.floor(ox / 256); tx * 256 < ox + w; tx++) {
-      if (ty < 0 || ty >= n) continue;
-      const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
-      const url = tileUrl(media).replace("{z}", String(z)).replace("{x}", String(((tx % n) + n) % n)).replace("{y}", String(ty));
-      img.setAttribute("href", url);
-      img.setAttribute("x", (tx * 256 - ox).toFixed(1));
-      img.setAttribute("y", (ty * 256 - oy).toFixed(1));
-      img.setAttribute("width", "256.5");
-      img.setAttribute("height", "256.5");
-      g.appendChild(img);
-    }
-  }
-  svg.prepend(g);
-  const credit = document.createElement("small");
-  credit.className = "ms-credit";
-  credit.dataset.msAdded = "1";
-  credit.innerHTML = 'Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors';
-  svg.after(credit);
+  let c: HTMLElement | null = null;
+  let gone = false;
+  tileSource(maps)
+    .then((src) => {
+      if (gone) return;
+      for (let ty = Math.floor(oy / 256); ty * 256 < oy + h; ty++) {
+        for (let tx = Math.floor(ox / 256); tx * 256 < ox + w; tx++) {
+          if (ty < 0 || ty >= n) continue;
+          const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
+          img.setAttribute("href", tileAt(src.url, z, ((tx % n) + n) % n, ty));
+          img.setAttribute("x", (tx * 256 - ox).toFixed(1));
+          img.setAttribute("y", (ty * 256 - oy).toFixed(1));
+          img.setAttribute("width", "256.5");
+          img.setAttribute("height", "256.5");
+          g.appendChild(img);
+        }
+      }
+      svg.prepend(g);
+      c = credit(svg, src.credit);
+      googleCredit(c, src, z, ox, oy, ox + w, oy + h);
+    })
+    .catch(() => {});
   return () => {
+    gone = true;
     g.remove();
-    credit.remove();
+    c?.remove();
   };
 }
 
@@ -240,8 +267,8 @@ function pinSize(fig: HTMLElement) {
   return () => ro?.disconnect();
 }
 
-/** Places with coordinates on a MapLibre map, with tiles from the media origin (or OpenStreetMap's, when the app gives no origin). */
-function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, media?: string): (() => void) | void {
+/** Places with coordinates on a MapLibre map, with tiles from the app's map provider and its credit under the map. */
+function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, maps: MapTiles): (() => void) | void {
   if (!maplibre || !data?.columns) return;
   const head: string[] = data.columns.map((c: string) => c.toLowerCase());
   const col = (re: RegExp) => head.findIndex((h, k) => k > 0 && re.test(h));
@@ -251,10 +278,12 @@ function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, m
     .filter((p) => latK > 0 && lngK > 0 && Number.isFinite(p.lat) && Number.isFinite(p.lng));
   if (!pts.length) return;
   let map: any;
+  let c: HTMLElement | null = null;
   let gone = false;
   (async () => {
     const lib: any = typeof maplibre === "function" ? await (maplibre as () => Promise<unknown>)() : maplibre;
     const gl = lib.default ?? lib;
+    const src = await tileSource(maps);
     if (gone) return;
     const box = document.createElement("div");
     box.className = "ms-maplive";
@@ -266,12 +295,24 @@ function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, m
       container: box,
       style: {
         version: 8,
-        sources: { osm: { type: "raster", tiles: [media ? tileUrl(media) : "https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" } },
-        layers: [{ id: "osm", type: "raster", source: "osm" }],
+        sources: { tiles: { type: "raster", tiles: [src.url], tileSize: 256, maxzoom: src.maxZoom } },
+        layers: [{ id: "tiles", type: "raster", source: "tiles" }],
       },
       center: [pts[0].lng, pts[0].lat],
       zoom: 13,
+      // The provider's credit goes under the map, as on the core's map.
+      attributionControl: false,
     });
+    c = credit(box, src.credit);
+    if (src.google)
+      map.on("moveend", () => {
+        const b = map.getBounds(), z = Math.round(map.getZoom());
+        googleCopyright(src.google!, z, b.getNorth(), b.getSouth(), b.getEast(), b.getWest())
+          .then((line) => {
+            if (line && c?.isConnected) c.textContent = `Google Maps · ${line}`;
+          })
+          .catch(() => {});
+      });
     pts.forEach((p, i) => {
       const m = document.createElement("div");
       m.className = "ms-pin";
@@ -291,6 +332,7 @@ function liveMap(fig: HTMLElement, attrs: Attrs, data: any, maplibre: unknown, m
   return () => {
     gone = true;
     map?.remove();
+    c?.remove();
   };
 }
 

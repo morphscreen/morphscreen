@@ -1,8 +1,10 @@
-//! The proxy readers load photos and map tiles from:
+//! The proxy readers load photos from:
 //!
 //!   GET /v1/media/images/{token}      a photo we resolved (the token is signed)
-//!   GET /v1/media/tiles/{z}/{x}/{y}.png  a map tile
 //!   GET /v1/media/health              "ok"
+//!
+//! Map tiles aren't ours to pass on: they load from the app's own provider
+//! (roadmap Q15).
 //!
 //! Each file is fetched upstream once and kept on disk. Only signed URLs to
 //! known image hosts are fetched, only images are passed on, and each
@@ -28,17 +30,14 @@ pub struct Size {
 }
 
 pub struct Config {
-    /// The tile server, with {z}, {x} and {y}.
-    pub tiles: String,
     /// Behind a reverse proxy (Caddy): the reader's address is the last one it added to X-Forwarded-For.
     pub trust_proxy: bool,
 }
 
 impl Config {
-    /// MORPHSCREEN_TILES (OpenStreetMap's by default), MORPHSCREEN_TRUST_PROXY=1.
+    /// MORPHSCREEN_TRUST_PROXY=1.
     pub fn from_env() -> Config {
         Config {
-            tiles: std::env::var("MORPHSCREEN_TILES").unwrap_or_else(|_| "https://tile.openstreetmap.org/{z}/{x}/{y}.png".into()),
             trust_proxy: std::env::var("MORPHSCREEN_TRUST_PROXY").is_ok_and(|v| v == "1"),
         }
     }
@@ -68,19 +67,18 @@ struct App {
 }
 
 /// The media service's routes, as (method, path), for the API's description.
-pub const ROUTES: &[(&str, &str)] = &[("GET", "/v1/media/images/{token}"), ("GET", "/v1/media/tiles/{z}/{x}/{y}"), ("GET", "/v1/media/health")];
+pub const ROUTES: &[(&str, &str)] = &[("GET", "/v1/media/images/{token}"), ("GET", "/v1/media/health")];
 
 pub fn router(media: Arc<Media>, cfg: Config) -> Router {
     let app = Arc::new(App { media, cfg, limits: Mutex::new(HashMap::new()) });
     Router::new()
         .route("/v1/media/images/{token}", get(image))
-        .route("/v1/media/tiles/{z}/{x}/{y}", get(tile))
         .route("/v1/media/health", get(|| async { (StatusCode::OK, [(header::CACHE_CONTROL, "no-store")], "ok") }))
         .with_state(app)
 }
 
-/// Photos and tiles are public: any page may read them, as a live map's
-/// fetch() of its tiles must (an <img> or an SVG <image> doesn't ask).
+/// Photos are public: any page may read them, with fetch() too (an <img>
+/// doesn't ask).
 const ANYONE: (header::HeaderName, &str) = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
 
 fn status(code: StatusCode) -> Response {
@@ -146,25 +144,7 @@ async fn image(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<Socke
     }
 }
 
-async fn tile(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, Path((z, x, y)): Path<(u8, u32, String)>) -> Response {
-    if !app.allow(app.reader(addr, &headers), 1, 400.0, 12.0) {
-        return status(StatusCode::TOO_MANY_REQUESTS);
-    }
-    let Some(Ok(y)) = y.strip_suffix(".png").map(str::parse::<u32>) else { return status(StatusCode::NOT_FOUND) };
-    if z > 19 || x >= 1u32 << z || y >= 1u32 << z {
-        return status(StatusCode::NOT_FOUND);
-    }
-    let url = app.cfg.tiles.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string());
-    let path = app.media.cache.join("tiles").join(z.to_string()).join(x.to_string()).join(format!("{y}.png"));
-    // Tiles change as the map is edited: a week on disk, a day in browsers.
-    match cached(&app.media, path, &url, 7 * 86400).await {
-        Ok(b) => file(b, 86400),
-        Err(code) => status(code),
-    }
-}
-
-/// Keeps the cache in bounds: photo lookups past their keep, tiles over a
-/// week old, photos unused for 60 days, then the least recently used photos
+/// Keeps the cache in bounds: photo lookups past their keep, photos unused for 60 days, then the least recently used photos
 /// until they fit in `max_bytes`. Run now and then (msmedia serve does, every
 /// six hours).
 pub fn prune(cache: &std::path::Path, max_bytes: u64) -> (usize, u64) {
@@ -196,12 +176,6 @@ pub fn prune(cache: &std::path::Path, max_bytes: u64) -> (usize, u64) {
             gone(&p, m.len());
         }
     }
-    walk(&cache.join("tiles"), &mut files);
-    for (p, m) in files.drain(..) {
-        if age(&m) > Duration::from_secs(7 * 86400) {
-            gone(&p, m.len());
-        }
-    }
     walk(&cache.join("images"), &mut files);
     let mut kept = Vec::new();
     for (p, m) in files.drain(..) {
@@ -228,29 +202,20 @@ pub fn prune(cache: &std::path::Path, max_bytes: u64) -> (usize, u64) {
 mod tests {
     use super::prune;
 
-    /// A page on another origin reads tiles with fetch(): every answer the
-    /// routes give, a tile or a refusal, says any origin may read it.
+    /// A page on another origin may read a photo with fetch(): a refusal
+    /// says so too. Map tiles are no longer ours to serve (roadmap Q15).
     #[tokio::test]
-    async fn any_page_may_fetch_a_tile() {
-        use axum::{routing::get, Router};
-        const PNG: &[u8] = b"\x89PNG\r\n\x1a\n tile";
-        let osm = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let tiles = format!("http://{}/{{z}}/{{x}}/{{y}}.png", osm.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(osm, Router::new().route("/{z}/{x}/{y}", get(|| async { PNG }))).await.unwrap() });
+    async fn any_page_may_fetch_a_photo_and_tiles_are_gone() {
         let cache = std::env::temp_dir().join(format!("msmedia-cors-{}", std::process::id()));
         let media = std::sync::Arc::new(crate::Media::new(&[7u8; 32], "http://127.0.0.1", cache.clone()));
-        let app = super::router(media, super::Config { tiles, trust_proxy: false });
+        let app = super::router(media, super::Config { trust_proxy: false });
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let at = format!("http://{}", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap() });
         let get = |path: &str| reqwest::Client::new().get(format!("{at}{path}")).header("origin", "https://shop.example").send();
-        let ok = get("/v1/media/tiles/1/0/1.png").await.unwrap();
-        assert_eq!(ok.status().as_u16(), 200);
-        assert_eq!(ok.headers()["access-control-allow-origin"], "*");
-        for refused in ["/v1/media/tiles/1/5/0.png", "/v1/media/images/not-a-token"] {
-            let r = get(refused).await.unwrap();
-            assert_eq!((r.status().as_u16(), r.headers().get("access-control-allow-origin").map(|v| v.to_str().unwrap())), (404, Some("*")), "{refused}");
-        }
+        let r = get("/v1/media/images/not-a-token").await.unwrap();
+        assert_eq!((r.status().as_u16(), r.headers().get("access-control-allow-origin").map(|v| v.to_str().unwrap())), (404, Some("*")));
+        assert_eq!(get("/v1/media/tiles/1/0/1.png").await.unwrap().status().as_u16(), 404);
         let _ = std::fs::remove_dir_all(&cache);
     }
 

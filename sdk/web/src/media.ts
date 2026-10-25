@@ -7,7 +7,7 @@
 import { keepIds } from "./text";
 
 export interface MediaOptions {
-  /** The API's media origin, like "https://api.example.com": photos it found and map tiles load from there. */
+  /** The API's media origin, like "https://api.example.com": the photos it found load from there. */
   media?: string;
   /** The app's own image hosts ("cdn.example.com"), which load too. */
   imageHosts?: string[];

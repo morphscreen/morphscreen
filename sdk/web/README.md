@@ -25,7 +25,8 @@ import "@morphscreen/web/morphscreen.css";
 const core = await loadCore("/assets/morphscreen.wasm");
 const answer = createAnswer(document.querySelector("#answer"), {
   core,
-  media: "https://api.morphscreen.com", // photos and map tiles load from here
+  media: "https://api.morphscreen.com", // the photos it finds load from here
+  maps: { provider: "stadia", key: "..." }, // a map's tiles, on your own key
   imageHosts: ["cdn.example.com"], // and from your own hosts; nothing else
   onAction: (action) => {
     // { type: "ask" | "submit" | "quiz" | "vote" | "state", ... }
@@ -65,8 +66,8 @@ component. docs/theme.md has the tokens.
 ## What it loads and sends
 
 Nothing an app didn't choose. Pictures come only from `media` and
-`imageHosts` (anything else shows its description), the live map loads only
-when the app passes MapLibre (`maplibre`), embeds and video only when the
+`imageHosts` (anything else shows its description), map tiles only from the
+provider in `maps` (the live map also needs MapLibre, `maplibre`), embeds and video only when the
 reader taps them, and the SDK sends nothing of its own anywhere. No model
 text is ever run. docs/security.md has the detail.
 

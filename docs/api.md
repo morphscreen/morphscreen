@@ -113,23 +113,6 @@ A photo the API found for an answer, from our own host.
 | 429 | Too many requests from one reader. |
 | 502 | The photo's host failed, or sent something that isn't an image. |
 
-### GET /v1/media/tiles/{z}/{x}/{y}
-
-A map tile, from our own host.
-
-| Parameter | In | Type | What it is |
-|---|---|---|---|
-| `z` | path | integer |  |
-| `x` | path | integer |  |
-| `y` | path | string | The tile's row, with .png. |
-
-| Status | What comes back |
-|---|---|
-| 200 | The tile. (image/png) |
-| 404 | No such tile. |
-| 429 | Too many requests from one reader. |
-| 502 | The tile server failed. |
-
 ### GET /v1/media/health
 
 Whether the media service is up.

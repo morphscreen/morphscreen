@@ -64,11 +64,13 @@ Only what the app chose, and nothing until it's needed (docs/media.md).
   app's choice. The proxy fetches only URLs we signed,
   only from known image hosts, passes on only images, and rate limits each
   reader's address (held in memory for the limit, never written down).
-- Map tiles come from the media origin, on the web and on Android
-  (MapLibre). Without one, a web map's pins sit on a plain tile colour, and
-  an app that passes MapLibre for the live map with no media origin gets
-  OpenStreetMap's own tile server. SwiftUI draws maps with MapKit, so its
-  tiles come from Apple, as soon as a map with places shows.
+- Map tiles come from the app's own map provider, on its key (Google,
+  Stadia, MapTiler, Thunderforest or its own tile server), straight from
+  the provider on the web and on Android: the reader's browser or phone
+  talks to that provider, the app's choice, and with Google the SDK first
+  asks Google for a session on the app's key. Without a provider a map is
+  its pins on a plain ground and nothing loads. SwiftUI draws maps with
+  MapKit, so its tiles come from Apple, as soon as a map with places shows.
 - A place written with only an address is found with the phone's own
   geocoder, on iOS (Apple's) and Android (the system's, on most phones
   Google's): its name and address go to that service. The web SDK places

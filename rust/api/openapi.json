@@ -1249,61 +1249,6 @@
         }
       }
     },
-    "/v1/media/tiles/{z}/{x}/{y}": {
-      "get": {
-        "operationId": "mediaTile",
-        "summary": "A map tile, from our own host",
-        "parameters": [
-          {
-            "name": "z",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "x",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "y",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "The tile's row, with .png."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The tile.",
-            "content": {
-              "image/png": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such tile."
-          },
-          "429": {
-            "description": "Too many requests from one reader."
-          },
-          "502": {
-            "description": "The tile server failed."
-          }
-        }
-      }
-    },
     "/v1/media/health": {
       "get": {
         "operationId": "mediaHealth",

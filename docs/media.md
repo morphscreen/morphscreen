@@ -165,10 +165,39 @@ never fails the answer.
 ## Maps
 
 The core draws a Map's places in Web Mercator at the zoom that fits them.
-With a media origin, the web SDK lays OpenStreetMap tiles from our proxy
-under the pins, with OpenStreetMap's credit; MapLibre (on the web when the
-app passes it, and Android's built-in map) reads its tiles through the
-proxy too. On iOS the map is MapKit's.
+The map under the pins comes from the app's own map provider, on its own
+key, straight from the provider (roadmap Q15; none of their terms allow
+caching their tiles through someone else's server, so we don't):
+
+```ts
+// web
+createAnswer(el, { core, maps: { provider: "stadia", key: "..." } });
+{ provider: "google", key: "...", language: "en-GB", region: "GB" }  // Google's Map Tiles API
+{ provider: "maptiler", key: "..." }
+{ provider: "thunderforest", key: "..." }
+{ provider: "tiles", url: "https://tiles.example/{z}/{x}/{y}.png", credit: "© ..." }  // any tile server
+```
+
+```kotlin
+// Compose
+AnswerView(answer, maps = MapTiles.Stadia(key = "..."))
+```
+
+Each provider's credit shows under the map, as its terms ask: Google's is
+"Google Maps" and the copyright line its viewport call gives for what the
+map shows. In dark mode Stadia, MapTiler and Thunderforest draw their own
+dark style (pass `style` and `darkStyle` to choose others); nobody's tiles
+are recoloured, since their terms don't allow it. Google's 2D tiles are
+billed to the app's Google Cloud account (100,000 free a month, then $0.60
+per 1,000 when we checked, 2026-10-25; a map is about 9 tiles); the others
+count against the app's own plan.
+
+Without a provider a map is its pins on a plain ground, with each place
+linking to OpenStreetMap; the live map (MapLibre, which the web SDK takes
+as `maplibre`) needs a provider too. On Android the map is MapLibre on the
+same providers; on iOS it's MapKit's, with Apple's tiles. A page with a
+content security policy lets the provider's host load images (and, for
+Google, `connect-src https://tile.googleapis.com` for its session).
 
 ## The media service
 
@@ -184,18 +213,16 @@ msmedia find "Belém Tower"               the photo a request gets, as JSON
   token is the upstream address signed with HMAC-SHA256, so the proxy only
   ever fetches what it found itself, and only from the sources' file hosts.
   Smaller widths come from Commons' and Flickr's own sizes.
-- `GET /v1/media/tiles/{z}/{x}/{y}.png`: a map tile.
-
 - `GET /v1/media/health`: `ok`.
 
 Files are fetched once and kept on disk, within bounds: photos unused for 60
-days, tiles over a week old and lookups past their keep are dropped, then
+days and lookups past their keep are dropped, then
 the least recently used photos until they fit `MORPHSCREEN_MEDIA_CACHE_MAX`
 (2 GB). Only images (checked by their first bytes) are passed on, and every
 reader's address is rate limited (behind Caddy, set `MORPHSCREEN_TRUST_PROXY=1`).
 Environment: `MORPHSCREEN_MEDIA_KEY` (base64url, 32 bytes or more; made once in
 `~/.config/morphscreen/media.key` if unset), `MORPHSCREEN_MEDIA_CACHE`,
-`MORPHSCREEN_MEDIA_CACHE_MAX`, `MORPHSCREEN_TILES` (the tile server),
+`MORPHSCREEN_MEDIA_CACHE_MAX`,
 `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` (a registered Openverse
 client; its token is fetched and renewed by itself), `MORPHSCREEN_WIKIMEDIA_TOKEN`
 (a Wikimedia OAuth 2 owner-only token: three calls at a time instead of one).
@@ -210,6 +237,4 @@ answers for demos.
 
 Still to set before real traffic: our Openverse client and a Wikimedia
 login, both registered to support@morphscreen.com (until then Openverse
-allows 200 searches a day, Wikimedia one call at a time); and maps on the
-app's own provider key (roadmap Q15), since OpenStreetMap's tile servers
-don't allow heavy use by apps.
+allows 200 searches a day, Wikimedia one call at a time).

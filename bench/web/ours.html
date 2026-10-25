@@ -8,7 +8,7 @@ const core = await loadCore("/sdk/web/dist/morphscreen.wasm");
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 // Streams `text` in chunks; with delay 0 it measures CPU time (layout forced
 // after every chunk), with a delay it measures what a reader sees.
-window.run = async (text, { chunk = 32, delay = 0, packs = [], media, imageHosts } = {}) => {
+window.run = async (text, { chunk = 32, delay = 0, packs = [], media, imageHosts, maps } = {}) => {
   const el = document.getElementById("answer");
   el.textContent = "";
   window.gc?.();
@@ -21,7 +21,7 @@ window.run = async (text, { chunk = 32, delay = 0, packs = [], media, imageHosts
   po.observe({ type: "layout-shift" });
   let first = null, busy = 0;
   // Actions the reader causes are kept on window.actions for tests to read.
-  const a = createAnswer(el, { core, packs, media, imageHosts, onAction: (x) => (window.actions ??= []).push(x) });
+  const a = createAnswer(el, { core, packs, media, imageHosts, maps, onAction: (x) => (window.actions ??= []).push(x) });
   for (let i = 0; i < text.length; i += chunk) {
     const s = performance.now();
     a.push(text.slice(i, i + chunk));

@@ -64,6 +64,8 @@ function App() {
       custom={[shop]}
       components={{ ProductCard }}
       maplibre={() => import("maplibre-gl")}
+      // Any {z}/{x}/{y} tile server with its credit; or the app's own key for Google, Stadia, MapTiler or Thunderforest.
+      maps={{ provider: "tiles", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", credit: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' }}
       onAction={(a) => (window as any).actions.push(a)}
     />
   );

@@ -1,6 +1,6 @@
 # msmedia
 
-Photos and map tiles for answers, from our own host. The model asks for a
+Photos for answers, from our own host. The model asks for a
 photo by describing it (`![Belém Tower on the Tagus](find)`); before the
 answer reaches the app, this finds a licensed photo on Wikimedia Commons or
 Openverse and points the image at our proxy, with its credit as the title.
@@ -17,6 +17,6 @@ cargo run -p morphscreen-media -- rewrite --out DIR FILE   # fill the photo requ
 
 `MORPHSCREEN_MEDIA_KEY` signs media URLs, so the proxy fetches only what
 was resolved; `MORPHSCREEN_MEDIA_CACHE` and `MORPHSCREEN_MEDIA_CACHE_MAX`
-are where photos are kept and how much (2 GB); `MORPHSCREEN_TILES` is the
-tile server behind the proxy. Only public domain, CC0, CC BY and CC BY-SA
+are where photos are kept and how much (2 GB). Map tiles load from the app's
+own provider, never through us (docs/media.md). Only public domain, CC0, CC BY and CC BY-SA
 photos are used, and never of people.

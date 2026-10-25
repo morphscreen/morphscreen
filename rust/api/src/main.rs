@@ -9,7 +9,7 @@
 //!                                                   (the key from OPENROUTER_API_KEY; for bench/repair.mjs)
 //!
 //! --origin is where apps and readers reach the API (https://api.morphscreen.com);
-//! photo and tile URLs in answers point there. --replay serves the recorded
+//! photo URLs in answers point there. --replay serves the recorded
 //! answers in DIR (a bench/raw folder) as models named replay/<folder>/<answer>.
 //! Models run through OpenRouter on each caller's own key
 //! (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1 by default). The

@@ -123,7 +123,7 @@ async fn server() -> (String, std::path::PathBuf) {
     let l = listen("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", l.local_addr().unwrap());
     let cache = std::env::temp_dir().join(format!("msapi-contract-{}", std::process::id()));
-    let media = serve::router(Arc::new(Media::new(&[7u8; 32], &at, cache.clone())), serve::Config { tiles: "http://127.0.0.1:1/{z}/{x}/{y}.png".into(), trust_proxy: false });
+    let media = serve::router(Arc::new(Media::new(&[7u8; 32], &at, cache.clone())), serve::Config { trust_proxy: false });
     let mut api = Api::new(Some(Replay::load(&[raw().join("smoke"), raw().join("nemotron-full-v09")], Pace::None).unwrap()));
     api.log = false;
     api.openrouter = Some(morphscreen_api::openrouter::OpenRouter::new("http://127.0.0.1:1/api/v1"));

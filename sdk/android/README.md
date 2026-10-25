@@ -60,7 +60,7 @@ Any agent that speaks AG-UI 1.0; docs/agui.md has the rest.
 ## What it loads and sends
 
 Pictures come only from the media origin and your hosts. On Android, maps
-are MapLibre with tiles through the media origin, and a place given only by
+are MapLibre with tiles from your own provider (`maps`), and a place given only by
 its address is found with the system's geocoder (on most phones Google's).
 Video, audio and embeds open when the reader taps them. The SDK sends
 nothing of its own anywhere and never runs model text. docs/security.md
