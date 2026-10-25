@@ -142,9 +142,9 @@ pictures' hosts and its photo provider's.
 
 ```
 mscore html answer.md --image-hosts cdn.shop.example,images.pexels.com
-session.allowImages(origin: nil, hosts: ["cdn.shop.example"])     // Swift
-session.allowImages(null, listOf("cdn.shop.example"))               // Kotlin
-ms_parser_allow_images(p, NULL, "cdn.shop.example");               // C
+session.allowImages(hosts: ["cdn.shop.example"])                  // Swift
+session.allowImages(listOf("cdn.shop.example"))                     // Kotlin
+ms_parser_allow_images(p, "cdn.shop.example");                     // C
 ```
 
 ## Icons

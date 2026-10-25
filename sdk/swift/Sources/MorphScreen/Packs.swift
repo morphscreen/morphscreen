@@ -403,7 +403,7 @@ struct ProductView: View {
     var body: some View {
         let layout = inTile ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: Tokens.s4))
         layout {
-            if let src = node.attr("image"), let url = media.url(src, width: 500) {
+            if let src = node.attr("image"), let url = media.url(src) {
                 AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Theme.tile }
                     .frame(width: inTile ? nil : 96, height: 96)
                     .frame(maxWidth: inTile ? .infinity : nil)

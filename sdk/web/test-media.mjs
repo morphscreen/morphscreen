@@ -1,5 +1,5 @@
-// Images load only from where the app allows (roadmap Q6): the API's media
-// origin and the app's own hosts. An image the model wrote with any other
+// Images load only from where the app allows (roadmap Q6): the app's own
+// hosts. An image the model wrote with any other
 // address must never be requested, while streaming or after; it shows its
 // description, and an avatar its initials. A photo's credit shows under it.
 // A map's tiles come from the app's own provider (roadmap Q15), straight
@@ -20,7 +20,7 @@ const served = [];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGNoQAIMODkAXzYSAY5zHKsAAAAASUVORK5CYII=", "base64");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const server = createServer((req, res) => {
-  if (req.url.startsWith("/v1/media/images/") || req.url.startsWith("/tiles/")) {
+  if (req.url.startsWith("/photos/") || req.url.startsWith("/tiles/")) {
     served.push(req.url.split("?")[0].split("/").slice(0, 4).join("/"));
     return res.writeHead(200, { "content-type": "image/png" }).end(png);
   }
@@ -38,7 +38,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 await new Promise((r) => other.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const elsewhere = `http://127.0.0.1:${other.address().port}`;
-const answer = `![Tram 28](${base}/v1/media/images/ok "[Ann](https://www.flickr.com/photos/ann/1), CC BY 2.0, via Flickr")
+const answer = `![Tram 28](${base}/photos/ok.jpg "[Ann](https://www.flickr.com/photos/ann/1), CC BY 2.0, via Flickr")
 
 Our numbers ![chart](${elsewhere}/track.png?q=revenue-412k) are in.
 
@@ -77,7 +77,7 @@ if (browserName !== "safari") {
 await page.goto(`${base}/bench/web/ours.html`);
 await page.waitForFunction("window.ready === true");
 // Small chunks: the streaming spans are guarded as well as the final HTML.
-await page.evaluate((t, media, maps) => window.run(t, { chunk: 7, media, maps, packs: ["device"] }), answer, base, { provider: "tiles", url: `${base}/tiles/{z}/{x}/{y}.png`, credit: "Tiles © Example" });
+await page.evaluate((t, host, maps) => window.run(t, { chunk: 7, imageHosts: [host], maps, packs: ["device"] }), answer, new URL(base).host, { provider: "tiles", url: `${base}/tiles/{z}/{x}/{y}.png`, credit: "Tiles © Example" });
 await new Promise((r) => setTimeout(r, 800));
 const seen = await page.evaluate(() => ({
   loaded: [...document.images].filter((i) => i.naturalWidth > 0).map((i) => i.alt),
@@ -102,7 +102,6 @@ want(seen.avatar === "EC", `avatar ${seen.avatar}`);
 want(seen.icon, "the Stat's icon");
 want(seen.mapTiles.length >= 2 && seen.mapTiles.every((u) => u.startsWith(`${base}/tiles/15/`)), `map tiles ${seen.mapTiles.join(", ")}`);
 want(served.some((u) => u.startsWith("/tiles/15/")), "tiles requested from the app's provider");
-want(!served.some((u) => u.startsWith("/v1/media/tiles")), "no tile through the media origin");
 want(seen.mapCredit === "Tiles © Example", `the map's credit: ${seen.mapCredit}`);
 
 // Each provider on the app's key: the tiles' addresses and the credit its
@@ -177,4 +176,4 @@ if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log("media: ok (only the media origin loads; model URLs never requested; credits shown; map tiles from the app's provider, each with its credit; icons)");
+console.log("media: ok (only the app's hosts load; model URLs never requested; credits shown; map tiles from the app's provider, each with its credit; icons)");

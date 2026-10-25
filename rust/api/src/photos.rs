@@ -161,7 +161,7 @@ impl Photos {
     }
 
     fn loads(&self) -> ImagePolicy {
-        ImagePolicy::new(None, &self.hosts.iter().map(String::as_str).collect::<Vec<_>>())
+        ImagePolicy::new(&self.hosts.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
     /// The requests in `text`: the app's pictures by id, and photo requests when searching.

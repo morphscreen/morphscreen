@@ -1,6 +1,5 @@
 //! Where pictures may load from, the same rule as every SDK's (docs/media.md):
-//! a data: image, or https (http on this machine) from the API's media origin
-//! or one of the app's hosts. An answer's image URLs are the model's; loading
+//! a data: image, or https (http on this machine) from one of the app's hosts. An answer's image URLs are the model's; loading
 //! one tells its host who is reading, and a URL can carry what the page holds
 //! out to anyone. With no hosts set, only data: images load.
 
@@ -13,10 +12,9 @@ pub struct ImagePolicy {
 }
 
 impl ImagePolicy {
-    /// The media origin ("https://api.example.com") and the app's own hosts
-    /// ("cdn.example.com", or full URLs).
-    pub fn new(origin: Option<&str>, hosts: &[&str]) -> ImagePolicy {
-        let hosts = origin.into_iter().chain(hosts.iter().copied()).map(host_of).filter(|h| !h.is_empty()).collect();
+    /// The app's own hosts ("cdn.example.com", or full URLs).
+    pub fn new(hosts: &[&str]) -> ImagePolicy {
+        let hosts = hosts.iter().copied().map(host_of).filter(|h| !h.is_empty()).collect();
         ImagePolicy { hosts }
     }
 
@@ -77,11 +75,11 @@ mod tests {
 
     #[test]
     fn only_the_listed_hosts_load() {
-        let p = ImagePolicy::new(Some("https://api.example.com"), &["cdn.shop.example", "http://127.0.0.1:8790"]);
-        assert!(p.allows("https://api.example.com/v1/media/images/x"));
+        let p = ImagePolicy::new(&["https://api.example.com", "cdn.shop.example", "http://127.0.0.1:8790"]);
+        assert!(p.allows("https://api.example.com/a.png"));
         assert!(p.allows("HTTPS://API.example.com:443/a.png"));
         assert!(p.allows("https://cdn.shop.example/a.png"));
-        assert!(p.allows("http://127.0.0.1:8790/v1/media/images/x"));
+        assert!(p.allows("http://127.0.0.1:8790/a.png"));
         assert!(p.allows("data:image/png;base64,AAAA"));
         assert!(!p.allows("https://api.dicebear.com/7.x/avataaars/svg?seed=Sarah"));
         assert!(!p.allows("http://api.example.com/a.png"), "plain http only on this machine");

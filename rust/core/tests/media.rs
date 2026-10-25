@@ -15,9 +15,9 @@ fn html(text: &str) -> String {
 
 #[test]
 fn a_title_is_the_credit_with_its_links() {
-    let md = r#"![Belém Tower](https://x.example/v1/media/images/t "[Jane \"JD\" Doe](https://commons.wikimedia.org/wiki/File:Torre_(Lisboa).jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia Commons") then text"#;
+    let md = r#"![Belém Tower](https://x.example/tram.jpg "[Jane \"JD\" Doe](https://commons.wikimedia.org/wiki/File:Torre_(Lisboa).jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia Commons") then text"#;
     let (src, alt, credit, end) = image_at(md, 0).unwrap();
-    assert_eq!((src.as_str(), alt.as_str(), &md[end..]), ("https://x.example/v1/media/images/t", "Belém Tower", " then text"));
+    assert_eq!((src.as_str(), alt.as_str(), &md[end..]), ("https://x.example/tram.jpg", "Belém Tower", " then text"));
     let mut words = String::new();
     plain(&credit, &mut words);
     assert_eq!(words, "Jane \"JD\" Doe, CC BY-SA 4.0, via Wikimedia Commons");
@@ -34,8 +34,8 @@ fn links_keep_balanced_parentheses() {
 
 #[test]
 fn a_credit_shows_under_its_photo_and_find_loads_nothing() {
-    let h = html_allowing("![Tram 28](https://x.example/v1/media/images/t \"Ann, CC BY 2.0, via Flickr\")\n\n![Pastel de nata](find)\n", &[]);
-    assert!(h.contains("<span class=\"ms-pic\"><img src=\"https://x.example/v1/media/images/t\" srcset=\"https://x.example/v1/media/images/t?w=500 500w"), "{h}");
+    let h = html_allowing("![Tram 28](https://x.example/tram.jpg \"Ann, CC BY 2.0, via Flickr\")\n\n![Pastel de nata](find)\n", &[]);
+    assert!(h.contains("<span class=\"ms-pic\"><img src=\"https://x.example/tram.jpg\" alt=\"Tram 28\" loading=\"lazy\""), "one file, as the app's host has it: {h}");
     assert!(h.contains("<small class=\"ms-credit\">Ann, CC BY <span class=\"ms-nb\">2.0,</span> via Flickr</small>"), "{h}");
     assert!(h.contains("referrerpolicy=\"no-referrer\""));
     assert!(h.contains("<span class=\"ms-img-missing\" role=\"img\" aria-label=\"Pastel de nata\">Pastel de nata</span>"), "{h}");
@@ -52,10 +52,10 @@ fn a_gallery_is_one_item_a_line_with_its_caption() {
     assert!(h.contains("</div><p>Totals are for May.</p>"), "{h}");
 }
 
-/// The page with pictures allowed from https://x.example (the media origin) and a.example.
+/// The page with pictures allowed from https://x.example and a.example.
 fn html_allowing(text: &str, packs: &[&str]) -> String {
     let mut p = Parser::new(Catalog::build(packs, &[]).unwrap());
-    p.allow_images(Some("https://x.example"), &["a.example"]);
+    p.allow_images(&["https://x.example", "a.example"]);
     p.push(text);
     p.finish(false);
     render(&p)
@@ -63,8 +63,8 @@ fn html_allowing(text: &str, packs: &[&str]) -> String {
 
 #[test]
 fn pictures_from_other_hosts_show_what_they_stood_for() {
-    // Nothing set: only data: images load, as in an SDK given no media origin.
-    let text = "![Tram 28](https://x.example/v1/media/images/t \"Ann, CC BY 2.0, via Flickr\")\n\n\
+    // Nothing set: only data: images load, as in an SDK given no hosts.
+    let text = "![Tram 28](https://x.example/tram.jpg \"Ann, CC BY 2.0, via Flickr\")\n\n\
                 <Gallery>\n![Sword](https://a.example/s.png \"Bo, CC0\") **Sword**\n</Gallery>\n\n\
                 <Avatar name=\"Sarah Chen\" src=\"https://api.dicebear.com/7.x/avataaars/svg?seed=Sarah\" />\n\n\
                 <Product name=\"Desk lamp\" image=\"https://shop.example/lamp.jpg\" price=\"$40\" />\n\n\
@@ -81,7 +81,7 @@ fn pictures_from_other_hosts_show_what_they_stood_for() {
     assert!(h.contains("<img src=\"data:image/png;base64,AAAA\""), "{h}");
     // Allowed, the same answer loads them.
     let h = html_allowing(text, &["commerce", "media"]);
-    assert!(h.contains("<img src=\"https://x.example/v1/media/images/t\""), "{h}");
+    assert!(h.contains("<img src=\"https://x.example/tram.jpg\""), "{h}");
     assert!(h.contains("<img src=\"https://a.example/s.png\""), "{h}");
     assert!(h.contains("<div class=\"ms-avatar\"><span>SC</span>"), "{h}");
 }

@@ -103,7 +103,7 @@ internal fun CardView(node: UINode) {
                     narrow = { Children(node.children) },
                     wide = {
                         Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s5)) {
-                            Box(Modifier.width(260.dp)) { Photo(photo.src, photo.alt, photo.credit, width = 500) }
+                            Box(Modifier.width(260.dp)) { Photo(photo.src, photo.alt, photo.credit) }
                             Children(node.children.drop(1), modifier = Modifier.weight(1f))
                         }
                     },
@@ -329,7 +329,7 @@ internal fun AvatarView(name: String, subtitle: String?, src: String?) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
             val initials = name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
             // A photo from somewhere not allowed can't show, and its description (the name) won't fit: initials.
-            val url = src?.let { LocalMedia.current.url(it, 330) }
+            val url = src?.let { LocalMedia.current.url(it) }
             if (url != null) LocalImage.current(url, name, Modifier.size(40.dp)) else Txt(initials, Type.footnote.copy(fontWeight = FontWeight.SemiBold, color = c.ink2))
         }
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -348,7 +348,7 @@ internal fun GalleryView(node: UINode) {
     ColumnsLayout(perRow = 3, minWidth = 130.dp, spacing = Tokens.s2) {
         for (img in images) {
             Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
-                Photo(img.src, img.alt, aspect = 4f / 3f, width = 500)
+                Photo(img.src, img.alt, aspect = 4f / 3f)
                 val cap = img.caption
                 val name = (cap.firstOrNull() as? Span.Format)?.takeIf { it.kind == "strong" }
                 if (name != null) {

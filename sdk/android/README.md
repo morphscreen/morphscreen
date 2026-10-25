@@ -31,7 +31,7 @@ val answer = Answer()                 // every pack; Answer(packs = emptyList())
 fun ChatAnswer() {
     AnswerView(
         answer,
-        media = MediaPolicy(origin = "https://api.morphscreen.com", hosts = listOf("cdn.example.com")),
+        media = MediaPolicy(hosts = listOf("cdn.example.com")),
         onAction = { action ->
             // Action.Ask, Submit, Quiz, Vote, State: the app decides what happens
         },

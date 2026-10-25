@@ -73,8 +73,8 @@ public struct AnswerView: View {
     let onAction: (Action) -> Void
     let media: MediaPolicy
 
-    /// `media` is where images may load from: the API's media origin and the
-    /// app's own hosts. Any other image shows its description.
+    /// `media` is where images may load from: the app's own hosts (and its
+    /// photo provider's). Any other image shows its description.
     public init(_ answer: Answer, components: [String: CustomView] = [:], media: MediaPolicy = MediaPolicy(), onAction: @escaping (Action) -> Void = { _ in }) {
         self.answer = answer
         self.components = components

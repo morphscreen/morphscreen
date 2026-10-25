@@ -195,7 +195,7 @@ mod tests {
     use super::*;
 
     fn ours() -> ImagePolicy {
-        ImagePolicy::new(None, &["cdn.shop.test", "images.pexels.com"])
+        ImagePolicy::new(&["cdn.shop.test", "images.pexels.com"])
     }
 
     fn finds(t: &str) -> Vec<String> {

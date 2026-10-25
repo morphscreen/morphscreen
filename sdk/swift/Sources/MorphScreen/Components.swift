@@ -26,7 +26,7 @@ struct CardView: View {
                 let rest = Array(node.children.dropFirst())
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: Tokens.s5) {
-                        Photo(src: photo.src, alt: photo.alt, credit: photo.credit, width: 500).frame(width: 260)
+                        Photo(src: photo.src, alt: photo.alt, credit: photo.credit).frame(width: 260)
                         Children(nodes: rest).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(minWidth: 560, idealWidth: 560, maxWidth: .infinity)
@@ -247,7 +247,7 @@ struct AvatarView: View {
     var body: some View {
         HStack(spacing: Tokens.s3) {
             Group {
-                if let src, let url = media.url(src, width: 330) {
+                if let src, let url = media.url(src) {
                     AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { initials }
                 } else {
                     initials
@@ -280,7 +280,7 @@ struct GalleryView: View {
         ColumnsLayout(perRow: 3, minWidth: 130, spacing: Tokens.s2) {
             ForEach(Array(images.enumerated()), id: \.offset) { _, img in
                 VStack(alignment: .leading, spacing: Tokens.s1) {
-                    Photo(src: img.src, alt: img.alt, aspect: 4 / 3, width: 500)
+                    Photo(src: img.src, alt: img.alt, aspect: 4 / 3)
                     if !img.caption.isEmpty {
                         GalleryCaption(spans: img.caption)
                     }

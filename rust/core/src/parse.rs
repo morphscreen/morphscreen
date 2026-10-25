@@ -161,10 +161,10 @@ impl Parser {
         }
     }
 
-    /// Lets the HTML load pictures from the API's media origin and the app's
-    /// hosts, as the SDKs do; any other picture shows what it stood for.
-    pub fn allow_images(&mut self, origin: Option<&str>, hosts: &[&str]) {
-        self.images = crate::images::ImagePolicy::new(origin, hosts);
+    /// Lets the HTML load pictures from the app's hosts, as the SDKs do; any
+    /// other picture shows what it stood for.
+    pub fn allow_images(&mut self, hosts: &[&str]) {
+        self.images = crate::images::ImagePolicy::new(hosts);
     }
 
     /// Feeds the next chunk of the model's text.

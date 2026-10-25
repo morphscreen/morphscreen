@@ -31,7 +31,7 @@ let answer = try Answer()            // every pack; Answer(packs: []) for the co
 struct ChatAnswer: View {
     let answer: Answer
     var body: some View {
-        AnswerView(answer, media: MediaPolicy(origin: URL(string: "https://api.morphscreen.com"), hosts: ["cdn.example.com"])) { action in
+        AnswerView(answer, media: MediaPolicy(hosts: ["cdn.example.com"])) { action in
             // .ask, .submit, .quiz, .vote, .state: the app decides what happens
         }
     }

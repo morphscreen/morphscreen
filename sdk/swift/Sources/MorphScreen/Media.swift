@@ -1,35 +1,27 @@
 // Where pictures may load from. An answer's image URLs are the model's:
 // loading one tells its host who is reading, and a URL can carry what the
-// screen holds out to anyone. So only the API's media origin (the photos it
-// found) and the app's own hosts load; any other image shows its description
-// in a tile, an avatar its initials.
+// screen holds out to anyone. So only the app's own hosts load (with a photo
+// key for the API, its provider's too); any other image shows its
+// description in a tile, an avatar its initials.
 
 import SwiftUI
 
 public struct MediaPolicy: Sendable {
-    /// The API's media origin, like https://api.example.com.
-    public var origin: URL?
-    /// The app's own image hosts ("cdn.example.com").
+    /// The image hosts that load ("cdn.example.com", "images.pexels.com").
     public var hosts: [String]
 
-    public init(origin: URL? = nil, hosts: [String] = []) {
-        self.origin = origin
+    public init(hosts: [String] = []) {
         self.hosts = hosts
     }
 
     /// The URL to load for `src`, if it may load: https (http on this
-    /// machine) from an allowed host. A photo from our proxy at `width`
-    /// pixels, where the proxy has that size.
-    func url(_ src: String, width: Int? = nil) -> URL? {
+    /// machine) from an allowed host.
+    func url(_ src: String) -> URL? {
         guard let u = URL(string: src), let scheme = u.scheme?.lowercased(), let host = u.host?.lowercased() else { return nil }
         let local = host == "localhost" || host == "127.0.0.1" || host == "::1"
         guard scheme == "https" || (scheme == "http" && local) else { return nil }
         let at = u.port.map { "\(host):\($0)" } ?? host
-        let allowed = [origin.flatMap { o in o.host.map { h in o.port.map { "\(h.lowercased()):\($0)" } ?? h.lowercased() } }].compactMap { $0 } + hosts.map { $0.lowercased() }
-        guard allowed.contains(at) else { return nil }
-        if let width, u.path.contains("/v1/media/images/"), u.query == nil {
-            return URL(string: src + "?w=\(width)")
-        }
+        guard hosts.map({ $0.lowercased() }).contains(at) else { return nil }
         return u
     }
 }
@@ -53,12 +45,10 @@ struct Photo: View {
     var credit: [Span] = []
     /// Width over height of the frame; the photo fills it, cropped.
     var aspect: CGFloat = 3 / 2
-    /// The width to ask our proxy for.
-    var width = 960
     @Environment(\.morphMedia) private var media
 
     var body: some View {
-        let url = media.url(src, width: width)
+        let url = media.url(src)
         VStack(alignment: .leading, spacing: Tokens.s1) {
             if let url {
                 AsyncImage(url: url) { phase in

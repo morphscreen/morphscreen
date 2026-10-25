@@ -23,10 +23,10 @@ fn answers(replay: &Replay) -> Vec<Answer> {
 }
 
 /// The core here, on the whole text.
-fn core(text: &str, packs: &[String], truncated: bool, images: (Option<&str>, &[&str])) -> Parser {
+fn core(text: &str, packs: &[String], truncated: bool, images: &[&str]) -> Parser {
     let names: Vec<&str> = packs.iter().map(String::as_str).collect();
     let mut p = Parser::new(Catalog::build(&names, &[]).unwrap());
-    p.allow_images(images.0, images.1);
+    p.allow_images(images);
     p.push(text);
     p.finish(truncated);
     p
@@ -65,7 +65,7 @@ async fn a_chat_completion_brings_each_answer_back_whole() {
         async move {
             let (status, body) = post(&http, format!("{at}/v1/chat/completions"), chat(a, json!({}))).await;
             let r: Value = serde_json::from_str(&body).map_err(|e| format!("{}: {status} {e}", a.name))?;
-            let want = core(&a.text, &a.packs, a.truncated, (None, &[])).verdict(a.truncated, 0, false);
+            let want = core(&a.text, &a.packs, a.truncated, &[]).verdict(a.truncated, 0, false);
             let checks = [
                 (status == 200, "status 200"),
                 (r["object"] == "chat.completion", "object chat.completion"),
@@ -101,7 +101,7 @@ async fn a_streamed_chat_completion_is_openais_chunks() {
             let chunks: Vec<Value> = ev[..ev.len() - 1].iter().map(|e| serde_json::from_str(&e.1).unwrap()).collect();
             let text: String = chunks.iter().filter_map(|c| c["choices"][0]["delta"]["content"].as_str()).collect();
             let last = chunks.iter().rev().find(|c| !c["choices"][0]["finish_reason"].is_null()).ok_or(format!("{}: no finish_reason", a.name))?;
-            let want = core(&a.text, &a.packs, a.truncated, (None, &[])).verdict(a.truncated, 0, false);
+            let want = core(&a.text, &a.packs, a.truncated, &[]).verdict(a.truncated, 0, false);
             let checks = [
                 (chunks.iter().all(|c| c["object"] == "chat.completion.chunk" && c["id"] == chunks[0]["id"]), "one id, every chunk a chat.completion.chunk"),
                 (chunks[0]["choices"][0]["delta"]["role"] == "assistant", "the first delta names the role"),
@@ -131,7 +131,7 @@ async fn html_output_is_the_cores_html() {
         async move {
             let (status, body) = post(&http, format!("{at}/v1/chat/completions"), chat(a, json!({ "morphscreen": { "packs": a.packs, "output": "html" } }))).await;
             let r: Value = serde_json::from_str(&body).unwrap();
-            let want = html::render(&core(&a.text, &a.packs, a.truncated, (None, &[])));
+            let want = html::render(&core(&a.text, &a.packs, a.truncated, &[]));
             if status != 200 || r["choices"][0]["message"]["content"] != want.as_str() {
                 return Err(format!("{}: not the core's HTML", a.name));
             }
@@ -207,7 +207,7 @@ async fn an_agui_run_ends_with_the_cores_verdict() {
         assert_eq!(types[n - 3]["type"], "TEXT_MESSAGE_END", "{}", a.name);
         assert_eq!((&types[n - 2]["type"], &types[n - 2]["name"]), (&json!("CUSTOM"), &json!("morphscreen.verdict")), "{}", a.name);
         assert_eq!(types[n - 1]["type"], "RUN_FINISHED", "{}", a.name);
-        let want = core(&a.text, &a.packs, false, (None, &[])).verdict(false, 0, false);
+        let want = core(&a.text, &a.packs, false, &[]).verdict(false, 0, false);
         assert_eq!(types[n - 2]["value"]["valid"], want.complete, "{}", a.name);
     }
 }
@@ -221,8 +221,8 @@ async fn render_draws_a_kept_answer_again() {
         let (http, at) = (http.clone(), at.clone());
         async move {
             let url = format!("{at}/v1/render");
-            let p = core(&a.text, &a.packs, false, (None, &[]));
-            let mut whole = core(&a.text, &a.packs, false, (None, &[]));
+            let p = core(&a.text, &a.packs, false, &[]);
+            let mut whole = core(&a.text, &a.packs, false, &[]);
             let ops: Vec<Value> = {
                 let names: Vec<&str> = a.packs.iter().map(String::as_str).collect();
                 let mut q = Parser::new(Catalog::build(&names, &[]).unwrap());

@@ -168,10 +168,10 @@ public final class Session {
         return decodeOps(takeString(ms_parser_take_ops(handle)))
     }
 
-    /// Pictures in `html` load only from the media origin and these hosts, as
-    /// in the SDKs; with none set, only data: images do.
-    public func allowImages(origin: URL?, hosts: [String] = []) {
-        ms_parser_allow_images(handle, origin?.absoluteString ?? "", hosts.joined(separator: ","))
+    /// Pictures in `html` load only from these hosts, as in the SDKs; with
+    /// none set, only data: images do.
+    public func allowImages(hosts: [String]) {
+        ms_parser_allow_images(handle, hosts.joined(separator: ","))
     }
 
     /// The finished answer as HTML (what a server would send).

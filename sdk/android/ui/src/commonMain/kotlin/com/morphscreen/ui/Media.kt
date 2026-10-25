@@ -1,8 +1,8 @@
 // Where pictures may load from. An answer's image URLs are the model's:
 // loading one tells its host who is reading, and a URL can carry what the
-// screen holds out to anyone. So only the API's media origin (the photos it
-// found) and the app's own hosts load; any other image shows its description
-// in a tile, an avatar its initials.
+// screen holds out to anyone. So only the app's own hosts load (with a photo
+// key for the API, its provider's too); any other image shows its
+// description in a tile, an avatar its initials.
 
 package com.morphscreen.ui
 
@@ -37,29 +37,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.morphscreen.core.Span
 
-/**
- * Where images may load from: [origin], the API's media origin (like
- * "https://api.example.com"), and [hosts], the app's own ("cdn.example.com").
- */
-data class MediaPolicy(val origin: String? = null, val hosts: List<String> = emptyList()) {
+/** Where images may load from: [hosts] ("cdn.example.com", "images.pexels.com"). */
+data class MediaPolicy(val hosts: List<String> = emptyList()) {
     private fun hostOf(u: String): String? {
         val m = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*)://([^/?#]+)").find(u) ?: return null
         return m.groupValues[2].substringAfterLast('@').lowercase()
     }
 
-    /**
-     * The URL to load for [src], if it may load: https (http on this machine)
-     * from an allowed host; a photo from our proxy at [width] pixels.
-     */
-    fun url(src: String, width: Int? = null): String? {
+    /** The URL to load for [src], if it may load: https (http on this machine) from an allowed host. */
+    fun url(src: String): String? {
         val scheme = src.substringBefore("://", "").lowercase()
         val host = hostOf(src) ?: return null
         val name = host.substringBefore(':')
         val local = name == "localhost" || name == "127.0.0.1" || name == "[::1]"
         if (scheme != "https" && !(scheme == "http" && local)) return null
-        val allowed = listOfNotNull(origin?.let(::hostOf)) + hosts.map { (hostOf(it) ?: it).lowercase() }
-        if (host !in allowed) return null
-        return if (width != null && "/v1/media/images/" in src && '?' !in src) "$src?w=$width" else src
+        if (host !in hosts.map { (hostOf(it) ?: it).lowercase() }) return null
+        return src
     }
 }
 
@@ -105,9 +98,9 @@ internal fun guarded(loader: ImageContent, media: MediaPolicy): ImageContent = {
 
 /** A photo filling a frame of [aspect], with its credit under it. */
 @Composable
-internal fun Photo(src: String, alt: String, credit: List<Span> = emptyList(), aspect: Float = 1.5f, width: Int = 960) {
+internal fun Photo(src: String, alt: String, credit: List<Span> = emptyList(), aspect: Float = 1.5f) {
     val media = LocalMedia.current
-    val sized = media.url(src, width)
+    val sized = media.url(src)
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
         LocalImage.current(sized ?: src, alt, Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(Radius)).semantics { contentDescription = alt })
         if (sized != null && credit.isNotEmpty()) Txt(inlineText(credit), Type.caption.copy(color = colors.ink3))

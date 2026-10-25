@@ -1,15 +1,13 @@
 // Where pictures may load from. An answer's image URLs are the model's:
 // loading one tells its host who is reading, and a URL can carry what the
-// page holds out to anyone. So only the API's media origin (the photos it
-// found, map tiles) and the app's own hosts load; any other image shows its
+// page holds out to anyone. So only the app's own hosts load (with a photo
+// key for the API, its provider's too); any other image shows its
 // description in a tile.
 
 import { keepIds } from "./text";
 
 export interface MediaOptions {
-  /** The API's media origin, like "https://api.example.com": the photos it found load from there. */
-  media?: string;
-  /** The app's own image hosts ("cdn.example.com"), which load too. */
+  /** The image hosts that load ("cdn.example.com", "images.pexels.com"); nothing else does. */
   imageHosts?: string[];
 }
 
@@ -32,7 +30,7 @@ export function allowedImage(src: string, o: MediaOptions): boolean {
   }
   const local = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
   if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return false;
-  const hosts = [...(o.media ? [hostOf(o.media)] : []), ...(o.imageHosts ?? []).map(hostOf)];
+  const hosts = (o.imageHosts ?? []).map(hostOf);
   return hosts.includes(u.host);
 }
 

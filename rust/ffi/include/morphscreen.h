@@ -20,9 +20,9 @@ void ms_parser_finish(MsParser *p, bool truncated);
 /* The ops since the last call, one JSON object per line. */
 char *ms_parser_take_ops(MsParser *p);
 /* The finished tree as HTML; one finished node (by id) as it appears in it. */
-/* Pictures in the HTML load only from the media origin and these hosts
-   (comma-separated), as in the SDKs; with none set, only data: images do. */
-void ms_parser_allow_images(MsParser *p, const char *origin, const char *hosts);
+/* Pictures in the HTML load only from these hosts (comma-separated), as in
+   the SDKs; with none set, only data: images do. */
+void ms_parser_allow_images(MsParser *p, const char *hosts);
 char *ms_parser_html(MsParser *p);
 char *ms_parser_node_html(MsParser *p, const char *id);
 /* The finished tree as JSON, and the validator's verdict as JSON. */

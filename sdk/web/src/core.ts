@@ -34,7 +34,7 @@ interface Exports {
   ms_push(s: number, p: number, l: number): void;
   ms_finish(s: number, truncated: number): void;
   ms_take_ops(s: number): number;
-  ms_allow_images(s: number, op: number, ol: number, hp: number, hl: number): void;
+  ms_allow_images(s: number, hp: number, hl: number): void;
   ms_html(s: number): number;
   ms_node_html(s: number, p: number, l: number): number;
   ms_node_html_without(s: number, p: number, l: number): number;
@@ -175,9 +175,9 @@ export class Session {
     return this.ops();
   }
 
-  /** Pictures in the HTML load only from the media origin and these hosts, as on the page. */
-  allowImages(media = "", hosts: string[] = []) {
-    this.core.call([media, hosts.join(",")], (op, ol, hp, hl) => this.core.exports.ms_allow_images(this.h, op, ol, hp, hl));
+  /** Pictures in the HTML load only from these hosts, as on the page. */
+  allowImages(hosts: string[] = []) {
+    this.core.call([hosts.join(",")], (hp, hl) => this.core.exports.ms_allow_images(this.h, hp, hl));
   }
 
   /** A finished node's HTML, exactly as it appears in the whole page. */

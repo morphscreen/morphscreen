@@ -57,7 +57,7 @@ fn plain(ty: &AttrType) -> String {
 
 fn draw(text: &str) -> String {
     let mut p = Parser::new(Catalog::build(&["all"], &[]).unwrap());
-    p.allow_images(Some("https://x.example"), &["a.example"]);
+    p.allow_images(&["https://x.example", "a.example"]);
     p.push(text);
     p.finish(false);
     render(&p)
@@ -143,7 +143,7 @@ fn unsafe_in(html: &str) -> Option<String> {
                     }
                     _ => {}
                 }
-                // Pictures load by themselves: only from the media origin and the app's hosts.
+                // Pictures load by themselves: only from the app's hosts.
                 let loads = (tag == "img" && (a == "src" || a == "srcset")) || (tag == "video" && a == "poster") || tag == "image" || tag == "source";
                 let allowed = one.starts_with("https://x.example/") || one.starts_with("https://a.example/") || one.starts_with("data:image/");
                 if loads && !one.is_empty() && !allowed {
@@ -251,5 +251,5 @@ fn the_check_catches_what_it_should() {
     ] {
         assert!(unsafe_in(bad).is_some(), "{bad} passed");
     }
-    assert_eq!(unsafe_in("<a href=\"https://a.example/x\">a</a><img src=\"https://x.example/v1/media/images/t\">"), None);
+    assert_eq!(unsafe_in("<a href=\"https://a.example/x\">a</a><img src=\"https://x.example/tram.jpg\">"), None);
 }

@@ -65,12 +65,11 @@ impl Session {
     pub fn take_ops(&mut self) -> String {
         self.parser.take_ops()
     }
-    /// Pictures in the HTML load only from the media origin and these hosts
-    /// (comma-separated), as in the SDKs; others show what they stood for.
-    pub fn allow_images(&mut self, origin: &str, hosts: &str) {
+    /// Pictures in the HTML load only from these hosts (comma-separated), as
+    /// in the SDKs; others show what they stood for.
+    pub fn allow_images(&mut self, hosts: &str) {
         let hosts: Vec<&str> = hosts.split(',').map(str::trim).filter(|h| !h.is_empty()).collect();
-        let origin = Some(origin.trim()).filter(|o| !o.is_empty());
-        self.parser.allow_images(origin, &hosts);
+        self.parser.allow_images(&hosts);
     }
     pub fn html(&self) -> String {
         html::render(&self.parser)
@@ -265,9 +264,9 @@ mod c {
     }
 
     #[no_mangle]
-    pub extern "C" fn ms_parser_allow_images(p: *mut Session, origin: *const c_char, hosts: *const c_char) {
+    pub extern "C" fn ms_parser_allow_images(p: *mut Session, hosts: *const c_char) {
         if let Some(s) = unsafe { p.as_mut() } {
-            s.allow_images(&arg(origin), &arg(hosts));
+            s.allow_images(&arg(hosts));
         }
     }
 
@@ -450,9 +449,9 @@ mod wasm {
     }
 
     #[no_mangle]
-    pub extern "C" fn ms_allow_images(p: *mut Session, op: *const u8, ol: usize, hp: *const u8, hl: usize) {
+    pub extern "C" fn ms_allow_images(p: *mut Session, hp: *const u8, hl: usize) {
         if let Some(s) = unsafe { p.as_mut() } {
-            s.allow_images(&arg(op, ol), &arg(hp, hl));
+            s.allow_images(&arg(hp, hl));
         }
     }
 
@@ -664,9 +663,9 @@ mod jni {
     }
 
     #[no_mangle]
-    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_allowImages(env: Env, _: Obj, h: i64, origin: Obj, hosts: Obj) {
-        let (o, hs) = (text(env, origin), text(env, hosts));
-        guard(|| session(h).map(|s| s.allow_images(&o, &hs)), ());
+    pub unsafe extern "system" fn Java_com_morphscreen_core_Native_allowImages(env: Env, _: Obj, h: i64, hosts: Obj) {
+        let hs = text(env, hosts);
+        guard(|| session(h).map(|s| s.allow_images(&hs)), ());
     }
 
     #[no_mangle]

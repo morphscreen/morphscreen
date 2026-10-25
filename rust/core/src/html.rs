@@ -45,25 +45,12 @@ pub(crate) fn image_tile(alt: &str) -> String {
 /// An image, or a tile with its description when nothing may load for it:
 /// one the API was asked to find and didn't (`find` is still its source),
 /// or one from a host the app didn't allow.
-fn picture(images: &ImagePolicy, src: &str, alt: &str, sizes: &str) -> String {
+fn picture(images: &ImagePolicy, src: &str, alt: &str) -> String {
     if src == "find" || !images.allows(src) {
         return image_tile(alt);
     }
-    // A photo from our media proxy comes in several widths: a phone or a
-    // gallery tile loads a small one.
-    let set = if src.contains("/v1/media/images/") && !src.contains('?') {
-        let s = esc(src);
-        format!(" srcset=\"{s}?w=500 500w, {s}?w=960 960w, {s} 1280w\" sizes=\"{sizes}\"")
-    } else {
-        String::new()
-    };
-    format!("<img src=\"{}\"{set} alt=\"{}\" loading=\"lazy\" referrerpolicy=\"no-referrer\">", esc(src), esc(alt))
+    format!("<img src=\"{}\" alt=\"{}\" loading=\"lazy\" referrerpolicy=\"no-referrer\">", esc(src), esc(alt))
 }
-
-/// How wide a photo shows, for the browser to pick a file: across the
-/// answer, a gallery tile (three across, two on a phone), a carousel slide.
-pub(crate) const WIDE: &str = "(max-width: 800px) 100vw, 760px";
-pub(crate) const GALLERY: &str = "(max-width: 520px) 50vw, 260px";
 
 pub fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
@@ -418,7 +405,7 @@ impl R<'_> {
     /// An image, with its credit under it. One that may not load (not found,
     /// or from a host the app didn't allow) shows its description in a tile.
     fn image(&mut self, src: &str, alt: &str, credit: &[Span]) -> String {
-        let img = picture(self.images, src, alt, WIDE);
+        let img = picture(self.images, src, alt);
         if credit.is_empty() || src == "find" || !self.images.allows(src) {
             return img;
         }
@@ -838,7 +825,7 @@ impl R<'_> {
                         let cap = if k == last { caption.as_str() } else { "" };
                         let cap = if cap.is_empty() { String::new() } else { format!("<span>{cap}</span>") };
                         let below = if cap.is_empty() && credit.is_empty() { String::new() } else { format!("<figcaption>{cap}{credit}</figcaption>") };
-                        items.push_str(&format!("<figure>{}{below}</figure>", picture(self.images, src, alt, GALLERY)));
+                        items.push_str(&format!("<figure>{}{below}</figure>", picture(self.images, src, alt)));
                     }
                 }
                 // Components written inside (people as Avatars, say) show as

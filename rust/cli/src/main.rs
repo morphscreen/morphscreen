@@ -3,7 +3,7 @@
 //!   mscore ops FILE [--packs a,b] [--chunk N]   the op stream
 //!   mscore tree FILE [--packs a,b]              the finished tree as JSON
 //!   mscore verdict FILE [--reqs N] [--strict]   the validator's verdict
-//!   mscore html FILE [--packs a,b] [--media URL] [--image-hosts a,b]
+//!   mscore html FILE [--packs a,b] [--image-hosts a,b]
 //!                                               the page; pictures load only from those
 //!   mscore conformance DIR...                    every split gives the same tree
 //!   mscore agui FILE [--piece N]                  the answer as an AG-UI 1.0 stream (SSE)
@@ -129,7 +129,7 @@ fn main() {
             let text = fs::read_to_string(file).expect("read");
             let (_, mut p) = parse_chunked(&catalog(&args), &text, &[usize::MAX]);
             let hosts: Vec<&str> = flag(&args, "--image-hosts").map(|h| h.split(',').collect()).unwrap_or_default();
-            p.allow_images(flag(&args, "--media"), &hosts);
+            p.allow_images(&hosts);
             println!("{}", morphscreen_core::html::render(&p));
         }
         "htmls" => {
@@ -439,7 +439,7 @@ fn main() {
                 let result = std::panic::catch_unwind(move || {
                     let (whole, mut p) = parse_chunked(&cat2, &t2, &[usize::MAX]);
                     let _ = morphscreen_core::html::render(&p);
-                    p.allow_images(Some("https://media.example"), &["cdn.example"]);
+                    p.allow_images(&["https://media.example", "cdn.example"]);
                     let _ = morphscreen_core::html::render(&p);
                     let _ = p.verdict(false, 3, true);
                     // As the web SDK streams: a node is drawn on its own as it closes, an open

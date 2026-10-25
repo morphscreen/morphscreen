@@ -105,7 +105,7 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     // A recording isn't a model to ask again.
     let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), payer: payer.clone(), kit: kit.clone(), req: req.clone() });
     let mut core = Parser::shared(kit.cat.clone());
-    core.allow_images(None, &opts.hosts().iter().map(String::as_str).collect::<Vec<_>>());
+    core.allow_images(&opts.hosts().iter().map(String::as_str).collect::<Vec<_>>());
     let run = Run { req, endpoint: "chat", model: model.clone(), prompt: Some(kit.version.clone()), ours: payer.ours(), log: api.log, billing };
     let id = new_id("chatcmpl");
     let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -121,7 +121,7 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     let fixed = whole.end.repair.as_ref().and_then(|r| r.fixed.as_ref());
     if let Some(f) = fixed {
         core = Parser::shared(kit.cat.clone());
-        core.allow_images(None, &opts.hosts().iter().map(String::as_str).collect::<Vec<_>>());
+        core.allow_images(&opts.hosts().iter().map(String::as_str).collect::<Vec<_>>());
         core.push(&f.text);
         core.finish(false);
     }

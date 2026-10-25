@@ -115,7 +115,7 @@ class AnswerTest {
             s.push(answer)
             s.finish()
             assertTrue(s.html().contains("<span>SC</span>"), s.html())
-            s.allowImages("https://api.example.com", listOf("cdn.example"))
+            s.allowImages(listOf("cdn.example"))
             assertTrue(s.html().contains("<img src=\"https://cdn.example/sarah.png\""), s.html())
         }
     }
