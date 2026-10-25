@@ -89,7 +89,6 @@ pub fn asks(text: &str, loads: &ImagePolicy, search: bool) -> Vec<(usize, usize,
             let mut i = 0;
             while let Some(p) = line[i..].find("\"img:") {
                 let s = i + p + 1;
-                i = s;
                 let Some(len) = line[s..].find('"') else { break };
                 if line[..s].matches('`').count() % 2 == 0 {
                     out.push((at + s, at + s + len, Ask::Address(line[s + 4..s + len].trim().to_string())));

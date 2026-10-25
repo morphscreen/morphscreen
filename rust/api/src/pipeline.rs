@@ -294,13 +294,17 @@ fn log(run: &Run, source: &Source, bytes: usize, t0: Instant, outcome: &str, cor
     let v = core.verdict(truncated, 0, false);
     let classes: Vec<&str> = v.errs.iter().map(|(c, _)| c.as_str()).collect();
     eprintln!(
-        "{} {} {kind} {} {bytes}B {}ms {outcome}{}{} valid={}{}",
+        "{} {} {kind} {} {bytes}B {}ms {outcome}{}{}{} valid={}{}",
         run.req,
         run.endpoint,
         run.model,
         t0.elapsed().as_millis(),
         if retries > 0 { format!(" retries={retries}") } else { String::new() },
         if source.upstream().is_some_and(|u| u.fresh) { " fresh-try" } else { "" },
+        match source.upstream().map_or(0, |u| u.fell_back) {
+            0 => String::new(),
+            n => format!(" fell-back={n}"),
+        },
         v.complete,
         if classes.is_empty() { String::new() } else { format!(" errors={}", classes.join(",")) }
     );

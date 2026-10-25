@@ -545,6 +545,8 @@ impl Repairer {
             messages: vec![json!({ "role": "system", "content": self.kit.prompt }), json!({ "role": "user", "content": question })],
             params,
             blank_retry: false,
+            // On our key a repair follows the call's own routes.
+            fallbacks: self.call.fallbacks.clone(),
         };
         // A repair is part of its call: never counted on its own.
         let run = Run { req: self.req.clone(), endpoint: "repair", model: call.model.clone(), prompt: None, ours: self.payer.ours(), log: self.api.log, billing: None };

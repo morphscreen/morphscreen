@@ -33,11 +33,12 @@ server.
 curl https://api.morphscreen.com/v1/chat/completions \
   -H "X-MorphScreen-Key: $MORPHSCREEN_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model": "deepseek/deepseek-v4-flash", "stream": true,
+  -d '{"model": "deepseek/deepseek-v4.1-flash", "stream": true,
        "messages": [{"role": "user", "content": "Plan a weekend in Lisbon"}]}'
 ```
 
-The model is included on every plan (100 calls a month on the free one).
+The model is included on every plan (100 calls a month on the free one):
+DeepSeek V4.1 Flash, or V4 Flash when V4.1 can't serve the call.
 To run any other model, send your own OpenRouter key as `Authorization:
 Bearer sk-or-...`; it goes to OpenRouter and is never kept.
 

@@ -14,7 +14,9 @@ use axum::routing::post;
 use axum::Router;
 use common::{events, raw, serve};
 use futures::StreamExt;
+use morphscreen_api::model::{Call, Route};
 use morphscreen_api::openrouter::OpenRouter;
+use morphscreen_api::source::Piece;
 use morphscreen_api::Api;
 use morphscreen_core::agui::Client;
 use morphscreen_core::{prompt, Catalog};
@@ -669,4 +671,43 @@ async fn deepseek_answers_without_reasoning_by_default_and_repairs_never_reason(
     assert!(seen[2].1.get("reasoning").is_none(), "other models left as the app sent them");
     let asked = repairs_in(&seen);
     assert_eq!(asked[0]["reasoning"], json!({ "effort": "none" }), "a repair never reasons, though the app asked for it");
+}
+
+/// A call on our key has routes of its own (included.rs): a model down at
+/// the start, or a stream failing before its first word, moves it to the
+/// next route at once, with that route's providers; our key or credit,
+/// which no route would mend, doesn't.
+#[tokio::test]
+async fn a_call_falls_back_along_its_routes() {
+    let (base, seen) = stand_in().await;
+    let mut or = OpenRouter::new(&base);
+    or.waits = vec![Duration::from_millis(10), Duration::from_millis(10)];
+    let route = |m: &str| Route { model: m.into(), provider: json!({ "order": [m] }) };
+    let call = |model: &str, fallbacks: Vec<Route>| Call { model: model.into(), messages: vec![json!({ "role": "user", "content": "Hi" })], params: serde_json::Map::new(), blank_retry: false, fallbacks };
+    async fn read(mut s: morphscreen_api::openrouter::Stream) -> (String, u32) {
+        let mut text = String::new();
+        loop {
+            match s.next().await {
+                Piece::Text(t) => text.push_str(&t),
+                Piece::End { .. } => return (text, s.up.fell_back),
+                Piece::Failed { message, .. } => panic!("{message}"),
+                _ => {}
+            }
+        }
+    }
+    let models = |seen: &Seen| seen.lock().unwrap().iter().map(|(_, b)| b["model"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+
+    let s = or.open(&call("mock/always-down", vec![route("mock/ok")]), GOOD, &HeaderMap::new()).await.unwrap();
+    assert_eq!(read(s).await, (answer(), 1));
+    assert_eq!(models(&seen), ["mock/always-down", "mock/ok"], "no retry of the one down: the next route at once");
+    assert_eq!(seen.lock().unwrap()[1].1["provider"], json!({ "order": ["mock/ok"] }), "with the route's own providers");
+
+    seen.lock().unwrap().clear();
+    let s = or.open(&call("mock/early-fail", vec![route("mock/ok")]), GOOD, &HeaderMap::new()).await.unwrap();
+    assert_eq!(read(s).await, (answer(), 1), "a stream failing before its first word");
+    assert_eq!(models(&seen), ["mock/early-fail", "mock/ok"]);
+
+    seen.lock().unwrap().clear();
+    let f = or.open(&call("mock/ok", vec![route("mock/ok")]), BROKE, &HeaderMap::new()).await.err().unwrap();
+    assert_eq!((f.status.as_u16(), seen.lock().unwrap().len()), (402, 1), "out of credit is out of credit on every route");
 }

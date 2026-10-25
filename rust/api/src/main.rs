@@ -226,7 +226,7 @@ async fn repair(mut args: Vec<String>) {
     if let Some(p) = provider {
         params.insert("provider".into(), p);
     }
-    let call = morphscreen_api::model::Call { model: model.clone(), messages: Vec::new(), params, blank_retry: false };
+    let call = morphscreen_api::model::Call { model: model.clone(), messages: Vec::new(), params, blank_retry: false, fallbacks: Vec::new() };
     let r = Repairer { api: api.clone(), call, headers, payer: morphscreen_api::included::Payer::Theirs(key.clone()), kit: kit.clone(), req: "bench".into() };
     for file in &args {
         let text = std::fs::read_to_string(file).expect("read");

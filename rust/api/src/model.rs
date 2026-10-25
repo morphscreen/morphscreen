@@ -13,6 +13,17 @@ pub struct Call {
     pub params: Map<String, Value>,
     /// A blank answer gets one fresh try (with repair, on unless turned off).
     pub blank_retry: bool,
+    /// Where the call goes next, in order, when its model can't serve it
+    /// before a word of the answer is out (a call on our key: included.rs).
+    pub fallbacks: Vec<Route>,
+}
+
+/// A model and the providers it may run on: one step of a call's fallbacks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Route {
+    pub model: String,
+    /// OpenRouter's provider preferences for it.
+    pub provider: Value,
 }
 
 const ROLES: &[&str] = &["system", "developer", "user", "assistant", "tool"];
@@ -81,7 +92,7 @@ impl Call {
         }
         let mut all = vec![json!({ "role": "system", "content": prompt })];
         all.extend(messages.iter().cloned());
-        Ok(Call { model: model.to_string(), messages: all, params, blank_retry: true })
+        Ok(Call { model: model.to_string(), messages: all, params, blank_retry: true, fallbacks: Vec::new() })
     }
 
     /// An AG-UI run's messages, turned into chat messages, after our prompt.
@@ -93,7 +104,7 @@ impl Call {
                 all.push(c);
             }
         }
-        Ok(Call { model: model.to_string(), messages: all, params: Map::new(), blank_retry: true })
+        Ok(Call { model: model.to_string(), messages: all, params: Map::new(), blank_retry: true, fallbacks: Vec::new() })
     }
 }
 

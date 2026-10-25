@@ -74,6 +74,8 @@ pub struct Upstream {
     pub retries: u32,
     /// Whether this answer is the fresh try after a blank one.
     pub fresh: bool,
+    /// How many of the call's routes couldn't serve it before this one did.
+    pub fell_back: u32,
 }
 
 impl Source {

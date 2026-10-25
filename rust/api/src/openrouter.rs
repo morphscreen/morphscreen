@@ -12,7 +12,10 @@
 //! retries, and only while nothing has reached the app: OpenRouter down or
 //! timing out, a short rate limit, or a stream that fails before its first
 //! word, up to two more tries. After the first word a retry would show the
-//! app the answer twice, so the failure is reported instead.
+//! app the answer twice, so the failure is reported instead. A call on our
+//! key also has routes of its own (included.rs): a failure before the first
+//! word moves it to the next at once, unless it's our key, our credit or a
+//! refusal, which no other route would mend.
 //!
 //! What OpenRouter's providers keep is the customer's choice, in their
 //! OpenRouter settings or the app's own `provider` preferences (decided
@@ -66,7 +69,7 @@ impl OpenRouter {
     /// the stream. `app` holds the headers OpenRouter credits an app by, as
     /// the app sent them; we fill in only what it didn't send.
     pub async fn open(&self, call: &Call, key: &str, app: &axum::http::HeaderMap) -> Result<Stream, Failure> {
-        Again { or: self.clone(), call: call.clone(), key: key.to_string(), app: app.clone(), tries: 0, fresh: false }.start().await
+        Again { or: self.clone(), call: call.clone(), key: key.to_string(), app: app.clone(), tries: 0, fresh: false, fell_back: 0 }.start().await
     }
 
     /// One try at starting the model.
@@ -149,6 +152,8 @@ struct Again {
     tries: usize,
     /// Whether the fresh try after a blank answer has been used.
     fresh: bool,
+    /// How many of the call's routes have been left behind.
+    fell_back: u32,
 }
 
 impl Again {
@@ -160,9 +165,11 @@ impl Again {
                 Ok(mut s) => {
                     s.up.retries = self.tries as u32;
                     s.up.fresh = self.fresh;
+                    s.up.fell_back = self.fell_back;
                     s.again = Some(Box::new(self));
                     return Ok(s);
                 }
+                Err(f) if self.fall_back(f.status) => {}
                 Err(f) => match self.wait(f.status, f.retry_after.as_deref()) {
                     Some(w) => {
                         self.tries += 1;
@@ -172,6 +179,20 @@ impl Again {
                 },
             }
         }
+    }
+
+    /// Moves the call to its next route, if it has one and a failure with
+    /// this status is one another route could mend.
+    fn fall_back(&mut self, status: StatusCode) -> bool {
+        if self.call.fallbacks.is_empty() || matches!(status.as_u16(), 401 | 402 | 403) {
+            return false;
+        }
+        let next = self.call.fallbacks.remove(0);
+        self.call.model = next.model;
+        self.call.params.insert("provider".into(), next.provider);
+        self.tries = 0;
+        self.fell_back += 1;
+        true
     }
 
     /// The wait before another try after a failure with this status, or None
@@ -252,8 +273,17 @@ impl Stream {
                 }
                 Piece::Failed { .. } if !self.said => {
                     if let Some(mut again) = self.again.take() {
-                        if let Some(w) = again.wait(StatusCode::BAD_GATEWAY, None) {
-                            again.tries += 1;
+                        // The next route at once, or the same one after a wait.
+                        let next = if again.fall_back(StatusCode::BAD_GATEWAY) {
+                            Some(Duration::ZERO)
+                        } else {
+                            let w = again.wait(StatusCode::BAD_GATEWAY, None);
+                            if w.is_some() {
+                                again.tries += 1;
+                            }
+                            w
+                        };
+                        if let Some(w) = next {
                             tokio::time::sleep(w).await;
                             match again.start().await {
                                 Ok(s) => {

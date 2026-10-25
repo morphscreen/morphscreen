@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use common::serve;
-use morphscreen_api::included::MODEL;
+use morphscreen_api::included::{FALLBACK, MODEL};
 use morphscreen_api::meter::Meter;
 use morphscreen_api::openrouter::OpenRouter;
 use morphscreen_api::plans::Plan;
@@ -45,6 +45,10 @@ async fn completions(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) 
         return (StatusCode::PAYMENT_REQUIRED, axum::Json(json!({ "error": { "code": 402, "message": format!("Insufficient credits on {OURS_BROKE}") } }))).into_response();
     }
     let model = body["model"].as_str().unwrap_or("").to_string();
+    // V4.1 busy on its provider, for a question that says so.
+    if model == MODEL && body["messages"].as_array().and_then(|m| m.last()).is_some_and(|m| m["content"] == "busy") {
+        return (StatusCode::SERVICE_UNAVAILABLE, axum::Json(json!({ "error": { "code": 503, "message": "No allowed providers are available for the selected model." } }))).into_response();
+    }
     let chunk = |delta: &str, finish: Option<&str>| format!("data: {}\n\n", json!({ "id": "gen-1", "provider": "GMICloud", "model": model, "object": "chat.completion.chunk", "created": 1, "choices": [{ "index": 0, "delta": { "content": delta }, "finish_reason": finish }] }));
     let mut events = vec![chunk(ANSWER, None), chunk("", Some("stop"))];
     events.push(format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": { "prompt_tokens": 2900, "completion_tokens": 40, "total_tokens": 2940, "cost": 0.0004 } })));
@@ -129,14 +133,33 @@ async fn a_call_without_the_customers_key_runs_the_included_model_on_ours() {
     assert_eq!(sent["model"], MODEL);
     assert_eq!(sent["max_tokens"], 4000, "the app's 9,000 capped");
     assert_eq!(sent["reasoning"], json!({ "effort": "none" }), "reasoning off whatever the app asked");
-    assert_eq!(sent["provider"]["data_collection"], "deny");
-    assert!(sent.get("models").is_none(), "no fallback to another model");
+    assert_eq!(sent["provider"], json!({ "order": ["baidu"], "allow_fallbacks": false, "data_collection": "deny" }), "V4.1 on Baidu only, keeping no prompts");
+    assert!(sent.get("models").is_none(), "none of the app's fallbacks");
     assert_eq!(sent["temperature"], 0.2, "the app's own settings go through");
     // Its line says whose key paid and what it cost; the day's count of calls on ours.
     let c = pool.get().await.unwrap();
     let r = c.query_one("SELECT c.ours, c.cost, u.included FROM calls c JOIN accounts a ON a.id = c.account_id JOIN usage_daily u ON u.account_id = a.id WHERE a.email = $1", &[&email]).await.unwrap();
     assert_eq!((r.get::<_, bool>(0), r.get::<_, Option<f64>>(1), r.get::<_, i32>(2)), (true, Some(0.0004), 1));
     assert!(!out.contains(OURS), "our key never in a response");
+}
+
+/// V4.1 busy on Baidu: V4 answers, on Baidu or the providers after it, and
+/// it's still one call.
+#[tokio::test(flavor = "multi_thread")]
+async fn when_the_first_model_cant_serve_a_call_the_fallback_does() {
+    let Some(pool) = pool().await else { return };
+    let (base, seen) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (email, key) = account(&pool, "build").await;
+    let (s, out) = chat(&at, &key, None, FALLBACK, "busy").await;
+    assert_eq!(s, 200, "{out}");
+    let sent: Vec<Value> = seen.lock().unwrap().iter().map(|(_, b)| b.clone()).collect();
+    assert_eq!(sent.iter().map(|b| b["model"].as_str().unwrap()).collect::<Vec<_>>(), [MODEL, FALLBACK], "V4.1 first even when the app named V4");
+    assert_eq!(sent[1]["provider"], json!({ "order": ["baidu", "gmicloud", "relace"], "ignore": ["streamlake"], "data_collection": "deny" }));
+    assert_eq!((&sent[1]["max_tokens"], &sent[1]["reasoning"]), (&json!(4000), &json!({ "effort": "none" })), "within the same limits");
+    let c = pool.get().await.unwrap();
+    let r = c.query_one("SELECT c.answered_by, u.included FROM calls c JOIN accounts a ON a.id = c.account_id JOIN usage_daily u ON u.account_id = a.id WHERE a.email = $1", &[&email]).await.unwrap();
+    assert_eq!((r.get::<_, Option<String>>(0).as_deref(), r.get::<_, i32>(1)), (Some(FALLBACK), 1));
 }
 
 #[tokio::test(flavor = "multi_thread")]

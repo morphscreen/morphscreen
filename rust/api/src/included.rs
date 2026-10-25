@@ -1,9 +1,13 @@
 //! The model included on paid plans (roadmap P8, decided 2026-10-24). A call
 //! that brings the customer's own OpenRouter key runs any model on it, as
-//! ever. One that brings none runs DeepSeek V4 Flash on our key, held on the
-//! server only (MORPHSCREEN_OPENROUTER_KEY): reasoning off, at most about
-//! 8,000 tokens of conversation in and 4,000 out, routed only to providers
-//! that keep no prompts, and never a fallback to another model. OpenRouter
+//! ever. One that brings none runs on our key, held on the server only
+//! (MORPHSCREEN_OPENROUTER_KEY): DeepSeek V4.1 Flash on Baidu, and when that
+//! can't serve it, DeepSeek V4 Flash on Baidu, GMICloud or Relace (decided
+//! 2026-10-26: V4.1 on Baidu was 45 of 46 valid on the benchmark's briefs
+//! against V4's 90%, at about the same price, and Baidu is the only provider
+//! with V4.1 at that price). Reasoning off, at most about 8,000 tokens of
+//! conversation in and 4,000 out, only on providers that keep no prompts,
+//! and no other model. OpenRouter
 //! confirmed by email (2026-10-24) that this builds their service into our
 //! product (their terms' section 5.1) rather than reselling access to models
 //! (section 7). Free accounts get 100 such calls a month; paid plans, every
@@ -12,7 +16,7 @@
 //! customers' calls running until the account is topped up.
 
 use crate::meter::Admitted;
-use crate::model::Call;
+use crate::model::{Call, Route};
 use crate::{quote, Failure};
 use axum::http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
@@ -20,15 +24,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// The model a call on our key runs.
-pub const MODEL: &str = "deepseek/deepseek-v4-flash";
+/// The model a call on our key runs first, and the one it falls back to.
+pub const MODEL: &str = "deepseek/deepseek-v4.1-flash";
+pub const FALLBACK: &str = "deepseek/deepseek-v4-flash";
 /// Tokens of the app's conversation a call on our key may send, counted at
 /// about four characters a token.
 pub const MAX_IN: usize = 8_000;
 /// Tokens the model may write on our key.
 pub const MAX_OUT: u64 = 4_000;
-/// The providers a call on our key goes to, in order (as measured, roadmap G4).
-const ORDER: &[&str] = &["gmicloud", "relace", "baidu"];
+/// The providers each model runs on, in order: V4.1 only where it's cheap,
+/// V4 on Baidu first, then the two measured in G4.
+const FIRST: &[&str] = &["baidu"];
+const THEN: &[&str] = &["baidu", "gmicloud", "relace"];
 
 /// Whose OpenRouter key a call runs on.
 #[derive(Clone)]
@@ -67,8 +74,9 @@ pub fn payer(ours: Option<&str>, headers: &HeaderMap, call: &mut Call, admitted:
     }
     // No key of theirs and none of ours to use: Source::open says which is missing.
     let (Some(key), Some(a)) = (ours, admitted) else { return Ok(Payer::Nobody) };
-    if call.model.trim_start_matches('~') != MODEL {
-        return Err(Failure::bad("model_needs_your_key", format!("calls without your own OpenRouter key run {MODEL}; to run {}, send your key as the Authorization header", quote(&call.model))));
+    // Either name runs the included model, as it falls back.
+    if ![MODEL, FALLBACK].contains(&call.model.trim_start_matches('~')) {
+        return Err(Failure::bad("model_needs_your_key", format!("calls without your own OpenRouter key run {MODEL} (falling back to {FALLBACK}); to run {}, send your key as the Authorization header", quote(&call.model))));
     }
     // Low on credit: the free trial waits, paying customers' calls go on.
     if trial_paused && a.plan().included.is_some() {
@@ -107,9 +115,9 @@ fn content_chars(c: &Value) -> usize {
 }
 
 /// A call made to run on our key: the included model, reasoning off, its
-/// answer at most MAX_OUT tokens, our providers that keep no prompts, no
-/// fallback to another model. The app's other settings (temperature and the
-/// like) go through.
+/// answer at most MAX_OUT tokens, our providers that keep no prompts, and
+/// our fallback in place of the app's. The app's other settings
+/// (temperature and the like) go through.
 fn fit(call: &mut Call) {
     call.model = MODEL.to_string();
     for k in ["models", "provider", "reasoning", "reasoning_effort", "include_reasoning", "max_completion_tokens"] {
@@ -118,7 +126,8 @@ fn fit(call: &mut Call) {
     let out = call.params.get("max_tokens").and_then(Value::as_u64).map_or(MAX_OUT, |m| m.min(MAX_OUT));
     call.params.insert("max_tokens".into(), json!(out));
     call.params.insert("reasoning".into(), json!({ "effort": "none" }));
-    call.params.insert("provider".into(), json!({ "order": ORDER, "ignore": ["streamlake"], "data_collection": "deny" }));
+    call.params.insert("provider".into(), json!({ "order": FIRST, "allow_fallbacks": false, "data_collection": "deny" }));
+    call.fallbacks = vec![Route { model: FALLBACK.to_string(), provider: json!({ "order": THEN, "ignore": ["streamlake"], "data_collection": "deny" }) }];
 }
 
 /// What's left on an OpenRouter account, in dollars, from its /credits.
@@ -180,13 +189,14 @@ mod tests {
         params.insert("reasoning".into(), json!({ "effort": "high" }));
         params.insert("models".into(), json!(["openai/gpt-x"]));
         params.insert("provider".into(), json!({ "order": ["x"] }));
-        let mut call = Call { model: "~deepseek/deepseek-v4-flash".into(), messages: Vec::new(), params, blank_retry: true };
+        let mut call = Call { model: "~deepseek/deepseek-v4-flash".into(), messages: Vec::new(), params, blank_retry: true, fallbacks: Vec::new() };
         fit(&mut call);
-        assert_eq!(call.model, MODEL);
+        assert_eq!(call.model, MODEL, "V4.1 first, whichever name the app used");
         assert_eq!(call.params["max_tokens"], json!(4_000), "the app's 9,000 capped");
         assert_eq!(call.params["temperature"], json!(0.3), "the app's own settings go through");
         assert_eq!(call.params["reasoning"], json!({ "effort": "none" }));
-        assert!(call.params.get("models").is_none(), "no fallback to another model on our key");
-        assert_eq!(call.params["provider"]["data_collection"], "deny");
+        assert!(call.params.get("models").is_none(), "no fallback of the app's on our key");
+        assert_eq!(call.params["provider"], json!({ "order": ["baidu"], "allow_fallbacks": false, "data_collection": "deny" }), "V4.1 on Baidu only");
+        assert_eq!(call.fallbacks, [Route { model: FALLBACK.into(), provider: json!({ "order": ["baidu", "gmicloud", "relace"], "ignore": ["streamlake"], "data_collection": "deny" }) }], "then V4 on Baidu and the rest");
     }
 }

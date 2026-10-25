@@ -4,11 +4,11 @@
 
 Version 0.1.0, at https://api.morphscreen.com. The description itself is served at `GET /v1/openapi.json`.
 
-MorphScreen turns a model's answer into UI written in one format, checked by the core as it streams and repaired when it breaks a rule. Our own key goes in `X-MorphScreen-Key`. The model is included on paid plans (and 100 calls a month on the free one): leave out `Authorization` and the call runs deepseek/deepseek-v4-flash on our OpenRouter key, reasoning off, at most about 8,000 tokens of conversation in and 4,000 out. To run any other model, send your own OpenRouter key as `Authorization: Bearer sk-or-...`; it's passed to OpenRouter and never kept.
+MorphScreen turns a model's answer into UI written in one format, checked by the core as it streams and repaired when it breaks a rule. Our own key goes in `X-MorphScreen-Key`. The model is included on paid plans (and 100 calls a month on the free one): leave out `Authorization` and the call runs deepseek/deepseek-v4.1-flash on our OpenRouter key (deepseek/deepseek-v4-flash when that can't serve it; ask for either), reasoning off, at most about 8,000 tokens of conversation in and 4,000 out. To run any other model, send your own OpenRouter key as `Authorization: Bearer sk-or-...`; it's passed to OpenRouter and never kept.
 
 Three ways in: `/v1/chat/completions` speaks OpenAI's and OpenRouter's chat format, so an app already on either switches by its base URL and one header; `/v1/ui` is an AG-UI run, what the MorphScreen SDKs read; `/v1/render` draws an answer you already have, with no model.
 
-The options ride in one shape everywhere (`morphscreen` in a chat completion, `forwardedProps` in an AG-UI run, the body of a render): `packs`, `components`, `image_hosts`, `output`, `repair`.
+The options ride in one shape everywhere (`morphscreen` in a chat completion, `forwardedProps` in an AG-UI run, the body of a render): `packs`, `components`, `image_hosts`, `images`, `photos`, `output`, `repair`.
 
 Errors come as `{"error": {"code": <HTTP status>, "message", "type": <our reason>, "metadata": {"error_type", "reason"}}}`, a shape both OpenAI's and OpenRouter's SDKs read; inside a stream, a failure is an `error` on a chunk, or an AG-UI `RUN_ERROR`.
 
@@ -128,7 +128,7 @@ OpenAI's chat completion request. Every field not listed here (temperature, max_
 
 | Field | Type | Required | What it is |
 |---|---|---|---|
-| `model` | string | yes | An OpenRouter model name, like deepseek/deepseek-v4-flash. |
+| `model` | string | yes | An OpenRouter model name, like deepseek/deepseek-v4.1-flash. |
 | `messages` | array of [Message](#message) | yes |  |
 | `stream` | boolean |  | Default false. |
 | `stream_options` | object |  |  |
