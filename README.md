@@ -51,7 +51,7 @@ import "@morphscreen/web/morphscreen.css";
 const core = await loadCore("/assets/morphscreen.wasm");
 const answer = createAnswer(document.querySelector("#answer"), {
   core,
-  media: "https://api.morphscreen.com", // the photos it finds
+  imageHosts: ["cdn.example.com"], // where pictures may load from
   onAction: (a) => console.log(a), // a button, a form, a quiz: the app decides
 });
 for await (const text of chunksFromYourServer()) answer.push(text);
@@ -69,7 +69,7 @@ Each SDK's README has its own start: [web](sdk/web/README.md),
 | `prompt/` | The system prompt, built from the catalog, and its rules |
 | `rust/core` | The core: the streaming parser, the validator and the HTML renderer, built as WASM for the web and a C library for Swift and Kotlin ([README](rust/core/README.md)) |
 | `rust/api` | `msapi`, the hosted API ([README](rust/api/README.md)) |
-| `rust/media` | Photos from our own host ([README](rust/media/README.md)) |
+| `rust/media` | Photos found on the app's own Pexels, Unsplash or Openverse key ([README](rust/media/README.md)) |
 | `rust/ffi`, `rust/cli` | The C ABI and JNI bindings; `mscore`, the core on the command line |
 | `sdk/` | The web, SwiftUI and Compose SDKs |
 | `validator/`, `render/` | The TypeScript reference validator and renderer, held to the core by the parity test |
@@ -101,8 +101,8 @@ packages are published after it, iOS and Android coming second.
 ## Privacy
 
 The SDKs send nothing of their own: no analytics, no telemetry, no calls
-home. They load pictures only from the API's media origin and the app's
-own hosts, and never run anything a model wrote. (On iOS and Android a
+home. They load pictures only from the hosts the app lists, and never run
+anything a model wrote. (On iOS and Android a
 place given only by its address is found with the phone's geocoder, and
 SwiftUI's maps are Apple's.) The API keeps no prompt, no
 answer, no IP address and no API key. docs/security.md has the detail and

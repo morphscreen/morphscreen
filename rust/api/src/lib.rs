@@ -7,7 +7,6 @@
 //!   POST /v1/render              an answer the app already has, drawn again with no model (render.rs)
 //!   GET  /v1/health              "ok"
 //!   GET  /v1/openapi.json        this API described in OpenAPI 3.1 (openapi.json, its contract)
-//!   GET  /v1/media/...           photos (morphscreen-media), when mounted
 //!
 //! Each takes the same options (options.rs): the packs, the app's own
 //! components, where pictures may load from, and what comes back.
@@ -23,8 +22,10 @@
 //! each call's line (meter.rs) and the events no table keeps (events.rs).
 //! Where a sign-up came from is a country (country.rs), never an address.
 //!
-//! With the media routes mounted, an answer's photo requests are filled as
-//! it streams (photos.rs).
+//! The app's own pictures, and with its own photo key the photos its model
+//! asks for, are filled in as an answer streams (photos.rs). We serve no
+//! photo ourselves: each loads from where the app's pictures or its photo
+//! provider keep it.
 //!
 //! Nothing a reader or a model wrote is logged or kept. A request's log line
 //! has its id, route, status and time; a run's adds the model, the answer's
@@ -69,10 +70,7 @@ pub const MAX_BODY: usize = 1 << 20;
 pub struct Api {
     pub replay: Option<replay::Replay>,
     pub openrouter: Option<openrouter::OpenRouter>,
-    /// Where our media routes are reached (the --origin), when they are mounted:
-    /// the HTML's photos may load from there.
-    pub media_origin: Option<String>,
-    /// The media service, when mounted: it fills a live answer's photo
+    /// The photo search on an app's own key: it fills a live answer's photo
     /// requests (photos.rs), each line waiting at most `photo_wait`.
     pub media: Option<Arc<morphscreen_media::Media>>,
     pub photo_wait: std::time::Duration,
@@ -111,13 +109,13 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media_origin: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), kits: Mutex::new(HashMap::new()) }
     }
 
-    /// The photo filling for a call whose app allows pictures from `hosts`,
-    /// when the media service is mounted.
+    /// What fills an answer's image requests: the app's own pictures, and
+    /// with its own photo key the photos its model asks for.
     pub fn photos(&self, opts: &options::Options) -> Option<photos::Photos> {
-        ((self.media.is_some() && opts.search) || !opts.images.is_empty()).then(|| photos::Photos::new(self.media.clone(), self.media_origin.as_deref(), opts, self.photo_wait))
+        ((self.media.is_some() && opts.photos.is_some()) || !opts.images.is_empty()).then(|| photos::Photos::new(self.media.clone(), opts, self.photo_wait))
     }
 
     /// Lets a request in against its key's plan, when there is a database
@@ -193,18 +191,14 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
     }
 }
 
-/// The routes, with `extra` (the media service) beside them, every request
-/// logged and its body bounded.
-pub fn app(api: Arc<Api>, extra: Option<Router>) -> Router {
+/// The routes, every request logged and its body bounded.
+pub fn app(api: Arc<Api>) -> Router {
     let mut r = Router::new();
     for (_, path) in ROUTES {
         r = r.route(path, handler(path));
     }
-    let mut r = r.with_state(api.clone());
-    if let Some(m) = extra {
-        r = r.merge(m);
-    }
-    r.fallback(|| async { Failure::new(StatusCode::NOT_FOUND, "not_found", "no such route") })
+    r.with_state(api.clone())
+        .fallback(|| async { Failure::new(StatusCode::NOT_FOUND, "not_found", "no such route") })
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn_with_state(api, log))
 }

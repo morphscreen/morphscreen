@@ -1,10 +1,10 @@
-//! Where photos come from: Wikimedia Commons (places, landmarks, species,
-//! artworks, things with names) and Openverse (Flickr and other open
-//! collections: dishes, everyday scenes). Only licenses that allow use in a
-//! commercial app with credit: public domain, CC0, CC BY and CC BY-SA. An app
-//! may bring its own key for Openverse, Pexels or Unsplash (roadmap Q14);
-//! its searches then go there, on its own quota, in place of our Openverse.
-//! Every call goes through its source's gate (pace.rs).
+//! Where photos come from: the app's own Pexels, Unsplash or Openverse key
+//! (roadmap Q14), searched on its own quota. We have no source of our own
+//! (decided 2026-10-26): without the app's key, a photo request stays a
+//! request. Openverse keeps to licenses that allow use in a commercial app
+//! with credit: public domain, CC0, CC BY and CC BY-SA. Wikidata says whether
+//! a name is a person's (pick.rs). Every call goes through its source's gate
+//! (pace.rs).
 
 use crate::pace::{Gate, Rules};
 use serde::{Deserialize, Serialize};
@@ -19,33 +19,30 @@ pub const USER_AGENT: &str = "morphscreen-media/0.1 (https://morphscreen.com; su
 /// A photo we may show, and what its credit needs.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Photo {
-    /// The image file at a display size, upstream.
+    /// The image file at a display size, at the provider: readers load it from there.
     pub url: String,
     pub width: u32,
     pub height: u32,
     /// Its title there.
     pub title: String,
-    /// Its description, categories or tags, for matching against the request.
+    /// Its description or tags, for matching against the request.
     pub text: String,
     pub creator: String,
-    /// "CC BY-SA 4.0", "CC0 1.0", "Public domain".
+    /// "CC BY-SA 4.0", "CC0 1.0", "Public domain", "Pexels License".
     pub license: String,
     pub license_url: String,
     /// Its page there, where the full attribution lives.
     pub page: String,
-    /// "Wikimedia Commons", "Flickr"...
+    /// "Pexels", "Flickr", "Wikimedia Commons"...
     pub source: String,
     /// Its rank in its source's results (0 is first).
     pub rank: usize,
-    /// Shown from its source's own address, not our proxy (Unsplash's terms).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub hotlink: bool,
     /// Called each time the photo goes into an answer (Unsplash's download count).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ping: String,
 }
 
-/// An app's own photo key, used for its searches in place of our Openverse.
+/// An app's own photo key.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AppPhotos {
     Openverse { id: String, secret: String },
@@ -53,6 +50,10 @@ pub enum AppPhotos {
     /// `app` is the app's name on Unsplash, for the credit's links.
     Unsplash { key: String, app: String },
 }
+
+/// Openverse's photos keep to the hosts most of them come from, so an app
+/// knows which to allow; a result anywhere else is left out.
+pub const OPENVERSE_HOSTS: &[&str] = &["live.staticflickr.com", "upload.wikimedia.org"];
 
 impl AppPhotos {
     /// The provider's name.
@@ -73,36 +74,23 @@ impl AppPhotos {
         format!("{}-{}", self.name(), &crate::hash(key)[..16])
     }
 
-    /// Whether a photo is one only this key may show: one its provider
-    /// found under its own terms (an Openverse client's are open licenses,
-    /// like ours).
-    pub fn owns(&self, p: &Photo) -> bool {
+    /// The hosts its photos load from.
+    pub fn hosts(&self) -> &'static [&'static str] {
         match self {
-            AppPhotos::Openverse { .. } => false,
-            AppPhotos::Pexels { .. } => p.source == "Pexels",
-            AppPhotos::Unsplash { .. } => p.hotlink,
+            AppPhotos::Openverse { .. } => OPENVERSE_HOSTS,
+            AppPhotos::Pexels { .. } => &["images.pexels.com"],
+            AppPhotos::Unsplash { .. } => &["images.unsplash.com"],
         }
-    }
-
-    /// The host its photos load from, when readers load them from it.
-    pub fn host(&self) -> Option<&'static str> {
-        matches!(self, AppPhotos::Unsplash { .. }).then_some("images.unsplash.com")
     }
 }
 
 /// What searches go out through: one client, each source's gate.
 pub struct Net {
     pub http: reqwest::Client,
-    /// Commons and Wikidata, one gate: Wikimedia counts a client across its wikis.
+    /// Wikidata, for whether a name is a person's.
     pub wikimedia: Arc<Gate>,
     /// A Wikimedia OAuth 2 access token (MORPHSCREEN_WIKIMEDIA_TOKEN): three calls at a time, not one.
     pub wikimedia_token: Option<String>,
-    pub openverse: Arc<Gate>,
-    /// Our registered Openverse client (OPENVERSE_CLIENT_ID and _SECRET).
-    pub openverse_client: Option<(String, String)>,
-    /// Photo files: upload.wikimedia.org's, and every other host's.
-    pub wikimedia_files: Arc<Gate>,
-    pub files: Arc<Gate>,
     /// Each app key's own gate, its provider's headers pacing it.
     apps: Mutex<HashMap<String, Arc<Gate>>>,
     tokens: Mutex<HashMap<String, (String, std::time::Instant)>>,
@@ -110,28 +98,23 @@ pub struct Net {
 
 impl Net {
     pub fn from_env() -> Net {
-        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
-        Net::new(var("MORPHSCREEN_WIKIMEDIA_TOKEN"), var("OPENVERSE_CLIENT_ID").zip(var("OPENVERSE_CLIENT_SECRET")))
+        Net::new(std::env::var("MORPHSCREEN_WIKIMEDIA_TOKEN").ok().filter(|v| !v.trim().is_empty()))
     }
 
-    pub fn new(wikimedia_token: Option<String>, openverse_client: Option<(String, String)>) -> Net {
+    pub fn new(wikimedia_token: Option<String>) -> Net {
         Net {
             http: client(),
             wikimedia: Gate::new("wikimedia", Rules::wikimedia(wikimedia_token.is_some())),
             wikimedia_token,
-            openverse: Gate::new("openverse", Rules::openverse(openverse_client.is_some())),
-            openverse_client,
-            wikimedia_files: Gate::new("upload.wikimedia.org", Rules::wikimedia_files()),
-            files: Gate::new("files", Rules::other()),
             apps: Mutex::new(HashMap::new()),
             tokens: Mutex::new(HashMap::new()),
         }
     }
 
-    /// The gate for an app's key; a registered Openverse client keeps
-    /// Openverse's registered limits.
+    /// The gate for an app's key; an Openverse client keeps Openverse's
+    /// limits for a registered client.
     pub fn app_gate(&self, app: &AppPhotos) -> Arc<Gate> {
-        let rules = if matches!(app, AppPhotos::Openverse { .. }) { Rules::openverse(true) } else { Rules::other() };
+        let rules = if matches!(app, AppPhotos::Openverse { .. }) { Rules::openverse() } else { Rules::other() };
         self.apps.lock().unwrap().entry(app.id()).or_insert_with(|| Gate::new(app.name(), rules)).clone()
     }
 }
@@ -207,81 +190,6 @@ pub fn tidy_creator(s: &str) -> String {
     if t.is_empty() { "Unknown author".into() } else { t }
 }
 
-/// Whether a Commons license is one we can show with credit.
-fn commons_license_ok(short: &str) -> bool {
-    let s = short.to_ascii_lowercase();
-    let cc = (s.starts_with("cc by") || s.starts_with("cc-by")) && !s.contains("nc") && !s.contains("nd");
-    cc || s.starts_with("cc0") || s.contains("public domain") || s == "pd" || s.starts_with("pd-") || s.starts_with("pd ")
-}
-
-/// Commons search, photos only (`filetype:bitmap`), or drawings too when the
-/// request is for a diagram.
-pub async fn commons(net: &Net, query: &str, drawings: bool) -> Result<Vec<Photo>, String> {
-    let q = format!("{query} filetype:{}", if drawings { "bitmap|drawing" } else { "bitmap" });
-    let mut req = net
-        .http
-        .get("https://commons.wikimedia.org/w/api.php")
-        .query(&[
-            ("action", "query"),
-            ("format", "json"),
-            ("formatversion", "2"),
-            ("generator", "search"),
-            ("gsrsearch", q.as_str()),
-            ("gsrnamespace", "6"),
-            ("gsrlimit", "12"),
-            ("prop", "imageinfo"),
-            ("iiprop", "url|size|mime|extmetadata"),
-            ("iiurlwidth", "1280"),
-            ("iiextmetadatafilter", "Artist|LicenseShortName|LicenseUrl|ObjectName|ImageDescription|Restrictions|Categories"),
-        ]);
-    if let Some(t) = &net.wikimedia_token {
-        req = req.bearer_auth(t);
-    }
-    let v = json(&net.wikimedia, req, "commons").await?;
-    let mut out = Vec::new();
-    for p in v["query"]["pages"].as_array().into_iter().flatten() {
-        let Some(ii) = p["imageinfo"].get(0) else { continue };
-        let m = &ii["extmetadata"];
-        let g = |k: &str| m[k]["value"].as_str().unwrap_or("").to_string();
-        let license = strip_html(&g("LicenseShortName"));
-        // Personality rights, trademarks and the like: not ours to show in someone's app.
-        if !commons_license_ok(&license) || !g("Restrictions").trim().is_empty() {
-            continue;
-        }
-        let mime = ii["mime"].as_str().unwrap_or("");
-        if !matches!(mime, "image/jpeg" | "image/png" | "image/webp" | "image/svg+xml") {
-            continue;
-        }
-        let title = p["title"].as_str().unwrap_or("").trim_start_matches("File:").to_string();
-        let stem = title.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or(title.clone());
-        let text = format!("{} {} {}", strip_html(&g("ObjectName")), strip_html(&g("ImageDescription")).chars().take(400).collect::<String>(), g("Categories").replace('|', " ; "));
-        let (w, h) = (ii["thumbwidth"].as_u64().unwrap_or(0) as u32, ii["thumbheight"].as_u64().unwrap_or(0) as u32);
-        let full_w = ii["width"].as_u64().unwrap_or(0) as u32;
-        let Some(url) = ii["thumburl"].as_str().or_else(|| ii["url"].as_str()) else { continue };
-        // Without the tracking parameters Commons adds.
-        let url = url.split('?').next().unwrap_or(url);
-        let creator = tidy_creator(&strip_html(&g("Artist")));
-        let license_url = g("LicenseUrl");
-        out.push(Photo {
-            url: url.to_string(),
-            title: stem,
-            width: if w > 0 { w } else { full_w },
-            height: h,
-            text,
-            creator: if creator.is_empty() { "Unknown author".into() } else { creator },
-            license: if license.to_ascii_lowercase().contains("public domain") || license.to_ascii_lowercase().starts_with("pd") { "public domain".into() } else { license },
-            license_url,
-            page: ii["descriptionurl"].as_str().unwrap_or("").to_string(),
-            source: "Wikimedia Commons".into(),
-            rank: p["index"].as_u64().unwrap_or(99).saturating_sub(1) as usize,
-            hotlink: false,
-            ping: String::new(),
-        });
-    }
-    out.sort_by_key(|p| p.rank);
-    Ok(out)
-}
-
 /// A registered client's token: many more searches a day than anonymous
 /// use. Tokens last about 12 hours; one is fetched again a few minutes
 /// before it runs out.
@@ -300,23 +208,13 @@ async fn openverse_token(net: &Net, gate: &Arc<Gate>, id: &str, secret: &str) ->
     Ok(token)
 }
 
-/// Openverse search, filtered to licenses that allow commercial use and changes
-/// (we resize): with the app's own client when it gave one, else ours.
-pub async fn openverse(net: &Net, query: &str, app: Option<&AppPhotos>) -> Result<Vec<Photo>, String> {
-    let req = net.http.get("https://api.openverse.org/v1/images/").query(&[("q", query), ("license_type", "commercial,modification"), ("page_size", "12"), ("mature", "false")]);
-    let (gate, client) = match app {
-        Some(a @ AppPhotos::Openverse { id, secret }) => (net.app_gate(a), Some((id.clone(), secret.clone()))),
-        _ => (net.openverse.clone(), net.openverse_client.clone()),
-    };
-    let req = match client {
-        Some((id, secret)) => match openverse_token(net, &gate, &id, &secret).await {
-            Ok(t) => req.bearer_auth(t),
-            // Our own client failing: search anonymously rather than not at all.
-            Err(_) if app.is_none() => req,
-            Err(e) => return Err(e),
-        },
-        None => req,
-    };
+/// Openverse search on the app's client, filtered to licenses that allow
+/// commercial use and changes (a renderer resizes).
+pub async fn openverse(net: &Net, app: &AppPhotos, query: &str) -> Result<Vec<Photo>, String> {
+    let AppPhotos::Openverse { id, secret } = app else { return Ok(Vec::new()) };
+    let gate = net.app_gate(app);
+    let token = openverse_token(net, &gate, id, secret).await?;
+    let req = net.http.get("https://api.openverse.org/v1/images/").query(&[("q", query), ("license_type", "commercial,modification"), ("page_size", "12"), ("mature", "false")]).bearer_auth(token);
     let v = json(&gate, req, "openverse").await?;
     let mut out = Vec::new();
     for (k, x) in v["results"].as_array().into_iter().flatten().enumerate() {
@@ -332,8 +230,9 @@ pub async fn openverse(net: &Net, query: &str, app: Option<&AppPhotos>) -> Resul
         };
         let tags: Vec<String> = x["tags"].as_array().into_iter().flatten().filter_map(|t| t["name"].as_str().map(str::to_string)).collect();
         let provider = s("source");
+        let Some(url) = display_url(&s("url"), x["width"].as_u64().unwrap_or(0)) else { continue };
         out.push(Photo {
-            url: s("url"),
+            url,
             width: x["width"].as_u64().unwrap_or(0) as u32,
             height: x["height"].as_u64().unwrap_or(0) as u32,
             title: s("title"),
@@ -348,16 +247,33 @@ pub async fn openverse(net: &Net, query: &str, app: Option<&AppPhotos>) -> Resul
                 p => p.to_string(),
             },
             rank: k,
-            hotlink: false,
             ping: String::new(),
         });
     }
     Ok(out)
 }
 
+/// A file Openverse found, at a size to show, from one of OPENVERSE_HOSTS:
+/// Flickr's as found (1,024 wide at most), a Commons original as its
+/// 1,280-wide thumbnail (one of Commons' standard sizes) when it's wider.
+pub fn display_url(url: &str, width: u64) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let (host, path) = rest.split_once('/')?;
+    if !OPENVERSE_HOSTS.contains(&host) {
+        return None;
+    }
+    if host == "upload.wikimedia.org" && width > 1280 && !path.contains("/thumb/") {
+        // wikipedia/commons/a/ab/Name.jpg -> wikipedia/commons/thumb/a/ab/Name.jpg/1280px-Name.jpg
+        let (dir, name) = path.rsplit_once('/')?;
+        let (project, hashed) = dir.split_at(dir.find("/commons/")? + "/commons/".len());
+        return Some(format!("https://upload.wikimedia.org/{project}thumb/{hashed}/{name}/1280px-{name}"));
+    }
+    Some(url.to_string())
+}
+
 /// Pexels search on the app's key (200 an hour and 20,000 a month by
 /// default). Its photos are free to use; we credit the photographer and
-/// Pexels anyway, and serve them through our proxy like the others.
+/// Pexels anyway.
 pub async fn pexels(net: &Net, app: &AppPhotos, query: &str) -> Result<Vec<Photo>, String> {
     let AppPhotos::Pexels { key } = app else { return Ok(Vec::new()) };
     let req = net.http.get("https://api.pexels.com/v1/search").query(&[("query", query), ("per_page", "12")]).header("authorization", key);
@@ -376,7 +292,7 @@ pub fn read_pexels(v: &Value) -> Vec<Photo> {
         }
         let creator = s("photographer");
         out.push(Photo {
-            // Pexels sizes a photo by its query: 1280 wide, smaller ones from it (serve::sized).
+            // Pexels sizes a photo by its query: 1,280 wide.
             url: format!("{original}?auto=compress&cs=tinysrgb&w=1280"),
             width: 1280,
             height: (h * 1280 / w) as u32,
@@ -388,7 +304,6 @@ pub fn read_pexels(v: &Value) -> Vec<Photo> {
             page: s("url"),
             source: "Pexels".into(),
             rank: k,
-            hotlink: false,
             ping: String::new(),
         });
     }
@@ -438,7 +353,6 @@ pub fn read_unsplash(v: &Value, app: &str) -> Vec<Photo> {
             page: if profile.is_empty() { String::new() } else { format!("{profile}?{utm}") },
             source: format!("[Unsplash](https://unsplash.com/?{utm})"),
             rank: k,
-            hotlink: true,
             ping: s(&x["links"]["download_location"]),
         });
     }
@@ -514,15 +428,15 @@ mod tests {
 
     /// A search answer shaped as Pexels' API docs show one.
     #[test]
-    fn a_pexels_photo_is_ours_to_serve_with_its_credit() {
+    fn a_pexels_photo_loads_from_pexels_with_its_credit() {
         let v = serde_json::json!({ "page": 1, "per_page": 1, "total_results": 1, "photos": [{
             "id": 2014422, "width": 3024, "height": 2016, "url": "https://www.pexels.com/photo/brown-rocks-during-golden-hour-2014422/",
             "photographer": "Joey Farina", "photographer_url": "https://www.pexels.com/@joey", "alt": "Brown Rocks During Golden Hour",
             "src": { "original": "https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg", "large2x": "https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940" }
         }]});
         let p = &read_pexels(&v)[0];
-        assert_eq!((p.url.as_str(), p.width, p.height, p.hotlink), ("https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg?auto=compress&cs=tinysrgb&w=1280", 1280, 853, false));
-        assert!(crate::files::IMAGE_HOSTS.contains(&crate::files::host(&p.url)), "served through our proxy");
+        assert_eq!((p.url.as_str(), p.width, p.height), ("https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg?auto=compress&cs=tinysrgb&w=1280", 1280, 853));
+        assert!(AppPhotos::Pexels { key: "k".into() }.hosts().iter().any(|h| p.url.starts_with(&format!("https://{h}/"))), "from a host the app allows");
         assert_eq!(crate::rewrite::credit(p), "[Joey Farina](https://www.pexels.com/photo/brown-rocks-during-golden-hour-2014422/), [Pexels License](https://www.pexels.com/license/), via Pexels");
     }
 
@@ -536,7 +450,7 @@ mod tests {
             "links": { "html": "https://unsplash.com/photos/eOLpJytrbsQ", "download_location": "https://api.unsplash.com/photos/eOLpJytrbsQ/download?ixid=M3w1" }
         }]});
         let p = &read_unsplash(&v, "shop app!")[0];
-        assert!(p.hotlink && p.url.contains("ixid=M3w1"), "from Unsplash's address, its ixid kept");
+        assert!(p.url.starts_with("https://images.unsplash.com/") && p.url.contains("ixid=M3w1"), "from Unsplash's address, its ixid kept");
         assert_eq!((p.width, p.height, p.title.as_str()), (1080, 810, "white ceramic mug on table"));
         assert_eq!(p.ping, "https://api.unsplash.com/photos/eOLpJytrbsQ/download?ixid=M3w1");
         assert_eq!(
@@ -544,8 +458,20 @@ mod tests {
             "[Jeff Sheldon](https://unsplash.com/@ugmonk?utm_source=shopapp&utm_medium=referral), [Unsplash License](https://unsplash.com/license), via [Unsplash](https://unsplash.com/?utm_source=shopapp&utm_medium=referral)"
         );
         let app = AppPhotos::Unsplash { key: "k".into(), app: "shopapp".into() };
-        assert!(app.owns(p) && app.host() == Some("images.unsplash.com"));
+        assert_eq!(app.hosts(), ["images.unsplash.com"]);
         assert!(!app.id().contains('k') || app.id().starts_with("unsplash-"), "the key never in a path: {}", app.id());
+    }
+
+    /// What Openverse finds loads from Flickr or Commons, a Commons original at a standard width.
+    #[test]
+    fn openverse_files_at_a_size_to_show() {
+        assert_eq!(display_url("https://live.staticflickr.com/65535/1_abc_b.jpg", 1024).as_deref(), Some("https://live.staticflickr.com/65535/1_abc_b.jpg"));
+        assert_eq!(
+            display_url("https://upload.wikimedia.org/wikipedia/commons/a/ab/Bel%C3%A9m_Tower.jpg", 4000).as_deref(),
+            Some("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Bel%C3%A9m_Tower.jpg/1280px-Bel%C3%A9m_Tower.jpg")
+        );
+        assert_eq!(display_url("https://upload.wikimedia.org/wikipedia/commons/a/ab/Small.jpg", 900).as_deref(), Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Small.jpg"));
+        assert_eq!(display_url("https://farm1.example.org/a.jpg", 900), None, "anywhere else is left out");
     }
 
     #[test]

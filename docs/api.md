@@ -97,30 +97,6 @@ This description.
 |---|---|
 | 200 | OpenAPI 3.1 (object) |
 
-### GET /v1/media/images/{token}
-
-A photo the API found for an answer, from our own host.
-
-| Parameter | In | Type | What it is |
-|---|---|---|---|
-| `token` | path | string | Signed by the API; an answer's photo URLs carry it. |
-| `w` | query | `330`, `500`, `960` | A smaller width, where the photo's host makes one. |
-
-| Status | What comes back |
-|---|---|
-| 200 | The photo. (image/*) |
-| 404 | No photo for that token. |
-| 429 | Too many requests from one reader. |
-| 502 | The photo's host failed, or sent something that isn't an image. |
-
-### GET /v1/media/health
-
-Whether the media service is up.
-
-| Status | What comes back |
-|---|---|
-| 200 | ok (`ok`) |
-
 ## Schemas
 
 ### Options
@@ -131,7 +107,7 @@ How the answer is checked and what comes back.
 |---|---|---|---|
 | `packs` | array of string |  | The core's packs to add: data, commerce, scheduling, media, docs, inputs, device, interactive, or all. Left out, every pack ("all"); [] for the core alone, a prompt about half as long. |
 | `components` | array of object |  | Your own packs, in the shape of spec/packs/*.json; 256 KB at most. |
-| `image_hosts` | array of string |  | Hosts the HTML's pictures may load from, besides our media origin. |
+| `image_hosts` | array of string |  | Hosts the HTML's pictures may load from, besides the app's images' hosts and its photo provider's. |
 | `images` | array of [AppImage](#appimage) |  | Your own pictures, which the model shows by id. |
 | `photos` | [PhotoKey](#photokey) |  |  |
 | `output` | string |  | What comes back; each endpoint has its own choices. |
@@ -333,6 +309,6 @@ One of your own pictures. The model shows it as ![alt](img:ID) and the API puts 
 
 ### PhotoKey
 
-false: photo requests aren't searched for. Or your own key for one provider, searched after Wikimedia Commons in place of our Openverse, on your quota.
+The app's own photo key, for one provider: with it the model may ask for photos, searched there on the app's quota, each loading from the provider's own address with its credit. Without one (or false) the model isn't asked for photos.
 
 boolean or object or object or object.

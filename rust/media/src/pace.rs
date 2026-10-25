@@ -1,13 +1,14 @@
 //! Outgoing calls paced to each source's rules (roadmap Q14), so heavy
-//! traffic slows our searches down instead of getting us blocked.
+//! traffic slows the searches down instead of getting a key blocked.
 //!
-//! - Wikimedia's Action API (Commons and Wikidata): logged out, one call at a
-//!   time and under 5 a second; logged in, three at a time and 10 a second;
-//!   after a call slower than a second, five seconds before that slot's next
-//!   (wikitech.wikimedia.org/wiki/Robot_policy).
-//! - upload.wikimedia.org: two downloads at a time, 25 Mbps over 10 seconds.
-//! - Openverse: 20 a minute and 200 a day anonymous, 100 and 10,000 for a
-//!   registered client (its throttle settings), rolling windows as its own.
+//! - Wikimedia's Action API (Wikidata, for whether a name is a person's):
+//!   logged out, one call at a time and under 5 a second; logged in, three at
+//!   a time and 10 a second; after a call slower than a second, five seconds
+//!   before that slot's next (wikitech.wikimedia.org/wiki/Robot_policy).
+//! - Openverse, on an app's registered client: 100 a minute and 10,000 a day
+//!   (its throttle settings), rolling windows as its own.
+//! - Pexels and Unsplash, on an app's key: a few at a time, stopping when
+//!   their rate-limit headers say nothing is left.
 //!
 //! Any source's 429 or 503 pauses it for its Retry-After (or a doubling
 //! wait), and a rate-limit header that says nothing is left pauses it until
@@ -31,8 +32,6 @@ pub struct Rules {
     pub slow: Option<(Duration, Duration)>,
     pub per_minute: Option<usize>,
     pub per_day: Option<usize>,
-    /// At most these many bytes in any `.1` (downloads).
-    pub bytes: Option<(u64, Duration)>,
     /// Calls that may wait; more are refused.
     pub queue: usize,
 }
@@ -42,27 +41,21 @@ impl Rules {
     pub fn wikimedia(logged_in: bool) -> Rules {
         let slow = Some((Duration::from_secs(1), Duration::from_secs(5)));
         if logged_in {
-            Rules { at_once: 3, gap: Duration::from_millis(110), slow, per_minute: None, per_day: None, bytes: None, queue: 300 }
+            Rules { at_once: 3, gap: Duration::from_millis(110), slow, per_minute: None, per_day: None, queue: 300 }
         } else {
-            Rules { at_once: 1, gap: Duration::from_millis(250), slow, per_minute: None, per_day: None, bytes: None, queue: 100 }
+            Rules { at_once: 1, gap: Duration::from_millis(250), slow, per_minute: None, per_day: None, queue: 100 }
         }
     }
 
-    /// upload.wikimedia.org.
-    pub fn wikimedia_files() -> Rules {
-        Rules { at_once: 2, gap: Duration::ZERO, slow: None, per_minute: None, per_day: None, bytes: Some((25_000_000 / 8 * 10, Duration::from_secs(10))), queue: 500 }
+    /// Openverse's API, with an app's registered client.
+    pub fn openverse() -> Rules {
+        Rules { at_once: 2, gap: Duration::ZERO, slow: None, per_minute: Some(100), per_day: Some(10_000), queue: 50 }
     }
 
-    /// Openverse's API, anonymous or with a registered client.
-    pub fn openverse(registered: bool) -> Rules {
-        let (m, d) = if registered { (100, 10_000) } else { (20, 200) };
-        Rules { at_once: 2, gap: Duration::ZERO, slow: None, per_minute: Some(m), per_day: Some(d), bytes: None, queue: 50 }
-    }
-
-    /// Anything else we fetch from (Flickr's files, an app's own provider):
-    /// a few at a time, its own headers saying when to stop.
+    /// An app's own provider (Pexels, Unsplash): a few at a time, its own
+    /// headers saying when to stop.
     pub fn other() -> Rules {
-        Rules { at_once: 4, gap: Duration::ZERO, slow: None, per_minute: None, per_day: None, bytes: None, queue: 200 }
+        Rules { at_once: 4, gap: Duration::ZERO, slow: None, per_minute: None, per_day: None, queue: 200 }
     }
 }
 
@@ -74,7 +67,6 @@ struct State {
     strikes: u32,
     minute: VecDeque<Instant>,
     day: VecDeque<Instant>,
-    bytes: VecDeque<(Instant, u64)>,
     waiting: usize,
 }
 
@@ -99,7 +91,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 impl Gate {
     pub fn new(name: &str, rules: Rules) -> Arc<Gate> {
         let now = Instant::now();
-        let state = State { slots: vec![Some(now); rules.at_once.max(1)], next: now, paused: now, strikes: 0, minute: VecDeque::new(), day: VecDeque::new(), bytes: VecDeque::new(), waiting: 0 };
+        let state = State { slots: vec![Some(now); rules.at_once.max(1)], next: now, paused: now, strikes: 0, minute: VecDeque::new(), day: VecDeque::new(), waiting: 0 };
         Arc::new(Gate { name: name.to_string(), rules, state: Mutex::new(state), freed: Notify::new() })
     }
 
@@ -149,18 +141,6 @@ impl Gate {
                 until = until.max(s.minute[s.minute.len() - m] + MINUTE);
             }
         }
-        if let Some((most, window)) = self.rules.bytes {
-            // Oldest first: until enough of them leave the window.
-            let recent: Vec<(Instant, u64)> = s.bytes.iter().filter(|b| now.duration_since(b.0) < window).copied().collect();
-            let mut sum: u64 = recent.iter().map(|b| b.1).sum();
-            for (t, b) in recent {
-                if sum < most {
-                    break;
-                }
-                until = until.max(t + window);
-                sum -= b;
-            }
-        }
         if until > now {
             return Ok(Err(Some(until)));
         }
@@ -194,9 +174,6 @@ fn trim(s: &mut State, now: Instant) {
     while s.day.front().is_some_and(|t| now.duration_since(*t) >= DAY) {
         s.day.pop_front();
     }
-    while s.bytes.front().is_some_and(|b| now.duration_since(b.0) >= Duration::from_secs(60)) {
-        s.bytes.pop_front();
-    }
 }
 
 impl Permit {
@@ -227,11 +204,6 @@ impl Permit {
         }
     }
 
-    /// Bytes downloaded under this permit, for a source that limits them.
-    pub fn downloaded(&self, n: u64) {
-        self.gate.state.lock().unwrap().bytes.push_back((Instant::now(), n));
-    }
-
     /// The call is over; a slow one keeps its slot a while (Wikimedia's rule).
     fn release(&mut self) {
         let now = Instant::now();
@@ -257,7 +229,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn rules(at_once: usize) -> Rules {
-        Rules { at_once, gap: Duration::ZERO, slow: None, per_minute: None, per_day: None, bytes: None, queue: 1000 }
+        Rules { at_once, gap: Duration::ZERO, slow: None, per_minute: None, per_day: None, queue: 1000 }
     }
 
     /// `n` calls of `took` each through `gate`, all at once: the most that
@@ -318,18 +290,19 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn openverse_anonymous_is_twenty_a_minute_and_two_hundred_a_day() {
-        let gate = Gate::new("openverse", Rules::openverse(false));
+    async fn openverse_is_a_hundred_a_minute_and_a_days_limit_refuses() {
+        let gate = Gate::new("openverse", Rules::openverse());
         let t0 = Instant::now();
-        for _ in 0..40 {
+        for _ in 0..200 {
             drop(gate.enter().await.unwrap());
         }
-        assert!(t0.elapsed() >= MINUTE, "the 21st waits for the minute: {:?}", t0.elapsed());
-        for _ in 40..200 {
-            drop(gate.enter().await.unwrap());
+        assert!(t0.elapsed() >= MINUTE, "the 101st waits for the minute: {:?}", t0.elapsed());
+        let day = Gate::new("t", Rules { per_day: Some(5), ..rules(2) });
+        for _ in 0..5 {
+            drop(day.enter().await.unwrap());
         }
-        assert_eq!(gate.today(), 200);
-        assert!(gate.enter().await.err().unwrap().contains("today's limit"), "the 201st is refused, not held a day");
+        assert_eq!(day.today(), 5);
+        assert!(day.enter().await.err().unwrap().contains("today's limit"), "the 6th is refused, not held a day");
     }
 
     #[tokio::test(start_paused = true)]
@@ -350,17 +323,5 @@ mod tests {
         gate.enter().await.unwrap().answered(reqwest::StatusCode::TOO_MANY_REQUESTS, &h);
         let _p = gate.enter().await.unwrap();
         assert!(t0.elapsed() >= Duration::from_secs(30), "{:?}", t0.elapsed());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn downloads_keep_under_their_bytes_a_window() {
-        let gate = Gate::new("files", Rules { bytes: Some((1000, Duration::from_secs(10))), ..rules(2) });
-        let t0 = Instant::now();
-        for _ in 0..3 {
-            let p = gate.enter().await.unwrap();
-            p.downloaded(600);
-        }
-        // 600 + 600 is over 1000: the third waits for the first to leave the window.
-        assert!(t0.elapsed() >= Duration::from_secs(10), "{:?}", t0.elapsed());
     }
 }

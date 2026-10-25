@@ -363,7 +363,7 @@ async fn the_key_never_reaches_the_log() {
     let (base, _) = stand_in().await;
     let port = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
     let child = tokio::process::Command::new(env!("CARGO_BIN_EXE_msapi"))
-        .args(["serve", "--addr", &format!("127.0.0.1:{port}"), "--no-media"])
+        .args(["serve", "--addr", &format!("127.0.0.1:{port}")])
         .env("MORPHSCREEN_OPENROUTER_URL", &base)
         // Open, without accounts, whatever database the test run has.
         .env_remove("MORPHSCREEN_DATABASE_URL")

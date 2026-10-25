@@ -13,7 +13,7 @@ credited when the fix ships.
 
 ## What's covered
 
-- The API (api.morphscreen.com) and the media service (media.morphscreen.com)
+- The API (api.morphscreen.com)
 - The core, the web SDK, the SwiftUI and Compose SDKs, and the tools in this
   repository
 
@@ -22,8 +22,8 @@ host the app didn't allow, leaks a key, or reads someone else's account,
 answers or usage.
 
 Please don't load-test our servers, read or change other people's data, or
-try phishing or social engineering. Bugs in OpenRouter, Wikimedia Commons,
-Openverse or a map provider go to them.
+try phishing or social engineering. Bugs in OpenRouter, a photo provider (Pexels,
+Unsplash, Openverse) or a map provider go to them.
 
 ## Versions
 

@@ -65,7 +65,7 @@ const free = await new Promise((r) => {
   });
 });
 const api = `http://127.0.0.1:${free}/v1`;
-const child = spawn(msapi, ["serve", "--addr", `127.0.0.1:${free}`, "--no-media"], {
+const child = spawn(msapi, ["serve", "--addr", `127.0.0.1:${free}`], {
   env: { ...process.env, MORPHSCREEN_OPENROUTER_URL: `http://127.0.0.1:${openrouter.address().port}/api/v1` },
   stdio: ["ignore", "ignore", "pipe"],
 });

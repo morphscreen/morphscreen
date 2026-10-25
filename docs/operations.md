@@ -1,6 +1,6 @@
 # Running it
 
-The API (msapi) and the media service (msmedia) run on badal-core, a
+The API (msapi) runs on badal-core, a
 Hostinger VPS (1 vCPU, 4 GB, CentOS 9, 200.141.2.137), behind the Caddy that
 edges every site on the box. Roadmap G8.
 
@@ -9,14 +9,16 @@ edges every site on the box. Roadmap G8.
 | | |
 |---|---|
 | https://api.morphscreen.com | `morphscreen-api.service`: `/usr/local/bin/msapi serve --addr 10.89.0.1:8780 --origin https://api.morphscreen.com` |
-| https://media.morphscreen.com | `morphscreen-media.service`: `/usr/local/bin/msmedia serve --addr 10.89.0.1:8790` (the photos for answers made before the API served them) |
-| settings | `/etc/morphscreen/api.env` and `media.env` (root only): the database URL, the media key (the same in both, so either verifies the other's photo links), `MORPHSCREEN_TRUST_PROXY=1`. Not yet: `MORPHSCREEN_OPENROUTER_KEY`, our key for the included model (roadmap K14); until it's set, a call without the customer's own OpenRouter key is refused with an error saying so |
+| settings | `/etc/morphscreen/api.env` (root only): the database URL, `MORPHSCREEN_TRUST_PROXY=1`, `MORPHSCREEN_MEDIA_CACHE`, and `MORPHSCREEN_OPENROUTER_KEY`, our key for the included model (roadmap K14) |
 | database | `morphscreen` in the box's Postgres 17 container (127.0.0.1:5432), role `morphscreen`; migrations run when msapi starts |
-| files | photos the API fetched in `/var/lib/morphscreen-api` (systemd's state directory) |
-| Caddy | the `morphscreen-api` and `morphscreen-media` blocks in `/etc/badal/Caddyfile`; answers stream as server-sent events, so the API's block flushes at once |
-| DNS | `api` and `media` A records at Hostinger |
+| files | what photo searches found, by the app's key hash, in `/var/lib/morphscreen-api` (systemd's state directory) |
+| Caddy | the `morphscreen-api` block in `/etc/badal/Caddyfile`; answers stream as server-sent events, so it flushes at once |
+| DNS | the `api` A record at Hostinger |
 
-Both units run as a dynamic user with systemd's hardening (no home, a
+media.morphscreen.com, our photo proxy, was shut down on 2026-10-26: we
+supply no photos now (docs/media.md).
+
+The unit runs as a dynamic user with systemd's hardening (no home, a
 read-only system, no new privileges, IPv4 and IPv6 sockets only); the API
 may use 512 MB and 256 tasks.
 
@@ -47,8 +49,8 @@ dropped after.
 `badal-healthcheck.timer` checks the box every 15 minutes (disk, backup
 age, failed units, memory, certificates) and sends what's wrong to the phone
 through ntfy: a failed MorphScreen unit with the rest, and since 2026-10-25
-api.morphscreen.com and media.morphscreen.com answering their health routes
-through Caddy, and their certificates. On that day the box's ntfy was gone
+api.morphscreen.com answering its health route through Caddy, and its
+certificate. On that day the box's ntfy was gone
 (no unit, nothing at its address), so the check finds problems but has
 nowhere to send them.
 

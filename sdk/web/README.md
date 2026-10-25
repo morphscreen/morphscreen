@@ -25,9 +25,8 @@ import "@morphscreen/web/morphscreen.css";
 const core = await loadCore("/assets/morphscreen.wasm");
 const answer = createAnswer(document.querySelector("#answer"), {
   core,
-  media: "https://api.morphscreen.com", // the photos it finds load from here
   maps: { provider: "stadia", key: "..." }, // a map's tiles, on your own key
-  imageHosts: ["cdn.example.com"], // and from your own hosts; nothing else
+  imageHosts: ["cdn.example.com", "images.pexels.com"], // pictures load from these hosts, nothing else
   onAction: (action) => {
     // { type: "ask" | "submit" | "quiz" | "vote" | "state", ... }
   },
@@ -45,7 +44,7 @@ prompt the core builds.
 ```jsx
 import { Answer } from "@morphscreen/web/react";
 
-<Answer core={core} text={text} done={done} media="https://api.morphscreen.com" onAction={send} />
+<Answer core={core} text={text} done={done} imageHosts={["cdn.example.com"]} onAction={send} />
 ```
 
 `text` can grow on every render; only the new part is read. Your own
@@ -65,8 +64,9 @@ component. docs/theme.md has the tokens.
 
 ## What it loads and sends
 
-Nothing an app didn't choose. Pictures come only from `media` and
-`imageHosts` (anything else shows its description), map tiles only from the
+Nothing an app didn't choose. Pictures come only from `imageHosts`
+(anything else shows its description; an app that gives the API a photo
+key lists its provider's image host), map tiles only from the
 provider in `maps` (the live map also needs MapLibre, `maplibre`), embeds and video only when the
 reader taps them, and the SDK sends nothing of its own anywhere. No model
 text is ever run. docs/security.md has the detail.

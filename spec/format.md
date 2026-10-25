@@ -47,17 +47,19 @@ ordered lists, block quotes, fenced code, thematic breaks and tables.
 
 Images:
 
-- `![what it shows](find)` asks for a photo. The API finds a licensed one
-  (Wikimedia Commons, Openverse) for what the alt text names and rewrites
-  the image before the answer reaches the app. People and the answer's own
-  made-up things (an app's dashboard, a listing's rooms) get none. A request
+- `![what it shows](find)` asks for a photo, when the app gave the API its
+  own Pexels, Unsplash or Openverse key. The API searches that provider for
+  what the alt text names and rewrites the image to the provider's address
+  before the answer reaches the app. People and the answer's own made-up
+  things (an app's dashboard, a listing's rooms) get none. A request
   nothing answers keeps `find`, and renderers show its description in a
   tile.
+- `![what it shows](img:ID)` shows one of the app's own pictures, given
+  with the request; the API puts its address in.
 - An image's title is its credit line, as inline Markdown with links:
-  `![Belém Tower](https://.../v1/media/images/<token> "[Author](page), [CC BY-SA 4.0](license), via Wikimedia Commons")`.
+  `![Belém Tower](https://images.pexels.com/... "[Author](page), [Pexels License](license), via Pexels")`.
   Renderers show it under the image.
-- Renderers load images only from the API's media origin and the hosts the
-  app allows. Any other address, model-written URLs included, shows the
+- Renderers load images only from the hosts the app allows. Any other address, model-written URLs included, shows the
   description (an avatar its initials): loading it would tell that host who
   is reading, and a URL can carry what the page holds.
 - Link and image addresses may hold balanced parentheses

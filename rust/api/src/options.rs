@@ -5,12 +5,12 @@
 //!   packs        ["data", "commerce"]          the core's packs to add: every one ("all") unless
 //!                                               named, [] for the core alone
 //!   components   [{"name": "crm", ...}, ...]   the app's own packs (pack JSON, spec/packs/*.json's shape)
-//!   image_hosts  ["cdn.example.com"]            where the HTML's pictures may load from, besides our media origin
+//!   image_hosts  ["cdn.example.com"]            where the HTML's pictures may load from, besides images' and photos' hosts
 //!   images       [{"id": "3", "url": ..., "alt": ..., "credit": ...}]
 //!                                               the app's own pictures, which the model shows as ![alt](img:3)
-//!   photos       false                          no photo searches; or the app's own key, searched after Commons
+//!   photos       the app's own photo key: the model may ask for photos, found there
 //!                {"pexels": "..."}, {"unsplash": {"key": ..., "app": ...}},
-//!                {"openverse": {"client_id": ..., "client_secret": ...}}
+//!                {"openverse": {"client_id": ..., "client_secret": ...}}; none (or false): no photos asked for
 //!   output       what comes back; each endpoint has its own choices
 //!   repair       false turns off repair and the fresh try for a blank answer (on by default)
 
@@ -34,8 +34,7 @@ pub struct Options {
     /// The app's own pictures, by id, with the alt text the model is told.
     pub images: Arc<Images>,
     pub image_alts: Vec<(String, String)>,
-    /// Whether photo requests are searched for.
-    pub search: bool,
+    /// The app's own photo key: with one, the model may ask for photos.
     pub photos: Option<AppPhotos>,
     pub output: &'static str,
     pub repair: bool,
@@ -48,18 +47,23 @@ impl Options {
     pub fn hosts(&self) -> Vec<String> {
         let mut h = self.image_hosts.clone();
         for img in self.images.values() {
-            let host = morphscreen_media::files::host(&img.url).to_string();
+            let host = host(&img.url).to_string();
             if !h.contains(&host) {
                 h.push(host);
             }
         }
-        if let Some(host) = self.photos.as_ref().and_then(AppPhotos::host) {
+        for host in self.photos.as_ref().map_or(&[][..], AppPhotos::hosts) {
             if !h.iter().any(|x| x == host) {
                 h.push(host.to_string());
             }
         }
         h
     }
+}
+
+/// A URL's host: "cdn.shop.example" in https://cdn.shop.example/a.jpg.
+fn host(url: &str) -> &str {
+    url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or("")
 }
 
 fn text(v: Option<&Value>, at: &str, most: usize, needed: bool) -> Result<String, Failure> {
@@ -90,7 +94,7 @@ fn images(v: Option<&Value>, at: &str) -> Result<(Images, Vec<(String, String)>)
             return Err(Failure::bad("invalid_options", format!("{here}.id is 1 to 40 letters, digits, '-', '_' or '.'")));
         }
         let url = text(o.get("url"), &format!("{here}.url"), 2000, true)?;
-        if !(url.starts_with("https://") || url.starts_with("http://")) || morphscreen_media::files::host(&url).is_empty() {
+        if !(url.starts_with("https://") || url.starts_with("http://")) || host(&url).is_empty() {
             return Err(Failure::bad("invalid_options", format!("{here}.url is an http(s) address")));
         }
         let alt = text(o.get("alt"), &format!("{here}.alt"), 300, false)?;
@@ -103,12 +107,12 @@ fn images(v: Option<&Value>, at: &str) -> Result<(Images, Vec<(String, String)>)
     Ok((out, alts))
 }
 
-fn photos(v: Option<&Value>, at: &str) -> Result<(bool, Option<AppPhotos>), Failure> {
-    let bad = || Failure::bad("invalid_options", format!("{at} is false, or one provider's key: {{\"pexels\": key}}, {{\"unsplash\": {{\"key\", \"app\"}}}} or {{\"openverse\": {{\"client_id\", \"client_secret\"}}}}"));
+fn photos(v: Option<&Value>, at: &str) -> Result<Option<AppPhotos>, Failure> {
+    let bad = || Failure::bad("invalid_options", format!("{at} is one provider's key: {{\"pexels\": key}}, {{\"unsplash\": {{\"key\", \"app\"}}}} or {{\"openverse\": {{\"client_id\", \"client_secret\"}}}}"));
     let key = |v: &Value| v.as_str().map(str::trim).filter(|k| !k.is_empty() && k.len() <= 200 && k.chars().all(|c| c.is_ascii_graphic())).map(String::from);
     let o = match v {
-        None | Some(Value::Null) | Some(Value::Bool(true)) => return Ok((true, None)),
-        Some(Value::Bool(false)) => return Ok((false, None)),
+        // false, as before photos needed the app's key: the same as none.
+        None | Some(Value::Null) | Some(Value::Bool(false)) => return Ok(None),
         Some(Value::Object(o)) if o.len() == 1 => o,
         _ => return Err(bad()),
     };
@@ -119,7 +123,7 @@ fn photos(v: Option<&Value>, at: &str) -> Result<(bool, Option<AppPhotos>), Fail
         "openverse" => AppPhotos::Openverse { id: key(&v["client_id"]).ok_or_else(bad)?, secret: key(&v["client_secret"]).ok_or_else(bad)? },
         _ => return Err(bad()),
     };
-    Ok((true, Some(app)))
+    Ok(Some(app))
 }
 
 fn names(v: Option<&Value>, at: &str, what: &str) -> Result<Vec<String>, Failure> {
@@ -164,7 +168,7 @@ impl Options {
             _ => return Err(Failure::bad("invalid_options", format!("{} is true or false", key("repair")))),
         };
         let (images, image_alts) = images(get("images"), &key("images"))?;
-        let (search, photos) = photos(get("photos"), &key("photos"))?;
-        Ok(Options { packs, components, image_hosts, images: Arc::new(images), image_alts, search, photos, output, repair })
+        let photos = photos(get("photos"), &key("photos"))?;
+        Ok(Options { packs, components, image_hosts, images: Arc::new(images), image_alts, photos, output, repair })
     }
 }

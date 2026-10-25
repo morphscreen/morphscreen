@@ -58,7 +58,7 @@ fn chat(a: &Answer, extra: Value) -> Value {
 async fn a_chat_completion_brings_each_answer_back_whole() {
     let replay = Replay::load(&every_folder(), Pace::None).unwrap();
     let all = answers(&replay);
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     let failures = each(&all, |a| {
         let (http, at) = (http.clone(), at.clone());
@@ -88,7 +88,7 @@ async fn a_chat_completion_brings_each_answer_back_whole() {
 async fn a_streamed_chat_completion_is_openais_chunks() {
     let replay = Replay::load(&every_folder(), Pace::None).unwrap();
     let all = answers(&replay);
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     let failures = each(&all, |a| {
         let (http, at) = (http.clone(), at.clone());
@@ -124,7 +124,7 @@ async fn a_streamed_chat_completion_is_openais_chunks() {
 async fn html_output_is_the_cores_html() {
     let replay = Replay::load(&[raw().join("nemotron-v03"), raw().join("nemotron-device"), raw().join("packs-media-v09")], Pace::None).unwrap();
     let all = answers(&replay);
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     let failures = each(&all, |a| {
         let (http, at) = (http.clone(), at.clone());
@@ -143,11 +143,11 @@ async fn html_output_is_the_cores_html() {
 }
 
 #[tokio::test]
-async fn pictures_load_only_from_our_media_origin_and_the_apps_hosts() {
+async fn pictures_load_only_from_the_apps_hosts() {
     let text = "![Ours](https://api.example.com/v1/media/images/abc) ![The app's](https://cdn.shop.test/a.jpg) ![A stranger's](https://tracker.test/p.gif)\n";
     let mut replay = Replay::new(Pace::None);
     replay.add("own/pictures", Recording { text: text.into(), ms: 0, tokens: 0, prompt_tokens: 0, truncated: false, packs: Vec::new() });
-    let at = start(Some(replay), Some("https://api.example.com")).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     let body = json!({ "model": "replay/own/pictures", "messages": [{ "role": "user", "content": "x" }], "morphscreen": { "output": "html", "image_hosts": ["cdn.shop.test"] } });
     let (_, out) = post(&http, format!("{at}/v1/chat/completions"), body).await;
@@ -155,9 +155,8 @@ async fn pictures_load_only_from_our_media_origin_and_the_apps_hosts() {
     let (_, out) = post(&http, format!("{at}/v1/render"), json!({ "text": text, "image_hosts": ["cdn.shop.test"] })).await;
     let render_html = serde_json::from_str::<Value>(&out).unwrap()["html"].as_str().unwrap().to_string();
     for h in [&chat_html, &render_html] {
-        assert!(h.contains("src=\"https://api.example.com/v1/media/images/abc\""), "{h}");
         assert!(h.contains("src=\"https://cdn.shop.test/a.jpg\""), "{h}");
-        assert!(!h.contains("tracker.test/p.gif\""), "a stranger's picture never loads: {h}");
+        assert!(!h.contains("tracker.test/p.gif\"") && !h.contains("api.example.com/v1/media"), "a stranger's picture never loads: {h}");
     }
     assert_eq!(chat_html, render_html);
 }
@@ -166,7 +165,7 @@ async fn pictures_load_only_from_our_media_origin_and_the_apps_hosts() {
 async fn the_op_stream_is_the_cores_ops_piece_by_piece() {
     let replay = Replay::load(&every_folder(), Pace::None).unwrap();
     let all = answers(&replay);
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     let failures = each(&all, |a| {
         let (http, at) = (http.clone(), at.clone());
@@ -198,7 +197,7 @@ async fn the_op_stream_is_the_cores_ops_piece_by_piece() {
 async fn an_agui_run_ends_with_the_cores_verdict() {
     let replay = Replay::load(&[raw().join("nemotron-v03")], Pace::None).unwrap();
     let all = answers(&replay);
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     for a in &all {
         let run = json!({ "threadId": "t", "runId": "r", "messages": [], "forwardedProps": { "model": format!("replay/{}", a.name) } });
@@ -216,7 +215,7 @@ async fn an_agui_run_ends_with_the_cores_verdict() {
 #[tokio::test(flavor = "multi_thread")]
 async fn render_draws_a_kept_answer_again() {
     let all = answers(&Replay::load(&every_folder(), Pace::None).unwrap());
-    let at = start(None, None).await;
+    let at = start(None).await;
     let http = reqwest::Client::new();
     let failures = each(&all, |a| {
         let (http, at) = (http.clone(), at.clone());
@@ -255,7 +254,7 @@ async fn render_draws_a_kept_answer_again() {
 
 #[tokio::test]
 async fn the_apps_own_components_join_the_catalog() {
-    let at = start(None, None).await;
+    let at = start(None).await;
     let http = reqwest::Client::new();
     let logs = json!({ "name": "logs", "version": "1.0.0", "components": { "Log": { "about": "a log line", "attrs": { "level": ["debug", "info", "error"] }, "content": "text" } } });
     let text = "<Log level=\"info\">Started</Log>\n";
@@ -271,7 +270,7 @@ async fn the_apps_own_components_join_the_catalog() {
 #[tokio::test]
 async fn chat_requests_it_cant_run_get_json_errors() {
     let replay = Replay::load(&[raw().join("smoke")], Pace::None).unwrap();
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     let ok = json!({ "model": "replay/smoke/b1-uptime__r1", "messages": [{ "role": "user", "content": "x" }] });
     let with = |k: &str, v: Value| {

@@ -52,7 +52,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Hosts the HTML's pictures may load from, besides our media origin."
+            "description": "Hosts the HTML's pictures may load from, besides the app's images' hosts and its photo provider's."
           },
           "images": {
             "type": "array",
@@ -779,7 +779,7 @@
         }
       },
       "PhotoKey": {
-        "description": "false: photo requests aren't searched for. Or your own key for one provider, searched after Wikimedia Commons in place of our Openverse, on your quota.",
+        "description": "The app's own photo key, for one provider: with it the model may ask for photos, searched there on the app's quota, each loading from the provider's own address with its credit. Without one (or false) the model isn't asked for photos.",
         "oneOf": [
           {
             "type": "boolean"
@@ -1189,80 +1189,6 @@
               "application/json": {
                 "schema": {
                   "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/media/images/{token}": {
-      "get": {
-        "operationId": "mediaImage",
-        "summary": "A photo the API found for an answer, from our own host",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Signed by the API; an answer's photo URLs carry it."
-          },
-          {
-            "name": "w",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "enum": [
-                330,
-                500,
-                960
-              ]
-            },
-            "description": "A smaller width, where the photo's host makes one."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The photo.",
-            "content": {
-              "image/*": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No photo for that token."
-          },
-          "429": {
-            "description": "Too many requests from one reader."
-          },
-          "502": {
-            "description": "The photo's host failed, or sent something that isn't an image."
-          }
-        }
-      }
-    },
-    "/v1/media/health": {
-      "get": {
-        "operationId": "mediaHealth",
-        "summary": "Whether the media service is up",
-        "responses": {
-          "200": {
-            "description": "ok",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "ok"
-                  ]
                 }
               }
             }

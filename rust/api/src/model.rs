@@ -24,20 +24,25 @@ pub fn with_today(prompt: &str) -> String {
     format!("{}\n{}\n", prompt.trim_end(), today(days as i64))
 }
 
-/// The app's own pictures (the `images` option), listed after the prompt for
-/// the model to show by id: their addresses never go to it, so it can't
-/// mangle them, and an id costs fewer tokens than a signed URL.
-pub fn with_images(prompt: String, images: &[(String, String)]) -> String {
-    if images.is_empty() {
-        return prompt;
-    }
+/// What the model is told about pictures beyond the prompt, after it (so the
+/// prompt itself stays the same, cached): with the app's own photo key it may
+/// ask for photos; the app's own pictures (the `images` option) are listed by
+/// id, their addresses never going to it, so it can't mangle them, and an id
+/// costs fewer tokens than a signed URL.
+pub fn with_pictures(prompt: String, photos: bool, images: &[(String, String)]) -> String {
     let mut p = prompt;
-    p.push_str("The app's own pictures, to show where they fit: write ![what it shows](img:ID) with the ID below, never another address, and ask for a photo with find only for what none of these shows.\n");
-    for (id, alt) in images {
-        if alt.is_empty() {
-            p.push_str(&format!("- img:{id}\n"));
-        } else {
-            p.push_str(&format!("- img:{id}: {alt}\n"));
+    if photos {
+        p.push_str("Photos: when an answer is about real places, food, animals, plants, artworks, things in space or how something works, show them: write ![what it shows](find) and a photo is found for it, and put several in a Gallery. Make what it shows specific, the subject and the kind of picture: ![Mars in true colour from the Hubble telescope](find), not ![Mars](find). Don't ask for photos of people.\n");
+    }
+    if !images.is_empty() {
+        p.push_str("The app's own pictures, to show where they fit: write ![what it shows](img:ID) with the ID below, never another address");
+        p.push_str(if photos { ", and ask for a photo with find only for what none of these shows.\n" } else { ".\n" });
+        for (id, alt) in images {
+            if alt.is_empty() {
+                p.push_str(&format!("- img:{id}\n"));
+            } else {
+                p.push_str(&format!("- img:{id}: {alt}\n"));
+            }
         }
     }
     p
@@ -158,10 +163,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_apps_pictures_follow_the_prompt_by_id_never_by_address() {
-        assert_eq!(with_images("P\n".into(), &[]), "P\n");
-        let p = with_images("P\n".into(), &[("3".into(), "Blue mug".into()), ("g-1".into(), String::new())]);
-        assert!(p.starts_with("P\nThe app's own pictures") && p.ends_with("- img:3: Blue mug\n- img:g-1\n"), "{p}");
+    fn pictures_follow_the_prompt_photos_with_a_key_and_the_apps_own_by_id() {
+        assert_eq!(with_pictures("P\n".into(), false, &[]), "P\n", "nothing about pictures without a key or pictures");
+        let photos = with_pictures("P\n".into(), true, &[]);
+        assert!(photos.starts_with("P\nPhotos: ") && photos.contains("](find)"), "{photos}");
+        let own = with_pictures("P\n".into(), false, &[("3".into(), "Blue mug".into()), ("g-1".into(), String::new())]);
+        assert!(own.starts_with("P\nThe app's own pictures") && !own.contains("find") && own.ends_with("- img:3: Blue mug\n- img:g-1\n"), "{own}");
+        assert!(with_pictures("P\n".into(), true, &[("3".into(), String::new())]).contains("ask for a photo with find only for what none of these shows"));
     }
 
     #[test]

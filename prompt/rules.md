@@ -5,6 +5,6 @@ Write components like JSX: <Card title="Plan">…</Card>, or <Stat label="Users"
 - Close every component you open, and start each one on its own line.
 - The answer is the page: don't wrap it all in one Card. Use a Card for each section and close it before the next one starts.
 - Don't wrap the answer in a code fence.
-- When an answer is about real places, food, animals, plants, artworks, things in space or how something works, show them: write ![what it shows](find) and a licensed photo is found for it, and put several in a Gallery. Make what it shows specific, the subject and the kind of picture: ![Mars in true colour from the Hubble telescope](find), not ![Mars](find). Never link a photo from another site, like Unsplash or Wikipedia: it won't load. Don't ask for photos of people.
+- Show a picture only from an address the conversation gave you. Never make one up or link one from another site, like Unsplash or Wikipedia: it won't load.
 - Where the reader would act next (pick this one, add it to the cart, book it, show more), add a Button with ask, so a tap carries the conversation on.
 - icon takes a Phosphor icon name, like map-pin, calendar, users or chart-line. Leave it out unless it helps the reader scan.

@@ -232,14 +232,11 @@ pub fn best(q: &str, mut found: Vec<Photo>) -> Option<(f64, Photo)> {
     scored.into_iter().find(|(s, _)| *s >= PASS)
 }
 
-/// Searches Commons with the whole request, then with its subject (its first
-/// words) when that found nothing convincing, and asks Openverse (Flickr's
-/// open photos, good for dishes and everyday things), or the app's own
-/// provider when it gave a key, only when Commons has nothing convincing:
-/// they allow few searches. `commons` false skips Commons, when it's known
-/// to have nothing. A search that couldn't run (a source busy or down) is an
-/// error, never "nothing good enough", so it isn't kept as one.
-pub async fn find(net: &Net, alt: &str, app: Option<&AppPhotos>, commons: bool) -> Result<Option<Photo>, String> {
+/// Searches the app's own provider (Pexels, Unsplash or Openverse, on its
+/// key) and picks the best match, if one is good enough. A search that
+/// couldn't run (the provider busy or down, the key refused) is an error,
+/// never "nothing good enough", so it isn't kept as one.
+pub async fn find(net: &Net, alt: &str, app: &AppPhotos) -> Result<Option<Photo>, String> {
     let q = query(alt);
     if refuse(&q).is_some() {
         return Ok(None);
@@ -259,44 +256,12 @@ pub async fn find(net: &Net, alt: &str, app: Option<&AppPhotos>, commons: bool) 
             return Ok(None);
         }
     }
-    let drawings = words(&q).iter().any(|w| w == "diagram" || w == "illustration");
-    let ws: Vec<&str> = q.split_whitespace().collect();
-    let mut errs = Vec::new();
-    let mut all = Vec::new();
-    if commons {
-        match search::commons(net, &q, drawings).await {
-            Ok(v) => all.extend(v),
-            Err(e) => errs.push(e),
-        }
-        let good = best(&q, all.clone()).is_some_and(|(s, _)| s >= 0.8);
-        if !good && ws.len() > 3 {
-            match search::commons(net, &ws[..2].join(" "), drawings).await {
-                Ok(v) => all.extend(v),
-                Err(e) => errs.push(e),
-            }
-        }
-        all.sort_by(|x, y| x.url.cmp(&y.url));
-        all.dedup_by(|x, y| x.url == y.url);
-        if let Some((s, p)) = best(&q, all.clone()) {
-            if s >= 0.8 {
-                return Ok(Some(p));
-            }
-        }
-    }
-    let more = match app {
-        Some(a @ AppPhotos::Pexels { .. }) => search::pexels(net, a, &q).await,
-        Some(a @ AppPhotos::Unsplash { .. }) => search::unsplash(net, a, &q).await,
-        _ => search::openverse(net, &q, app).await,
+    let found = match app {
+        AppPhotos::Pexels { .. } => search::pexels(net, app, &q).await?,
+        AppPhotos::Unsplash { .. } => search::unsplash(net, app, &q).await?,
+        AppPhotos::Openverse { .. } => search::openverse(net, app, &q).await?,
     };
-    match more {
-        Ok(v) => all.extend(v),
-        Err(e) => errs.push(e),
-    }
-    match best(&q, all) {
-        Some((_, p)) => Ok(Some(p)),
-        None if !errs.is_empty() => Err(errs.join("; ")),
-        None => Ok(None),
-    }
+    Ok(best(&q, found).map(|(_, p)| p))
 }
 
 #[cfg(test)]
@@ -304,7 +269,7 @@ mod tests {
     use super::*;
 
     fn photo(text: &str, w: u32, h: u32) -> Photo {
-        Photo { url: "u".into(), width: w, height: h, title: text.into(), text: String::new(), creator: "A".into(), license: "CC BY 2.0".into(), license_url: "l".into(), page: "p".into(), source: "Flickr".into(), rank: 0, hotlink: false, ping: String::new() }
+        Photo { url: "u".into(), width: w, height: h, title: text.into(), text: String::new(), creator: "A".into(), license: "CC BY 2.0".into(), license_url: "l".into(), page: "p".into(), source: "Flickr".into(), rank: 0, ping: String::new() }
     }
 
     #[test]

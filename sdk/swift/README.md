@@ -57,7 +57,7 @@ Any agent that speaks AG-UI 1.0; docs/agui.md has the rest.
 
 ## What it loads and sends
 
-Pictures come only from the media origin and your hosts; video and audio
+Pictures come only from your hosts (`MediaPolicy(hosts:)`); video and audio
 are made when the reader presses play; embeds open in the browser. Maps
 are MapKit's, so their tiles come from Apple, and a place given only by
 its address is found with Apple's geocoder. The SDK

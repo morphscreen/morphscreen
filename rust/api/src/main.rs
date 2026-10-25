@@ -1,6 +1,6 @@
 //! msapi: the API server.
 //!
-//!   msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none] [--no-media]
+//!   msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none]
 //!   msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX
 //!         | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off
 //!         | usage EMAIL | migrate
@@ -8,12 +8,12 @@
 //!                                                   repair saved answers, one JSON line each
 //!                                                   (the key from OPENROUTER_API_KEY; for bench/repair.mjs)
 //!
-//! --origin is where apps and readers reach the API (https://api.morphscreen.com);
-//! photo URLs in answers point there. --replay serves the recorded
-//! answers in DIR (a bench/raw folder) as models named replay/<folder>/<answer>.
-//! Models run through OpenRouter on each caller's own key
-//! (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1 by default). The
-//! media routes take msmedia's settings (MORPHSCREEN_MEDIA_KEY and the rest);
+//! --origin is where apps reach the API (https://api.morphscreen.com).
+//! --replay serves the recorded answers in DIR (a bench/raw folder) as models
+//! named replay/<folder>/<answer>. Models run through OpenRouter on each
+//! caller's own key (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1
+//! by default). What photo searches on an app's key found is kept under
+//! MORPHSCREEN_MEDIA_CACHE (~/.cache/morphscreen/media);
 //! MORPHSCREEN_TRUST_PROXY=1 behind Caddy; MORPHSCREEN_PHOTO_WAIT is how long
 //! a live answer's photo line waits for its photos, in seconds (3).
 //! MORPHSCREEN_REPAIR_LIMIT is the
@@ -41,7 +41,7 @@ use morphscreen_api::openrouter::OpenRouter;
 use morphscreen_api::{accounts, db};
 use morphscreen_api::replay::{Pace, Replay};
 use morphscreen_api::{app, listen, Api};
-use morphscreen_media::{serve, Media};
+use morphscreen_media::Media;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -140,7 +140,7 @@ async fn main() {
         return admin(args).await;
     }
     if cmd != "serve" {
-        eprintln!("msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none] [--no-media]");
+        eprintln!("msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none]");
         std::process::exit(2);
     }
     let addr = flag(&mut args, "--addr").unwrap_or_else(|| "127.0.0.1:8780".into());
@@ -150,7 +150,6 @@ async fn main() {
         Some("none") => Pace::None,
         Some(p) => panic!("--replay-pace recorded or none, not {p}"),
     };
-    let no_media = switch(&mut args, "--no-media");
     let mut dirs = Vec::new();
     while let Some(d) = flag(&mut args, "--replay") {
         dirs.push(d);
@@ -165,18 +164,12 @@ async fn main() {
         eprintln!("replaying {} recorded answers ({pace:?} pace)", r.len());
         Some(r)
     };
-    let media = (!no_media).then(|| Arc::new(Media::from_env(&origin)));
     let mut api = Api::new(replay);
     api.repair_limit = repair_limit();
-    api.media_origin = media.is_some().then(|| origin.clone());
-    api.media = media.clone();
+    api.media = Some(Arc::new(Media::from_env()));
     if let Some(s) = std::env::var("MORPHSCREEN_PHOTO_WAIT").ok().and_then(|v| v.parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0) {
         api.photo_wait = std::time::Duration::from_secs_f64(s);
     }
-    let media = media.map(|m| {
-        serve::keep_pruned(m.cache.clone());
-        serve::router(m, serve::Config::from_env())
-    });
     api.openrouter = Some(model_api());
     api.trust_proxy = std::env::var("MORPHSCREEN_TRUST_PROXY").is_ok_and(|v| v == "1");
     if let Ok(path) = std::env::var("MORPHSCREEN_COUNTRY_DB") {
@@ -203,7 +196,7 @@ async fn main() {
             eprintln!("the model included on paid plans: {} on our key", morphscreen_api::included::MODEL);
         }
     }
-    let router = app(Arc::new(api), media);
+    let router = app(Arc::new(api));
     let l = listen(&addr).await.expect("bind");
     eprintln!("api on {origin}");
     axum::serve(l, router.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(stopped()).await.expect("serve");
@@ -225,7 +218,7 @@ async fn repair(mut args: Vec<String>) {
     api.repair_limit = repair_limit();
     api.openrouter = Some(model_api());
     let api = Arc::new(api);
-    let opts = Options { packs, components: Vec::new(), image_hosts: Vec::new(), images: Default::default(), image_alts: Vec::new(), search: true, photos: None, output: "text", repair: true };
+    let opts = Options { packs, components: Vec::new(), image_hosts: Vec::new(), images: Default::default(), image_alts: Vec::new(), photos: None, output: "text", repair: true };
     let kit = api.kit(&opts).map_err(|f| f.message).expect("packs");
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(axum::http::header::AUTHORIZATION, format!("Bearer {key}").parse().expect("key"));

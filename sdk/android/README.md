@@ -59,7 +59,7 @@ Any agent that speaks AG-UI 1.0; docs/agui.md has the rest.
 
 ## What it loads and sends
 
-Pictures come only from the media origin and your hosts. On Android, maps
+Pictures come only from your hosts (`MediaPolicy(hosts = ...)`). On Android, maps
 are MapLibre with tiles from your own provider (`maps`), and a place given only by
 its address is found with the system's geocoder (on most phones Google's).
 Video, audio and embeds open when the reader taps them. The SDK sends

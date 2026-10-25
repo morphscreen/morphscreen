@@ -11,7 +11,6 @@ use axum::serve::Listener;
 use common::{events, raw};
 use morphscreen_api::replay::{Pace, Replay};
 use morphscreen_api::{app, listen, Api, OPENAPI, ROUTES};
-use morphscreen_media::{serve, Media};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -107,7 +106,7 @@ fn check(spec: &Value, schema: &Value, v: &Value, at: &str, errs: &mut Vec<Strin
 fn the_routes_are_the_descriptions_paths() {
     let spec = spec();
     let described: BTreeSet<(String, String)> = spec["paths"].as_object().unwrap().iter().flat_map(|(p, ops)| ops.as_object().unwrap().keys().map(move |m| (m.to_uppercase(), p.clone()))).collect();
-    let served: BTreeSet<(String, String)> = ROUTES.iter().chain(serve::ROUTES).map(|(m, p)| (m.to_string(), p.to_string())).collect();
+    let served: BTreeSet<(String, String)> = ROUTES.iter().map(|(m, p)| (m.to_string(), p.to_string())).collect();
     assert_eq!(described, served, "openapi.json's paths and the server's routes");
 }
 
@@ -117,20 +116,19 @@ fn the_description_is_versioned_with_the_server() {
     assert_eq!(spec()["openapi"], "3.1.0");
 }
 
-/// The server on a free port, as msapi runs it: recordings as models, the
-/// media routes mounted, and a model API that can't be reached.
+/// The server on a free port, as msapi runs it: recordings as models and a
+/// model API that can't be reached.
 async fn server() -> (String, std::path::PathBuf) {
     let l = listen("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", l.local_addr().unwrap());
     let cache = std::env::temp_dir().join(format!("msapi-contract-{}", std::process::id()));
-    let media = serve::router(Arc::new(Media::new(&[7u8; 32], &at, cache.clone())), serve::Config { trust_proxy: false });
     let mut api = Api::new(Some(Replay::load(&[raw().join("smoke"), raw().join("nemotron-full-v09")], Pace::None).unwrap()));
     api.log = false;
     api.openrouter = Some(morphscreen_api::openrouter::OpenRouter::new("http://127.0.0.1:1/api/v1"));
     if let Some(o) = api.openrouter.as_mut() {
         o.waits = Vec::new();
     }
-    let router = app(Arc::new(api), Some(media));
+    let router = app(Arc::new(api));
     tokio::spawn(async move { axum::serve(l, router.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap() });
     (at, cache)
 }
@@ -206,7 +204,6 @@ async fn every_operation_answers_as_described() {
         ("/v1/render", "POST", vec![], Some(json!({ "text": "<Card title=\"Hi\">\nThere.\n</Card>\n", "output": "tree" }).to_string()), 200),
         ("/v1/health", "GET", vec![], None, 200),
         ("/v1/openapi.json", "GET", vec![], None, 200),
-        ("/v1/media/health", "GET", vec![], None, 200),
         // The errors.
         ("/v1/chat/completions", "POST", vec![], Some("{nope".into()), 400),
         ("/v1/chat/completions", "POST", vec![], chat(json!({ "model": "replay/nowhere" })), 404),
@@ -216,10 +213,9 @@ async fn every_operation_answers_as_described() {
         ("/v1/ui", "POST", vec![], Some(json!({ "forwardedProps": {} }).to_string()), 400),
         ("/v1/ui", "POST", vec![], Some(json!({ "forwardedProps": { "model": "deepseek/deepseek-v4-flash" } }).to_string()), 401),
         ("/v1/render", "POST", vec![], Some(json!({ "packs": [] }).to_string()), 400),
-        ("/v1/media/images/not-a-token", "GET", vec![], None, 404),
     ];
     for (path, method, headers, body, want) in cases {
-        let route = if path.starts_with("/v1/media/images/") { "/v1/media/images/{token}" } else { path };
+        let route = path;
         let (status, text) = call(&spec, &at, method, path, route, &headers, body).await;
         assert_eq!(status, want, "{method} {path}: {text}");
         if path == "/v1/openapi.json" {

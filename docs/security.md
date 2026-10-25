@@ -47,23 +47,19 @@ of the above. It runs in CI with the rest of the core's tests.
 
 Only what the app chose, and nothing until it's needed (docs/media.md).
 
-- Pictures load from the API's media origin and the app's own hosts, or
-  as a `data:` image. Any other address, a model-written URL included,
+- Pictures load from the hosts the app lists, or as a `data:` image. Any other address, a model-written URL included,
   shows the picture's description instead (an avatar shows initials):
   loading it would tell that host who is reading, and a URL can carry
   what the page holds out to anyone. With no hosts set, only `data:`
   images load.
-- Photos the model asks for (`![Belém Tower](find)`) are found by the
-  media service and served from our proxy, so a reader's browser only
-  talks to the media origin. The search runs on our server: the request's
-  description (the model's alt text, never the conversation) goes to
-  Wikimedia Commons and Openverse, or to Pexels or Unsplash when the app
-  gave its own key for one (the key is used for that request and never
-  kept). Unsplash's terms ask that its photos load from Unsplash, so with
-  an Unsplash key a reader's browser does talk to images.unsplash.com: the
-  app's choice. The proxy fetches only URLs we signed,
-  only from known image hosts, passes on only images, and rate limits each
-  reader's address (held in memory for the limit, never written down).
+- We supply no photos. Photos the model asks for (`![Belém Tower](find)`)
+  are searched only when the app gave its own Pexels, Unsplash or
+  Openverse key, on our server: the request's description (the model's alt
+  text, never the conversation) goes to that provider, and Wikidata is
+  asked whether a name is a person's. The key is used for that request and
+  never kept; what it found is kept under the key's hash. The photo loads
+  straight from the provider, so a reader's browser talks to that
+  provider's image host: the app's choice, and only if the app lists it.
 - Map tiles come from the app's own map provider, on its key (Google,
   Stadia, MapTiler, Thunderforest or its own tile server), straight from
   the provider on the web and on Android: the reader's browser or phone

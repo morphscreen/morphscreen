@@ -1,16 +1,15 @@
-//! Photos filled in a live answer (roadmap Q6). The model asks for a photo
-//! by describing it, `![Belém Tower](find)`, and the media service finds a
-//! licensed one (rust/media). As an answer streams, its text goes on to the
-//! app as it comes, except from a photo request's `![` to the end of its
-//! line: each request's search starts the moment its `)` arrives, and when
-//! the line ends it goes on with the photos found by then, our proxy's URL
-//! and the credit in place of `find`. A search that takes longer than the
-//! wait leaves its request as written (the SDKs show its description) and
-//! runs on, so the next answer that asks gets it from the cache. Code, in a
-//! fence or inline, is never touched. The app's own pictures (the `images`
-//! option) are asked for by id, `![alt](img:3)`, and filled at once; with
-//! the app's own photo key (`photos`), its searches go there after Commons
-//! (roadmap Q14).
+//! Pictures filled in a live answer (roadmap Q6, Q14). The app's own
+//! pictures (the `images` option) are asked for by id, `![alt](img:3)`, and
+//! filled at once. With the app's own photo key (`photos`), the model may ask
+//! for a photo by describing it, `![Belém Tower](find)`, and it's searched on
+//! that key (rust/media). As an answer streams, its text goes on to the app as
+//! it comes, except from a photo request's `![` to the end of its line: each
+//! request's search starts the moment its `)` arrives, and when the line ends
+//! it goes on with the photos found by then, the provider's own address and
+//! the credit in place of `find`. A search that takes longer than the wait
+//! leaves its request as written (the SDKs show its description) and runs on,
+//! so the next answer that asks gets it from what was kept. Code, in a fence
+//! or inline, is never touched.
 
 use crate::options::Options;
 use crate::source::{Piece, Source};
@@ -43,9 +42,8 @@ impl Pieces for Source {
 }
 
 pub struct Photos {
-    /// The media service, when photo requests are searched for.
+    /// The photo search, when the app gave its own photo key.
     media: Option<Arc<Media>>,
-    origin: Option<String>,
     hosts: Vec<String>,
     images: Arc<Images>,
     app: Option<AppPhotos>,
@@ -70,22 +68,21 @@ pub struct Photos {
 }
 
 impl Photos {
-    /// Filling for a call with these options; `media` searches its photo
-    /// requests, and without it only the app's own pictures are filled.
-    pub fn new(media: Option<Arc<Media>>, origin: Option<&str>, opts: &Options, wait: Duration) -> Photos {
-        let media = media.filter(|_| opts.search);
+    /// Filling for a call with these options: the app's own pictures, and
+    /// with its own photo key the photos its model asks for, searched there.
+    pub fn new(media: Option<Arc<Media>>, opts: &Options, wait: Duration) -> Photos {
+        let media = media.filter(|_| opts.photos.is_some());
         let (m, app) = (media.clone(), opts.photos.clone());
         let search: Search = Arc::new(move |alt: String| {
             let (m, app) = (m.clone(), app.clone());
             Box::pin(async move {
-                match m {
-                    Some(m) => m.find_for(&alt, app.as_ref()).await,
-                    None => Ok(None),
+                match (m, app) {
+                    (Some(m), Some(app)) => m.find(&alt, &app).await,
+                    _ => Ok(None),
                 }
             })
         });
         let mut p = Photos::with_search(media, &opts.hosts(), wait, search);
-        p.origin = origin.map(String::from);
         p.images = opts.images.clone();
         p.app = opts.photos.clone();
         p
@@ -93,7 +90,6 @@ impl Photos {
 
     fn with_search(media: Option<Arc<Media>>, hosts: &[String], wait: Duration, search: Search) -> Photos {
         Photos {
-            origin: media.as_ref().map(|m| m.origin.clone()),
             media,
             hosts: hosts.to_vec(),
             images: Arc::new(Images::new()),
@@ -165,7 +161,7 @@ impl Photos {
     }
 
     fn loads(&self) -> ImagePolicy {
-        ImagePolicy::new(self.origin.as_deref(), &self.hosts.iter().map(String::as_str).collect::<Vec<_>>())
+        ImagePolicy::new(None, &self.hosts.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
     /// The requests in `text`: the app's pictures by id, and photo requests when searching.
@@ -287,8 +283,7 @@ impl Photos {
         let Some(nl) = self.held.find('\n') else { return };
         let part: String = self.held.drain(..=nl).collect();
         let line = format!("{}{}", self.line, part);
-        let media = self.media.clone();
-        let (filled, report) = fill_with(&line, &self.loads(), media.is_some(), &self.found, &self.images, &|p| media.as_ref().map(|m| m.image_url(p)).unwrap_or_default());
+        let (filled, report) = fill_with(&line, &self.loads(), self.media.is_some(), &self.found, &self.images);
         self.asked += report.asked;
         self.filled += report.found;
         // Unsplash counts each use at its download link, as its terms ask.
@@ -327,7 +322,7 @@ mod tests {
 
     /// Photos whose searches answer after `delay`: a photo for any request but "Nothing".
     fn photos(delay: Duration, wait: Duration) -> Photos {
-        let media = Some(Arc::new(Media::new(&[7u8; 32], "https://api.example.com", std::env::temp_dir().join("ms-photos-test"))));
+        let media = Some(Arc::new(Media::new(std::env::temp_dir().join("ms-photos-test"))));
         let search: Search = Arc::new(move |alt: String| {
             Box::pin(async move {
                 tokio::time::sleep(delay).await;
@@ -357,7 +352,7 @@ mod tests {
         assert_eq!(out[1], "old town.\n");
         // The rest, read while the photo line waited, goes on right behind it.
         let rest = out[2..].concat();
-        assert!(rest.starts_with("![Belém Tower](https://api.example.com/v1/media/images/") && rest.ends_with(" at dusk\nThen lunch.\n"), "{rest:?}");
+        assert!(rest.starts_with("![Belém Tower](https://upload.wikimedia.org/Belém_Tower.jpg \"") && rest.ends_with(" at dusk\nThen lunch.\n"), "{rest:?}");
         assert!(rest.contains("\"[Ann](https://commons.wikimedia.org/wiki/File:Belém_Tower.jpg), [CC BY 4.0]"), "the credit as its title: {rest:?}");
         assert_eq!((p.asked, p.filled), (1, 1));
     }

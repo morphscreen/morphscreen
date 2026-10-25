@@ -24,7 +24,7 @@ async fn every_recording_comes_back_as_it_was_written() {
     let names: Vec<(String, Vec<String>, String)> = replay.iter().map(|(n, r)| (n.to_string(), r.packs.clone(), r.text.to_string())).collect();
     assert!(names.len() > 1500, "only {} recordings found", names.len());
     eprintln!("{} recordings", names.len());
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     // Sixteen runs at a time, as a busy backend would send them.
     let failures: Vec<String> = futures::stream::iter(names.iter())
@@ -63,7 +63,7 @@ async fn every_recording_comes_back_as_it_was_written() {
 async fn requests_it_cant_run_get_json_errors() {
     let replay = Replay::load(&[raw().join("smoke")], Pace::None).unwrap();
     assert!(!replay.is_empty());
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     let cases: Vec<(&str, String, u16, &str)> = vec![
         ("not JSON", "{nope".into(), 400, "invalid_json"),
@@ -98,7 +98,7 @@ async fn requests_it_cant_run_get_json_errors() {
 
 #[tokio::test]
 async fn without_recordings_no_replay_model_exists() {
-    let at = start(None, None).await;
+    let at = start(None).await;
     let res = reqwest::Client::new().post(format!("{at}/v1/ui")).body(r#"{"forwardedProps":{"model":"replay/smoke/x"}}"#).send().await.unwrap();
     assert_eq!(res.status().as_u16(), 404);
 }
@@ -112,7 +112,7 @@ async fn without_recordings_no_replay_model_exists() {
 async fn overhead() {
     let replay = Replay::load(&every_folder(), Pace::None).unwrap();
     let runs: Vec<(String, Vec<String>)> = replay.iter().map(|(n, r)| (n.to_string(), r.packs.clone())).collect();
-    let at = start(Some(replay), None).await;
+    let at = start(Some(replay)).await;
     let http = reqwest::Client::new();
     for at_once in [1, 50] {
         let mut ms: Vec<f64> = futures::stream::iter(runs.iter())
