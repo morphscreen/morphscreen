@@ -111,20 +111,22 @@ function parse(src: string, errs: BenchError[]): Node {
     }
     if (c === "<" && src[i + 1] === "/" && /[A-Z]/.test(src[i + 2] ?? "")) {
       const end = src.indexOf(">", i);
-      if (end > 0) {
+      // As the core: a closing tag's name is letters and digits, or it's text (</Product people>).
+      if (end > 0 && /^[A-Za-z0-9]+$/.test(src.slice(i + 2, end))) {
         flush();
-        const name = src.slice(i + 2, end).trim();
+        const name = src.slice(i + 2, end);
         closeTag(name, line, stack, errs);
         i = end + 1;
         atLineStart = false;
         continue;
       }
     }
-    // </badge> closes an open <Badge>: models slip into HTML's case.
+    // </badge> closes an open <Badge> on its line: models slip into HTML's
+    // case. A </form> on a line of its own closes nothing (as the core).
     if (c === "<" && src[i + 1] === "/" && /[a-z]/.test(src[i + 2] ?? "")) {
       const end = src.indexOf(">", i);
       const top = stack[stack.length - 1];
-      if (end > 0 && top !== root && src.slice(i + 2, end).trim().toLowerCase() === top.name.toLowerCase()) {
+      if (end > 0 && top !== root && top.line === line && src.slice(i + 2, end).trim().toLowerCase() === top.name.toLowerCase()) {
         flush();
         closeTag(top.name, line, stack, errs);
         i = end + 1;
@@ -307,6 +309,117 @@ function parseTable(text: string): { header: string[]; rows: string[][] } | null
   return { header: cells(lines[0]), rows: lines.slice(sep ? 2 : 1).map(cells) };
 }
 
+// ---- A What-if Result's formula, checked as the core compiles it (rust/core/src/formula.rs) ----
+
+const UNARY = ["round", "floor", "ceil", "abs", "sqrt"];
+const BINARY = ["min", "max"];
+const isFn = (t: string) => UNARY.includes(t) || BINARY.includes(t);
+type Lex = { num: string } | { name: string } | { op: string } | "(" | ")" | ",";
+
+function lexFormula(s: string): Lex[] | string {
+  const b = [...s];
+  const out: Lex[] = [];
+  const digit = (c?: string) => c !== undefined && c >= "0" && c <= "9";
+  const alpha = (c?: string) => c !== undefined && /\p{Alphabetic}/u.test(c);
+  let i = 0;
+  while (i < b.length) {
+    const c = b[i];
+    if (c === " " || c === "\t") i++;
+    else if (digit(c) || c === ".") {
+      const st = i;
+      // "1,250" is a number; "max(1, 2)" two arguments.
+      const thousands = (k: number) => b[k] === "," && [1, 2, 3].every((d) => digit(b[k + d])) && !digit(b[k + 4]);
+      while (i < b.length && (digit(b[i]) || b[i] === "." || b[i] === "_" || thousands(i))) i++;
+      const t = b.slice(st, i).filter((x) => x !== "_" && x !== ",").join("");
+      if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return `not a number: ${t}`;
+      out.push({ num: t });
+    } else if (alpha(c) || c === "_") {
+      const st = i;
+      while (i < b.length && (/[\p{Alphabetic}\p{N}_]/u.test(b[i]) || (b[i] === "-" && alpha(b[i + 1])))) i++;
+      out.push({ name: b.slice(st, i).join("") });
+    } else if ("+-*/^%×÷".includes(c)) {
+      out.push({ op: c === "×" ? "*" : c === "÷" ? "/" : c });
+      i++;
+    } else if (c === "(" || c === ")" || c === ",") {
+      out.push(c);
+      i++;
+    } else return `unexpected ${c}`;
+  }
+  return out;
+}
+
+const prec = (op: string): [number, boolean] => (op === "^" ? [4, true] : op === "neg" ? [3, true] : "*/%".includes(op) ? [2, false] : [1, false]);
+
+/** Why the core can't compile a Result's formula, or null when it can. */
+export function formulaError(src: string): string | null {
+  const toks = lexFormula(src);
+  if (typeof toks === "string") return toks;
+  const out: string[] = [];
+  const ops: string[] = [];
+  let value = false;
+  for (const t of toks) {
+    if (t === "(") {
+      ops.push("(");
+      value = false;
+    } else if (t === ",") {
+      while (ops.length && ops[ops.length - 1] !== "(") out.push(ops.pop()!);
+      value = false;
+    } else if (t === ")") {
+      for (;;) {
+        const o = ops.pop();
+        if (o === undefined) return "a ) without its (";
+        if (o === "(") break;
+        out.push(o);
+      }
+      if (ops.length && isFn(ops[ops.length - 1])) out.push(ops.pop()!);
+      value = true;
+    } else if ("num" in t) {
+      if (value) return "two values in a row";
+      out.push(t.num);
+      value = true;
+    } else if ("name" in t) {
+      const l = t.name.toLowerCase();
+      if (isFn(l)) {
+        ops.push(l);
+        value = false;
+      } else {
+        if (value) return "two values in a row";
+        out.push(t.name);
+        value = true;
+      }
+    } else {
+      let op: string;
+      if (!value && t.op === "-") op = "neg";
+      else if (!value && t.op === "+") continue;
+      else if (!value) return `${t.op} needs a value before it`;
+      else op = t.op;
+      const [p, right] = prec(op);
+      // A prefix minus applies to what comes after it: it takes nothing off the stack.
+      while (op !== "neg" && ops.length) {
+        const top = ops[ops.length - 1];
+        if (top === "(" || isFn(top)) break;
+        const [tp] = prec(top);
+        if (tp > p || (tp === p && !right)) out.push(ops.pop()!);
+        else break;
+      }
+      ops.push(op);
+      value = false;
+    }
+  }
+  while (ops.length) {
+    const o = ops.pop()!;
+    if (o === "(") return "a ( without its )";
+    out.push(o);
+  }
+  // It must leave exactly one value.
+  let depth = 0;
+  for (const t of out) {
+    depth += ["+", "-", "*", "/", "^", "%", "min", "max"].includes(t) ? -1 : t === "neg" || UNARY.includes(t) ? 0 : 1;
+    if (depth < 1) return "an operator without its values";
+  }
+  return depth === 1 ? null : "values without an operator between them";
+}
+
 function looksNumeric(v: string): boolean {
   return /^[-+]?[$€£₹¥]?\s*[-+]?\d[\d,]*(\.\d+)?\s*(%|[kKmMbB]n?|x)?$/.test(v.trim());
 }
@@ -347,6 +460,8 @@ function checkElement(n: Node, parent: Node, errs: BenchError[], notes: string[]
   }
   if (!spec) {
     errs.push({ cls: "hallucinated-component", detail: n.name });
+    // Left open, it's never closed, whatever it is (as the core has it).
+    if (!n.closed) errs.push({ cls: "malformed-syntax", detail: `<${n.name}> never closed (line ${n.line})` });
     return validate(n, parent, errs, notes, strict);
   }
   if (!n.closed && spec.content !== "none") {
@@ -411,6 +526,10 @@ function checkElement(n: Node, parent: Node, errs: BenchError[], notes: string[]
       // The core's QR encoder takes up to 213 bytes (version 10, level M).
       if (n.name === "QR" && new TextEncoder().encode(String(n.attrs.value ?? "")).length > 213)
         errs.push({ cls: "signature-mismatch", detail: "QR.value longer than 213 bytes" });
+      if (n.name === "Result") {
+        const why = formulaError(String(n.attrs.value ?? ""));
+        if (why) errs.push({ cls: "signature-mismatch", detail: `Result.value: ${why}` });
+      }
       return count;
     case "text":
       // A label that is only emoji shows as nothing: emoji never reach the screen.
