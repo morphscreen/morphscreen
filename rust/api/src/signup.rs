@@ -34,6 +34,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub const PER_NETWORK: u32 = 10;
 /// Links an hour to one address.
 pub const LINKS_PER_HOUR: i64 = 3;
+/// Links opened a day from one network (a team signing up together, retries).
+pub const VERIFIES_PER_NETWORK: u32 = 60;
 /// How long a link works, and a session lasts.
 const LINK_MINUTES: i32 = 15;
 const SESSION_DAYS: i32 = 30;
@@ -54,8 +56,10 @@ pub struct Signup {
     /// Whether a domain takes mail; a test's stand-in.
     pub takes_mail: MailCheck,
     http: reqwest::Client,
-    /// Today's requests by hashed network: (day, network -> count).
+    /// Today's requests by hashed network: (day, network -> count), for
+    /// sign-ups and for links opened.
     networks: Mutex<(i64, HashMap<u64, u32>)>,
+    verifies: Mutex<(i64, HashMap<u64, u32>)>,
     hasher: RandomState,
     pepper: tokio::sync::OnceCell<Vec<u8>>,
 }
@@ -69,6 +73,7 @@ impl Default for Signup {
             takes_mail: Arc::new(|domain| Box::pin(domain_takes_mail(domain))),
             http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().expect("HTTP client"),
             networks: Mutex::default(),
+            verifies: Mutex::default(),
             hasher: RandomState::new(),
             pepper: tokio::sync::OnceCell::new(),
         }
@@ -94,6 +99,15 @@ impl Signup {
     /// Counts a request from `ip`'s network today; false past its share.
     /// This machine's own address (tests, a local run) isn't counted.
     fn network(&self, ip: IpAddr) -> bool {
+        self.count(&self.networks, ip, PER_NETWORK)
+    }
+
+    /// The same for links opened.
+    fn verify_network(&self, ip: IpAddr) -> bool {
+        self.count(&self.verifies, ip, VERIFIES_PER_NETWORK)
+    }
+
+    fn count(&self, counts: &Mutex<(i64, HashMap<u64, u32>)>, ip: IpAddr, most: u32) -> bool {
         if ip.is_loopback() {
             return true;
         }
@@ -102,13 +116,13 @@ impl Signup {
             IpAddr::V6(v6) => self.hasher.hash_one(&v6.segments()[..3]),
         };
         let day = crate::meter::now_secs() / 86_400;
-        let mut n = self.networks.lock().unwrap();
+        let mut n = counts.lock().unwrap();
         if n.0 != day {
             *n = (day, HashMap::new());
         }
         let count = n.1.entry(net).or_default();
         *count += 1;
-        *count <= PER_NETWORK
+        *count <= most
     }
 
     /// Whether Turnstile says a person sent this token.
@@ -376,8 +390,11 @@ pub async fn delete(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
 /// POST /v1/signup/verify: opens a link. A sign-up gets its account, a
 /// project and its first key (shown this once) and a session; a sign-in a
 /// session; a deletion deletes everything the account holds.
-pub async fn verify(State(api): State<Arc<Api>>, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
+pub async fn verify(State(api): State<Arc<Api>>, Extension(Client(ip)): Extension<Client>, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
     let pool = api.meter.as_ref().map(|m| m.pool.clone()).ok_or_else(closed)?;
+    if !api.signup.verify_network(ip) {
+        return Err(Failure::new(StatusCode::TOO_MANY_REQUESTS, "too_many_sign_ups", "too many links opened from this network today: try again tomorrow, or write to support@morphscreen.com"));
+    }
     let o = object(body)?;
     let token = field(&o, "token", 64).filter(|t| t.len() == 64 && unhex(t).is_some()).ok_or_else(|| Failure::bad("invalid_token", "token is the 64 characters after #t= in the link"))?;
     let unavailable = |e: String| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", format!("accounts can't be reached just now; try again ({e})"));

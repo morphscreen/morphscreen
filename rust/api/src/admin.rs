@@ -80,6 +80,8 @@ pub fn app(admin: Arc<Admin>) -> Router {
         .route("/admin/api/accounts/{id}/refund", post(refund))
         .route("/admin/api/audit", get(audit_log))
         .fallback(page)
+        // The admin's bodies are a few fields.
+        .layer(axum::extract::DefaultBodyLimit::max(64 << 10))
         .layer(middleware::from_fn_with_state(admin.clone(), guard))
         .with_state(admin)
 }

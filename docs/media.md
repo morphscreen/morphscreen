@@ -188,7 +188,8 @@ count against the app's own plan.
 
 Without a provider a map is its pins on a plain ground, with each place
 linking to OpenStreetMap; the live map (MapLibre, which the web SDK takes
-as `maplibre`) needs a provider too. On Android the map is MapLibre on the
+as `maplibre`; 6.16 or later, as earlier versions have an XSS bug in
+their own HTML sanitizer) needs a provider too. On Android the map is MapLibre on the
 same providers; on iOS it's MapKit's, with Apple's tiles. A page with a
 content security policy lets the provider's host load images (and, for
 Google, `connect-src https://tile.googleapis.com` for its session).

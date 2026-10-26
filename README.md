@@ -83,7 +83,7 @@ Each SDK's README has its own start: [web](sdk/web/README.md),
 - [Talking to an agent over AG-UI](docs/agui.md)
 - [Your own components](docs/custom-components.md) and [your own look](docs/theme.md)
 - [Photos, icons and maps](docs/media.md)
-- [Security: what runs, what loads, what's kept](docs/security.md)
+- [Security: what runs, what loads, what's kept](docs/security.md), and [our own review](docs/security-review.md)
 - [What we track](docs/tracking.md) and [the decision log](docs/decisions.md)
 - [Getting help](SUPPORT.md) and [reporting a security problem](SECURITY.md)
 - [Running it](docs/operations.md): the API on our VPS, backups, health and load
