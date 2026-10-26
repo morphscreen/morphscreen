@@ -24,6 +24,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time",
 maxminddb = "0.32"
 # The server's allocator: musl's own, in the static Linux build, is slow under many small allocations.
 mimalloc = { version = "0.1", default-features = false }
+# Mail through any SMTP account (mail.rs), over rustls like reqwest.
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "rustls-tls"] }
 
 [dev-dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["stream"] }

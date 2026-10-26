@@ -23,8 +23,9 @@
 //! MORPHSCREEN_OPENROUTER_KEY is our own OpenRouter key: a call without the
 //! customer's runs the included model on it (included.rs), and its balance is
 //! looked at hourly, a warning under MORPHSCREEN_CREDIT_ALERT dollars (10), the
-//! free trial on it paused under MORPHSCREEN_TRIAL_RESERVE (3).
-//! MORPHSCREEN_COUNTRY_DB
+//! free trial on it paused under MORPHSCREEN_TRIAL_RESERVE (3). With accounts,
+//! MORPHSCREEN_SMTP_URL and MORPHSCREEN_MAIL_FROM send the month's warnings
+//! (mail.rs). MORPHSCREEN_COUNTRY_DB
 //! is DB-IP's country file (tools/country-db.sh fetches it), to tell where a
 //! sign-up came from; read again when it changes. MORPHSCREEN_MODEL_API=openai
 //! for an OpenAI-compatible server at MORPHSCREEN_OPENROUTER_URL that isn't
@@ -182,6 +183,15 @@ async fn main() {
         db::keep_retention(pool.clone());
         api.meter = Some(Arc::new(Meter::new(pool.clone())));
         eprintln!("accounts on: every request needs its X-MorphScreen-Key");
+        // A sender set wrong leaves mail off, not the API down.
+        match morphscreen_api::mail::Mailer::from_env() {
+            Ok(Some(m)) => {
+                morphscreen_api::mail::keep_sending(pool.clone(), Arc::new(m));
+                eprintln!("mail: warnings go out through MORPHSCREEN_SMTP_URL");
+            }
+            Ok(None) => eprintln!("mail: no sender (MORPHSCREEN_SMTP_URL), so warnings wait in quota_warnings"),
+            Err(e) => eprintln!("mail: off: {e}"),
+        }
     }
     // Our key, for the model included on paid plans; it needs accounts to count against.
     if let Some(key) = std::env::var("MORPHSCREEN_OPENROUTER_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {

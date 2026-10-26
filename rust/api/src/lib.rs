@@ -37,6 +37,7 @@ pub mod country;
 pub mod db;
 pub mod events;
 pub mod included;
+pub mod mail;
 pub mod meter;
 pub mod model;
 pub mod openrouter;
