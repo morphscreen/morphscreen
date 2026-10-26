@@ -1,0 +1,16 @@
+# BEGIN morphscreen-status: the status page (ops/status in the MorphScreen
+# repo), written every minute by morphscreen-status.timer, served as files
+# so it answers even when the API doesn't.
+status.morphscreen.com {
+	root * /srv/morphscreen-status
+	file_server
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Cache-Control "no-cache"
+	}
+}
+# END morphscreen-status

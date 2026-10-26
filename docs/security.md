@@ -119,6 +119,17 @@ every table and column).
 - The server's log line for a request has its id, route, status and time;
   a model run adds the model, the answer's size, how it ended and the
   core's verdict. Nothing a reader or a model wrote.
+- The mail we send (a month's 80% and 100% warnings now, sign-up links
+  once sign-up ships) goes through our mail provider's SMTP account, over
+  TLS only (rust/api/src/mail.rs): it carries the account's address and
+  its call counts, never anything from a conversation.
+
+## What's public
+
+status.morphscreen.com shows whether the API answers (checked every
+minute from our server, through the same address apps use), its uptime,
+how long answers take and the share that failed (ops/status). Never how
+many calls there were, and nothing about any account.
 
 ## What a trial token can do
 

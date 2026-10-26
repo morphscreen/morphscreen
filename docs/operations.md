@@ -9,11 +9,12 @@ edges every site on the box. Roadmap G8.
 | | |
 |---|---|
 | https://api.morphscreen.com | `morphscreen-api.service`: `/usr/local/bin/msapi serve --addr 10.89.0.1:8780 --origin https://api.morphscreen.com` |
-| settings | `/etc/morphscreen/api.env` (root only): the database URL, `MORPHSCREEN_TRUST_PROXY=1`, `MORPHSCREEN_MEDIA_CACHE`, and `MORPHSCREEN_OPENROUTER_KEY`, our key for the included model (roadmap K14) |
+| https://status.morphscreen.com | `morphscreen-status.timer`, every minute: `/usr/local/sbin/ms-status` (ops/status) checks the API's health through Caddy, works out uptime, answer times and the share that failed, and writes the page to `/srv/morphscreen-status`, which Caddy serves as files; its checks and each day's numbers are kept in `/var/lib/morphscreen-status` (90 days of checks, every day's numbers for good) |
+| settings | `/etc/morphscreen/api.env` (root only): the database URL, `MORPHSCREEN_TRUST_PROXY=1`, `MORPHSCREEN_MEDIA_CACHE`, `MORPHSCREEN_OPENROUTER_KEY` (our key for the included model, roadmap K14), and for mail `MORPHSCREEN_MAIL_FROM` and `MORPHSCREEN_SMTP_URL` (the provider's SMTP account, `smtps://user:password@host:465`, the password URL-encoded). Secrets go in with `pbpaste \| bash tools/server-env.sh NAME`, never through a chat or a terminal's output |
 | database | `morphscreen` in the box's Postgres 17 container (127.0.0.1:5432), role `morphscreen`; migrations run when msapi starts |
 | files | what photo searches found, by the app's key hash, in `/var/lib/morphscreen-api` (systemd's state directory) |
-| Caddy | the `morphscreen-api` block in `/etc/badal/Caddyfile`; answers stream as server-sent events, so it flushes at once |
-| DNS | the `api` A record at Hostinger |
+| Caddy | the `morphscreen-api` block in `/etc/badal/Caddyfile`, where answers stream as server-sent events, so it flushes at once; the `morphscreen-status` block (ops/status/Caddyfile.block), its folder mounted read-only into the Caddy container |
+| DNS | the `api` and `status` A records at Hostinger; mail's MX, SPF, DKIM (Hostinger's three selectors) and DMARC (`p=none`, reports to support@) |
 
 media.morphscreen.com, our photo proxy, was shut down on 2026-10-26: we
 supply no photos now (docs/media.md).
@@ -38,7 +39,7 @@ with the settings loaded: `sudo bash -c 'set -a; . /etc/morphscreen/api.env; msa
 
 The box's nightly backup (`badal-backup.timer`, restic, kept 7 days, 4
 weeks, 12 months) dumps the `morphscreen` database (`pg_dump -Fc`) and
-keeps `/etc/morphscreen`.
+keeps `/etc/morphscreen` and the status page's history.
 
 A restore was tested on 2026-10-25: the night's kind of dump, restored into
 a scratch database, held every row (10 accounts, 18,212 calls) and was
@@ -50,9 +51,10 @@ dropped after.
 age, failed units, memory, certificates) and sends what's wrong to the phone
 through ntfy: a failed MorphScreen unit with the rest, and since 2026-10-25
 api.morphscreen.com answering its health route through Caddy, and its
-certificate. On that day the box's ntfy was gone
-(no unit, nothing at its address), so the check finds problems but has
-nowhere to send them.
+certificate (status.morphscreen.com's too, since 2026-10-26). On that day
+the box's ntfy was gone (no unit, nothing at its address), so the check
+finds problems but has nowhere to send them; you chose to keep it that
+way for now. The status page is where an outage shows.
 
 ## Load
 

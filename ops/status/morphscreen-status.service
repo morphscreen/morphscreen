@@ -1,0 +1,13 @@
+[Unit]
+Description=MorphScreen status page (status.morphscreen.com, ops/status in the repo)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/ms-status
+Nice=10
+TimeoutStartSec=50
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
