@@ -18,6 +18,7 @@
 //!   POST   /admin/api/accounts/{id}/bonus     {calls}: calls a month on top of the plan's
 //!   POST   /admin/api/accounts/{id}/resend    a sign-in link to the account's address
 //!   POST   /admin/api/accounts/{id}/notes     {text}
+//!   POST   /admin/api/accounts/{id}/refund    {payment, amount}: a payment refunded, all or `amount` of it
 //!   DELETE /admin/api/accounts/{id}           the account and everything it holds
 //!   GET    /admin/api/audit?page=
 //!
@@ -76,6 +77,7 @@ pub fn app(admin: Arc<Admin>) -> Router {
         .route("/admin/api/accounts/{id}/bonus", post(bonus))
         .route("/admin/api/accounts/{id}/resend", post(resend))
         .route("/admin/api/accounts/{id}/notes", post(note))
+        .route("/admin/api/accounts/{id}/refund", post(refund))
         .route("/admin/api/audit", get(audit_log))
         .fallback(page)
         .layer(middleware::from_fn_with_state(admin.clone(), guard))
@@ -514,6 +516,10 @@ async fn delete_account(State(admin): State<Arc<Admin>>, headers: HeaderMap, Pat
     if id == who.id {
         return Err(Failure::bad("invalid_input", "an admin doesn't delete their own account here"));
     }
+    // A paid plan stops being charged before the account goes.
+    if let Some(b) = &admin.api.billing {
+        b.cancel_now(pool(&admin)?, id).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("its subscription couldn't be cancelled, so nothing was deleted: {e}")))?;
+    }
     let mut c = pool(&admin)?.get().await.map_err(unavailable)?;
     let t = c.transaction().await.map_err(|e| unavailable(crate::db::said(e)))?;
     let key: String = t
@@ -526,6 +532,24 @@ async fn delete_account(State(admin): State<Arc<Admin>>, headers: HeaderMap, Pat
     t.execute("INSERT INTO admin_audit (admin_id, admin_email, action, account_id) VALUES ($1, $2, 'delete', $3)", &[&who.id, &who.email, &id]).await.map_err(|e| unavailable(crate::db::said(e)))?;
     t.commit().await.map_err(|e| unavailable(crate::db::said(e)))?;
     Ok(Json(json!({ "deleted": true })).into_response())
+}
+
+/// POST /admin/api/accounts/{id}/refund: one of the account's payments
+/// refunded; Razorpay's webhook records it when it's processed.
+async fn refund(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): Path<String>, body: Bytes) -> Result<Response, Failure> {
+    let who = signed_in(&admin, &headers).await?;
+    let id = id_of(&id)?;
+    let o = object(body)?;
+    let payment = o.get("payment").and_then(Value::as_str).unwrap_or("").to_string();
+    let amount = o.get("amount").and_then(Value::as_i64).filter(|a| *a > 0);
+    let b = admin.api.billing.clone().ok_or_else(|| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "billing_closed", "billing isn't open on this server"))?;
+    let c = pool(&admin)?.get().await.map_err(unavailable)?;
+    if c.query_opt("SELECT 1 FROM payments WHERE id = $1 AND account_id = $2", &[&payment, &id]).await.map_err(|e| unavailable(crate::db::said(e)))?.is_none() {
+        return Err(Failure::bad("invalid_input", "payment is one of this account's payments (pay_...)"));
+    }
+    let r = b.refund(&payment, amount).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("Razorpay: {e}")))?;
+    audit(&admin, &who, "refund", Some(id), json!({ "payment": payment, "amount": amount, "refund": r["id"] })).await?;
+    Ok(Json(json!({ "refund": r["id"], "status": r["status"] })).into_response())
 }
 
 async fn audit_log(State(admin): State<Arc<Admin>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Result<Response, Failure> {

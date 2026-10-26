@@ -23,6 +23,12 @@
         "in": "header",
         "name": "X-MorphScreen-Key",
         "description": "Your MorphScreen key (ms_live_...): the call counts against your plan. Shown once when made; only its hash is kept."
+      },
+      "dashboardSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ms_session",
+        "description": "The session opening a sign-up or sign-in link sets."
       }
     },
     "schemas": {
@@ -718,7 +724,7 @@
           },
           "type": {
             "type": "string",
-            "description": "Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout, and for sign-up: invalid_email, consent_required, bot_check_required, bot_check_failed, email_not_allowed, email_takes_no_mail, too_many_links, too_many_sign_ups, link_expired, sign_up_closed, mail_unavailable"
+            "description": "Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout, and for sign-up: invalid_email, consent_required, bot_check_required, bot_check_failed, email_not_allowed, email_takes_no_mail, too_many_links, too_many_sign_ups, link_expired, sign_up_closed, mail_unavailable, and for billing: sign_in_required, already_subscribed, not_subscribed, billing_unavailable, billing_closed, invalid_signature"
           },
           "metadata": {
             "type": "object",
@@ -950,6 +956,83 @@
             "description": "A deletion link: the account and everything it held are gone."
           }
         }
+      },
+      "BillingStatus": {
+        "type": "object",
+        "required": [
+          "plan",
+          "yearly",
+          "prices"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string"
+          },
+          "yearly": {
+            "type": "boolean"
+          },
+          "subscription": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The newest Razorpay subscription: id, plan, yearly, currency, status (created, authenticated, active, pending, halted, cancelled, completed, expired), current_end."
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Each paid plan's calls and its price a month and a year, in paise (INR) and cents (USD), GST included once charged."
+          },
+          "gst_percent": {
+            "type": "integer"
+          }
+        }
+      },
+      "Subscribe": {
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "build",
+              "scale"
+            ]
+          },
+          "yearly": {
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR",
+              "USD"
+            ],
+            "description": "Rupees for Indian billing addresses; INR if left out."
+          }
+        }
+      },
+      "ChangePlan": {
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "build",
+              "scale"
+            ]
+          },
+          "yearly": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "responses": {
@@ -1055,6 +1138,16 @@
       },
       "Gone": {
         "description": "link_expired: the link was used, has expired, or was never ours. Ask for a new one.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel.",
         "content": {
           "application/json": {
             "schema": {
@@ -1421,6 +1514,235 @@
           },
           "429": {
             "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/billing": {
+      "get": {
+        "operationId": "billing",
+        "summary": "The account's plan, its subscription and the prices",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The plan and the prices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/billing/subscribe": {
+      "post": {
+        "operationId": "subscribe",
+        "summary": "A subscription to Build or Scale, paid on Razorpay's page",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "description": "The plan starts when Razorpay says the first payment went through.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Subscribe"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where to pay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subscription": {
+                      "type": "string"
+                    },
+                    "pay_at": {
+                      "type": "string",
+                      "description": "Razorpay's page for the payment."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/billing/change": {
+      "post": {
+        "operationId": "changePlan",
+        "summary": "Another plan, at once, the quota with it",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePlan"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The plan now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plan": {
+                      "type": "string"
+                    },
+                    "yearly": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/billing/cancel": {
+      "post": {
+        "operationId": "cancelPlan",
+        "summary": "Cancels the plan at the end of what's paid; then the free plan",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cancelled": {
+                      "type": "boolean"
+                    },
+                    "until": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/billing/razorpay": {
+      "post": {
+        "operationId": "razorpayWebhook",
+        "summary": "Razorpay's webhooks",
+        "description": "Checked by X-Razorpay-Signature (HMAC-SHA256 of the raw body with the webhook secret) and handled once each by X-Razorpay-Event-Id.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Handled, or handled before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "handled": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"

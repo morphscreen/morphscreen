@@ -217,6 +217,12 @@ async fn every_operation_answers_as_described() {
         ("/v1/signup", "POST", vec![], Some(json!({ "email": "a@example.org", "consent": "2026-10-26", "turnstile": "t" }).to_string()), 503),
         ("/v1/signup/verify", "POST", vec![], Some(json!({ "token": "ab" }).to_string()), 503),
         ("/v1/account/delete", "POST", vec![], Some(json!({ "email": "a@example.org", "turnstile": "t" }).to_string()), 503),
+        // Billing: signed in or nothing; its webhook closed with no Razorpay set.
+        ("/v1/billing", "GET", vec![], None, 401),
+        ("/v1/billing/subscribe", "POST", vec![], Some(json!({ "plan": "build" }).to_string()), 401),
+        ("/v1/billing/change", "POST", vec![], Some(json!({ "plan": "scale" }).to_string()), 401),
+        ("/v1/billing/cancel", "POST", vec![], Some("{}".into()), 401),
+        ("/v1/billing/razorpay", "POST", vec![], Some("{}".into()), 503),
     ];
     for (path, method, headers, body, want) in cases {
         let route = path;

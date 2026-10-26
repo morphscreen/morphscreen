@@ -16,6 +16,7 @@ Errors come as `{"error": {"code": <HTTP status>, "message", "type": <our reason
 
 - `Authorization: Bearer ...` (openRouterKey): Your own OpenRouter key (`sk-or-...`), for any model: the model runs on it. Left out, the call runs the model included in your plan on ours. Passed to OpenRouter and nowhere else; never stored or logged.
 - `X-MorphScreen-Key` (morphscreenKey): Your MorphScreen key (ms_live_...): the call counts against your plan. Shown once when made; only its hash is kept.
+- `Authorization: Bearer ...` (dashboardSession): The session opening a sign-up or sign-in link sets.
 
 ## Operations
 
@@ -136,6 +137,78 @@ Body: [DeleteRequest](#deleterequest).
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
 | 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### GET /v1/billing
+
+The account's plan, its subscription and the prices.
+
+Keys: `dashboardSession`.
+
+| Status | What comes back |
+|---|---|
+| 200 | The plan and the prices. ([BillingStatus](#billingstatus)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/billing/subscribe
+
+A subscription to Build or Scale, paid on Razorpay's page.
+
+Keys: `dashboardSession`.
+
+Body: [Subscribe](#subscribe).
+
+| Status | What comes back |
+|---|---|
+| 200 | Where to pay. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/billing/change
+
+Another plan, at once, the quota with it.
+
+Keys: `dashboardSession`.
+
+Body: [ChangePlan](#changeplan).
+
+| Status | What comes back |
+|---|---|
+| 200 | The plan now. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/billing/cancel
+
+Cancels the plan at the end of what's paid; then the free plan.
+
+Keys: `dashboardSession`.
+
+| Status | What comes back |
+|---|---|
+| 200 | Cancelled. (object) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/billing/razorpay
+
+Razorpay's webhooks.
+
+Body: object.
+
+| Status | What comes back |
+|---|---|
+| 200 | Handled, or handled before. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
 ## Schemas
@@ -328,7 +401,7 @@ One of html, ops or tree, as output asked, with the verdict.
 |---|---|---|---|
 | `code` | integer | yes | The HTTP status (502, or 504 for a model that went quiet, inside a stream). |
 | `message` | string | yes |  |
-| `type` | string | yes | Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout, and for sign-up: invalid_email, consent_required, bot_check_required, bot_check_failed, email_not_allowed, email_takes_no_mail, too_many_links, too_many_sign_ups, link_expired, sign_up_closed, mail_unavailable |
+| `type` | string | yes | Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout, and for sign-up: invalid_email, consent_required, bot_check_required, bot_check_failed, email_not_allowed, email_takes_no_mail, too_many_links, too_many_sign_ups, link_expired, sign_up_closed, mail_unavailable, and for billing: sign_in_required, already_subscribed, not_subscribed, billing_unavailable, billing_closed, invalid_signature |
 | `metadata` | object | yes |  |
 
 ### Error
@@ -392,3 +465,28 @@ boolean or object or object or object.
 | `key` | string |  | A new account's first API key (ms_live_...), shown this once and never kept. |
 | `project` | string |  | The project the key belongs to. |
 | `deleted` | boolean |  | A deletion link: the account and everything it held are gone. |
+
+### BillingStatus
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `plan` | string | yes |  |
+| `yearly` | boolean | yes |  |
+| `subscription` | object or null |  | The newest Razorpay subscription: id, plan, yearly, currency, status (created, authenticated, active, pending, halted, cancelled, completed, expired), current_end. |
+| `prices` | array of object | yes | Each paid plan's calls and its price a month and a year, in paise (INR) and cents (USD), GST included once charged. |
+| `gst_percent` | integer |  |  |
+
+### Subscribe
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `plan` | `build`, `scale` | yes |  |
+| `yearly` | boolean |  |  |
+| `currency` | `INR`, `USD` |  | Rupees for Indian billing addresses; INR if left out. |
+
+### ChangePlan
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `plan` | `build`, `scale` | yes |  |
+| `yearly` | boolean |  |  |

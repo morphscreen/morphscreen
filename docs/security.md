@@ -139,6 +139,15 @@ every table and column).
   TLS only (rust/api/src/mail.rs): it carries the account's address and
   its call counts, never anything from a conversation.
 
+## Payments
+
+Razorpay takes the payment on its own page: card and bank details never
+reach us. We keep each subscription's id, plan and status, and each
+payment's id, amount and currency, so renewals, refunds and the plan
+follow it. Razorpay's webhooks count only with its signature, and each is
+handled once however often it comes. Deleting an account cancels its
+subscription first, so a deleted account is never charged.
+
 ## The admin
 
 Ours only (rust/api/src/admin.rs): on its own listener on the box's

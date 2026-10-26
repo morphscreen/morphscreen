@@ -10,6 +10,8 @@
 //!   POST /v1/signup              a magic link to sign up or in (signup.rs)
 //!   POST /v1/signup/verify       the link opened: the account, its first key, a session
 //!   POST /v1/account/delete      a link that deletes an account and everything it holds
+//!   GET  /v1/billing             the plan, its subscription, the prices (billing.rs)
+//!   POST /v1/billing/subscribe   Razorpay's page to pay on; /change, /cancel; /razorpay its webhooks
 //!
 //! The admin (admin.rs) is served apart, on the tailnet only (msapi serve --admin-addr).
 //!
@@ -38,6 +40,7 @@
 
 pub mod accounts;
 pub mod admin;
+pub mod billing;
 pub mod chat;
 pub mod country;
 pub mod db;
@@ -106,6 +109,8 @@ pub struct Api {
     pub mailer: Option<Arc<mail::Mailer>>,
     /// Sign-up's settings and its counts (signup.rs).
     pub signup: Arc<signup::Signup>,
+    /// Razorpay, when billing is set up (billing.rs).
+    pub billing: Option<Arc<billing::Billing>>,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -124,7 +129,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), billing: None, kits: Mutex::new(HashMap::new()) }
     }
 
     /// What fills an answer's image requests: the app's own pictures, and
@@ -202,6 +207,11 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/signup"),
     ("POST", "/v1/signup/verify"),
     ("POST", "/v1/account/delete"),
+    ("GET", "/v1/billing"),
+    ("POST", "/v1/billing/subscribe"),
+    ("POST", "/v1/billing/change"),
+    ("POST", "/v1/billing/cancel"),
+    ("POST", "/v1/billing/razorpay"),
 ];
 
 fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
@@ -214,6 +224,11 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/signup" => post(signup::signup),
         "/v1/signup/verify" => post(signup::verify),
         "/v1/account/delete" => post(signup::delete),
+        "/v1/billing" => get(billing::status),
+        "/v1/billing/subscribe" => post(billing::subscribe),
+        "/v1/billing/change" => post(billing::change),
+        "/v1/billing/cancel" => post(billing::cancel),
+        "/v1/billing/razorpay" => post(billing::webhook),
         p => unreachable!("no handler for {p}"),
     }
 }

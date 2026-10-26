@@ -56,7 +56,7 @@ impl Mailer {
 }
 
 /// 25000 as "25,000".
-fn count(n: i64) -> String {
+pub fn count(n: i64) -> String {
     let s = n.abs().to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {

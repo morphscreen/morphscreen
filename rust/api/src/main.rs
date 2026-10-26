@@ -33,6 +33,8 @@
 //! (mail.rs); with those and MORPHSCREEN_TURNSTILE_SECRET sign-up opens
 //! (signup.rs), its links opening at MORPHSCREEN_APP_URL
 //! (https://morphscreen.com), the welcome mail offering MORPHSCREEN_DEMO_URL.
+//! MORPHSCREEN_RAZORPAY_KEY_ID, _KEY_SECRET and _WEBHOOK_SECRET turn billing
+//! on (billing.rs), MORPHSCREEN_GST_PERCENT adding GST once it's charged.
 //! MORPHSCREEN_COUNTRY_DB
 //! is DB-IP's country file (tools/country-db.sh fetches it), to tell where a
 //! sign-up came from; read again when it changes. MORPHSCREEN_MODEL_API=openai
@@ -219,6 +221,15 @@ async fn main() {
         morphscreen_api::included::keep_free_budget(pool.clone(), api.free.clone(), mailer.clone());
         api.mailer = mailer;
         api.signup = Arc::new(morphscreen_api::signup::Signup::from_env());
+        match morphscreen_api::billing::Billing::from_env() {
+            Some(b) => {
+                let b = Arc::new(b);
+                morphscreen_api::billing::keep_billing(b.clone(), pool.clone());
+                eprintln!("billing: Razorpay on");
+                api.billing = Some(b);
+            }
+            None => eprintln!("billing: off until MORPHSCREEN_RAZORPAY_KEY_ID, _KEY_SECRET and _WEBHOOK_SECRET are set"),
+        }
         if api.signup.turnstile.is_none() || api.mailer.is_none() {
             eprintln!("sign-up: closed until MORPHSCREEN_TURNSTILE_SECRET and a mail sender are set");
         }
@@ -248,10 +259,21 @@ async fn main() {
                 // On this machine only, for trying the page out: never on the box, whose admin listens on its tailnet address.
                 allow_loopback: at.starts_with("127.0.0.1:") && std::env::var("MORPHSCREEN_ADMIN_LOOPBACK").is_ok_and(|v| v == "1"),
             });
-            let l = listen(&at).await.expect("bind the admin's address");
-            eprintln!("admin on {at}, the tailnet only");
+            // The tailnet's address may come up after msapi does: the admin waits for it, the API never does.
             tokio::spawn(async move {
-                axum::serve(l, morphscreen_api::admin::app(admin).into_make_service_with_connect_info::<SocketAddr>()).await.expect("serve the admin");
+                let l = loop {
+                    match listen(&at).await {
+                        Ok(l) => break l,
+                        Err(e) => {
+                            eprintln!("admin: can't listen on {at} yet ({e}); trying again in 30 s");
+                            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                        }
+                    }
+                };
+                eprintln!("admin on {at}, the tailnet only");
+                if let Err(e) = axum::serve(l, morphscreen_api::admin::app(admin).into_make_service_with_connect_info::<SocketAddr>()).await {
+                    eprintln!("admin: stopped: {e}");
+                }
             });
         }
     }

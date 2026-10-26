@@ -221,6 +221,35 @@ fn object(body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Resu
     }
 }
 
+/// A body's SHA-256 in hex: a webhook's id when Razorpay sends none.
+pub fn hash_hex(b: &[u8]) -> String {
+    hex(&Sha256::digest(b))
+}
+
+/// The account a dashboard session belongs to, and its address (the
+/// ms_session cookie that opening a link sets).
+pub async fn session_account(api: &Api, headers: &axum::http::HeaderMap) -> Result<(i64, String), Failure> {
+    let nobody = || Failure::new(StatusCode::UNAUTHORIZED, "sign_in_required", "sign in first");
+    let token = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| c.trim().strip_prefix("ms_session=").map(str::to_string))
+        .ok_or_else(nobody)?;
+    let pool = &api.meter.as_ref().ok_or_else(closed)?.pool;
+    let c = pool.get().await.map_err(|e| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", e.to_string()))?;
+    let r = c
+        .query_opt(
+            "SELECT a.id, a.email FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.kind = 'dashboard' AND s.expires_at > now() AND NOT a.suspended",
+            &[&accounts::hash(&token)],
+        )
+        .await
+        .map_err(|e| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", crate::db::said(e)))?
+        .ok_or_else(nobody)?;
+    Ok((r.get(0), r.get(1)))
+}
+
 fn closed() -> Failure {
     Failure::new(StatusCode::SERVICE_UNAVAILABLE, "sign_up_closed", "sign-up isn't open on this server")
 }
@@ -365,6 +394,10 @@ pub async fn verify(State(api): State<Arc<Api>>, body: Result<Bytes, axum::extra
 
     if purpose == "delete" {
         if let Some(id) = found {
+            // A paid plan stops being charged before the account goes.
+            if let Some(b) = &api.billing {
+                b.cancel_now(&pool, id).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("the plan couldn't be cancelled, so nothing was deleted; try again: {e}")))?;
+            }
             t.execute("DELETE FROM accounts WHERE id = $1", &[&id]).await.map_err(db)?;
         }
         t.execute("DELETE FROM magic_links WHERE email_key = $1", &[&key]).await.map_err(db)?;
