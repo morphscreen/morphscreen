@@ -7,6 +7,9 @@
 //!   POST /v1/render              an answer the app already has, drawn again with no model (render.rs)
 //!   GET  /v1/health              "ok"
 //!   GET  /v1/openapi.json        this API described in OpenAPI 3.1 (openapi.json, its contract)
+//!   POST /v1/signup              a magic link to sign up or in (signup.rs)
+//!   POST /v1/signup/verify       the link opened: the account, its first key, a session
+//!   POST /v1/account/delete      a link that deletes an account and everything it holds
 //!
 //! Each takes the same options (options.rs): the packs, the app's own
 //! components, where pictures may load from, and what comes back.
@@ -48,6 +51,7 @@ pub mod plans;
 pub mod render;
 pub mod repair;
 pub mod replay;
+pub mod signup;
 pub mod source;
 pub mod ui;
 
@@ -94,6 +98,10 @@ pub struct Api {
     pub trial_paused: Arc<std::sync::atomic::AtomicBool>,
     /// The free plan's month on our key and its share per network (included.rs).
     pub free: Arc<included::FreeGuard>,
+    /// The mail we send (mail.rs), when there's a sender.
+    pub mailer: Option<Arc<mail::Mailer>>,
+    /// Sign-up's settings and its counts (signup.rs).
+    pub signup: Arc<signup::Signup>,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -112,7 +120,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), kits: Mutex::new(HashMap::new()) }
     }
 
     /// What fills an answer's image requests: the app's own pictures, and
@@ -181,7 +189,16 @@ pub const OPENAPI: &str = include_str!("../openapi.json");
 
 /// The API's routes, as (method, path): the router is built from this list,
 /// and the contract test checks it against the description's paths.
-pub const ROUTES: &[(&str, &str)] = &[("POST", "/v1/chat/completions"), ("POST", "/v1/ui"), ("POST", "/v1/render"), ("GET", "/v1/health"), ("GET", "/v1/openapi.json")];
+pub const ROUTES: &[(&str, &str)] = &[
+    ("POST", "/v1/chat/completions"),
+    ("POST", "/v1/ui"),
+    ("POST", "/v1/render"),
+    ("GET", "/v1/health"),
+    ("GET", "/v1/openapi.json"),
+    ("POST", "/v1/signup"),
+    ("POST", "/v1/signup/verify"),
+    ("POST", "/v1/account/delete"),
+];
 
 fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
     match path {
@@ -190,6 +207,9 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/render" => post(render::render),
         "/v1/health" => get(|| async { ([(header::CACHE_CONTROL, "no-store")], "ok") }),
         "/v1/openapi.json" => get(|| async { ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], OPENAPI) }),
+        "/v1/signup" => post(signup::signup),
+        "/v1/signup/verify" => post(signup::verify),
+        "/v1/account/delete" => post(signup::delete),
         p => unreachable!("no handler for {p}"),
     }
 }

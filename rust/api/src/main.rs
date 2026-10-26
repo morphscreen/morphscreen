@@ -25,7 +25,10 @@
 //! looked at hourly, a warning under MORPHSCREEN_CREDIT_ALERT dollars (10), the
 //! free trial on it paused under MORPHSCREEN_TRIAL_RESERVE (3). With accounts,
 //! MORPHSCREEN_SMTP_URL and MORPHSCREEN_MAIL_FROM send the month's warnings
-//! (mail.rs). MORPHSCREEN_COUNTRY_DB
+//! (mail.rs); with those and MORPHSCREEN_TURNSTILE_SECRET sign-up opens
+//! (signup.rs), its links opening at MORPHSCREEN_APP_URL
+//! (https://morphscreen.com), the welcome mail offering MORPHSCREEN_DEMO_URL.
+//! MORPHSCREEN_COUNTRY_DB
 //! is DB-IP's country file (tools/country-db.sh fetches it), to tell where a
 //! sign-up came from; read again when it changes. MORPHSCREEN_MODEL_API=openai
 //! for an OpenAI-compatible server at MORPHSCREEN_OPENROUTER_URL that isn't
@@ -184,7 +187,7 @@ async fn main() {
         api.meter = Some(Arc::new(Meter::new(pool.clone())));
         eprintln!("accounts on: every request needs its X-MorphScreen-Key");
         // A sender set wrong leaves mail off, not the API down.
-        let mailer = match morphscreen_api::mail::Mailer::from_env() {
+        let mailer: Option<Arc<morphscreen_api::mail::Mailer>> = match morphscreen_api::mail::Mailer::from_env() {
             Ok(Some(m)) => {
                 let m = Arc::new(m);
                 morphscreen_api::mail::keep_sending(pool.clone(), m.clone());
@@ -200,7 +203,12 @@ async fn main() {
                 None
             }
         };
-        morphscreen_api::included::keep_free_budget(pool.clone(), api.free.clone(), mailer);
+        morphscreen_api::included::keep_free_budget(pool.clone(), api.free.clone(), mailer.clone());
+        api.mailer = mailer;
+        api.signup = Arc::new(morphscreen_api::signup::Signup::from_env());
+        if api.signup.turnstile.is_none() || api.mailer.is_none() {
+            eprintln!("sign-up: closed until MORPHSCREEN_TURNSTILE_SECRET and a mail sender are set");
+        }
     }
     // Our key, for the model included on paid plans; it needs accounts to count against.
     if let Some(key) = std::env::var("MORPHSCREEN_OPENROUTER_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {

@@ -12,6 +12,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("20261023120000_accounts", include_str!("../migrations/20261023120000_accounts.sql")),
     ("20261023143000_tracking", include_str!("../migrations/20261023143000_tracking.sql")),
     ("20261024100000_included", include_str!("../migrations/20261024100000_included.sql")),
+    ("20261026120000_signup", include_str!("../migrations/20261026120000_signup.sql")),
 ];
 
 /// How long a project's debug logs are kept.
@@ -60,9 +61,12 @@ pub async fn migrate(pool: &Pool) -> Result<Vec<&'static str>, String> {
     result
 }
 
-/// Deletes debug logs older than their 7 days; how many went.
+/// Deletes debug logs older than their 7 days, magic links a day old and
+/// sessions past their end; how many debug logs went.
 pub async fn retention(pool: &Pool) -> Result<u64, String> {
     let c = pool.get().await.map_err(|e| e.to_string())?;
+    c.execute("DELETE FROM magic_links WHERE created_at < now() - interval '1 day'", &[]).await.map_err(said)?;
+    c.execute("DELETE FROM sessions WHERE expires_at < now()", &[]).await.map_err(said)?;
     c.execute("DELETE FROM debug_logs WHERE at < now() - make_interval(days => $1)", &[&DEBUG_DAYS]).await.map_err(said)
 }
 

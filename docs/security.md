@@ -114,8 +114,23 @@ every table and column).
   providers that keep no prompts (OpenRouter's `data_collection: deny`).
   Calls on a customer's own key follow that customer's OpenRouter
   settings.
-- A sign-up keeps the country it came from, two letters from DB-IP's free
-  country file. The address itself is never kept.
+- A sign-up keeps the address, the version of the terms and privacy
+  notice it agreed to and when, the country it came from (two letters
+  from DB-IP's free country file, never the IP address), and its ref and
+  utm_* tags. Its device is kept only as a hash of FingerprintJS's visitor
+  id under a pepper of ours, to give one free account per device calls on
+  our key. A magic link is kept as a hash, works once for 15 minutes and
+  is deleted after a day; a session is kept as a hash for 30 days.
+- To sign up, a person passes Cloudflare Turnstile, so Cloudflare sees
+  that visit. The address's domain is looked up in DNS (its MX records)
+  and checked against the open list of throwaway domains; the address
+  itself goes nowhere but to our mail provider, for the link.
+- Sign-ups and deletion requests are counted per network (a /24 or a
+  /48) in memory under a hash that changes each start, so no address is
+  kept; the same for free accounts using our key.
+- A deletion request mails a link; opening it deletes the account, its
+  projects, keys, usage, calls, events and sessions at once. The nightly
+  backups hold them until they age out (12 months).
 - The server's log line for a request has its id, route, status and time;
   a model run adds the model, the answer's size, how it ended and the
   core's verdict. Nothing a reader or a model wrote.

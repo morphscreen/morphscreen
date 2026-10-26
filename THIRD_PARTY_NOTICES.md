@@ -212,6 +212,14 @@ Photos the media service finds come from Wikimedia Commons and Openverse
 under the license each one carries (public domain, CC0, CC BY or CC BY-SA).
 Each is shown with its author, license and a link to its page.
 
+## Disposable email domains
+
+rust/api/data/disposable-domains.txt is the blocklist of the
+disposable-email-domains project
+(https://github.com/disposable-email-domains/disposable-email-domains),
+dedicated to the public domain under CC0 1.0 Universal. Sign-up turns
+these domains down (tools/disposable-domains.sh refreshes the file).
+
 ## AG-UI protocol
 
 `spec/agui/schema.json` (the AG-UI 1.0 schema, from which

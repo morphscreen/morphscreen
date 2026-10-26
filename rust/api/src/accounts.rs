@@ -19,6 +19,8 @@ pub struct Caller {
     pub suspended: bool,
     /// The project keeps prompts and answers 7 days, to debug.
     pub debug: bool,
+    /// A second free account from one device: no calls on our key (signup.rs).
+    pub included_off: bool,
 }
 
 /// What an account used: calls this month (UTC) and today, renders this
@@ -58,12 +60,12 @@ pub async fn caller(pool: &Pool, key: &str) -> Result<Option<Caller>, String> {
         .query_opt(
             "UPDATE api_keys k SET last_used = now() FROM projects p, accounts a
              WHERE k.hash = $1 AND k.revoked_at IS NULL AND p.id = k.project_id AND a.id = p.account_id
-             RETURNING a.id, p.id, k.id, a.plan, a.suspended, p.debug_logs",
+             RETURNING a.id, p.id, k.id, a.plan, a.suspended, p.debug_logs, a.included_off",
             &[&hash(key)],
         )
         .await
         .map_err(db)?;
-    Ok(row.map(|r| Caller { account: r.get(0), project: r.get(1), key: r.get(2), plan: r.get(3), suspended: r.get(4), debug: r.get(5) }))
+    Ok(row.map(|r| Caller { account: r.get(0), project: r.get(1), key: r.get(2), plan: r.get(3), suspended: r.get(4), debug: r.get(5), included_off: r.get(6) }))
 }
 
 pub async fn usage(pool: &Pool, account: i64) -> Result<Usage, String> {
@@ -91,7 +93,7 @@ async fn account_id(c: &deadpool_postgres::Object, email: &str) -> Result<i64, S
 pub async fn create_account(pool: &Pool, email: &str, plan: &str) -> Result<i64, String> {
     crate::plans::plan(plan).ok_or_else(|| format!("no plan named {plan}"))?;
     let c = pool.get().await.map_err(|e| e.to_string())?;
-    let r = c.query_one("INSERT INTO accounts (email, plan) VALUES ($1, $2) RETURNING id", &[&email.to_lowercase(), &plan]).await.map_err(db)?;
+    let r = c.query_one("INSERT INTO accounts (email, email_key, plan) VALUES ($1, $2, $3) RETURNING id", &[&email.to_lowercase(), &crate::signup::email_key(email), &plan]).await.map_err(db)?;
     Ok(r.get(0))
 }
 

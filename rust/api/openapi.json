@@ -718,7 +718,7 @@
           },
           "type": {
             "type": "string",
-            "description": "Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout..."
+            "description": "Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout, and for sign-up: invalid_email, consent_required, bot_check_required, bot_check_failed, email_not_allowed, email_takes_no_mail, too_many_links, too_many_sign_ups, link_expired, sign_up_closed, mail_unavailable"
           },
           "metadata": {
             "type": "object",
@@ -848,6 +848,108 @@
             "additionalProperties": false
           }
         ]
+      },
+      "SignupRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "consent",
+          "turnstile"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The address to sign up with. Throwaway domains and domains that take no mail are turned down; Gmail's dots and any +tag are the same address."
+          },
+          "consent": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The version of the terms and privacy notice the person agreed to, like 2026-10-26."
+          },
+          "turnstile": {
+            "type": "string",
+            "description": "The token Cloudflare Turnstile gave the page."
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "FingerprintJS's visitor id. Kept only as a hash under our own pepper: a second free account from one device runs on its own OpenRouter key only."
+          },
+          "from": {
+            "type": "object",
+            "description": "Where the sign-up came from: ref and utm_* tags, kept with the sign-up; anything else is dropped.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DeleteRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "turnstile"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "turnstile": {
+            "type": "string",
+            "description": "The token Cloudflare Turnstile gave the page."
+          }
+        }
+      },
+      "Sent": {
+        "type": "object",
+        "required": [
+          "sent"
+        ],
+        "properties": {
+          "sent": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The same answer whether or not the address has an account."
+          }
+        }
+      },
+      "VerifyRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The 64 characters after #t= in the link."
+          }
+        }
+      },
+      "VerifyResponse": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "new": {
+            "type": "boolean",
+            "description": "A new account; false for a sign-in."
+          },
+          "key": {
+            "type": "string",
+            "description": "A new account's first API key (ms_live_...), shown this once and never kept."
+          },
+          "project": {
+            "type": "string",
+            "description": "The project the key belongs to."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "A deletion link: the account and everything it held are gone."
+          }
+        }
       }
     },
     "responses": {
@@ -943,6 +1045,16 @@
       },
       "Unavailable": {
         "description": "Accounts can't be read just now; try again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Gone": {
+        "description": "link_expired: the link was used, has expired, or was never ours. Ask for a new one.",
         "content": {
           "application/json": {
             "schema": {
@@ -1192,6 +1304,126 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/signup": {
+      "post": {
+        "operationId": "signup",
+        "summary": "A magic link to sign up, or to sign in when the address has an account",
+        "description": "At most 3 links an hour to one address and 10 sign-ups a day from one network. The mail goes to the address; nothing in the answer says whether it has an account.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The link is on its way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sent"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/signup/verify": {
+      "post": {
+        "operationId": "verify",
+        "summary": "Opens a magic link: a new account with its first key, a sign-in, or a deletion",
+        "description": "A sign-up or a sign-in also sets the ms_session cookie (HttpOnly, Secure, SameSite=Lax, 30 days). A link works once, for 15 minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the link did.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/account/delete": {
+      "post": {
+        "operationId": "deleteAccount",
+        "summary": "A link that deletes an account and everything it holds",
+        "description": "Opening the link (POST /v1/signup/verify) deletes the account, its projects, keys, usage and records. The mail goes to the address; nothing in the answer says whether it has an account.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The link is on its way, when the address has an account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sent"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }

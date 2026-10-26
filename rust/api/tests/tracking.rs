@@ -49,7 +49,7 @@ async fn every_number_written_down_has_a_query_that_runs() {
     // All in a transaction that's thrown away: the rows are only for the queries to read.
     let t = c.transaction().await.unwrap();
     let email = format!("tracking-{}@test.morphscreen.com", std::process::id());
-    let account: i64 = t.query_one("INSERT INTO accounts (email, plan) VALUES ($1, 'build') RETURNING id", &[&email]).await.unwrap().get(0);
+    let account: i64 = t.query_one("INSERT INTO accounts (email, email_key, plan) VALUES ($1, $1, 'build') RETURNING id", &[&email]).await.unwrap().get(0);
     let project: i64 = t.query_one("INSERT INTO projects (account_id, name) VALUES ($1, 'app') RETURNING id", &[&account]).await.unwrap().get(0);
     let hash = morphscreen_api::accounts::hash(&email);
     let key: i64 = t.query_one("INSERT INTO api_keys (project_id, prefix, hash) VALUES ($1, 'ms_live_test', $2) RETURNING id", &[&project, &hash]).await.unwrap().get(0);

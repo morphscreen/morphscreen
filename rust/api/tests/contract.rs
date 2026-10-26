@@ -213,6 +213,10 @@ async fn every_operation_answers_as_described() {
         ("/v1/ui", "POST", vec![], Some(json!({ "forwardedProps": {} }).to_string()), 400),
         ("/v1/ui", "POST", vec![], Some(json!({ "forwardedProps": { "model": "deepseek/deepseek-v4-flash" } }).to_string()), 401),
         ("/v1/render", "POST", vec![], Some(json!({ "packs": [] }).to_string()), 400),
+        // Sign-up, closed on a server with no database, mail sender or Turnstile secret.
+        ("/v1/signup", "POST", vec![], Some(json!({ "email": "a@example.org", "consent": "2026-10-26", "turnstile": "t" }).to_string()), 503),
+        ("/v1/signup/verify", "POST", vec![], Some(json!({ "token": "ab" }).to_string()), 503),
+        ("/v1/account/delete", "POST", vec![], Some(json!({ "email": "a@example.org", "turnstile": "t" }).to_string()), 503),
     ];
     for (path, method, headers, body, want) in cases {
         let route = path;

@@ -97,6 +97,47 @@ This description.
 |---|---|
 | 200 | OpenAPI 3.1 (object) |
 
+### POST /v1/signup
+
+A magic link to sign up, or to sign in when the address has an account.
+
+Body: [SignupRequest](#signuprequest).
+
+| Status | What comes back |
+|---|---|
+| 202 | The link is on its way. ([Sent](#sent)) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
+| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/signup/verify
+
+Opens a magic link: a new account with its first key, a sign-in, or a deletion.
+
+Body: [VerifyRequest](#verifyrequest).
+
+| Status | What comes back |
+|---|---|
+| 200 | What the link did. ([VerifyResponse](#verifyresponse)) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 410 | link_expired: the link was used, has expired, or was never ours. Ask for a new one. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/account/delete
+
+A link that deletes an account and everything it holds.
+
+Body: [DeleteRequest](#deleterequest).
+
+| Status | What comes back |
+|---|---|
+| 202 | The link is on its way, when the address has an account. ([Sent](#sent)) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
+| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
 ## Schemas
 
 ### Options
@@ -287,7 +328,7 @@ One of html, ops or tree, as output asked, with the verdict.
 |---|---|---|---|
 | `code` | integer | yes | The HTTP status (502, or 504 for a model that went quiet, inside a stream). |
 | `message` | string | yes |  |
-| `type` | string | yes | Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout... |
+| `type` | string | yes | Our reason: invalid_json, model_required, model_not_found, openrouter_key_invalid, openrouter_out_of_credit, openrouter_rate_limited, payload_too_large, model_unavailable, model_error, model_timeout, and for sign-up: invalid_email, consent_required, bot_check_required, bot_check_failed, email_not_allowed, email_takes_no_mail, too_many_links, too_many_sign_ups, link_expired, sign_up_closed, mail_unavailable |
 | `metadata` | object | yes |  |
 
 ### Error
@@ -312,3 +353,42 @@ One of your own pictures. The model shows it as ![alt](img:ID) and the API puts 
 The app's own photo key, for one provider: with it the model may ask for photos, searched there on the app's quota, each loading from the provider's own address with its credit. Without one (or false) the model isn't asked for photos.
 
 boolean or object or object or object.
+
+### SignupRequest
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `email` | string | yes | The address to sign up with. Throwaway domains and domains that take no mail are turned down; Gmail's dots and any +tag are the same address. |
+| `consent` | string | yes | The version of the terms and privacy notice the person agreed to, like 2026-10-26. |
+| `turnstile` | string | yes | The token Cloudflare Turnstile gave the page. |
+| `device` | string |  | FingerprintJS's visitor id. Kept only as a hash under our own pepper: a second free account from one device runs on its own OpenRouter key only. |
+| `from` | object |  | Where the sign-up came from: ref and utm_* tags, kept with the sign-up; anything else is dropped. |
+
+### DeleteRequest
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `email` | string | yes |  |
+| `turnstile` | string | yes | The token Cloudflare Turnstile gave the page. |
+
+### Sent
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `sent` | `true` | yes | The same answer whether or not the address has an account. |
+
+### VerifyRequest
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `token` | string | yes | The 64 characters after #t= in the link. |
+
+### VerifyResponse
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `email` | string |  |  |
+| `new` | boolean |  | A new account; false for a sign-in. |
+| `key` | string |  | A new account's first API key (ms_live_...), shown this once and never kept. |
+| `project` | string |  | The project the key belongs to. |
+| `deleted` | boolean |  | A deletion link: the account and everything it held are gone. |

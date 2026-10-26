@@ -168,6 +168,13 @@ pub fn payer(api: &crate::Api, headers: &HeaderMap, call: &mut Call, admitted: O
             format!("a call with the model included takes about {MAX_IN} tokens of conversation ({} characters); this one has {chars}: shorten it, or send your own OpenRouter key", MAX_IN * 4),
         ));
     }
+    if free && a.caller.included_off {
+        return Err(Failure::new(
+            StatusCode::PAYMENT_REQUIRED,
+            "included_calls_device",
+            "another free account on this device already uses the calls with the model included: send your own OpenRouter key, or move up a plan",
+        ));
+    }
     if free {
         api.free.network(ip, a.caller.account)?;
     }

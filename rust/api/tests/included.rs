@@ -304,6 +304,19 @@ async fn a_network_gets_three_free_accounts_on_our_key() {
     assert_eq!(from(&paid, "198.51.100.8", None).await.0, 200, "paying customers aren't counted");
 }
 
+/// A second free account from one device (signup.rs) runs on its own key only.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_account_from_a_device_runs_on_its_own_key_only() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (email, key) = account(&pool, "free").await;
+    pool.get().await.unwrap().execute("UPDATE accounts SET included_off = true WHERE email = $1", &[&email]).await.unwrap();
+    let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
+    assert_eq!((s, reason(&out)), (402, "included_calls_device".into()), "{out}");
+    assert_eq!(chat(&at, &key, Some(THEIRS), MODEL, "Hi").await.0, 200, "its own key runs");
+}
+
 /// What the free plan spent on our key this month, and the accounts that pay.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_free_spend_counts_free_calls_on_our_key() {
