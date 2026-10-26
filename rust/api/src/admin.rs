@@ -21,6 +21,7 @@
 //!   POST   /admin/api/accounts/{id}/refund    {payment, amount}: a payment refunded, all or `amount` of it
 //!   DELETE /admin/api/accounts/{id}           the account and everything it holds
 //!   GET    /admin/api/audit?page=
+//!   GET    /admin/api/analytics                every number in docs/tracking.md, by its own query (analytics.rs)
 //!
 //! Anything else is the admin's page (MORPHSCREEN_ADMIN_DIR, admin/ in the repo).
 
@@ -79,6 +80,7 @@ pub fn app(admin: Arc<Admin>) -> Router {
         .route("/admin/api/accounts/{id}/notes", post(note))
         .route("/admin/api/accounts/{id}/refund", post(refund))
         .route("/admin/api/audit", get(audit_log))
+        .route("/admin/api/analytics", get(analytics))
         .fallback(page)
         // The admin's bodies are a few fields.
         .layer(axum::extract::DefaultBodyLimit::max(64 << 10))
@@ -569,6 +571,31 @@ async fn audit_log(State(admin): State<Arc<Admin>>, headers: HeaderMap, Query(q)
         .map(|r| json!({ "at": r.get::<_, String>(0), "admin": r.get::<_, String>(1), "action": r.get::<_, String>(2), "account": r.get::<_, Option<i64>>(3), "detail": r.get::<_, Value>(4) }))
         .collect();
     Ok(Json(json!({ "audit": lines, "total": total, "page": page, "per_page": PAGE })).into_response())
+}
+
+/// GET /admin/api/analytics: each number the tracking plan defines, run by
+/// its own query in a read-only transaction; one that fails says why
+/// without stopping the rest.
+async fn analytics(State(admin): State<Arc<Admin>>, headers: HeaderMap) -> Result<Response, Failure> {
+    let who = signed_in(&admin, &headers).await?;
+    audit(&admin, &who, "view_analytics", None, json!({})).await?;
+    let mut c = pool(&admin)?.get().await.map_err(unavailable)?;
+    let t = c.build_transaction().read_only(true).start().await.map_err(|e| unavailable(crate::db::said(e)))?;
+    t.execute("SET LOCAL statement_timeout = '10s'", &[]).await.map_err(|e| unavailable(crate::db::said(e)))?;
+    let mut out = Vec::new();
+    for n in crate::analytics::numbers() {
+        // A failed query ends the transaction, so each runs past a savepoint.
+        t.execute("SAVEPOINT number", &[]).await.map_err(|e| unavailable(crate::db::said(e)))?;
+        match crate::analytics::run(&t, &n).await {
+            Ok(v) => out.push(v),
+            Err(e) => {
+                t.execute("ROLLBACK TO SAVEPOINT number", &[]).await.map_err(|e| unavailable(crate::db::said(e)))?;
+                out.push(json!({ "section": n.section, "title": n.title, "definition": n.definition, "error": e }));
+            }
+        }
+    }
+    t.commit().await.map_err(|e| unavailable(crate::db::said(e)))?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({ "numbers": out, "at": crate::meter::now_secs() }))).into_response())
 }
 
 /// The admin's page: its files, or index.html for any path it routes itself.

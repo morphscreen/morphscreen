@@ -1,5 +1,5 @@
 // MorphScreen's admin (roadmap V2, V3): served by msapi on the tailnet only.
-// #t=... is a sign-in link opened; #/accounts, #/accounts/ID and #/audit the views.
+// #t=... is a sign-in link opened; #/accounts, #/accounts/ID, #/analytics and #/audit the views.
 
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,6 +8,7 @@ import "hosanna-ui/styles.css";
 import "./admin.css";
 import { api } from "./api";
 import { Account, Accounts } from "./accounts";
+import { Analytics } from "./analytics";
 import { Audit } from "./audit";
 import { SignIn, Verify } from "./signin";
 
@@ -35,7 +36,7 @@ function App() {
   if (token) return <Verify token={token} onDone={() => ((location.hash = "#/accounts"), check())} />;
   if (me === undefined) return null;
   if (me === null) return <SignIn />;
-  const view = hash.match(/^#\/accounts\/(\d+)$/) ? <Account id={Number(hash.split("/")[2])} /> : hash === "#/audit" ? <Audit /> : <Accounts />;
+  const view = hash.match(/^#\/accounts\/(\d+)$/) ? <Account id={Number(hash.split("/")[2])} /> : hash === "#/audit" ? <Audit /> : hash === "#/analytics" ? <Analytics /> : <Accounts />;
   const signOut = () => api("POST", "logout").finally(() => setMe(null));
   return (
     <>
@@ -47,8 +48,11 @@ function App() {
             </Text>
             <nav>
               <Stack direction="row" gap={4}>
-                <a href="#/accounts" aria-current={!hash.startsWith("#/audit") ? "page" : undefined}>
+                <a href="#/accounts" aria-current={!hash.startsWith("#/audit") && hash !== "#/analytics" ? "page" : undefined}>
                   Accounts
+                </a>
+                <a href="#/analytics" aria-current={hash === "#/analytics" ? "page" : undefined}>
+                  Analytics
                 </a>
                 <a href="#/audit" aria-current={hash === "#/audit" ? "page" : undefined}>
                   Audit log

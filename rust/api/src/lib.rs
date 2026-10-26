@@ -42,6 +42,7 @@
 
 pub mod accounts;
 pub mod admin;
+pub mod analytics;
 pub mod billing;
 pub mod chat;
 pub mod country;

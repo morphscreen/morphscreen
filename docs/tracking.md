@@ -211,11 +211,24 @@ ORDER BY 1, 2;
 
 ### Money
 
-Recurring revenue (each paid plan's monthly price, a yearly plan's price
-over twelve) comes from Razorpay's subscriptions as billing (G11) keeps
-them; its query arrives with G11 and is checked against Razorpay's
-dashboard. The rest, by month: new paid plans, renewals, failed payments,
-cancellations and refunds, with their amounts.
+**Monthly recurring revenue**: each active subscription's monthly price, a
+yearly one's over twelve, by currency, before GST, from the subscriptions
+billing (G11) keeps. The prices are the plans' (`rust/api/src/plans.rs`);
+check it against Razorpay's dashboard.
+
+```sql
+WITH price (plan, currency, month, year) AS (VALUES ('build', 'INR', 3999, 38390), ('scale', 'INR', 39999, 383990), ('build', 'USD', 49, 470), ('scale', 'USD', 499, 4790))
+SELECT s.currency, count(*) AS paying,
+       round(sum(CASE WHEN s.yearly THEN p.year / 12.0 ELSE p.month END), 2) AS monthly_recurring
+FROM subscriptions s JOIN price p ON p.plan = s.plan AND p.currency = s.currency
+WHERE s.status = 'active'
+GROUP BY 1
+ORDER BY 1;
+```
+
+**Payments**, by month: new paid plans, renewals, failed payments,
+cancellations and refunds, with their amounts (in the currency's smallest
+unit, paise or cents).
 
 ```sql
 SELECT date_trunc('month', at) AS month, name, props->>'currency' AS currency,

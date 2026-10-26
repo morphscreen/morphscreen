@@ -39,3 +39,65 @@ code {
     display: none;
   }
 }
+
+/* Analytics: definitions at reading width, the funnel's bars, calls a day. */
+.ms-definition {
+  max-width: 72ch;
+}
+.ms-funnel {
+  display: grid;
+  gap: 8px;
+}
+.ms-funnel__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) 1fr minmax(120px, auto);
+  gap: 12px;
+  align-items: center;
+}
+.ms-funnel__track {
+  height: 14px;
+}
+.ms-funnel__bar {
+  height: 100%;
+  min-width: 2px;
+  background: var(--hos-accent);
+  border-radius: 0 4px 4px 0;
+}
+.ms-chart {
+  position: relative;
+}
+.ms-chart svg {
+  display: block;
+}
+.ms-chart__grid {
+  stroke: var(--hos-border-subtle);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.ms-chart__tick {
+  fill: var(--hos-fg-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ms-chart__bar {
+  fill: var(--hos-accent);
+}
+.ms-chart__bar[data-on] {
+  fill: var(--hos-accent-hover);
+}
+.ms-chart__tip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 6px 10px;
+  background: var(--hos-surface-raised);
+  border: 1px solid var(--hos-border);
+  border-radius: var(--hos-radius-sm);
+  pointer-events: none;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .ms-funnel__row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

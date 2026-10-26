@@ -204,3 +204,25 @@ async fn every_view_and_action_is_in_the_audit_log() {
     let (s, v, _) = ask("GET", format!("{at}/admin/api/audit"), Some(&cookie), None).await;
     assert_eq!((s, v["audit"][0]["action"].as_str()), (200, Some("view_audit")), "reading the log is in it too");
 }
+
+/// The analytics: every number the tracking plan defines, run by its own
+/// query, with its definition; signed in only, and in the audit log.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_analytics_are_the_tracking_plans_numbers() {
+    let Some(pool) = pool().await else { return };
+    let (at, mails) = server(&pool, true).await;
+    assert_eq!(ask("GET", format!("{at}/admin/api/analytics"), None, None).await.0, 401);
+    let (_, admin_email, cookie) = signed_in_admin(&pool, &at, &mails).await;
+    let (s, v, _) = ask("GET", format!("{at}/admin/api/analytics"), Some(&cookie), None).await;
+    assert_eq!(s, 200, "{v}");
+    let numbers = v["numbers"].as_array().unwrap();
+    assert_eq!(numbers.len(), morphscreen_api::analytics::numbers().len());
+    for n in numbers {
+        assert!(n.get("error").is_none(), "{n}");
+        assert!(n["definition"].as_str().unwrap().len() > 20 && n["columns"].as_array().is_some_and(|c| !c.is_empty()), "{n}");
+    }
+    let calls = numbers.iter().find(|n| n["title"] == json!("Calls a day")).unwrap();
+    assert_eq!(calls["columns"], json!(["day", "calls", "renders", "accounts_calling"]));
+    let audited: i64 = pool.get().await.unwrap().query_one("SELECT count(*) FROM admin_audit WHERE admin_email = $1 AND action = 'view_analytics'", &[&admin_email]).await.unwrap().get(0);
+    assert_eq!(audited, 1);
+}
