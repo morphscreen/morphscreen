@@ -15,6 +15,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("20261026120000_signup", include_str!("../migrations/20261026120000_signup.sql")),
     ("20261026150000_admin", include_str!("../migrations/20261026150000_admin.sql")),
     ("20261026180000_billing", include_str!("../migrations/20261026180000_billing.sql")),
+    ("20261026210000_github", include_str!("../migrations/20261026210000_github.sql")),
 ];
 
 /// How long a project's debug logs are kept.
@@ -63,11 +64,13 @@ pub async fn migrate(pool: &Pool) -> Result<Vec<&'static str>, String> {
     result
 }
 
-/// Deletes debug logs older than their 7 days, magic links a day old and
-/// sessions past their end; how many debug logs went.
+/// Deletes debug logs older than their 7 days, magic links and GitHub
+/// sign-ins' states a day old and sessions past their end; how many debug
+/// logs went.
 pub async fn retention(pool: &Pool) -> Result<u64, String> {
     let c = pool.get().await.map_err(|e| e.to_string())?;
     c.execute("DELETE FROM magic_links WHERE created_at < now() - interval '1 day'", &[]).await.map_err(said)?;
+    c.execute("DELETE FROM oauth_states WHERE created_at < now() - interval '1 day'", &[]).await.map_err(said)?;
     c.execute("DELETE FROM sessions WHERE expires_at < now()", &[]).await.map_err(said)?;
     c.execute("DELETE FROM debug_logs WHERE at < now() - make_interval(days => $1)", &[&DEBUG_DAYS]).await.map_err(said)
 }

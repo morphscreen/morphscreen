@@ -1,0 +1,139 @@
+/* The dashboard's own layout; everything else is hosanna-ui's. */
+body {
+  margin: 0;
+  background: var(--hos-bg, Canvas);
+  color: var(--hos-fg, CanvasText);
+}
+a {
+  color: inherit;
+}
+code {
+  font-family: var(--hos-font-mono);
+  font-size: 0.9em;
+}
+.ms-spacer {
+  flex: 1;
+}
+.ms-nowrap {
+  white-space: nowrap;
+}
+.ms-bar {
+  border-bottom: 1px solid var(--hos-border);
+  padding-block: 12px;
+}
+.ms-brand {
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+.ms-main {
+  padding-block: 20px 56px;
+}
+.ms-panel {
+  padding-top: 4px;
+}
+.ms-narrow {
+  max-width: 440px;
+  margin: 10vh auto 48px;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 16px;
+}
+
+/* A key shown once, and code to copy. */
+.ms-key,
+.ms-code {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: var(--hos-font-mono);
+  font-size: var(--hos-text-sm);
+  background: var(--hos-bg-sunken);
+  border: 1px solid var(--hos-border);
+  border-radius: var(--hos-radius-sm);
+}
+.ms-key {
+  word-break: break-all;
+  white-space: pre-wrap;
+  user-select: all;
+}
+.ms-code {
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* A limit and how much of it is used. */
+.ms-meter {
+  display: grid;
+  gap: 6px;
+}
+.ms-meter__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.ms-meter__head > :last-child {
+  text-align: right;
+}
+.ms-meter__track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--hos-bg-sunken);
+  overflow: hidden;
+}
+.ms-meter__fill {
+  height: 100%;
+  background: var(--hos-accent);
+  transition: width var(--hos-dur-base) var(--hos-ease-out);
+}
+.ms-meter[data-state="near"] .ms-meter__fill {
+  background: var(--hos-warning);
+}
+.ms-meter[data-state="full"] .ms-meter__fill {
+  background: var(--hos-danger);
+}
+
+/* Calls a day. */
+.ms-chart {
+  position: relative;
+}
+.ms-chart svg {
+  display: block;
+}
+.ms-chart__grid {
+  stroke: var(--hos-border-subtle);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.ms-chart__tick {
+  fill: var(--hos-fg-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ms-chart__bar {
+  fill: var(--hos-accent);
+}
+.ms-chart__bar[data-on] {
+  fill: var(--hos-accent-hover);
+}
+.ms-chart__tip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 6px 10px;
+  background: var(--hos-surface-raised);
+  border: 1px solid var(--hos-border);
+  border-radius: var(--hos-radius-sm);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.ms-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .ms-me {
+    display: none;
+  }
+}

@@ -1,0 +1,29 @@
+# BEGIN morphscreen-app: the dashboard for customers (dashboard/ in the
+# MorphScreen repo), its files in /srv/morphscreen-app. /v1 goes to msapi as
+# api.morphscreen.com does, so the sign-in cookie belongs to this host;
+# every other path is the page, apart from its files and /privacy.
+app.morphscreen.com {
+	encode zstd gzip
+	handle /v1/* {
+		reverse_proxy 10.89.0.1:8780 {
+			header_up X-Forwarded-For {remote_host}
+			flush_interval -1
+		}
+	}
+	handle {
+		root * /srv/morphscreen-app
+		rewrite /privacy /privacy.html
+		try_files {path} /index.html
+		file_server
+		header Cache-Control "no-cache"
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	}
+}
+# END morphscreen-app

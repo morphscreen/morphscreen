@@ -16,7 +16,7 @@ Errors come as `{"error": {"code": <HTTP status>, "message", "type": <our reason
 
 - `Authorization: Bearer ...` (openRouterKey): Your own OpenRouter key (`sk-or-...`), for any model: the model runs on it. Left out, the call runs the model included in your plan on ours. Passed to OpenRouter and nowhere else; never stored or logged.
 - `X-MorphScreen-Key` (morphscreenKey): Your MorphScreen key (ms_live_...): the call counts against your plan. Shown once when made; only its hash is kept.
-- `Authorization: Bearer ...` (dashboardSession): The session opening a sign-up or sign-in link sets.
+- `Authorization: Bearer ...` (dashboardSession): The session opening a sign-up or sign-in link, or signing in with GitHub, sets.
 
 ## Operations
 
@@ -125,6 +125,34 @@ Body: [VerifyRequest](#verifyrequest).
 | 410 | link_expired: the link was used, has expired, or was never ours. Ask for a new one. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
+### POST /v1/signin/github
+
+GitHub's page to sign up or in on.
+
+Body: [GithubSigninRequest](#githubsigninrequest).
+
+| Status | What comes back |
+|---|---|
+| 200 | GitHub's page. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
+| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### GET /v1/signin/github/callback
+
+Back from GitHub: a session, then the dashboard.
+
+| Parameter | In | Type | What it is |
+|---|---|---|---|
+| `code` | query | string |  |
+| `state` | query | string |  |
+| `error` | query | string |  |
+
+| Status | What comes back |
+|---|---|
+| 303 | To the dashboard, or back to its sign-in page with the reason. |
+
 ### POST /v1/account/delete
 
 A link that deletes an account and everything it holds.
@@ -137,6 +165,92 @@ Body: [DeleteRequest](#deleterequest).
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
 | 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### GET /v1/account
+
+The dashboard's account: its plan's limits, usage by day, projects and keys.
+
+Keys: `dashboardSession`.
+
+| Status | What comes back |
+|---|---|
+| 200 | The account. ([Account](#account)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### GET /v1/account/calls
+
+The account's newest calls (100), never a prompt or an answer.
+
+Keys: `dashboardSession`.
+
+| Parameter | In | Type | What it is |
+|---|---|---|---|
+| `failed` | query | boolean | true: only calls that failed or whose answer wasn't valid. |
+
+| Status | What comes back |
+|---|---|
+| 200 | The calls, newest first. (object) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/account/keys
+
+A new key for a project, shown this once.
+
+Keys: `dashboardSession`.
+
+Body: object.
+
+| Status | What comes back |
+|---|---|
+| 200 | The key. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 404 | No such model. ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/account/keys/revoke
+
+The account's key with this prefix stops working.
+
+Keys: `dashboardSession`.
+
+Body: object.
+
+| Status | What comes back |
+|---|---|
+| 200 | Revoked. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 404 | No such model. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/account/debug
+
+Keeps a project's prompts and answers 7 days, to debug, or stops.
+
+Keys: `dashboardSession`.
+
+Body: object.
+
+| Status | What comes back |
+|---|---|
+| 200 | Set. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 404 | No such model. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/signout
+
+Ends this session.
+
+| Status | What comes back |
+|---|---|
+| 200 | Signed out. (object) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
 ### GET /v1/billing
@@ -437,6 +551,15 @@ boolean or object or object or object.
 | `device` | string |  | FingerprintJS's visitor id. Kept only as a hash under our own pepper: a second free account from one device runs on its own OpenRouter key only. |
 | `from` | object |  | Where the sign-up came from: ref and utm_* tags, kept with the sign-up; anything else is dropped. |
 
+### GithubSigninRequest
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `consent` | string | yes | The version of the terms and privacy notice the person agreed to, like 2026-10-26. |
+| `turnstile` | string | yes | The token Cloudflare Turnstile gave the page. |
+| `device` | string |  | FingerprintJS's visitor id. Kept only as a hash under our own pepper: a second free account from one device runs on its own OpenRouter key only. |
+| `from` | object |  | Where the sign-up came from: ref and utm_* tags, kept with the sign-up; anything else is dropped. |
+
 ### DeleteRequest
 
 | Field | Type | Required | What it is |
@@ -490,3 +613,38 @@ boolean or object or object or object.
 |---|---|---|---|
 | `plan` | `build`, `scale` | yes |  |
 | `yearly` | boolean |  |  |
+
+### Account
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `email` | string | yes |  |
+| `plan` | `free`, `build`, `scale` | yes |  |
+| `yearly` | boolean | yes |  |
+| `created_at` | string | yes | ISO 8601. |
+| `github` | boolean | yes | Linked to a GitHub account. |
+| `limits` | object | yes |  |
+| `usage` | object | yes |  |
+| `days` | array of object | yes | The last 30 days (UTC) with any use. |
+| `projects` | array of object | yes |  |
+
+### CallLine
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `id` | integer | yes |  |
+| `at` | string | yes |  |
+| `project` | string | yes |  |
+| `endpoint` | string | yes |  |
+| `model` | string | yes |  |
+| `answered_by` | string or null |  |  |
+| `outcome` | string | yes | done, cut (at the model's length limit), failed, gone (the reader left), or the reason it was turned down. |
+| `counted` | boolean | yes |  |
+| `ms` | integer | yes |  |
+| `first_ms` | integer or null |  |  |
+| `valid` | boolean or null |  |  |
+| `repaired` | boolean or null |  |  |
+| `model_valid` | boolean or null |  |  |
+| `model_errors` | array or null |  |  |
+| `repair_rounds` | integer or null |  |  |
+| `ours` | boolean | yes | Ran on our key. |

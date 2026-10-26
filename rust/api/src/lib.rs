@@ -9,7 +9,9 @@
 //!   GET  /v1/openapi.json        this API described in OpenAPI 3.1 (openapi.json, its contract)
 //!   POST /v1/signup              a magic link to sign up or in (signup.rs)
 //!   POST /v1/signup/verify       the link opened: the account, its first key, a session
+//!   POST /v1/signin/github       GitHub's page to sign up or in on; /callback is its way back (github.rs)
 //!   POST /v1/account/delete      a link that deletes an account and everything it holds
+//!   GET  /v1/account             the dashboard: the account, its usage, keys and calls (dashboard.rs)
 //!   GET  /v1/billing             the plan, its subscription, the prices (billing.rs)
 //!   POST /v1/billing/subscribe   Razorpay's page to pay on; /change, /cancel; /razorpay its webhooks
 //!
@@ -43,8 +45,10 @@ pub mod admin;
 pub mod billing;
 pub mod chat;
 pub mod country;
+pub mod dashboard;
 pub mod db;
 pub mod events;
+pub mod github;
 pub mod included;
 pub mod mail;
 pub mod meter;
@@ -111,6 +115,8 @@ pub struct Api {
     pub signup: Arc<signup::Signup>,
     /// Razorpay, when billing is set up (billing.rs).
     pub billing: Option<Arc<billing::Billing>>,
+    /// Signing in with GitHub, when its OAuth app is set (github.rs).
+    pub github: Option<Arc<github::GitHub>>,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -129,7 +135,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), billing: None, kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), billing: None, github: None, kits: Mutex::new(HashMap::new()) }
     }
 
     /// What fills an answer's image requests: the app's own pictures, and
@@ -206,7 +212,15 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/openapi.json"),
     ("POST", "/v1/signup"),
     ("POST", "/v1/signup/verify"),
+    ("POST", "/v1/signin/github"),
+    ("GET", "/v1/signin/github/callback"),
     ("POST", "/v1/account/delete"),
+    ("GET", "/v1/account"),
+    ("GET", "/v1/account/calls"),
+    ("POST", "/v1/account/keys"),
+    ("POST", "/v1/account/keys/revoke"),
+    ("POST", "/v1/account/debug"),
+    ("POST", "/v1/signout"),
     ("GET", "/v1/billing"),
     ("POST", "/v1/billing/subscribe"),
     ("POST", "/v1/billing/change"),
@@ -223,7 +237,15 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/openapi.json" => get(|| async { ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], OPENAPI) }),
         "/v1/signup" => post(signup::signup),
         "/v1/signup/verify" => post(signup::verify),
+        "/v1/signin/github" => post(github::start),
+        "/v1/signin/github/callback" => get(github::callback),
         "/v1/account/delete" => post(signup::delete),
+        "/v1/account" => get(dashboard::account),
+        "/v1/account/calls" => get(dashboard::calls),
+        "/v1/account/keys" => post(dashboard::new_key),
+        "/v1/account/keys/revoke" => post(dashboard::revoke),
+        "/v1/account/debug" => post(dashboard::debug),
+        "/v1/signout" => post(dashboard::signout),
         "/v1/billing" => get(billing::status),
         "/v1/billing/subscribe" => post(billing::subscribe),
         "/v1/billing/change" => post(billing::change),

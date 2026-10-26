@@ -9,13 +9,14 @@ edges every site on the box. Roadmap G8.
 | | |
 |---|---|
 | https://api.morphscreen.com | `morphscreen-api.service`: `/usr/local/bin/msapi serve --addr 10.89.0.1:8780 --origin https://api.morphscreen.com` |
+| https://app.morphscreen.com | the dashboard for customers (roadmap H3): `dashboard/dist` (`node dashboard/build.mjs`) in `/srv/morphscreen-app`, served by Caddy with `/v1/*` sent to msapi, so the sign-in cookie is this host's; `/privacy` is the privacy notice. Signing in is a magic link or GitHub |
 | the admin | `msapi serve --admin-addr 100.73.64.48:8790`: http://100.73.64.48:8790 on the tailnet only (it turns away any other address besides). Its page is `admin/dist` (`node admin/build.mjs`) copied to `/usr/local/share/morphscreen-admin`. Signing in: an account with the admin role (`msapi admin role EMAIL on`), the link mailed to it (or printed on the box by `msapi admin link EMAIL`, for the first time or with mail down), then a TOTP code, set up with a QR code at the first sign-in (`msapi admin totp-reset EMAIL` for a lost phone). Sessions last 12 hours; every view and action is in `admin_audit` |
 | https://status.morphscreen.com | `morphscreen-status.timer`, every minute: `/usr/local/sbin/ms-status` (ops/status) checks the API's health through Caddy, works out uptime, answer times and the share that failed, and writes the page to `/srv/morphscreen-status`, which Caddy serves as files; its checks and each day's numbers are kept in `/var/lib/morphscreen-status` (90 days of checks, every day's numbers for good) |
-| settings | `/etc/morphscreen/api.env` (root only): the database URL, `MORPHSCREEN_TRUST_PROXY=1`, `MORPHSCREEN_MEDIA_CACHE`, `MORPHSCREEN_OPENROUTER_KEY` (our key for the included model, roadmap K14), for mail `MORPHSCREEN_MAIL_FROM` and `MORPHSCREEN_SMTP_URL` (the provider's SMTP account, `smtps://user:password@host:465`, the password URL-encoded), and for sign-up `MORPHSCREEN_TURNSTILE_SECRET` (Cloudflare Turnstile's secret key; sign-up stays closed without it and a mail sender), `MORPHSCREEN_APP_URL` (where magic links open, https://morphscreen.com) and `MORPHSCREEN_DEMO_URL` (the onboarding mail's Book a demo link), and for billing `MORPHSCREEN_RAZORPAY_KEY_ID`, `MORPHSCREEN_RAZORPAY_KEY_SECRET` and `MORPHSCREEN_RAZORPAY_WEBHOOK_SECRET` (Razorpay's webhook at https://api.morphscreen.com/v1/billing/razorpay, with the subscription.* and refund.processed events) and `MORPHSCREEN_GST_PERCENT` (0 until GST is charged). Secrets go in with `pbpaste \| bash tools/server-env.sh NAME`, never through a chat or a terminal's output |
+| settings | `/etc/morphscreen/api.env` (root only): the database URL, `MORPHSCREEN_TRUST_PROXY=1`, `MORPHSCREEN_MEDIA_CACHE`, `MORPHSCREEN_OPENROUTER_KEY` (our key for the included model, roadmap K14), for mail `MORPHSCREEN_MAIL_FROM` and `MORPHSCREEN_SMTP_URL` (the provider's SMTP account, `smtps://user:password@host:465`, the password URL-encoded), and for sign-up `MORPHSCREEN_TURNSTILE_SECRET` (Cloudflare Turnstile's secret key; sign-up stays closed without it and a mail sender), `MORPHSCREEN_APP_URL` (the dashboard, https://app.morphscreen.com: where magic links open and GitHub sends people back) and `MORPHSCREEN_DEMO_URL` (the onboarding mail's Book a demo link), for signing in with GitHub `MORPHSCREEN_GITHUB_CLIENT_ID` and `MORPHSCREEN_GITHUB_CLIENT_SECRET` (a GitHub OAuth app's: homepage https://morphscreen.com, callback https://app.morphscreen.com/v1/signin/github/callback), and for billing `MORPHSCREEN_RAZORPAY_KEY_ID`, `MORPHSCREEN_RAZORPAY_KEY_SECRET` and `MORPHSCREEN_RAZORPAY_WEBHOOK_SECRET` (Razorpay's webhook at https://api.morphscreen.com/v1/billing/razorpay, with the subscription.* and refund.processed events) and `MORPHSCREEN_GST_PERCENT` (0 until GST is charged). Secrets go in with `pbpaste \| bash tools/server-env.sh NAME`, never through a chat or a terminal's output |
 | database | `morphscreen` in the box's Postgres 17 container (127.0.0.1:5432), role `morphscreen`; migrations run when msapi starts |
 | files | what photo searches found, by the app's key hash, in `/var/lib/morphscreen-api` (systemd's state directory) |
-| Caddy | the `morphscreen-api` block in `/etc/badal/Caddyfile`, where answers stream as server-sent events, so it flushes at once; the `morphscreen-status` block (ops/status/Caddyfile.block), its folder mounted read-only into the Caddy container |
-| DNS | the `api` and `status` A records at Hostinger; mail's MX, SPF, DKIM (Hostinger's three selectors) and DMARC (`p=none`, reports to support@) |
+| Caddy | the `morphscreen-api` block in `/etc/badal/Caddyfile`, where answers stream as server-sent events, so it flushes at once; the `morphscreen-status` block (ops/status/Caddyfile.block) and the `morphscreen-app` block (ops/app/Caddyfile.block), their folders mounted read-only into the Caddy container |
+| DNS | the `api`, `status` and `app` A records at Hostinger; mail's MX, SPF, DKIM (Hostinger's three selectors) and DMARC (`p=none`, reports to support@) |
 
 media.morphscreen.com, our photo proxy, was shut down on 2026-10-26: we
 supply no photos now (docs/media.md).
@@ -30,6 +31,14 @@ may use 512 MB and 256 tasks.
 cd rust && cargo zigbuild --release -p morphscreen-api --target x86_64-unknown-linux-musl
 scp target.nosync/x86_64-unknown-linux-musl/release/msapi badal-core:/tmp/msapi
 ssh badal-core 'sudo install -m 0755 /tmp/msapi /usr/local/bin/msapi && sudo systemctl restart morphscreen-api && curl -s http://10.89.0.1:8780/v1/health'
+```
+
+The dashboard:
+
+```sh
+node dashboard/build.mjs && (cd dashboard/dist && COPYFILE_DISABLE=1 tar czf /tmp/app.tgz .)
+scp /tmp/app.tgz badal-core:/tmp/app.tgz
+ssh badal-core 'sudo rm -rf /srv/morphscreen-app/* && sudo tar xzf /tmp/app.tgz -C /srv/morphscreen-app --no-same-owner'
 ```
 
 A restart drops the answers streaming at that moment; the SDKs show the

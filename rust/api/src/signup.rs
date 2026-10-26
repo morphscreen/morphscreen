@@ -103,7 +103,7 @@ impl Signup {
     }
 
     /// The same for links opened.
-    fn verify_network(&self, ip: IpAddr) -> bool {
+    pub(crate) fn verify_network(&self, ip: IpAddr) -> bool {
         self.count(&self.verifies, ip, VERIFIES_PER_NETWORK)
     }
 
@@ -134,7 +134,7 @@ impl Signup {
     }
 
     /// The device pepper: made once, kept in the database.
-    async fn pepper(&self, pool: &deadpool_postgres::Pool) -> Result<Vec<u8>, String> {
+    pub(crate) async fn pepper(&self, pool: &deadpool_postgres::Pool) -> Result<Vec<u8>, String> {
         self.pepper
             .get_or_try_init(|| async {
                 let c = pool.get().await.map_err(|e| e.to_string())?;
@@ -147,13 +147,13 @@ impl Signup {
     }
 }
 
-fn random(n: usize) -> Vec<u8> {
+pub(crate) fn random(n: usize) -> Vec<u8> {
     let mut b = vec![0u8; n];
     std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).expect("random bytes");
     b
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -227,7 +227,7 @@ pub async fn domain_takes_mail(domain: String) -> bool {
 }
 
 /// The JSON object a request sent.
-fn object(body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Map<String, Value>, Failure> {
+pub(crate) fn object(body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Map<String, Value>, Failure> {
     let raw = crate::body(body)?;
     match serde_json::from_slice::<Value>(&raw) {
         Ok(Value::Object(o)) => Ok(o),
@@ -244,13 +244,7 @@ pub fn hash_hex(b: &[u8]) -> String {
 /// ms_session cookie that opening a link sets).
 pub async fn session_account(api: &Api, headers: &axum::http::HeaderMap) -> Result<(i64, String), Failure> {
     let nobody = || Failure::new(StatusCode::UNAUTHORIZED, "sign_in_required", "sign in first");
-    let token = headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .find_map(|c| c.trim().strip_prefix("ms_session=").map(str::to_string))
-        .ok_or_else(nobody)?;
+    let token = cookie(headers, "ms_session").ok_or_else(nobody)?;
     let pool = &api.meter.as_ref().ok_or_else(closed)?.pool;
     let c = pool.get().await.map_err(|e| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", e.to_string()))?;
     let r = c
@@ -264,18 +258,24 @@ pub async fn session_account(api: &Api, headers: &axum::http::HeaderMap) -> Resu
     Ok((r.get(0), r.get(1)))
 }
 
-fn closed() -> Failure {
+/// A cookie's value.
+pub(crate) fn cookie(headers: &axum::http::HeaderMap, name: &str) -> Option<String> {
+    let prefix = format!("{name}=");
+    headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(|c| c.trim().strip_prefix(prefix.as_str()).map(str::to_string)).filter(|v| !v.is_empty())
+}
+
+pub(crate) fn closed() -> Failure {
     Failure::new(StatusCode::SERVICE_UNAVAILABLE, "sign_up_closed", "sign-up isn't open on this server")
 }
 
 /// A string field of at most `max` characters, or None.
-fn field<'a>(o: &'a Map<String, Value>, name: &str, max: usize) -> Option<&'a str> {
+pub(crate) fn field<'a>(o: &'a Map<String, Value>, name: &str, max: usize) -> Option<&'a str> {
     o.get(name).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= max)
 }
 
 /// The checks a request that sends mail passes first: a person, from a
 /// network with its share left.
-async fn gate(api: &Api, o: &Map<String, Value>, ip: IpAddr) -> Result<(), Failure> {
+pub(crate) async fn gate(api: &Api, o: &Map<String, Value>, ip: IpAddr) -> Result<(), Failure> {
     let token = field(o, "turnstile", 2048).ok_or_else(|| Failure::bad("bot_check_required", "turnstile is the token Cloudflare Turnstile gave the page"))?;
     if !api.signup.network(ip) {
         return Err(Failure::new(StatusCode::TOO_MANY_REQUESTS, "too_many_sign_ups", "too many sign-ups from this network today: try again tomorrow, or write to support@morphscreen.com"));
@@ -293,7 +293,6 @@ async fn gate(api: &Api, o: &Map<String, Value>, ip: IpAddr) -> Result<(), Failu
 /// Makes a link for `email` and mails it; at most LINKS_PER_HOUR an hour to one address.
 async fn send_link(api: &Api, purpose: &str, email: &str, key: &str, props: Value) -> Result<(), Failure> {
     let (pool, mailer) = (&api.meter.as_ref().ok_or_else(closed)?.pool, api.mailer.as_ref().ok_or_else(closed)?);
-    let unavailable = |e: String| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", format!("accounts can't be reached just now; try again ({e})"));
     let c = pool.get().await.map_err(|e| unavailable(e.to_string()))?;
     let recent: i64 = c.query_one("SELECT count(*) FROM magic_links WHERE email_key = $1 AND created_at > now() - interval '1 hour'", &[&key]).await.map_err(|e| unavailable(crate::db::said(e)))?.get(0);
     if recent >= LINKS_PER_HOUR {
@@ -344,12 +343,23 @@ pub async fn signup(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
     }
     let key = email_key(&email);
     let pool = &api.meter.as_ref().ok_or_else(closed)?.pool;
-    let unavailable = |e: String| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", format!("accounts can't be reached just now; try again ({e})"));
     let c = pool.get().await.map_err(|e| unavailable(e.to_string()))?;
     let exists = c.query_opt("SELECT 1 FROM accounts WHERE email_key = $1", &[&key]).await.map_err(|e| unavailable(crate::db::said(e)))?.is_some();
     drop(c);
-    // What the account will hold: the consent, the device's hash, where the sign-up came from.
-    let device = match field(&o, "device", 200) {
+    let props = sign_up_props(&api, &o, ip, consent).await?;
+    send_link(&api, if exists { "signin" } else { "signup" }, &email, &key, props).await?;
+    Ok(sent())
+}
+
+pub(crate) fn unavailable(e: String) -> Failure {
+    Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", format!("accounts can't be reached just now; try again ({e})"))
+}
+
+/// What a new account will hold, from the page's request: the consent, the
+/// device's hash, where the sign-up came from (ref, utm_*), the country.
+pub(crate) async fn sign_up_props(api: &Api, o: &Map<String, Value>, ip: IpAddr, consent: String) -> Result<Value, Failure> {
+    let pool = &api.meter.as_ref().ok_or_else(closed)?.pool;
+    let device = match field(o, "device", 200) {
         Some(d) => {
             let pepper = api.signup.pepper(pool).await.map_err(unavailable)?;
             Some(hex(&Sha256::digest([pepper.as_slice(), b"|", d.as_bytes()].concat())))
@@ -362,9 +372,62 @@ pub async fn signup(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
         .map(|f| f.iter().filter(|(k, v)| (k.as_str() == "ref" || k.starts_with("utm_")) && k.len() <= 20 && v.as_str().is_some_and(|s| s.chars().count() <= 200)).take(8).map(|(k, v)| (k.clone(), v.clone())).collect())
         .unwrap_or_default();
     let country = api.countries.as_ref().and_then(|c| c.country(ip));
-    let props = json!({ "consent": consent, "device": device, "from": from, "country": country });
-    send_link(&api, if exists { "signin" } else { "signup" }, &email, &key, props).await?;
-    Ok(sent())
+    Ok(json!({ "consent": consent, "device": device, "from": from, "country": country }))
+}
+
+/// A new free account from a sign-up's props, with its first project: a
+/// second from one device gets no calls on our key. GitHub's id when it
+/// came that way. Its sign-up and verified address are events.
+pub(crate) async fn open_account(t: &deadpool_postgres::Transaction<'_>, email: &str, key: &str, props: &Value, github: Option<i64>) -> Result<(i64, i64), Failure> {
+    let db = |e: tokio_postgres::Error| unavailable(crate::db::said(e));
+    let device = props["device"].as_str().and_then(unhex);
+    let shared: bool = match &device {
+        Some(d) => t.query_one("SELECT EXISTS (SELECT 1 FROM accounts WHERE device = $1)", &[d]).await.map_err(db)?.get(0),
+        None => false,
+    };
+    let consent = props["consent"].as_str().unwrap_or("").to_string();
+    let id: i64 = t
+        .query_one(
+            "INSERT INTO accounts (email, email_key, plan, verified_at, consent, consented_at, device, included_off, github_id) VALUES ($1, $2, 'free', now(), $3, now(), $4, $5, $6) RETURNING id",
+            &[&email, &key, &consent, &device, &shared, &github],
+        )
+        .await
+        .map_err(db)?
+        .get(0);
+    let project: i64 = t.query_one("INSERT INTO projects (account_id, name) VALUES ($1, 'app') RETURNING id", &[&id]).await.map_err(db)?.get(0);
+    let country = props["country"].as_str();
+    let about = About { account: Some(id), project: Some(project), country };
+    let mut from = props["from"].clone();
+    if github.is_some() {
+        from["with"] = json!("github");
+    }
+    track(t, Event::SignedUp, about, from).await.map_err(unavailable)?;
+    track(t, Event::EmailVerified, about, json!({})).await.map_err(unavailable)?;
+    if shared {
+        eprintln!("sign-up: account {id} shares a device with another; no calls on our key");
+    }
+    Ok((id, project))
+}
+
+/// A dashboard session for the account, as its Set-Cookie.
+pub(crate) async fn start_session(t: &deadpool_postgres::Transaction<'_>, account: i64) -> Result<String, Failure> {
+    let session = hex(&random(32));
+    t.execute("INSERT INTO sessions (hash, account_id, kind, expires_at) VALUES ($1, $2, 'dashboard', now() + make_interval(days => $3))", &[&accounts::hash(&session), &account, &SESSION_DAYS])
+        .await
+        .map_err(|e| unavailable(crate::db::said(e)))?;
+    Ok(format!("ms_session={session}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age={}", SESSION_DAYS * 86_400))
+}
+
+/// The welcome mail, sent after the reply.
+pub(crate) fn welcome(api: &Api, to: String) {
+    if let Some(m) = api.mailer.clone() {
+        let (subject, text) = onboarding(&api.signup.app_url, api.signup.demo_url.as_deref());
+        tokio::spawn(async move {
+            if let Err(e) = m.send(&to, &subject, text).await {
+                eprintln!("sign-up: the onboarding mail: {e}");
+            }
+        });
+    }
 }
 
 /// POST /v1/account/delete: a link that deletes the account, when the address has one.
@@ -397,7 +460,6 @@ pub async fn verify(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
     }
     let o = object(body)?;
     let token = field(&o, "token", 64).filter(|t| t.len() == 64 && unhex(t).is_some()).ok_or_else(|| Failure::bad("invalid_token", "token is the 64 characters after #t= in the link"))?;
-    let unavailable = |e: String| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", format!("accounts can't be reached just now; try again ({e})"));
     let mut c = pool.get().await.map_err(|e| unavailable(e.to_string()))?;
     let t = c.transaction().await.map_err(|e| unavailable(crate::db::said(e)))?;
     let link = t
@@ -430,60 +492,29 @@ pub async fn verify(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
         return Ok(Json(json!({ "deleted": true })).into_response());
     }
 
-    let country = props["country"].as_str().map(str::to_string);
     let (account, new_key) = match found {
         Some(id) => {
             t.execute("UPDATE accounts SET verified_at = coalesce(verified_at, now()) WHERE id = $1", &[&id]).await.map_err(db)?;
             (id, None)
         }
         None => {
-            let device = props["device"].as_str().and_then(unhex);
-            let shared: bool = match &device {
-                Some(d) => t.query_one("SELECT EXISTS (SELECT 1 FROM accounts WHERE device = $1)", &[d]).await.map_err(db)?.get(0),
-                None => false,
-            };
-            let consent = props["consent"].as_str().unwrap_or("").to_string();
-            let id: i64 = t
-                .query_one(
-                    "INSERT INTO accounts (email, email_key, plan, verified_at, consent, consented_at, device, included_off) VALUES ($1, $2, 'free', now(), $3, now(), $4, $5) RETURNING id",
-                    &[&email, &key, &consent, &device, &shared],
-                )
-                .await
-                .map_err(db)?
-                .get(0);
-            let project: i64 = t.query_one("INSERT INTO projects (account_id, name) VALUES ($1, 'app') RETURNING id", &[&id]).await.map_err(db)?.get(0);
+            let (id, project) = open_account(&t, &email, &key, &props, None).await?;
             let k = accounts::new_key();
             t.execute("INSERT INTO api_keys (project_id, prefix, hash) VALUES ($1, $2, $3)", &[&project, &accounts::prefix(&k), &accounts::hash(&k)]).await.map_err(db)?;
-            let about = About { account: Some(id), project: Some(project), country: country.as_deref() };
-            track(&t, Event::SignedUp, about, props["from"].clone()).await.map_err(unavailable)?;
-            track(&t, Event::EmailVerified, about, json!({})).await.map_err(unavailable)?;
-            if shared {
-                eprintln!("sign-up: account {id} shares a device with another; no calls on our key");
-            }
             (id, Some(k))
         }
     };
-    let session = hex(&random(32));
-    t.execute("INSERT INTO sessions (hash, account_id, kind, expires_at) VALUES ($1, $2, 'dashboard', now() + make_interval(days => $3))", &[&accounts::hash(&session), &account, &SESSION_DAYS]).await.map_err(db)?;
+    let cookie = start_session(&t, account).await?;
     t.commit().await.map_err(db)?;
 
     if new_key.is_some() {
-        if let Some(m) = api.mailer.clone() {
-            let (subject, text) = onboarding(&api.signup.app_url, api.signup.demo_url.as_deref());
-            let to = email.clone();
-            tokio::spawn(async move {
-                if let Err(e) = m.send(&to, &subject, text).await {
-                    eprintln!("sign-up: the onboarding mail: {e}");
-                }
-            });
-        }
+        welcome(&api, email.clone());
     }
     let mut body = json!({ "email": email, "new": new_key.is_some() });
     if let Some(k) = new_key {
         body["key"] = json!(k);
         body["project"] = json!("app");
     }
-    let cookie = format!("ms_session={session}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age={}", SESSION_DAYS * 86_400);
     Ok(([(header::SET_COOKIE, cookie), (header::CACHE_CONTROL, "no-store".to_string())], Json(body)).into_response())
 }
 
@@ -496,7 +527,7 @@ pub fn onboarding(app_url: &str, demo_url: Option<&str>) -> (String, String) {
 Your first call:\n\n\
 curl https://api.morphscreen.com/v1/chat/completions \\\n  -H \"X-MorphScreen-Key: $MORPHSCREEN_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{{\"model\": \"deepseek/deepseek-v4.1-flash\", \"messages\": [{{\"role\": \"user\", \"content\": \"Plan a weekend in Lisbon\"}}]}}'\n\n\
 The free plan has 3,000 calls a month (100 a day), and 100 of them run on our model, so you don't need an OpenRouter key to start. With your own key in Authorization, any model runs.\n\n\
-The docs: {app_url}/docs\n{demo}\nQuestions? Reply to this mail.\n\nMorphScreen\n"
+Your keys, usage and calls: {app_url}\n{demo}\nQuestions? Reply to this mail.\n\nMorphScreen\n"
     );
     ("Your first MorphScreen call".to_string(), text)
 }
@@ -556,7 +587,7 @@ mod tests {
     #[test]
     fn the_onboarding_mail_never_carries_the_key() {
         let (_, t) = onboarding("https://morphscreen.com", Some("https://cal.example/demo"));
-        assert!(t.contains("$MORPHSCREEN_KEY") && !t.contains("ms_live_") && t.contains("https://cal.example/demo") && t.contains("https://morphscreen.com/docs"), "{t}");
+        assert!(t.contains("$MORPHSCREEN_KEY") && !t.contains("ms_live_") && t.contains("https://cal.example/demo") && t.contains("Your keys, usage and calls: https://morphscreen.com\n"), "{t}");
         assert!(!onboarding("https://morphscreen.com", None).1.contains("Book a 30-minute call"));
     }
 }

@@ -136,7 +136,8 @@ async fn server() -> (String, std::path::PathBuf) {
 /// One call, held to the description: its status listed for the operation,
 /// its content type one of that response's, its body (or each event) allowed.
 async fn call(spec: &Value, at: &str, method: &str, path: &str, route: &str, headers: &[(&str, &str)], body: Option<String>) -> (u16, String) {
-    let http = reqwest::Client::new();
+    // A redirect is the answer to check, not a page to follow.
+    let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
     let mut r = if method == "GET" { http.get(format!("{at}{path}")) } else { http.post(format!("{at}{path}")) };
     for (k, v) in headers {
         r = r.header(*k, *v);
@@ -217,6 +218,16 @@ async fn every_operation_answers_as_described() {
         ("/v1/signup", "POST", vec![], Some(json!({ "email": "a@example.org", "consent": "2026-10-26", "turnstile": "t" }).to_string()), 503),
         ("/v1/signup/verify", "POST", vec![], Some(json!({ "token": "ab" }).to_string()), 503),
         ("/v1/account/delete", "POST", vec![], Some(json!({ "email": "a@example.org", "turnstile": "t" }).to_string()), 503),
+        // GitHub: closed with no OAuth app set; its way back sends the browser to the sign-in page.
+        ("/v1/signin/github", "POST", vec![], Some(json!({ "consent": "2026-10-26", "turnstile": "t" }).to_string()), 503),
+        ("/v1/signin/github/callback?code=c&state=s", "GET", vec![], None, 303),
+        // The dashboard: signed in or nothing; signing out always works.
+        ("/v1/account", "GET", vec![], None, 401),
+        ("/v1/account/calls?failed=true", "GET", vec![], None, 401),
+        ("/v1/account/keys", "POST", vec![], Some("{}".into()), 401),
+        ("/v1/account/keys/revoke", "POST", vec![], Some(json!({ "prefix": "ms_live_0000" }).to_string()), 401),
+        ("/v1/account/debug", "POST", vec![], Some(json!({ "on": true }).to_string()), 401),
+        ("/v1/signout", "POST", vec![], None, 200),
         // Billing: signed in or nothing; its webhook closed with no Razorpay set.
         ("/v1/billing", "GET", vec![], None, 401),
         ("/v1/billing/subscribe", "POST", vec![], Some(json!({ "plan": "build" }).to_string()), 401),
@@ -225,7 +236,7 @@ async fn every_operation_answers_as_described() {
         ("/v1/billing/razorpay", "POST", vec![], Some("{}".into()), 503),
     ];
     for (path, method, headers, body, want) in cases {
-        let route = path;
+        let route = path.split('?').next().unwrap();
         let (status, text) = call(&spec, &at, method, path, route, &headers, body).await;
         assert_eq!(status, want, "{method} {path}: {text}");
         if path == "/v1/openapi.json" {

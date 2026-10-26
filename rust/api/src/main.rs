@@ -33,6 +33,9 @@
 //! (mail.rs); with those and MORPHSCREEN_TURNSTILE_SECRET sign-up opens
 //! (signup.rs), its links opening at MORPHSCREEN_APP_URL
 //! (https://morphscreen.com), the welcome mail offering MORPHSCREEN_DEMO_URL.
+//! MORPHSCREEN_GITHUB_CLIENT_ID and _CLIENT_SECRET (a GitHub OAuth app's,
+//! its callback MORPHSCREEN_APP_URL/v1/signin/github/callback) let people
+//! sign up and in with GitHub (github.rs).
 //! MORPHSCREEN_RAZORPAY_KEY_ID, _KEY_SECRET and _WEBHOOK_SECRET turn billing
 //! on (billing.rs), MORPHSCREEN_GST_PERCENT adding GST once it's charged.
 //! MORPHSCREEN_COUNTRY_DB
@@ -229,6 +232,13 @@ async fn main() {
                 api.billing = Some(b);
             }
             None => eprintln!("billing: off until MORPHSCREEN_RAZORPAY_KEY_ID, _KEY_SECRET and _WEBHOOK_SECRET are set"),
+        }
+        match morphscreen_api::github::GitHub::from_env() {
+            Some(g) => {
+                eprintln!("sign-in with GitHub: on");
+                api.github = Some(Arc::new(g));
+            }
+            None => eprintln!("sign-in with GitHub: off until MORPHSCREEN_GITHUB_CLIENT_ID and _CLIENT_SECRET are set"),
         }
         if api.signup.turnstile.is_none() || api.mailer.is_none() {
             eprintln!("sign-up: closed until MORPHSCREEN_TURNSTILE_SECRET and a mail sender are set");

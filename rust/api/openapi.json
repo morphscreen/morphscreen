@@ -28,7 +28,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "ms_session",
-        "description": "The session opening a sign-up or sign-in link sets."
+        "description": "The session opening a sign-up or sign-in link, or signing in with GitHub, sets."
       }
     },
     "schemas": {
@@ -890,6 +890,36 @@
           }
         }
       },
+      "GithubSigninRequest": {
+        "type": "object",
+        "required": [
+          "consent",
+          "turnstile"
+        ],
+        "properties": {
+          "consent": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The version of the terms and privacy notice the person agreed to, like 2026-10-26."
+          },
+          "turnstile": {
+            "type": "string",
+            "description": "The token Cloudflare Turnstile gave the page."
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "FingerprintJS's visitor id. Kept only as a hash under our own pepper: a second free account from one device runs on its own OpenRouter key only."
+          },
+          "from": {
+            "type": "object",
+            "description": "Where the sign-up came from: ref and utm_* tags, kept with the sign-up; anything else is dropped.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "DeleteRequest": {
         "type": "object",
         "required": [
@@ -1031,6 +1061,266 @@
           },
           "yearly": {
             "type": "boolean"
+          }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "required": [
+          "email",
+          "plan",
+          "yearly",
+          "created_at",
+          "github",
+          "limits",
+          "usage",
+          "days",
+          "projects"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "build",
+              "scale"
+            ]
+          },
+          "yearly": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "github": {
+            "type": "boolean",
+            "description": "Linked to a GitHub account."
+          },
+          "limits": {
+            "type": "object",
+            "required": [
+              "monthly",
+              "daily",
+              "renders",
+              "included",
+              "per_minute",
+              "streams"
+            ],
+            "properties": {
+              "monthly": {
+                "type": "integer"
+              },
+              "daily": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "renders": {
+                "type": "integer"
+              },
+              "included": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Calls a month on our model; null: every call."
+              },
+              "per_minute": {
+                "type": "integer"
+              },
+              "streams": {
+                "type": "integer"
+              }
+            }
+          },
+          "usage": {
+            "type": "object",
+            "required": [
+              "month_calls",
+              "today_calls",
+              "month_renders",
+              "month_included"
+            ],
+            "properties": {
+              "month_calls": {
+                "type": "integer"
+              },
+              "today_calls": {
+                "type": "integer"
+              },
+              "month_renders": {
+                "type": "integer"
+              },
+              "month_included": {
+                "type": "integer"
+              }
+            }
+          },
+          "days": {
+            "type": "array",
+            "description": "The last 30 days (UTC) with any use.",
+            "items": {
+              "type": "object",
+              "required": [
+                "day",
+                "calls",
+                "renders",
+                "included"
+              ],
+              "properties": {
+                "day": {
+                  "type": "string"
+                },
+                "calls": {
+                  "type": "integer"
+                },
+                "renders": {
+                  "type": "integer"
+                },
+                "included": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "debug_logs",
+                "keys"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "debug_logs": {
+                  "type": "boolean"
+                },
+                "keys": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "prefix",
+                      "created_at",
+                      "last_used"
+                    ],
+                    "properties": {
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "last_used": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "CallLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "project",
+          "endpoint",
+          "model",
+          "outcome",
+          "counted",
+          "ms",
+          "ours"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "answered_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "description": "done, cut (at the model's length limit), failed, gone (the reader left), or the reason it was turned down."
+          },
+          "counted": {
+            "type": "boolean"
+          },
+          "ms": {
+            "type": "integer"
+          },
+          "first_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "valid": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "repaired": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "model_valid": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "model_errors": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object"
+            }
+          },
+          "repair_rounds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ours": {
+            "type": "boolean",
+            "description": "Ran on our key."
           }
         }
       }
@@ -1480,6 +1770,97 @@
         }
       }
     },
+    "/v1/signin/github": {
+      "post": {
+        "operationId": "signinGithub",
+        "summary": "GitHub's page to sign up or in on",
+        "description": "Takes what a sign-up by mail takes, less the address: GitHub's verified primary address is used. Sets a short-lived state cookie the way back checks; open `url` in the same browser. The account is the one linked to that GitHub account, else the one at its address (linked from then on), else a new one under sign-up's rules.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubSigninRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "GitHub's page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/signin/github/callback": {
+      "get": {
+        "operationId": "signinGithubCallback",
+        "summary": "Back from GitHub: a session, then the dashboard",
+        "description": "GitHub sends the browser here. It answers with a redirect (303): to the dashboard's /welcome for a new account, its home otherwise, setting the session; or to /signin?error=<reason> (github_cancelled, github_failed, github_expired, github_email_unverified, github_other_account, email_not_allowed, too_many_sign_ups, accounts_unavailable, github_closed).",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the dashboard, or back to its sign-in page with the reason.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/account/delete": {
       "post": {
         "operationId": "deleteAccount",
@@ -1514,6 +1895,316 @@
           },
           "429": {
             "$ref": "#/components/responses/TooMany"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/account": {
+      "get": {
+        "operationId": "account",
+        "summary": "The dashboard's account: its plan's limits, usage by day, projects and keys",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/account/calls": {
+      "get": {
+        "operationId": "accountCalls",
+        "summary": "The account's newest calls (100), never a prompt or an answer",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "failed",
+            "in": "query",
+            "description": "true: only calls that failed or whose answer wasn't valid.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The calls, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "calls"
+                  ],
+                  "properties": {
+                    "calls": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CallLine"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/account/keys": {
+      "post": {
+        "operationId": "createKey",
+        "summary": "A new key for a project, shown this once",
+        "description": "At most 20 live keys a project. Only the key's hash is kept.",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string",
+                    "description": "The project's name (app, the first one, when left out)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "prefix",
+                    "project"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "type": "string"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/account/keys/revoke": {
+      "post": {
+        "operationId": "revokeKey",
+        "summary": "The account's key with this prefix stops working",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prefix"
+                ],
+                "properties": {
+                  "prefix": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "description": "The key's first 12 characters, as the account lists them."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "revoked"
+                  ],
+                  "properties": {
+                    "revoked": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/account/debug": {
+      "post": {
+        "operationId": "setDebugLogs",
+        "summary": "Keeps a project's prompts and answers 7 days, to debug, or stops",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "on"
+                ],
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "project",
+                    "debug_logs"
+                  ],
+                  "properties": {
+                    "project": {
+                      "type": "string"
+                    },
+                    "debug_logs": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/signout": {
+      "post": {
+        "operationId": "signout",
+        "summary": "Ends this session",
+        "responses": {
+          "200": {
+            "description": "Signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "signed_out"
+                  ],
+                  "properties": {
+                    "signed_out": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
