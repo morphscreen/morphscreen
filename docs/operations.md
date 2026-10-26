@@ -38,8 +38,10 @@ The dashboard:
 ```sh
 node dashboard/build.mjs && (cd dashboard/dist && COPYFILE_DISABLE=1 tar czf /tmp/app.tgz .)
 scp /tmp/app.tgz badal-core:/tmp/app.tgz
-ssh badal-core 'sudo rm -rf /srv/morphscreen-app/* && sudo tar xzf /tmp/app.tgz -C /srv/morphscreen-app --no-same-owner'
+ssh badal-core 'sudo rm -rf /srv/morphscreen-app/* && sudo tar xzf /tmp/app.tgz -C /srv/morphscreen-app --no-same-owner && sudo chcon -R --reference=/srv/morphscreen-app /srv/morphscreen-app'
 ```
+
+New files there need the folder's SELinux label (the `chcon` above), or Caddy's container can't read them and every path gets the page instead.
 
 A restart drops the answers streaming at that moment; the SDKs show the
 part that arrived. Accounts and keys are made with `msapi admin` on the box,
