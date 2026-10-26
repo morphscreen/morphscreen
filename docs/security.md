@@ -139,6 +139,17 @@ every table and column).
   TLS only (rust/api/src/mail.rs): it carries the account's address and
   its call counts, never anything from a conversation.
 
+## The admin
+
+Ours only (rust/api/src/admin.rs): on its own listener on the box's
+Tailscale address, turning away any connection from outside the tailnet
+besides, so the internet never reaches it. Signing in takes an account
+with the admin role, a magic link to its address and a code from an
+authenticator app (TOTP, RFC 6238; no code works twice). A session lasts
+12 hours. Every view and action an admin makes is written to an audit
+log, which keeps a deleted account only as its number. The TOTP secret is
+kept in the database, which only the box can reach.
+
 ## What's public
 
 status.morphscreen.com shows whether the API answers (checked every

@@ -11,6 +11,8 @@
 //!   POST /v1/signup/verify       the link opened: the account, its first key, a session
 //!   POST /v1/account/delete      a link that deletes an account and everything it holds
 //!
+//! The admin (admin.rs) is served apart, on the tailnet only (msapi serve --admin-addr).
+//!
 //! Each takes the same options (options.rs): the packs, the app's own
 //! components, where pictures may load from, and what comes back.
 //!
@@ -35,6 +37,7 @@
 //! size, how the run ended and the core's verdict.
 
 pub mod accounts;
+pub mod admin;
 pub mod chat;
 pub mod country;
 pub mod db;
@@ -53,6 +56,7 @@ pub mod repair;
 pub mod replay;
 pub mod signup;
 pub mod source;
+pub mod totp;
 pub mod ui;
 
 use axum::extract::{DefaultBodyLimit, Request, State};

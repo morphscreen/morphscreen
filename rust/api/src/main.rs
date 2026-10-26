@@ -1,14 +1,19 @@
 //! msapi: the API server.
 //!
-//!   msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none]
+//!   msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--admin-addr 100.x.y.z:8790]
+//!               [--replay DIR]... [--replay-pace recorded|none]
 //!   msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX
 //!         | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off
-//!         | usage EMAIL | migrate
+//!         | usage EMAIL | role EMAIL on|off | link EMAIL | totp-reset EMAIL | migrate
 //!   msapi repair --model M [--packs a,b] [--provider JSON] [--replies] FILE...
 //!                                                   repair saved answers, one JSON line each
 //!                                                   (the key from OPENROUTER_API_KEY; for bench/repair.mjs)
 //!
 //! --origin is where apps reach the API (https://api.morphscreen.com).
+//! --admin-addr (or MORPHSCREEN_ADMIN_ADDR) serves the admin (admin.rs) on an
+//! address of its own: the box's Tailscale one, as it only lets the tailnet
+//! in. Its page is MORPHSCREEN_ADMIN_DIR (/usr/local/share/morphscreen-admin),
+//! its sign-in links point at MORPHSCREEN_ADMIN_URL (http:// and the address).
 //! --replay serves the recorded answers in DIR (a bench/raw folder) as models
 //! named replay/<folder>/<answer>. Models run through OpenRouter on each
 //! caller's own key (MORPHSCREEN_OPENROUTER_URL, https://openrouter.ai/api/v1
@@ -97,9 +102,16 @@ async fn admin(args: Vec<String>) {
             Ok(id) => accounts::usage(&pool, id).await.map(|u| format!("this month {} calls, today {}, renders {}", u.month_calls, u.today_calls, u.month_renders)),
             Err(e) => Err(e),
         },
+        ["role", email, on @ ("on" | "off")] => morphscreen_api::admin::set_role(&pool, email, *on == "on").await.map(|n| format!("admin {on} for {n} account")),
+        // The admin's sign-in link printed here, for the first sign-in or with mail down.
+        ["link", email] => {
+            let url = std::env::var("MORPHSCREEN_ADMIN_URL").unwrap_or_else(|_| "http://127.0.0.1:8790".into());
+            morphscreen_api::admin::admin_link(&pool, email, &url).await.and_then(|l| l.ok_or_else(|| format!("{email} isn't an admin")))
+        }
+        ["totp-reset", email] => morphscreen_api::admin::reset_totp(&pool, email).await.map(|n| format!("{n} reset: the next sign-in sets the authenticator up")),
         ["migrate"] => Ok("migrations applied".into()),
         _ => {
-            eprintln!("msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off | usage EMAIL | migrate");
+            eprintln!("msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off | usage EMAIL | role EMAIL on|off | link EMAIL | totp-reset EMAIL | migrate");
             std::process::exit(2);
         }
     };
@@ -144,10 +156,11 @@ async fn main() {
         return admin(args).await;
     }
     if cmd != "serve" {
-        eprintln!("msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--replay DIR]... [--replay-pace recorded|none]");
+        eprintln!("msapi serve [--addr 127.0.0.1:8780] [--origin URL] [--admin-addr ADDR] [--replay DIR]... [--replay-pace recorded|none]");
         std::process::exit(2);
     }
     let addr = flag(&mut args, "--addr").unwrap_or_else(|| "127.0.0.1:8780".into());
+    let admin_addr = flag(&mut args, "--admin-addr").or_else(|| std::env::var("MORPHSCREEN_ADMIN_ADDR").ok().filter(|a| !a.is_empty()));
     let origin = flag(&mut args, "--origin").unwrap_or_else(|| format!("http://{addr}"));
     let pace = match flag(&mut args, "--replay-pace").as_deref() {
         None | Some("recorded") => Pace::Recorded,
@@ -223,7 +236,26 @@ async fn main() {
             eprintln!("the model included on paid plans: {} on our key", morphscreen_api::included::MODEL);
         }
     }
-    let router = app(Arc::new(api));
+    let api = Arc::new(api);
+    if let Some(at) = admin_addr {
+        if api.meter.is_none() {
+            eprintln!("--admin-addr without a database: the admin stays off");
+        } else {
+            let admin = Arc::new(morphscreen_api::admin::Admin {
+                api: api.clone(),
+                dir: std::env::var("MORPHSCREEN_ADMIN_DIR").map(std::path::PathBuf::from).unwrap_or_else(|_| "/usr/local/share/morphscreen-admin".into()),
+                url: std::env::var("MORPHSCREEN_ADMIN_URL").unwrap_or_else(|_| format!("http://{at}")),
+                // On this machine only, for trying the page out: never on the box, whose admin listens on its tailnet address.
+                allow_loopback: at.starts_with("127.0.0.1:") && std::env::var("MORPHSCREEN_ADMIN_LOOPBACK").is_ok_and(|v| v == "1"),
+            });
+            let l = listen(&at).await.expect("bind the admin's address");
+            eprintln!("admin on {at}, the tailnet only");
+            tokio::spawn(async move {
+                axum::serve(l, morphscreen_api::admin::app(admin).into_make_service_with_connect_info::<SocketAddr>()).await.expect("serve the admin");
+            });
+        }
+    }
+    let router = app(api);
     let l = listen(&addr).await.expect("bind");
     eprintln!("api on {origin}");
     axum::serve(l, router.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(stopped()).await.expect("serve");

@@ -117,6 +117,11 @@ async fn calls_are_counted_against_the_plan_and_stopped_at_its_limits() {
     assert_eq!((one(&pool, USED, &email).await, one(&pool, COUNTED, &email).await), (2, 2));
     let warned = one(&pool, "SELECT count(*) FROM quota_warnings w JOIN accounts a ON a.id = w.account_id WHERE a.email = $1", &email).await;
     assert_eq!(warned, 2, "80% and 100% of the month, once each");
+    // Calls an admin gives on top of the plan's (V3): one more, then stopped again.
+    pool.get().await.unwrap().execute("UPDATE accounts SET bonus_calls = 1 WHERE email = $1", &[&email]).await.unwrap();
+    assert_eq!(chat(&at, Some(&key), "replay/t/ok", false).await.0, 200, "the month's 2 and the 1 given");
+    let (s, _, v) = chat(&at, Some(&key), "replay/t/ok", false).await;
+    assert_eq!((s, v["error"]["message"].as_str().map(|m| m.contains("3 calls"))), (402, Some(true)), "{v}");
     // A model that fails isn't counted, but its line is kept.
     let (email, key) = account(&pool, "build").await;
     let (s, _, _) = chat(&at, Some(&key), "deepseek/deepseek-v4-flash", false).await;

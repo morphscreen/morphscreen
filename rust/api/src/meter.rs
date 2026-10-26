@@ -141,11 +141,13 @@ impl Meter {
                 // A paid plan runs on past its month, each call billed as extra, up
                 // to twice its month (a loop in an app shouldn't run up a bill); the
                 // free tier stops.
-                if used.month_calls >= plan.monthly as i64 {
+                // The month's calls: the plan's, and any an admin gave on top.
+                let monthly = plan.monthly as i64 + caller.bonus_calls.max(0) as i64;
+                if used.month_calls >= monthly {
                     match plan.extra {
-                        None => return Err(Failure::new(StatusCode::PAYMENT_REQUIRED, "plan_quota_reached", format!("this month's {} calls are used: move up a plan, or wait for the month to turn", plan.monthly))),
-                        Some(_) if used.month_calls >= 2 * plan.monthly as i64 => {
-                            return Err(Failure::new(StatusCode::PAYMENT_REQUIRED, "extra_limit_reached", format!("this month's {} calls and as many again as extra are used: write to support@morphscreen.com to go further", plan.monthly)));
+                        None => return Err(Failure::new(StatusCode::PAYMENT_REQUIRED, "plan_quota_reached", format!("this month's {monthly} calls are used: move up a plan, or wait for the month to turn"))),
+                        Some(_) if used.month_calls >= 2 * monthly => {
+                            return Err(Failure::new(StatusCode::PAYMENT_REQUIRED, "extra_limit_reached", format!("this month's {monthly} calls and as many again as extra are used: write to support@morphscreen.com to go further")));
                         }
                         Some(_) => {}
                     }

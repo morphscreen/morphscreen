@@ -13,6 +13,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("20261023143000_tracking", include_str!("../migrations/20261023143000_tracking.sql")),
     ("20261024100000_included", include_str!("../migrations/20261024100000_included.sql")),
     ("20261026120000_signup", include_str!("../migrations/20261026120000_signup.sql")),
+    ("20261026150000_admin", include_str!("../migrations/20261026150000_admin.sql")),
 ];
 
 /// How long a project's debug logs are kept.
