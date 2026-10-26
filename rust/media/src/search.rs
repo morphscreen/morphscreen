@@ -215,7 +215,12 @@ pub async fn openverse(net: &Net, app: &AppPhotos, query: &str) -> Result<Vec<Ph
     let gate = net.app_gate(app);
     let token = openverse_token(net, &gate, id, secret).await?;
     let req = net.http.get("https://api.openverse.org/v1/images/").query(&[("q", query), ("license_type", "commercial,modification"), ("page_size", "12"), ("mature", "false")]).bearer_auth(token);
-    let v = json(&gate, req, "openverse").await?;
+    Ok(read_openverse(&json(&gate, req, "openverse").await?))
+}
+
+/// The photos in an Openverse search answer that we may show: licenses that
+/// allow commercial use and changes, files on OPENVERSE_HOSTS.
+pub fn read_openverse(v: &Value) -> Vec<Photo> {
     let mut out = Vec::new();
     for (k, x) in v["results"].as_array().into_iter().flatten().enumerate() {
         let s = |key: &str| x[key].as_str().unwrap_or("").to_string();
@@ -250,7 +255,7 @@ pub async fn openverse(net: &Net, app: &AppPhotos, query: &str) -> Result<Vec<Ph
             ping: String::new(),
         });
     }
-    Ok(out)
+    out
 }
 
 /// A file Openverse found, at a size to show, from one of OPENVERSE_HOSTS:
@@ -463,6 +468,32 @@ mod tests {
     }
 
     /// What Openverse finds loads from Flickr or Commons, a Commons original at a standard width.
+    /// A search answer shaped as Openverse's API docs show one.
+    #[test]
+    fn an_openverse_photo_loads_from_its_host_with_its_credit() {
+        let one = |license: &str, url: &str, width: u64, source: &str| {
+            serde_json::json!({
+                "id": "4bc43a04", "title": "Belém Tower", "url": url, "creator": "Dale Cruse", "license": license, "license_version": "2.0",
+                "license_url": format!("https://creativecommons.org/licenses/{license}/2.0/"), "foreign_landing_url": "https://www.flickr.com/photos/dalecruse/1",
+                "source": source, "width": width, "height": 768, "tags": [{ "name": "lisbon" }, { "name": "tower" }]
+            })
+        };
+        let v = serde_json::json!({ "result_count": 4, "page_count": 1, "page_size": 12, "page": 1, "results": [
+            one("by", "https://live.staticflickr.com/65535/1_abc_b.jpg", 1024, "flickr"),
+            one("by-nc", "https://live.staticflickr.com/65535/2_abc_b.jpg", 1024, "flickr"),
+            one("by-sa", "https://upload.wikimedia.org/wikipedia/commons/a/ab/Bel%C3%A9m_Tower.jpg", 4000, "wikimedia"),
+            one("by", "https://farm1.example.org/a.jpg", 900, "flickr"),
+        ]});
+        let found = read_openverse(&v);
+        assert_eq!(found.len(), 2, "no non-commercial license, no file from elsewhere");
+        let hosts = AppPhotos::Openverse { id: "i".into(), secret: "s".into() }.hosts();
+        assert!(found.iter().all(|p| hosts.iter().any(|h| p.url.starts_with(&format!("https://{h}/")))), "from hosts the app allows");
+        assert_eq!(found[1].url, "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Bel%C3%A9m_Tower.jpg/1280px-Bel%C3%A9m_Tower.jpg");
+        assert_eq!(found[0].text, "lisbon ; tower");
+        assert_eq!(crate::rewrite::credit(&found[0]), "[Dale Cruse](https://www.flickr.com/photos/dalecruse/1), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), via Flickr");
+        assert_eq!(crate::rewrite::credit(&found[1]), "[Dale Cruse](https://www.flickr.com/photos/dalecruse/1), [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/), via Wikimedia Commons");
+    }
+
     #[test]
     fn openverse_files_at_a_size_to_show() {
         assert_eq!(display_url("https://live.staticflickr.com/65535/1_abc_b.jpg", 1024).as_deref(), Some("https://live.staticflickr.com/65535/1_abc_b.jpg"));

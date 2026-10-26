@@ -6,13 +6,6 @@ use morphscreen_core::html::render;
 use morphscreen_core::inline::{image_at, parse, plain, Span};
 use morphscreen_core::parse::Parser;
 
-fn html(text: &str) -> String {
-    let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
-    p.push(text);
-    p.finish(false);
-    render(&p)
-}
-
 #[test]
 fn a_title_is_the_credit_with_its_links() {
     let md = r#"![Belém Tower](https://x.example/tram.jpg "[Jane \"JD\" Doe](https://commons.wikimedia.org/wiki/File:Torre_(Lisboa).jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia Commons") then text"#;
