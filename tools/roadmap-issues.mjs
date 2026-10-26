@@ -13,7 +13,8 @@ const REPO = "morphscreen/morphscreen";
 const apply = process.argv.includes("--apply");
 const roadmap = readFileSync(new URL("../ROADMAP.md", import.meta.url), "utf8").split("\n");
 
-const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+// A cell may hold an escaped pipe (\|), as in a shell command.
+const cells = (l) => l.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 
 // The phases at a glance: name, length, what it starts after, its exit gate.
 const phases = new Map();
@@ -66,6 +67,19 @@ const stages = [[BUILT, "Steps whose done-when held before the web-first plan (2
     const [name, list, what] = cells(roadmap[i]);
     stages.push([name, what]);
     for (const id of expand(list)) stageOf.set(id, name);
+  }
+}
+
+// The launch's remaining work in batches: each step labelled with its batch.
+const batchOf = new Map(); // step -> [label, what the batch gets done]
+const batches = [];
+{
+  const at = roadmap.findIndex((l) => l.startsWith("| Batch | Steps |"));
+  for (let i = at + 2; at >= 0 && roadmap[i]?.startsWith("|"); i++) {
+    const [name, list, what] = cells(roadmap[i]);
+    const label = `batch ${name.split(".")[0]}`;
+    batches.push([label, name, list.split(",").map((x) => x.trim())]);
+    for (const id of list.split(",").map((x) => x.trim())) batchOf.set(id, [label, `${name}: ${what}`.slice(0, 100)]);
   }
 }
 
@@ -124,6 +138,7 @@ for (const [k, [color, description]] of Object.entries(STATUS_LABELS)) labels.se
 for (const a of Object.keys(AREAS)) labels.set(`area: ${a}`, ["c9e4e7", ""]);
 labels.set("needs: owner", ["f9d0c4", "Waits on money, an account, a device, people or a go from the owner"]);
 labels.set("launch", ["1d7446", "Needed to sell on the web; in the launch sequence's order"]);
+for (const [label, description] of new Map([...batchOf.values()].map(([l, d]) => [l, d]))) labels.set(label, ["5319e7", description]);
 
 // Issue titles, short enough to scan in a list; a step not named here gets its opening phrase.
 const TITLES = {
@@ -341,6 +356,7 @@ function labelsOf(s) {
   for (const [a, list] of Object.entries(AREAS)) if (list.split(" ").includes(s.id)) out.push(`area: ${a}`);
   if (OWNER.has(s.id) && state(s.status) !== "done") out.push("needs: owner");
   if (stageOf.get(s.id) === LAUNCH) out.push("launch");
+  if (batchOf.has(s.id) && state(s.status) !== "done") out.push(batchOf.get(s.id)[0]);
   return out;
 }
 
@@ -452,6 +468,10 @@ for (const s of steps) {
     "The launch, in order:",
     "",
     ...ordered.map(line),
+    "",
+    "What's left, in batches:",
+    "",
+    ...batches.map(([, name, ids]) => `- ${name}: ${ids.map((id) => (numbers.get(id) ? `#${numbers.get(id)}` : id)).join(", ")}`),
     "",
     "Yours, alongside:",
     "",

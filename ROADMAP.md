@@ -119,6 +119,18 @@ step's milestone and its place in the pinned launch plan.
 | yours, now | K7 | Calendly, Fathom and a Microsoft Clarity project, all free | now |
 | yours, not blocking | K8 | The trademark filed in India | when you can |
 
+What's left of the launch, in batches (planned 2026-10-26; batches 1 and 2
+were the server's sign-up, admin and billing, then the dashboard, analytics,
+the end-to-end test and the embedding test). Each batch's steps are labelled
+on GitHub, and a batch's own work starts once you say go.
+
+| Batch | Steps | What it gets done | Yours alongside | Mine |
+|---|---|---|---|---|
+| 3. Almost done | N3, H3, K9, G11, V6, Q15 | Your first sign-ins (email and GitHub) watched end to end; a mail into Gmail and Outlook landing in the inbox and DMARC's first report read; the live webhooks checked against your test checkout, and the end-to-end test (V1) run once on Razorpay's real test mode; a real Google key's tiles and credit seen | Sign up once each way at https://app.morphscreen.com/signin; the webhook in Razorpay's dashboard and one test checkout; the decision log read (V6); a Google Map Tiles key if Google maps are wanted; GitHub Actions' billing fixed so CI runs again | 1 day |
+| 4. The website | N1, N4, N6, V5, N5 | morphscreen.com: the landing page with pricing, Book a demo and the pages Razorpay's review asks for (terms, refunds and cancellation, contact; the privacy notice moved there), deployed with A+ TLS; visits counted without cookies, feeding the admin's funnel; Clarity after consent; titles, sitemap, structured data and the comparison pages | Your business details for the legal pages (K2); a yes on the terms and the refund policy (K6); Clarity's project id; an OK to point morphscreen.com away from Hostinger's page | 7.5 days |
+| 5. For developers | H6, H4, H9, H1, H2, N2 | The license; `@morphscreen/web` on npm with a release workflow and its README; the docs site; the playground; the live demo beside OpenUI's renderer | The license chosen (H6); an npm organisation with two-factor sign-in; CI running (npm publishes from it) | 10.5 days |
+| 6. Gates and launch | J1, J2, B7, J3, J4, J5 | Every web scoreboard axis ahead or tied, or written why not; the public benchmark page; the last 24-hour fuzz run; pricing live with a real payment and refund; API v1 and the web SDK 1.0 tagged; the launch posts drafted in your voice | The company, Razorpay's KYC and international cards (K2, K3); a real card for the payment and the refund; every secret pasted into a chat rotated; the posts posted | 8 days |
+
 About 14 focused weeks of building, with your steps alongside from now.
 From launch day the public beta (phase I) runs: demos, notes, fixes,
 support and a weekly look at what converts.
