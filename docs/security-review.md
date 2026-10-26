@@ -30,12 +30,13 @@ no load against production, which shares the box with other sites.
   with text set as text, the credit is our own text, MapLibre's
   attribution control is off. So it isn't reachable through us. An app
   that hands the SDK its MapLibre should use 6.16 or later for its own
-  sake (docs/media.md says so). The 5.x in the SDK's test tools moves to
-  6 with the next look at the live map.
+  sake (docs/media.md says so). Fixed in our own tools on 2026-10-26:
+  the SDK's test tools are on MapLibre 6.16.0.
 - **Puppeteer 24's chain** (extract-zip, basic-ftp, proxy-agent, zod: 9
-  high) is only in the tools that drive our own test pages on this
-  machine, and never ships. Puppeteer 25 fixes them; it's a major
-  version, so it goes with the next round of web test work.
+  high) was only in the tools that drive our own test pages on this
+  machine, and never shipped. Fixed on 2026-10-26: Puppeteer 25.13.0, and
+  `npm audit` in the tools finds nothing. Every web suite passed before
+  and after the move.
 
 ### Checked, nothing found
 

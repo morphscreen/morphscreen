@@ -21,9 +21,11 @@ await esbuild.build({
   nodePaths: [join(tools, "node_modules")], define: { "process.env.NODE_ENV": '"production"' }, logLevel: "warning",
 });
 copyFileSync(require.resolve("maplibre-gl/dist/maplibre-gl.css"), join(here, "build/maplibre-gl.css"));
+// MapLibre 6 starts its worker from maplibre-gl-worker.mjs beside the script that loaded it.
+copyFileSync(require.resolve("maplibre-gl/dist/maplibre-gl-worker.mjs"), join(here, "build/maplibre-gl-worker.mjs"));
 
 const root = join(here, "..");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const server = createServer((req, res) => {
   const p = join(root, decodeURIComponent(new URL(req.url, "http://x").pathname));
   if (!existsSync(p)) return res.writeHead(404).end();

@@ -189,7 +189,11 @@ count against the app's own plan.
 Without a provider a map is its pins on a plain ground, with each place
 linking to OpenStreetMap; the live map (MapLibre, which the web SDK takes
 as `maplibre`; 6.16 or later, as earlier versions have an XSS bug in
-their own HTML sanitizer) needs a provider too. On Android the map is MapLibre on the
+their own HTML sanitizer) needs a provider too. MapLibre 6 starts its
+worker from `maplibre-gl-worker.mjs` beside the script that loaded it, so
+an app that bundles MapLibre serves that file next to its bundle (the
+example's test copies it into `build/`) or points `setWorkerUrl` at it; a
+page with a content security policy allows it as `worker-src 'self'`. On Android the map is MapLibre on the
 same providers; on iOS it's MapKit's, with Apple's tiles. A page with a
 content security policy lets the provider's host load images (and, for
 Google, `connect-src https://tile.googleapis.com` for its session).
