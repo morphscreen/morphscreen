@@ -92,6 +92,8 @@ pub struct Api {
     pub included: Option<String>,
     /// Our key is down to its reserve: the free trial on it waits (included.rs).
     pub trial_paused: Arc<std::sync::atomic::AtomicBool>,
+    /// The free plan's month on our key and its share per network (included.rs).
+    pub free: Arc<included::FreeGuard>,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -110,7 +112,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), kits: Mutex::new(HashMap::new()) }
     }
 
     /// What fills an answer's image requests: the app's own pictures, and
@@ -208,11 +210,19 @@ pub fn app(api: Arc<Api>) -> Router {
 #[derive(Clone)]
 pub struct RequestId(pub String);
 
+/// Where a request came from (country.rs): behind Caddy, the address it
+/// forwarded. Held for the request only, never logged or kept.
+#[derive(Clone, Copy)]
+pub struct Client(pub std::net::IpAddr);
+
 async fn log(State(api): State<Arc<Api>>, mut req: Request, next: Next) -> Response {
     let id = new_id("req");
     let t0 = Instant::now();
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
     req.extensions_mut().insert(RequestId(id.clone()));
+    let peer = req.extensions().get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map_or(std::net::SocketAddr::from(([127, 0, 0, 1], 0)), |c| c.0);
+    let client = country::address(peer, req.headers(), api.trust_proxy);
+    req.extensions_mut().insert(Client(client));
     let mut res = next.run(req).await;
     res.headers_mut().insert("x-request-id", HeaderValue::from_str(&id).unwrap());
     if api.log {

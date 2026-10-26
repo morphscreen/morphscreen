@@ -52,6 +52,7 @@ let in (no key, a limit reached) leaves no line; the request log has it.
 | `plan_cancelled` | A paid plan is cancelled; it runs to the end of what was paid | Billing (G11) | `plan`, `ends` | With G11 |
 | `refunded` | Money goes back | Billing (G11) | `amount`, `currency`, Razorpay's refund and payment ids | With G11 |
 | `credit_low` | Our OpenRouter key's balance falls under its warning, said at most once a day | The server's hourly check (P8) | `left`, `alert` (dollars) | Now |
+| `free_budget_reached` | The free plan's month on our key is spent, so its calls with the model included pause; said each time it's crossed | The server's check each minute (G7) | `spent`, `budget` (dollars), `paying` (the accounts that raised the budget) | Now |
 
 Each event is written in the same transaction as the change it records, so
 it happens exactly once or not at all. `amount` is in the currency's

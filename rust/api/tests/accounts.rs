@@ -17,9 +17,9 @@ use std::sync::Arc;
 
 /// Plans small enough to reach in a test.
 static PLANS: &[Plan] = &[
-    Plan { name: "free", monthly: 1_000, daily: Some(100), per_minute: 1_000, streams: 50, renders: 1_000, usd_month: 0, usd_year: 0, included: None, extra: None },
-    Plan { name: "build", monthly: 1_000_000, daily: None, per_minute: 10_000, streams: 100, renders: 1_000, usd_month: 49, usd_year: 470, included: None, extra: None },
-    Plan { name: "scale", monthly: 2, daily: None, per_minute: 1_000, streams: 50, renders: 2, usd_month: 499, usd_year: 4_790, included: None, extra: None },
+    Plan { name: "free", monthly: 1_000, daily: Some(100), per_minute: 1_000, streams: 50, renders: 1_000, usd_month: 0, usd_year: 0, included: None, extra: None, inr_month: 0, inr_year: 0, inr_extra: None },
+    Plan { name: "build", monthly: 1_000_000, daily: None, per_minute: 10_000, streams: 100, renders: 1_000, usd_month: 49, usd_year: 470, included: None, extra: None, inr_month: 0, inr_year: 0, inr_extra: None },
+    Plan { name: "scale", monthly: 2, daily: None, per_minute: 1_000, streams: 50, renders: 2, usd_month: 499, usd_year: 4_790, included: None, extra: None, inr_month: 0, inr_year: 0, inr_extra: None },
 ];
 
 async fn pool() -> Option<deadpool_postgres::Pool> {
@@ -135,7 +135,7 @@ async fn calls_are_counted_against_the_plan_and_stopped_at_its_limits() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_free_tier_stops_for_the_day_and_says_when_it_opens_again() {
     let Some(pool) = pool().await else { return };
-    static DAILY: &[Plan] = &[Plan { name: "free", monthly: 1_000, daily: Some(2), per_minute: 1_000, streams: 50, renders: 10, usd_month: 0, usd_year: 0, included: None, extra: None }];
+    static DAILY: &[Plan] = &[Plan { name: "free", monthly: 1_000, daily: Some(2), per_minute: 1_000, streams: 50, renders: 10, usd_month: 0, usd_year: 0, included: None, extra: None, inr_month: 0, inr_year: 0, inr_extra: None }];
     let mut api = Api::new(Some(replay(Pace::None)));
     api.meter = Some(Arc::new(Meter::with_plans(pool.clone(), DAILY)));
     let at2 = serve(api).await;
@@ -152,7 +152,7 @@ async fn the_free_tier_stops_for_the_day_and_says_when_it_opens_again() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_has_its_requests_a_minute_and_its_streams_at_once() {
     let Some(pool) = pool().await else { return };
-    static TIGHT: &[Plan] = &[Plan { name: "free", monthly: 1_000, daily: None, per_minute: 2, streams: 1, renders: 10, usd_month: 0, usd_year: 0, included: None, extra: None }];
+    static TIGHT: &[Plan] = &[Plan { name: "free", monthly: 1_000, daily: None, per_minute: 2, streams: 1, renders: 10, usd_month: 0, usd_year: 0, included: None, extra: None, inr_month: 0, inr_year: 0, inr_extra: None }];
     let mut api = Api::new(Some(replay(Pace::Recorded)));
     api.meter = Some(Arc::new(Meter::with_plans(pool.clone(), TIGHT)));
     let at = serve(api).await;

@@ -64,7 +64,10 @@ after it.
 
 - **Change**: 3,000 calls a month, 100 a day, of which 100 a month run
   with the model included, so an app can try MorphScreen without an
-  OpenRouter account (K5 and P8, decided 2026-10-23 and 24).
+  OpenRouter account (K5 and P8, decided 2026-10-23 and 24). Those calls
+  share a month's budget on our key, $3 while no one pays and $5 more for
+  each paying account, and at most three free accounts a day use our key
+  from one network (G7, decided 2026-10-26).
 - **Moves**: sign-ups that make a call within 7 days, up (the funnel), and
   free accounts that go on to pay within 30 days (the funnel: paid).
 - **Before**: none.
@@ -76,8 +79,10 @@ after it.
 
 ### The model included
 
-- **Change**: paid plans run DeepSeek V4 Flash on our OpenRouter key, with
-  no key of the customer's own needed (P8, decided 2026-10-24).
+- **Change**: paid plans run the model on our OpenRouter key, with no key
+  of the customer's own needed (P8, decided 2026-10-24): DeepSeek V4.1
+  Flash on Baidu, then V4 Flash when that can't serve a call (since
+  2026-10-26; V4 Flash alone before).
 - **Moves**: first calls on our key (calls.ours: a high share says the
   included model is what gets people started), and what each account
   costs us against what it pays, at a margin of 50% or more (the margin
@@ -92,7 +97,10 @@ after it.
 
 - **Change**: Build at $49 a month ($470 a year) for 25,000 calls, Scale
   at $499 ($4,790 a year) for 500,000; extra calls at $0.002 and $0.001,
-  up to twice the month (K5, decided 2026-10-23 and 24).
+  up to twice the month (K5, decided 2026-10-23 and 24). For Indian
+  billing addresses, Build at ₹3,999 a month (₹38,390 a year) and Scale
+  at ₹39,999 (₹3,83,990 a year), extra calls at ₹0.20 and ₹0.10, plus 18%
+  GST (decided 2026-10-26).
 - **Moves**: free accounts that pay (the funnel: paid), the share that
   pay yearly, and accounts that reach their month (quota warnings at
   100%), which says whether Build's 25,000 is the right size.

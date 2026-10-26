@@ -29,8 +29,8 @@ const THEIRS: &str = "sk-or-v1-theirs000000000000000000";
 
 /// Plans small enough to reach: free with 2 calls on our key, build with a month of 2 and extra after.
 static PLANS: &[Plan] = &[
-    Plan { name: "free", monthly: 1_000, daily: None, per_minute: 1_000, streams: 50, renders: 1_000, usd_month: 0, usd_year: 0, included: Some(2), extra: None },
-    Plan { name: "build", monthly: 2, daily: None, per_minute: 1_000, streams: 50, renders: 1_000, usd_month: 49, usd_year: 470, included: None, extra: Some(0.002) },
+    Plan { name: "free", monthly: 1_000, daily: None, per_minute: 1_000, streams: 50, renders: 1_000, usd_month: 0, usd_year: 0, included: Some(2), extra: None, inr_month: 0, inr_year: 0, inr_extra: None },
+    Plan { name: "build", monthly: 2, daily: None, per_minute: 1_000, streams: 50, renders: 1_000, usd_month: 49, usd_year: 470, included: None, extra: Some(0.002), inr_month: 0, inr_year: 0, inr_extra: None },
 ];
 
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
@@ -94,7 +94,14 @@ async fn server(pool: &deadpool_postgres::Pool, base: &str, ours: &str) -> Strin
 }
 
 async fn server_with(pool: &deadpool_postgres::Pool, base: &str, ours: &str, trial_paused: bool) -> String {
+    server_full(pool, base, ours, trial_paused, false).await
+}
+
+/// With the free plan's budget spent or not; behind a proxy, so X-Forwarded-For is believed.
+async fn server_full(pool: &deadpool_postgres::Pool, base: &str, ours: &str, trial_paused: bool, budget_spent: bool) -> String {
     let mut api = Api::new(None);
+    api.trust_proxy = true;
+    api.free.spent.store(budget_spent, std::sync::atomic::Ordering::Relaxed);
     api.trial_paused.store(trial_paused, std::sync::atomic::Ordering::Relaxed);
     api.meter = Some(Arc::new(Meter::with_plans(pool.clone(), PLANS)));
     let mut or = OpenRouter::new(base);
@@ -244,6 +251,78 @@ async fn while_our_key_is_low_the_free_trial_waits_and_paying_customers_go_on() 
     assert_eq!((s, reason(&out)), (402, "included_calls_paused".into()), "{out}");
     assert_eq!(chat(&at, &free, Some(THEIRS), MODEL, "Hi").await.0, 200, "its own key still runs");
     assert_eq!(chat(&at, &paid, None, MODEL, "Hi").await.0, 200, "a paying customer's call goes on");
+}
+
+/// The free plan's month on our key spent (G7): it waits, as when our key
+/// is low; its own key and paying customers go on.
+#[tokio::test(flavor = "multi_thread")]
+async fn while_the_free_budget_is_spent_the_free_trial_waits() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server_full(&pool, &base, OURS, false, true).await;
+    let (_, free) = account(&pool, "free").await;
+    let (_, paid) = account(&pool, "build").await;
+    let (s, out) = chat(&at, &free, None, MODEL, "Hi").await;
+    assert_eq!((s, reason(&out)), (402, "included_calls_paused".into()), "{out}");
+    assert_eq!(chat(&at, &free, Some(THEIRS), MODEL, "Hi").await.0, 200, "its own key still runs");
+    assert_eq!(chat(&at, &paid, None, MODEL, "Hi").await.0, 200, "a paying customer's call goes on");
+}
+
+/// Three free accounts a day on our key from one network, told by the
+/// address the proxy forwarded; the fourth runs on its own key or not at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_network_gets_three_free_accounts_on_our_key() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let from = |key: &str, ip: &str, theirs: Option<&str>| {
+        let mut r = reqwest::Client::new()
+            .post(format!("{at}/v1/chat/completions"))
+            .header("x-morphscreen-key", key)
+            .header("x-forwarded-for", ip)
+            .body(json!({ "model": MODEL, "messages": [{ "role": "user", "content": "Hi" }], "morphscreen": { "packs": [] } }).to_string());
+        if let Some(t) = theirs {
+            r = r.header("authorization", format!("Bearer {t}"));
+        }
+        async move {
+            let res = r.send().await.unwrap();
+            (res.status().as_u16(), res.text().await.unwrap())
+        }
+    };
+    let mut keys = Vec::new();
+    for _ in 0..4 {
+        keys.push(account(&pool, "free").await.1);
+    }
+    let paid = account(&pool, "build").await.1;
+    for (k, ip) in keys[..3].iter().zip(["198.51.100.4", "198.51.100.50", "198.51.100.199"]) {
+        assert_eq!(from(k, ip, None).await.0, 200);
+    }
+    let (s, out) = from(&keys[3], "198.51.100.8", None).await;
+    assert_eq!((s, reason(&out)), (429, "included_calls_network_limit".into()), "{out}");
+    assert_eq!(from(&keys[3], "198.51.100.8", Some(THEIRS)).await.0, 200, "on its own key");
+    assert_eq!(from(&keys[0], "198.51.100.4", None).await.0, 200, "one already counted goes on");
+    assert_eq!(from(&paid, "198.51.100.8", None).await.0, 200, "paying customers aren't counted");
+}
+
+/// What the free plan spent on our key this month, and the accounts that pay.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_free_spend_counts_free_calls_on_our_key() {
+    let Some(pool) = pool().await else { return };
+    let (spent, paying) = morphscreen_api::included::free_spend(&pool).await.unwrap();
+    let (email, _) = account(&pool, "free").await;
+    let c = pool.get().await.unwrap();
+    c.execute(
+        "INSERT INTO calls (account_id, project_id, key_id, at, endpoint, model, outcome, counted, ms, ours, cost)
+         SELECT a.id, p.id, k.id, now(), 'chat', 'deepseek/deepseek-v4.1-flash', 'done', true, 900, true, 1.25
+         FROM accounts a JOIN projects p ON p.account_id = a.id JOIN api_keys k ON k.project_id = p.id WHERE a.email = $1",
+        &[&email],
+    )
+    .await
+    .unwrap();
+    account(&pool, "build").await;
+    let (after, paying_after) = morphscreen_api::included::free_spend(&pool).await.unwrap();
+    assert!((after - spent - 1.25).abs() < 0.01 || after - spent > 1.25, "{spent} then {after}");
+    assert!(paying_after > paying, "a new Build account pays: {paying} then {paying_after}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

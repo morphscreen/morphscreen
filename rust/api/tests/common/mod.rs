@@ -32,7 +32,8 @@ pub async fn serve(mut api: Api) -> String {
     let at = format!("http://{}", axum::serve::Listener::local_addr(&l).unwrap());
     api.log = false;
     let router = app(Arc::new(api));
-    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
+    // With the connection's address, as msapi serves (main.rs).
+    tokio::spawn(async move { axum::serve(l, router.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap() });
     at
 }
 

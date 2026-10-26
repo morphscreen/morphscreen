@@ -41,6 +41,12 @@ impl Mailer {
         Ok(Mailer { transport, from })
     }
 
+    /// A mail to ourselves, at the address mail comes from: an alert.
+    pub async fn to_us(&self, subject: &str, text: String) -> Result<(), String> {
+        let us = self.from.email.to_string();
+        self.send(&us, subject, text).await
+    }
+
     /// One plain-text mail to `to`.
     pub async fn send(&self, to: &str, subject: &str, text: String) -> Result<(), String> {
         let to: Mailbox = to.parse().map_err(|_| format!("not an address: {to}"))?;

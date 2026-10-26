@@ -14,14 +14,26 @@
 //! call. The key's balance is looked at every hour: under its reserve
 //! ($3 unless set) the free trial pauses, so what's left keeps paying
 //! customers' calls running until the account is topped up.
+//!
+//! The free plan's calls on our key are held two more ways (roadmap G7,
+//! decided 2026-10-26), against accounts made by the dozen: a month's
+//! budget, $3 while no one pays and $5 more for each account on a plan of
+//! $45 a month or more, past which they pause until the month turns or a
+//! new customer raises it; and at most a few free accounts a day on our key
+//! from one network (a /24, or a /48), counted in memory under a hash that
+//! changes with every start, so no address is ever kept.
 
 use crate::meter::Admitted;
 use crate::model::{Call, Route};
 use crate::{quote, Failure};
 use axum::http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
+use std::collections::hash_map::RandomState;
+use std::collections::{HashMap, HashSet};
+use std::hash::BuildHasher;
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// The model a call on our key runs first, and the one it falls back to.
@@ -61,11 +73,64 @@ impl Payer {
     }
 }
 
+/// The free plan's month on our key: $3, and $5 more for each paying account.
+pub const FREE_BUDGET: f64 = 3.0;
+pub const FREE_BUDGET_PER_PAID: f64 = 5.0;
+/// A paying account raises it when its plan is this many dollars a month or more.
+pub const PAID_FROM: u32 = 45;
+/// Free accounts a day that may run on our key from one network.
+pub const FREE_ACCOUNTS_PER_NETWORK: usize = 3;
+
+/// The free plan's budget for a month with `paid` paying accounts.
+pub fn free_budget(paid: i64) -> f64 {
+    FREE_BUDGET + FREE_BUDGET_PER_PAID * paid as f64
+}
+
+/// What holds the free plan's calls on our key, besides its own plan.
+#[derive(Default)]
+pub struct FreeGuard {
+    /// This month's budget is spent (set by keep_free_budget).
+    pub spent: AtomicBool,
+    /// Today's free accounts on our key, by hashed network: (day, network -> accounts).
+    networks: Mutex<(i64, HashMap<u64, HashSet<i64>>)>,
+    hasher: RandomState,
+}
+
+impl FreeGuard {
+    /// Lets `account` run on our key from `ip` today, unless its network
+    /// already has its share of free accounts. This machine's own address
+    /// (tests, a local run) isn't counted.
+    pub fn network(&self, ip: IpAddr, account: i64) -> Result<(), Failure> {
+        if ip.is_loopback() {
+            return Ok(());
+        }
+        let net = match ip {
+            IpAddr::V4(v4) => self.hasher.hash_one(&v4.octets()[..3]),
+            IpAddr::V6(v6) => self.hasher.hash_one(&v6.segments()[..3]),
+        };
+        let day = crate::meter::now_secs() / 86_400;
+        let mut n = self.networks.lock().unwrap();
+        if n.0 != day {
+            *n = (day, HashMap::new());
+        }
+        let accounts = n.1.entry(net).or_default();
+        if accounts.contains(&account) || accounts.len() < FREE_ACCOUNTS_PER_NETWORK {
+            accounts.insert(account);
+            return Ok(());
+        }
+        Err(Failure::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "included_calls_network_limit",
+            "free accounts on this network have had today's share of calls with the model included: send your own OpenRouter key, or move up a plan",
+        ))
+    }
+}
+
 /// Decides whose key runs `call`, and fits the call to ours when it's ours.
-/// `ours` is our key when the server has one; `admitted`, the caller's
-/// account when there is a database (no account, no included model);
-/// `trial_paused`, whether our key is down to its reserve.
-pub fn payer(ours: Option<&str>, headers: &HeaderMap, call: &mut Call, admitted: Option<&Admitted>, trial_paused: bool) -> Result<Payer, Failure> {
+/// `admitted` is the caller's account when there is a database (no account,
+/// no included model); `ip`, where the request came from.
+pub fn payer(api: &crate::Api, headers: &HeaderMap, call: &mut Call, admitted: Option<&Admitted>, ip: IpAddr) -> Result<Payer, Failure> {
+    let ours = api.included.as_deref();
     if call.model.starts_with("replay/") {
         return Ok(Payer::Nobody);
     }
@@ -78,8 +143,10 @@ pub fn payer(ours: Option<&str>, headers: &HeaderMap, call: &mut Call, admitted:
     if ![MODEL, FALLBACK].contains(&call.model.trim_start_matches('~')) {
         return Err(Failure::bad("model_needs_your_key", format!("calls without your own OpenRouter key run {MODEL} (falling back to {FALLBACK}); to run {}, send your key as the Authorization header", quote(&call.model))));
     }
-    // Low on credit: the free trial waits, paying customers' calls go on.
-    if trial_paused && a.plan().included.is_some() {
+    // Low on credit, or the free plan's budget spent: the free trial waits,
+    // paying customers' calls go on.
+    let free = a.plan().included.is_some();
+    if free && (api.trial_paused.load(Ordering::Relaxed) || api.free.spent.load(Ordering::Relaxed)) {
         return Err(Failure::new(
             StatusCode::PAYMENT_REQUIRED,
             "included_calls_paused",
@@ -101,8 +168,62 @@ pub fn payer(ours: Option<&str>, headers: &HeaderMap, call: &mut Call, admitted:
             format!("a call with the model included takes about {MAX_IN} tokens of conversation ({} characters); this one has {chars}: shorten it, or send your own OpenRouter key", MAX_IN * 4),
         ));
     }
+    if free {
+        api.free.network(ip, a.caller.account)?;
+    }
     fit(call);
     Ok(Payer::Ours(key.to_string()))
+}
+
+/// This month's spend on our key by free accounts, and the accounts paying
+/// PAID_FROM dollars a month or more.
+pub async fn free_spend(pool: &deadpool_postgres::Pool) -> Result<(f64, i64), String> {
+    let c = pool.get().await.map_err(|e| e.to_string())?;
+    let paying: Vec<&str> = crate::plans::PLANS.iter().filter(|p| p.usd_month >= PAID_FROM).map(|p| p.name).collect();
+    let r = c
+        .query_one(
+            "SELECT (SELECT coalesce(sum(c.cost), 0)::float8 FROM calls c JOIN accounts a ON a.id = c.account_id
+                     WHERE c.ours AND a.plan = 'free' AND c.at >= date_trunc('month', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc'),
+                    (SELECT count(*) FROM accounts WHERE plan = ANY($1) AND NOT suspended)",
+            &[&paying],
+        )
+        .await
+        .map_err(crate::db::said)?;
+    Ok((r.get(0), r.get(1)))
+}
+
+/// Looks at the free plan's spend on our key every minute: past its budget
+/// the free trial pauses, said in the log, as an event and by mail to us,
+/// and resumes when a new month or a new paying account makes room.
+pub fn keep_free_budget(pool: deadpool_postgres::Pool, guard: Arc<FreeGuard>, mailer: Option<Arc<crate::mail::Mailer>>) {
+    tokio::spawn(async move {
+        loop {
+            match free_spend(&pool).await {
+                Ok((spent, paid)) => {
+                    let budget = free_budget(paid);
+                    let over = spent >= budget;
+                    let was = guard.spent.swap(over, Ordering::Relaxed);
+                    if was != over {
+                        eprintln!("the free plan on our key {}: ${spent:.2} of its ${budget:.2} this month ({paid} paying)", if over { "pauses" } else { "resumes" });
+                    }
+                    // Said once each time it's crossed: spend only falls back with a new month or a new paying account.
+                    if over && !was {
+                        if let Ok(c) = pool.get().await {
+                            let _ = crate::events::track(&c, crate::events::Event::FreeBudgetReached, crate::events::About::default(), json!({ "spent": spent, "budget": budget, "paying": paid })).await;
+                        }
+                        if let Some(m) = &mailer {
+                            let text = format!("The free plan's calls with the model included have used ${spent:.2} of this month's ${budget:.2} on our OpenRouter key, so they're paused until the month starts again or a new paying customer raises the budget ($5 each). Calls on a customer's own key, and paid plans, go on.\n");
+                            if let Err(e) = m.to_us("MorphScreen: the free plan's budget is spent", text).await {
+                                eprintln!("mail: the free budget's alert: {e}");
+                            }
+                        }
+                    }
+                }
+                Err(e) => eprintln!("free budget: {e}"),
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
 }
 
 /// The characters a message's content holds: text, or the text of its parts.
@@ -180,6 +301,36 @@ pub fn keep_watch(base: String, key: String, alert: f64, reserve: f64, trial_pau
 mod tests {
     use super::*;
     use serde_json::Map;
+
+    #[test]
+    fn the_free_budget_is_three_dollars_and_five_more_for_each_paying_account() {
+        assert_eq!((free_budget(0), free_budget(1), free_budget(4)), (3.0, 8.0, 23.0));
+        let paying: Vec<&str> = crate::plans::PLANS.iter().filter(|p| p.usd_month >= PAID_FROM).map(|p| p.name).collect();
+        assert_eq!(paying, ["build", "scale"], "every paid plan is $45 a month or more, monthly or yearly");
+    }
+
+    /// Three free accounts a day on our key from one network; the fourth is
+    /// turned away, the three go on, another network has its own three, and
+    /// this machine isn't counted.
+    #[test]
+    fn a_network_has_its_share_of_free_accounts() {
+        let g = FreeGuard::default();
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        for (account, at) in [(1, "203.0.113.5"), (2, "203.0.113.77"), (3, "203.0.113.200")] {
+            assert!(g.network(ip(at), account).is_ok());
+        }
+        let f = g.network(ip("203.0.113.9"), 4).err().unwrap();
+        assert_eq!((f.status.as_u16(), f.code), (429, "included_calls_network_limit"));
+        assert!(g.network(ip("203.0.113.9"), 2).is_ok(), "one already counted goes on");
+        assert!(g.network(ip("203.0.114.9"), 4).is_ok(), "the next /24 is another network");
+        for account in 10..20 {
+            assert!(g.network(ip("127.0.0.1"), account).is_ok());
+        }
+        for (account, at) in [(30, "2001:db8:1:a::1"), (31, "2001:db8:1:b::1"), (32, "2001:db8:1:c::1")] {
+            assert!(g.network(ip(at), account).is_ok());
+        }
+        assert!(g.network(ip("2001:db8:1:ffff::9"), 33).is_err(), "a /48 is one network");
+    }
 
     #[test]
     fn a_call_on_our_key_runs_the_included_model_within_its_limits() {

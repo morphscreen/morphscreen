@@ -184,14 +184,23 @@ async fn main() {
         api.meter = Some(Arc::new(Meter::new(pool.clone())));
         eprintln!("accounts on: every request needs its X-MorphScreen-Key");
         // A sender set wrong leaves mail off, not the API down.
-        match morphscreen_api::mail::Mailer::from_env() {
+        let mailer = match morphscreen_api::mail::Mailer::from_env() {
             Ok(Some(m)) => {
-                morphscreen_api::mail::keep_sending(pool.clone(), Arc::new(m));
+                let m = Arc::new(m);
+                morphscreen_api::mail::keep_sending(pool.clone(), m.clone());
                 eprintln!("mail: warnings go out through MORPHSCREEN_SMTP_URL");
+                Some(m)
             }
-            Ok(None) => eprintln!("mail: no sender (MORPHSCREEN_SMTP_URL), so warnings wait in quota_warnings"),
-            Err(e) => eprintln!("mail: off: {e}"),
-        }
+            Ok(None) => {
+                eprintln!("mail: no sender (MORPHSCREEN_SMTP_URL), so warnings wait in quota_warnings");
+                None
+            }
+            Err(e) => {
+                eprintln!("mail: off: {e}");
+                None
+            }
+        };
+        morphscreen_api::included::keep_free_budget(pool.clone(), api.free.clone(), mailer);
     }
     // Our key, for the model included on paid plans; it needs accounts to count against.
     if let Some(key) = std::env::var("MORPHSCREEN_OPENROUTER_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {

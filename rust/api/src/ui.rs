@@ -20,7 +20,7 @@ use crate::pipeline::{self, Encoder, End, Run};
 use crate::meter::Kind;
 use crate::repair::Repairer;
 use crate::source::{Source, Upstream};
-use crate::{new_id, Api, Failure, RequestId};
+use crate::{new_id, Api, Client, Failure, RequestId};
 use axum::body::Bytes;
 use axum::extract::{Extension, State};
 use axum::http::HeaderMap;
@@ -30,7 +30,7 @@ use morphscreen_core::Parser;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
+pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, Extension(Client(client)): Extension<Client>, headers: HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
     let raw = crate::body(body)?;
     let input: Value = serde_json::from_slice(&raw).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))?;
     let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is AG-UI's RunAgentInput, a JSON object")) };
@@ -61,7 +61,7 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     // Let in against the key's plan before the model starts (when there is a database).
     let admitted = api.admit(&headers, Kind::Call).await?;
     // The customer's own key, or ours for the included model (included.rs).
-    let payer = match crate::included::payer(api.included.as_deref(), &headers, &mut call, admitted.as_ref(), api.trial_paused.load(std::sync::atomic::Ordering::Relaxed)) {
+    let payer = match crate::included::payer(&api, &headers, &mut call, admitted.as_ref(), client) {
         Ok(p) => p,
         Err(f) => {
             if let Some(a) = admitted {

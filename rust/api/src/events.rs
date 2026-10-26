@@ -33,6 +33,9 @@ pub enum Event {
     Refunded,
     /// Our OpenRouter key's balance fell under its warning (P8): `left`, `alert`.
     CreditLow,
+    /// The free plan's month on our key is spent, so it pauses (G7): `spent`,
+    /// `budget` (dollars), `paying` (the accounts that raised it).
+    FreeBudgetReached,
 }
 
 impl Event {
@@ -49,6 +52,7 @@ impl Event {
         Event::PlanCancelled,
         Event::Refunded,
         Event::CreditLow,
+        Event::FreeBudgetReached,
     ];
 
     pub fn name(self) -> &'static str {
@@ -65,6 +69,7 @@ impl Event {
             Event::PlanCancelled => "plan_cancelled",
             Event::Refunded => "refunded",
             Event::CreditLow => "credit_low",
+            Event::FreeBudgetReached => "free_budget_reached",
         }
     }
 }

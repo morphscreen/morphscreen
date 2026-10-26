@@ -4,7 +4,9 @@
 //! answer back; renders count apart, free within a fair-use limit. Paid plans
 //! include the model on our key for every call (included.rs), the free tier
 //! for 100 a month; past its month a paid plan runs on, each extra call
-//! billed, up to twice its month.
+//! billed, up to twice its month. In rupees for Indian billing addresses
+//! (decided 2026-10-26: India's own price points, under the dollar price at
+//! about ₹96.5, the margin still well over half), plus 18% GST.
 
 pub struct Plan {
     pub name: &'static str,
@@ -23,12 +25,16 @@ pub struct Plan {
     pub included: Option<u32>,
     /// Dollars an extra call past the month; None: the month is the limit.
     pub extra: Option<f64>,
+    /// The same in rupees, before GST: a month, a year, an extra call.
+    pub inr_month: u32,
+    pub inr_year: u32,
+    pub inr_extra: Option<f64>,
 }
 
 pub const PLANS: &[Plan] = &[
-    Plan { name: "free", monthly: 3_000, daily: Some(100), per_minute: 10, streams: 2, renders: 30_000, usd_month: 0, usd_year: 0, included: Some(100), extra: None },
-    Plan { name: "build", monthly: 25_000, daily: None, per_minute: 60, streams: 10, renders: 250_000, usd_month: 49, usd_year: 470, included: None, extra: Some(0.002) },
-    Plan { name: "scale", monthly: 500_000, daily: None, per_minute: 300, streams: 50, renders: 5_000_000, usd_month: 499, usd_year: 4_790, included: None, extra: Some(0.001) },
+    Plan { name: "free", monthly: 3_000, daily: Some(100), per_minute: 10, streams: 2, renders: 30_000, usd_month: 0, usd_year: 0, included: Some(100), extra: None, inr_month: 0, inr_year: 0, inr_extra: None },
+    Plan { name: "build", monthly: 25_000, daily: None, per_minute: 60, streams: 10, renders: 250_000, usd_month: 49, usd_year: 470, included: None, extra: Some(0.002), inr_month: 3_999, inr_year: 38_390, inr_extra: Some(0.20) },
+    Plan { name: "scale", monthly: 500_000, daily: None, per_minute: 300, streams: 50, renders: 5_000_000, usd_month: 499, usd_year: 4_790, included: None, extra: Some(0.001), inr_month: 39_999, inr_year: 383_990, inr_extra: Some(0.10) },
 ];
 
 pub fn plan(name: &str) -> Option<&'static Plan> {
@@ -43,6 +49,7 @@ mod tests {
     fn a_year_is_twelve_months_at_twenty_percent_off_rounded_down() {
         for p in PLANS {
             assert_eq!(p.usd_year, p.usd_month * 12 * 8 / 10, "{}", p.name);
+            assert_eq!(p.inr_year, p.inr_month * 12 * 8 / 10, "{} in rupees", p.name);
         }
         assert!(plan("free").unwrap().daily.is_some() && plan("build").unwrap().daily.is_none());
     }
