@@ -233,7 +233,9 @@ function paletteVars(p: Palette): string[] {
 export function themeCss(t: Theme, root = ":root"): string {
   const block = (sel: string, lines: string[], indent = "") => `${indent}${sel} {\n${lines.map((l) => `${indent}  ${l}`).join("\n")}\n${indent}}\n`;
   const at = (attr: string) => (root === ":root" ? `:root${attr}` : `:root${attr} ${root}, ${root}${attr}`);
-  const dark = [...paletteVars(t.modes.dark), "color-scheme: dark;"];
+  // The scheme is a variable: an answer takes it (theme.css), our own pages too
+  // (page.css), and a host page's own colours are left alone.
+  const dark = [...paletteVars(t.modes.dark), "--ms-scheme: dark;"];
   const base = [
     `--ms-font: ${family(t.font.sans)};`,
     `--ms-mono: ${family(t.font.mono)};`,
@@ -244,13 +246,14 @@ export function themeCss(t: Theme, root = ":root"): string {
     `--ms-ease: cubic-bezier(${t.motion.ease.join(", ")});`,
     `--ms-spring: cubic-bezier(${t.motion.spring.join(", ")});`,
     ...paletteVars(t.modes.light),
+    "--ms-scheme: normal;",
   ];
   const notPinned = root === ":root" ? ':root:not([data-theme="light"]):not([data-theme="mono"])' : `:root:not([data-theme="light"]):not([data-theme="mono"]) ${root}:not([data-theme="light"]):not([data-theme="mono"])`;
   return (
     block(root, base) +
     `@media (prefers-color-scheme: dark) {\n${block(notPinned, dark, "  ")}}\n` +
     block(at('[data-theme="dark"]'), dark) +
-    block(at('[data-theme="mono"]'), [...paletteVars(t.modes.mono), "color-scheme: light;"])
+    block(at('[data-theme="mono"]'), [...paletteVars(t.modes.mono), "--ms-scheme: light;"])
   );
 }
 

@@ -57,6 +57,14 @@ packs as `custom` (docs/custom-components.md).
 1.0 (LangGraph, Mastra, CrewAI, Pydantic AI and the rest), with the
 `morphscreen-agent.wasm` build. docs/agui.md has it.
 
+## In your page
+
+An answer keeps its own look inside a page built with Tailwind (and
+shadcn/ui), Bootstrap or MUI: their resets stop at its edge, and nothing in
+`morphscreen.css` reaches the rest of your page, its light or dark
+included. Your own components inside an answer (`custom`) keep your
+styles. `test-embed.mjs` checks both, element by element.
+
 ## Your look
 
 `@morphscreen/web/theme` applies a W3C Design Tokens file to every

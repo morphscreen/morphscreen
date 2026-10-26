@@ -65,9 +65,25 @@
   --ms-i-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12h10'/%3E%3C/svg%3E");
 }
 
-/* An answer, and the agent's thread, are set in our type wherever they're shown. */
-.ms-answer, .ms-thread { color: var(--ms-ink); font: var(--ms-t-body)/var(--ms-lh-body) var(--ms-font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+/* An answer, and the agent's thread, are set in our type wherever they're
+   shown: what the page around them sets on text that inherits (MUI's letter
+   spacing, an uppercase heading) stops at their edge, and their light or
+   dark is theirs, not the page's. */
+.ms-answer, .ms-thread { color: var(--ms-ink); font: var(--ms-t-body)/var(--ms-lh-body) var(--ms-font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; color-scheme: var(--ms-scheme); letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-align: start; text-shadow: none; white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: manual; font-feature-settings: normal; font-variation-settings: normal; list-style: disc outside; cursor: auto; visibility: visible; }
 .ms-thread { box-sizing: border-box; }
+/* The page's own resets (Tailwind's preflight, Bootstrap's reboot, MUI's
+   baseline) don't reach inside: everything here starts from what the browser
+   gives it, as on a page of its own. Every rule below outranks these, so
+   this file's own styles stand; an app's own components (.ms-custom) keep
+   the app's. SVG, MathML and whatever is sized by its own attributes keep
+   those attributes (reverting everything would drop them), and get back
+   only what a reset changes on them. */
+.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *),
+.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *)::before,
+.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *)::after,
+.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *)::marker { all: revert; }
+.ms-answer :where(svg, math, math *, [width], [height]):not(.ms-custom *) { display: revert; vertical-align: revert; float: revert; box-sizing: revert; max-width: revert; max-height: revert; min-width: revert; min-height: revert; margin: revert; padding: revert; border: revert; outline: revert; overflow: revert; background: revert; object-fit: revert; }
+.ms-answer [hidden]:not(.ms-custom *) { display: none !important; }
 .ms-answer *:not(.ms-custom *) { box-sizing: border-box; margin: 0; }
 
 
