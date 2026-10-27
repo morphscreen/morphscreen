@@ -1,0 +1,181 @@
+// morphscreen.com in a browser (roadmap N1, N6, V5): every page at 390, 760
+// and 1280 px with nothing scrolling sideways, no layout defects
+// (bench/quality/check.js), axe at 0, and no coloured words outside the
+// answer the core drew; every link inside the site going to a page that
+// exists; the visit counted (N6); and Clarity asked for nothing until the
+// visitor says yes, then loaded (V5). Screenshots go to site/out/.
+//
+//   node site/build.mjs && node site/test.mjs     (BROWSER=firefox for Firefox)
+
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { extname, join } from "node:path";
+import { browserName, launch } from "../sdk/web/browser.mjs";
+
+const here = import.meta.dirname;
+const dist = join(here, "dist");
+const out = join(here, "out");
+mkdirSync(out, { recursive: true });
+const require = createRequire(join(process.env.WEB_TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web"), "package.json"));
+const puppeteer = require("puppeteer-core");
+const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+const checker = readFileSync(join(here, "../bench/quality/check.js"), "utf8");
+
+// The site as Caddy serves it: /pricing is pricing.html, /v1/visit is msapi's.
+const visits = [];
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".xml": "application/xml", ".txt": "text/plain" };
+const file = (path) => {
+  const f = join(dist, decodeURIComponent(path));
+  if (existsSync(f) && extname(f)) return f;
+  if (existsSync(`${f}.html`)) return `${f}.html`;
+  if (path === "/") return join(dist, "index.html");
+  return null;
+};
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  if (url.pathname === "/v1/visit") {
+    let raw = "";
+    for await (const c of req) raw += c;
+    visits.push(JSON.parse(raw));
+    return res.writeHead(204).end();
+  }
+  const f = file(url.pathname);
+  if (!f) return res.writeHead(404, { "content-type": types[".html"] }).end(readFileSync(join(dist, "404.html")));
+  res.writeHead(200, { "content-type": types[extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const PAGES = ["/", "/pricing", "/compare/openui", "/terms", "/privacy", "/refunds", "/delivery", "/contact", "/security", "/nowhere"];
+const allowed = ["rgb(244, 244, 246)", "rgb(185, 185, 193)", "rgb(134, 134, 143)", "rgb(5, 5, 6)", "rgb(255, 255, 255)"];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const problems = [];
+const browser = await launch(puppeteer);
+
+async function look(page, name, width) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await wait(300);
+  const where = `${name} at ${width} px`;
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (wide > 0) {
+    const what = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && e.checkVisibility() && !e.closest(".table-scroll, .answer-frame, .code")).slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join(".")}`));
+    problems.push(`${where}: scrolls sideways by ${wide} px (${what.join(", ")})`);
+  }
+  // Words are white or grey, or ink on a white button; the answer keeps its own theme.
+  const coloured = await page.evaluate((allowed) => {
+    const bad = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const el = n.parentElement;
+      if (!n.textContent.trim() || !el.checkVisibility() || el.closest(".ms-answer")) continue;
+      const c = getComputedStyle(el).color.replace(/rgba\((\d+), (\d+), (\d+), 1\)/, "rgb($1, $2, $3)");
+      if (!allowed.includes(c)) bad.push(`"${n.textContent.trim().slice(0, 30)}" in ${c}`);
+    }
+    return bad.slice(0, 5);
+  }, allowed);
+  for (const c of coloured) problems.push(`${where}: coloured text ${c}`);
+  // The layout checker the answers are held to, on the page around them.
+  await page.addScriptTag({ content: checker });
+  const defects = await page.evaluate(() => window.layoutCheck(document.querySelector("main")).filter((d) => !d.at.includes("ms-")));
+  for (const d of defects.slice(0, 5)) problems.push(`${where}: layout ${d.kind} at ${d.at}${d.detail ? ` (${d.detail})` : ""}`);
+  await page.addScriptTag({ content: axeSource });
+  const axe = await page.evaluate(async () => (await window.axe.run(document)).violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target}`));
+  for (const v of axe) problems.push(`${where}: axe ${v}`);
+  await page.screenshot({ path: join(out, `${name.replaceAll("/", "_") || "home"}-${width}.png`), fullPage: true });
+}
+
+const outside = [];
+for (const width of [390, 760, 1280]) {
+  const page = await browser.newPage();
+  await page.setViewport({ width, height: 900 });
+  await page.setRequestInterception(true);
+  // Nothing leaves this machine; what would have is noted.
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : (outside.push(r.url()), r.abort())));
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  for (const path of PAGES) {
+    await page.goto(`${base}${path}`, { waitUntil: "networkidle0" });
+    // The banner shows on a first visit; the checks look at the page under it, then it's answered below.
+    await page.evaluate(() => document.getElementById("consent")?.setAttribute("hidden", ""));
+    if (await page.$eval("#consent", (b) => b.checkVisibility())) problems.push(`${path} at ${width} px: the recording question shows while hidden`);
+    await look(page, path === "/" ? "home" : path.slice(1), width);
+  }
+  for (const e of errors) problems.push(`at ${width} px: script error ${e}`);
+  await page.close();
+}
+
+// Every link within the site goes somewhere.
+{
+  const page = await browser.newPage();
+  await page.setRequestInterception(true);
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : r.abort()));
+  const seen = new Set();
+  for (const path of PAGES.slice(0, -1)) {
+    await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
+    for (const href of await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")))) {
+      if (!href.startsWith("/") || seen.has(href)) continue;
+      seen.add(href);
+      const [p, hash] = href.split("#");
+      if (!file(p || "/")) problems.push(`${path}: link to ${href} goes nowhere`);
+      if (hash) {
+        await page.goto(`${base}${href}`, { waitUntil: "domcontentloaded" });
+        if (!(await page.$(`#${hash}`))) problems.push(`${path}: link to ${href}: no #${hash} there`);
+      }
+    }
+  }
+  await page.close();
+}
+
+// The visit is counted, with where it came from; nothing went to Clarity before a yes.
+{
+  visits.length = 0;
+  outside.length = 0;
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 390, height: 800 });
+  await page.setRequestInterception(true);
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : (outside.push(r.url()), r.abort())));
+  await page.goto(`${base}/pricing?utm_source=launch&ref=hn`, { waitUntil: "networkidle0" });
+  await wait(300);
+  if (!visits.some((v) => v.path === "/pricing" && v.source === "launch")) problems.push(`the visit wasn't counted with its source: ${JSON.stringify(visits)}`);
+  const signup = await page.$eval(`a[href^="https://app.morphscreen.com/signin"]`, (a) => a.href);
+  if (!signup.includes("utm_source=launch") || !signup.includes("ref=hn")) problems.push(`the sign-up link doesn't carry the visit's source: ${signup}`);
+  const shown = () => page.$eval("#consent", (b) => b.checkVisibility());
+  if (!(await shown())) problems.push("the recording question isn't asked on a first visit");
+  await look(page, "consent", 390);
+  await wait(2500);
+  if (outside.some((u) => u.includes("clarity"))) problems.push(`Clarity was asked for before a yes: ${outside.join(", ")}`);
+  const cookies = await page.cookies();
+  if (cookies.length) problems.push(`cookies set before a yes: ${cookies.map((c) => c.name)}`);
+  await page.click("#consent-yes");
+  await wait(4500);
+  if (!outside.includes("https://www.clarity.ms/tag/z48i0099gs")) problems.push(`Clarity didn't load after a yes: ${outside.join(", ")}`);
+  if (await shown()) problems.push("the question stays after it's answered");
+  // A second page remembers the answer, and a no is a no.
+  await page.goto(`${base}/`, { waitUntil: "networkidle0" });
+  if (await shown()) problems.push("the question comes back after a yes");
+  await page.click("#recording-choices");
+  await page.click("#consent-no");
+  outside.length = 0;
+  await page.goto(`${base}/terms`, { waitUntil: "networkidle0" });
+  await wait(2500);
+  if (outside.some((u) => u.includes("clarity"))) problems.push("Clarity loaded after a no");
+  // Rupees open in India's time zone; dollars elsewhere.
+  await page.emulateTimezone("Asia/Kolkata");
+  await page.goto(`${base}/pricing`, { waitUntil: "networkidle0" });
+  const inIndia = await page.$eval(".plan--lead .plan__figure", (e) => e.innerText);
+  await page.emulateTimezone("America/New_York");
+  await page.goto(`${base}/pricing`, { waitUntil: "networkidle0" });
+  const abroad = await page.$eval(".plan--lead .plan__figure", (e) => e.innerText);
+  if (!inIndia.startsWith("₹") || !abroad.startsWith("$")) problems.push(`prices open as ${inIndia} in India and ${abroad} in New York`);
+  await context.close();
+}
+
+await browser.close();
+server.close();
+if (problems.length) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
+console.log(`the site passes in ${browserName} at 390, 760 and 1280 px: ${PAGES.length} pages, axe 0, no layout defects, every word white or grey, every link landing, the visit counted, Clarity only after a yes`);

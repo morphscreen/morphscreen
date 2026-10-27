@@ -1,7 +1,8 @@
 # BEGIN morphscreen-app: the dashboard for customers (dashboard/ in the
 # MorphScreen repo), its files in /srv/morphscreen-app. /v1 goes to msapi as
 # api.morphscreen.com does, so the sign-in cookie belongs to this host;
-# every other path is the page, apart from its files and /privacy. Razorpay's
+# every other path is the page, apart from its files; /privacy, which moved
+# to morphscreen.com with the terms, sends readers there. Razorpay's
 # checkout opens over the page when someone pays: its script, its window and
 # what it calls are allowed, nothing else of theirs.
 app.morphscreen.com {
@@ -12,9 +13,9 @@ app.morphscreen.com {
 			flush_interval -1
 		}
 	}
+	redir /privacy https://morphscreen.com/privacy 308
 	handle {
 		root * /srv/morphscreen-app
-		rewrite /privacy /privacy.html
 		try_files {path} /index.html
 		file_server
 		header Cache-Control "no-cache"

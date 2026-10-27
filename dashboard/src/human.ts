@@ -7,7 +7,7 @@ import FingerprintJS from "@fingerprintjs/fingerprintjs";
 
 /** Turnstile's site key: public, the secret is msapi's. */
 export const TURNSTILE_SITE_KEY = "0x4AAAAAAFmmVSV3nhSaTYSx";
-/** The privacy notice agreed to, as its date (privacy.html). */
+/** The terms and privacy notice agreed to, as their version (morphscreen.com/terms and /privacy, in site/pages). */
 export const CONSENT = "2026-10-27";
 
 interface Turnstile {

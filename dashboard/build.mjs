@@ -50,6 +50,4 @@ copyFileSync(join(ui, "morphscreenui.css"), join(dist, "morphscreenui.css"));
 mkdirSync(join(dist, "fonts"), { recursive: true });
 for (const f of readdirSync(join(ui, "fonts"))) copyFileSync(join(ui, "fonts", f), join(dist, "fonts", f));
 copyFileSync(join(here, "src/index.html"), join(dist, "index.html"));
-// The privacy notice is a page of its own, readable with no script.
-copyFileSync(join(here, "src/privacy.html"), join(dist, "privacy.html"));
 console.log("dashboard/dist built");

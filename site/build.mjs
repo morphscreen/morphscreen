@@ -1,0 +1,219 @@
+// morphscreen.com, built (roadmap N1): static HTML in MorphScreenUI, every
+// number read from the repository (data.mjs), each page with its title,
+// description, canonical address, Open Graph card and structured data (N5),
+// assets named by their hash, and brotli and gzip copies beside each file
+// for Caddy to serve as they are (N4).
+//
+//   node ui/build.mjs && node sdk/web/build.mjs   (MorphScreenUI; the answers' stylesheet)
+//   node site/build.mjs                           writes site/dist
+
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import { packs, plans, repo, scoreboard } from "./data.mjs";
+import { compareOpenUI } from "./pages/compare.mjs";
+import { home } from "./pages/home.mjs";
+import { pricingPage } from "./pages/pricing.mjs";
+import { APP, DEMO, MAIL, ORIGIN, STATUS, esc } from "./pages/shared.mjs";
+
+const here = import.meta.dirname;
+const dist = join(here, "dist");
+
+const ui = join(repo, "ui/dist/morphscreenui.css");
+const answers = join(repo, "sdk/web/dist/morphscreen.css");
+for (const [f, how] of [[ui, "node ui/build.mjs"], [answers, "node sdk/web/build.mjs"]]) {
+  if (!existsSync(f)) throw new Error(`${relative(repo, f)} is missing: run ${how} first`);
+}
+if (statSync(answers).mtimeMs < statSync(join(repo, "render/theme.css")).mtimeMs) throw new Error("sdk/web/dist/morphscreen.css is older than render/theme.css: run node sdk/web/build.mjs");
+
+rmSync(dist, { recursive: true, force: true });
+mkdirSync(join(dist, "fonts"), { recursive: true });
+
+/** Writes an asset under its content's hash: name.1a2b3c4d.ext. */
+function hashed(name, content) {
+  const h = createHash("sha256").update(content).digest("hex").slice(0, 10);
+  const out = name.replace(/(\.\w+)$/, `.${h}$1`);
+  writeFileSync(join(dist, out), content);
+  return `/${out}`;
+}
+
+// The faces: MorphScreenUI's (Archivo, Plex Mono) and the answers' (Plex Sans).
+for (const dir of [join(repo, "ui/dist/fonts"), join(repo, "sdk/web/dist/fonts")]) {
+  for (const f of readdirSync(dir)) copyFileSync(join(dir, f), join(dist, "fonts", f === "LICENSE" ? "IBMPlexSans-OFL.txt" : f));
+}
+const css = {
+  ui: hashed("morphscreenui.css", readFileSync(ui)),
+  site: hashed("site.css", readFileSync(join(here, "src/site.css"))),
+  answer: hashed("answer.css", readFileSync(answers)),
+};
+const js = hashed("site.js", readFileSync(join(here, "src/site.js")));
+for (const f of readdirSync(join(here, "static"), { recursive: true })) {
+  const from = join(here, "static", f);
+  if (statSync(from).isDirectory()) continue;
+  mkdirSync(dirname(join(dist, f)), { recursive: true });
+  copyFileSync(from, join(dist, f));
+}
+
+const all = plans();
+const board = scoreboard();
+const families = packs();
+
+const MARK = `<svg viewBox="0 0 280 200" aria-hidden="true" focusable="false"><path d="M20,20 L100,20 L140,104 L180,20 L260,20 L260,180 L20,180 Z" fill="currentColor"/></svg>`;
+
+const NAV = [
+  ["/#how", "How it works"],
+  ["/pricing", "Pricing", true],
+  ["/compare/openui", "Against OpenUI"],
+  [`${STATUS}`, "Status"],
+];
+
+// Who we are, as search engines read it: the organisation, the product and its prices.
+function structured(page) {
+  const org = {
+    "@type": "Organization",
+    "@id": `${ORIGIN}/#org`,
+    name: "MorphScreen",
+    url: ORIGIN,
+    logo: `${ORIGIN}/icon-512.png`,
+    email: MAIL,
+    founder: { "@type": "Person", name: "Nandishwar Singh" },
+    address: { "@type": "PostalAddress", streetAddress: "Ward number 5", addressLocality: "Hiranagar", addressRegion: "Jammu and Kashmir", postalCode: "184142", addressCountry: "IN" },
+  };
+  const graph = [org, { "@type": "WebSite", "@id": `${ORIGIN}/#site`, name: "MorphScreen", url: ORIGIN, publisher: { "@id": `${ORIGIN}/#org` } }];
+  if (page.path === "/" || page.path === "/pricing") {
+    graph.push({
+      "@type": "SoftwareApplication",
+      name: "MorphScreen",
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Web",
+      url: ORIGIN,
+      description: page.description,
+      publisher: { "@id": `${ORIGIN}/#org` },
+      offers: all.flatMap((p) => [
+        { "@type": "Offer", name: `${p.name[0].toUpperCase()}${p.name.slice(1)}, monthly`, price: String(p.inr_month), priceCurrency: "INR", url: `${ORIGIN}/pricing` },
+        { "@type": "Offer", name: `${p.name[0].toUpperCase()}${p.name.slice(1)}, monthly`, price: String(p.usd_month), priceCurrency: "USD", url: `${ORIGIN}/pricing` },
+      ]),
+    });
+  }
+  // A closing tag can't hide in it: "<" is written as its escape.
+  return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll("<", "\\u003c");
+}
+
+function layout(page) {
+  const url = `${ORIGIN}${page.path === "/" ? "/" : page.path}`;
+  const current = (href) => (href === page.path ? ` aria-current="page"` : "");
+  return `<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${esc(page.title)}</title>
+<meta name="description" content="${esc(page.description)}">
+${page.noindex ? `<meta name="robots" content="noindex">` : `<link rel="canonical" href="${url}">`}
+<meta name="theme-color" content="#050506">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="${css.ui}">
+<link rel="stylesheet" href="${css.site}">
+${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}<meta property="og:type" content="website">
+<meta property="og:site_name" content="MorphScreen">
+<meta property="og:title" content="${esc(page.title)}">
+<meta property="og:description" content="${esc(page.description)}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${ORIGIN}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="MorphScreen: let your model answer with real UI">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">${structured(page)}</script>
+<script src="${js}" defer></script>
+</head>
+<body data-step="${page.step}">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <nav class="bar msui-glass" aria-label="Main">
+      <a class="brand" href="/">${MARK}<span>MorphScreen</span></a>
+      <ul class="bar__links">${NAV.map(([href, label, keep]) => `<li${keep ? ` class="bar__keep"` : ""}><a href="${href}"${current(href)}>${label}</a></li>`).join("")}</ul>
+      <a class="bar__signin" href="${APP}/signin">Sign in</a>
+      <a class="btn btn--primary btn--small" href="${APP}/signin">Get a free key</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="wrap">
+${page.body}
+</main>
+<footer class="foot">
+  <div class="wrap foot__cols">
+    <div class="foot__who">
+      <a class="brand" href="/">${MARK}<span>MorphScreen</span></a>
+      <p>Generative UI for any model, checked as it streams.</p>
+      <p>&copy; 2026 Nandishwar Singh, trading as MorphScreen. Hiranagar, Jammu and Kashmir, India.</p>
+    </div>
+    <nav aria-labelledby="foot-product"><h2 id="foot-product">Product</h2><ul>
+      <li><a href="/#how">How it works</a></li><li><a href="/#components">Components</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/compare/openui">Against OpenUI</a></li><li><a href="${STATUS}">Status</a></li>
+    </ul></nav>
+    <nav aria-labelledby="foot-account"><h2 id="foot-account">Account</h2><ul>
+      <li><a href="${APP}/signin">Get a free key</a></li><li><a href="${APP}/signin">Sign in</a></li><li><a href="${DEMO}">Book a demo</a></li><li><a href="/contact">Contact</a></li>
+    </ul></nav>
+    <nav aria-labelledby="foot-legal"><h2 id="foot-legal">Legal</h2><ul>
+      <li><a href="/terms">Terms of service</a></li><li><a href="/privacy">Privacy notice</a></li><li><a href="/refunds">Cancellation and refunds</a></li><li><a href="/delivery">Shipping and delivery</a></li><li><a href="/security">Security</a></li><li><button type="button" class="linkish" id="recording-choices">Recording choices</button></li>
+    </ul></nav>
+  </div>
+</footer>
+<div class="consent" id="consent" role="region" aria-label="Recording this visit" hidden>
+  <p>Can Microsoft Clarity record how you use this site? It sees clicks and scrolling, never what you type, and sets cookies. Visits are counted either way, without cookies. <a href="/privacy">Privacy notice</a></p>
+  <div class="consent__actions"><button type="button" class="btn btn--small" id="consent-no">No</button><button type="button" class="btn btn--primary btn--small" id="consent-yes">Yes, record</button></div>
+</div>
+</body>
+</html>
+`;
+}
+
+/** A page of text from site/pages/*.html: its settings in the first comment, then its body. */
+function textPage(file) {
+  const src = readFileSync(join(here, "pages", file), "utf8");
+  const m = src.match(/^<!--\s*(\{[\s\S]*?\})\s*-->\n/);
+  if (!m) throw new Error(`${file}: no settings comment`);
+  return { ...JSON.parse(m[1]), body: src.slice(m[0].length) };
+}
+
+const pages = [
+  home({ plans: all, board, families }),
+  pricingPage({ plans: all }),
+  compareOpenUI({ board }),
+  ...["terms.html", "privacy.html", "refunds.html", "delivery.html", "contact.html", "security.html", "404.html"].map(textPage),
+];
+
+for (const page of pages) {
+  const out = page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`;
+  mkdirSync(dirname(join(dist, out)), { recursive: true });
+  writeFileSync(join(dist, out), layout(page));
+}
+
+const listed = pages.filter((p) => !p.noindex);
+writeFileSync(join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${listed.map((p) => `  <url><loc>${ORIGIN}${p.path}</loc></url>`).join("\n")}
+</urlset>
+`);
+writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+
+// Brotli and gzip beside every text file, for Caddy's precompressed serving.
+let raw = 0;
+let br = 0;
+for (const f of readdirSync(dist, { recursive: true })) {
+  const p = join(dist, f);
+  if (statSync(p).isDirectory() || !/\.(html|css|js|svg|xml|txt|json)$/.test(f)) continue;
+  const data = readFileSync(p);
+  const b = brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: data.length } });
+  writeFileSync(`${p}.br`, b);
+  writeFileSync(`${p}.gz`, gzipSync(data, { level: 9 }));
+  raw += data.length;
+  br += b.length;
+}
+console.log(`site/dist: ${pages.length} pages, ${(raw / 1024).toFixed(0)} KB of text, ${(br / 1024).toFixed(0)} KB brotli; scoreboard of ${board.date}; ${families.reduce((n, f) => n + f.components.length, 0)} components`);

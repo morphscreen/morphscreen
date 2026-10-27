@@ -207,7 +207,7 @@ export function Analytics() {
     <Stack gap={6}>
       <PageHeader
         title="Analytics"
-        description="Every number in docs/tracking.md, read by its own query, in UTC. Visits are N6's and not here."
+        description="Every number in docs/tracking.md, read by its own query, in UTC."
         actions={
           <Button variant="secondary" size="sm" onClick={load}>
             Refresh

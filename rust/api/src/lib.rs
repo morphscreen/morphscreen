@@ -66,6 +66,7 @@ pub mod signup;
 pub mod source;
 pub mod totp;
 pub mod ui;
+pub mod visits;
 
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
@@ -118,6 +119,8 @@ pub struct Api {
     pub billing: Option<Arc<billing::Billing>>,
     /// Signing in with GitHub, when its OAuth app is set (github.rs).
     pub github: Option<Arc<github::GitHub>>,
+    /// Today's visitors to the website, in memory only (visits.rs).
+    pub visits: visits::Visits,
     /// Kits built so far.
     kits: Mutex<HashMap<KitKey, Arc<Kit>>>,
 }
@@ -136,7 +139,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), billing: None, github: None, kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), billing: None, github: None, visits: visits::Visits::default(), kits: Mutex::new(HashMap::new()) }
     }
 
     /// What fills an answer's image requests: the app's own pictures, and
@@ -211,6 +214,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/render"),
     ("GET", "/v1/health"),
     ("GET", "/v1/openapi.json"),
+    ("POST", "/v1/visit"),
     ("POST", "/v1/signup"),
     ("POST", "/v1/signup/verify"),
     ("POST", "/v1/signin/github"),
@@ -239,6 +243,7 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/render" => post(render::render),
         "/v1/health" => get(|| async { ([(header::CACHE_CONTROL, "no-store")], "ok") }),
         "/v1/openapi.json" => get(|| async { ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], OPENAPI) }),
+        "/v1/visit" => post(visits::visit),
         "/v1/signup" => post(signup::signup),
         "/v1/signup/verify" => post(signup::verify),
         "/v1/signin/github" => post(github::start),

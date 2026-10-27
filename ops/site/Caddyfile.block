@@ -1,0 +1,47 @@
+# BEGIN morphscreen-site: morphscreen.com (site/ in the MorphScreen repo,
+# roadmap N1 and N4), its files in /srv/morphscreen-site with brotli and gzip
+# copies beside each, as node site/build.mjs writes them. /pricing is
+# pricing.html; a missing page is 404.html with its 404. /v1/visit goes to
+# msapi, the visit counter (N6), and nothing else of the API is here. The
+# only scripts are our own and, after a visitor's yes, Microsoft Clarity's
+# (V5). www goes to the bare domain.
+www.morphscreen.com {
+	redir https://morphscreen.com{uri} 308
+}
+morphscreen.com {
+	handle /v1/visit {
+		reverse_proxy 10.89.0.1:8780 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	handle {
+		root * /srv/morphscreen-site
+		try_files {path} {path}.html
+		file_server {
+			precompressed br gzip
+		}
+		@hashed path_regexp \.[0-9a-f]{10}\.(css|js)$
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@static path /fonts/* /og.png /icon-512.png /apple-touch-icon.png /favicon.svg /favicon-32.png
+		header @static Cache-Control "public, max-age=604800"
+		header ?Cache-Control "no-cache"
+	}
+	handle_errors {
+		root * /srv/morphscreen-site
+		rewrite * /404.html
+		file_server {
+			precompressed br gzip
+		}
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Cross-Origin-Opener-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://*.clarity.ms https://c.bing.com; connect-src 'self' https://*.clarity.ms https://c.bing.com; img-src 'self' data: https://*.clarity.ms https://c.bing.com; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+	}
+}
+# END morphscreen-site

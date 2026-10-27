@@ -94,8 +94,30 @@ are left out where models or prompts are compared: too few to tell apart.
 
 ### The funnel
 
-**Visits.** Pages seen on the website, counted without cookies by N6's
-analytics. Not in our database: read in N6's dashboard.
+**Visits**, by week, where they came from and country: people on the
+website, counted without cookies (rust/api/src/visits.rs), once a day each,
+and the pages they saw, each once a day. The source is the UTM source, then
+the referring site, then `direct`, as for sign-ups.
+
+```sql
+SELECT date_trunc('week', day) AS week, source, country,
+       sum(visitors) AS visitors, sum(pages) AS pages
+FROM visits
+WHERE day >= current_date - 90
+GROUP BY 1, 2, 3
+ORDER BY 1, 4 DESC;
+```
+
+**Pages**, over the last 30 days: how many visitors each page was the first
+they saw that day, and how many saw it at all.
+
+```sql
+SELECT path, sum(visitors) AS first_page_of, sum(pages) AS seen_by
+FROM visits
+WHERE day >= current_date - 30
+GROUP BY 1
+ORDER BY 3 DESC;
+```
 
 **Sign-ups**, by week, where they came from and country. The source is the
 UTM source when there is one, then the referring site, then `direct`.

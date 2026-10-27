@@ -94,7 +94,7 @@ const server = createServer(async (req, res) => {
     const [status, body] = answer(req.method, url.pathname + url.search, raw ? JSON.parse(raw) : {});
     return res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
   }
-  const file = join(dist, url.pathname === "/privacy" ? "privacy.html" : url.pathname);
+  const file = join(dist, url.pathname);
   const path = existsSync(file) && extname(file) ? file : join(dist, "index.html");
   res.writeHead(200, { "content-type": types[extname(path)] ?? "application/octet-stream" }).end(readFileSync(path));
 });
@@ -226,8 +226,6 @@ for (const width of [390, 1280]) {
   await page.screenshot({ path: join(out, `offline-${width}.png`) });
   await page.setOfflineMode(false);
 
-  await page.goto(`${base}/privacy`, { waitUntil: "networkidle0" });
-  await look(page, "privacy", width);
   await page.close();
 }
 

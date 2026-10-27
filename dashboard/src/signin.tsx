@@ -96,7 +96,7 @@ export function SignIn() {
         onChange={(e) => setAgreed(e.currentTarget.checked)}
         label={
           <>
-            I agree to the <a href="/privacy">privacy notice</a>
+            I agree to the <a href="https://morphscreen.com/terms">terms</a> and the <a href="https://morphscreen.com/privacy">privacy notice</a>
           </>
         }
         description="The page checks your device and that you're a person, to stop fraud."

@@ -98,6 +98,17 @@ This description.
 |---|---|
 | 200 | OpenAPI 3.1 (object) |
 
+### POST /v1/visit
+
+Counts a page seen on the website, without cookies.
+
+Body: [Visit](#visit).
+
+| Status | What comes back |
+|---|---|
+| 204 | Counted, or not counted: the answer is the same. |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
 ### POST /v1/signup
 
 A magic link to sign up, or to sign in when the address has an account.
@@ -698,3 +709,10 @@ boolean or object or object or object.
 | `model_errors` | array or null |  |  |
 | `repair_rounds` | integer or null |  |  |
 | `ours` | boolean | yes | Ran on our key. |
+
+### Visit
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `path` | string | yes | The page's path, as location.pathname: lower-case letters, digits and / - _ . |
+| `source` | string |  | Where the visit came from: the UTM source, or the referring host; empty for none. |

@@ -1334,6 +1334,24 @@
             "description": "Ran on our key."
           }
         }
+      },
+      "Visit": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The page's path, as location.pathname: lower-case letters, digits and / - _ ."
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Where the visit came from: the UTM source, or the referring host; empty for none."
+          }
+        }
       }
     },
     "responses": {
@@ -1698,6 +1716,31 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/visit": {
+      "post": {
+        "operationId": "visit",
+        "summary": "Counts a page seen on the website, without cookies",
+        "description": "What morphscreen.com sends as a page loads. The visitor is told apart for the day by a hash of their address and user agent under a secret made each day and never stored; a page counts once per visitor a day. Bots, malformed paths and repeats are answered the same way and not counted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Visit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Counted, or not counted: the answer is the same."
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
