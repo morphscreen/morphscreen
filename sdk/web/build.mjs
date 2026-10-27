@@ -62,10 +62,13 @@ writeFileSync(join(dist, "morphscreen.css"), fontCss + readFileSync(join(repo, "
 copyFileSync(join(repo, "render/page.css"), join(dist, "morphscreen-page.css"));
 
 const common = { bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true, nodePaths: [join(tools, "node_modules")], logLevel: "warning" };
-await esbuild.build({ ...common, entryPoints: [join(here, "src/index.ts")], outfile: join(dist, "index.js") });
+const metas = [];
+metas.push((await esbuild.build({ ...common, metafile: true, entryPoints: [join(here, "src/index.ts")], outfile: join(dist, "index.js") })).metafile);
 // Themes (applyTheme and the DTCG reader) on their own: most pages never load one.
-await esbuild.build({ ...common, entryPoints: [join(here, "src/theme.ts")], outfile: join(dist, "theme.js") });
-await esbuild.build({ ...common, entryPoints: [join(here, "src/react.tsx")], outfile: join(dist, "react.js"), jsx: "automatic", external: ["react", "react-dom", "react/jsx-runtime", "react-dom/client", "./index.js"] });
+metas.push((await esbuild.build({ ...common, metafile: true, entryPoints: [join(here, "src/theme.ts")], outfile: join(dist, "theme.js") })).metafile);
+metas.push((await esbuild.build({ ...common, metafile: true, entryPoints: [join(here, "src/react.tsx")], outfile: join(dist, "react.js"), jsx: "automatic", external: ["react", "react-dom", "react/jsx-runtime", "react-dom/client", "./index.js"] })).metafile);
+// What went into the bundles, for the SBOM and the licence check (tools/sbom.mjs); not shipped.
+writeFileSync(join(here, ".build-inputs.json"), JSON.stringify([...new Set(metas.flatMap((m) => Object.keys(m.inputs)))].sort(), null, 1));
 execFileSync(join(tools, "node_modules/.bin/tsc"), ["-p", join(here, "tsconfig.json")], { stdio: "inherit", env: { ...process.env, NODE_PATH: join(tools, "node_modules") } });
 
 const br = (f) => brotliCompressSync(readFileSync(join(dist, f)), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;

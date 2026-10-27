@@ -1,0 +1,19 @@
+# Changelog
+
+Every published version of `@morphscreen/web`, newest first. A release
+publishes only a version written here (sdk/web/release-check.mjs).
+
+## 0.1.0
+
+The first public beta.
+
+- The WASM core reads an answer as it streams, checks every line against
+  the components the app allows, and draws it with plain DOM or React 18+.
+- 75 components in nine packs; an app's own components as custom packs.
+- `connectAgent` for agents that speak AG-UI 1.0, with the agent build of
+  the core.
+- Themes from a W3C Design Tokens file (`@morphscreen/web/theme`).
+- Pictures only from the hosts an app lists, map tiles only from its own
+  provider key; the SDK sends nothing of its own.
+- Installs and draws with npm, pnpm, Yarn (PnP and node_modules) and bun,
+  under Vite, Next.js (App Router), webpack, Angular, Nuxt and SvelteKit.

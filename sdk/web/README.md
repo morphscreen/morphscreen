@@ -14,7 +14,15 @@ npm install @morphscreen/web
 It goes to npm with the launch (roadmap H4); until then, build it here
 (below). The package is ESM, with `morphscreen.wasm` (the core),
 `morphscreen-agent.wasm` (the core with the AG-UI client) and
-`morphscreen.css` in it. Serve the WASM file you use with your app.
+`morphscreen.css` in it. Serve the WASM file you use with your app: with
+Vite or SvelteKit, `import wasm from "@morphscreen/web/morphscreen.wasm?url"`;
+with webpack, import it as an `asset/resource`; elsewhere copy it into
+the folder your app serves (Next.js and Nuxt `public/`, Angular's
+`assets`). install/templates/ has a working app for each, and
+`node sdk/web/install/run.mjs` installs the packed package into a fresh copy
+of every one (npm, pnpm, Yarn with PnP and node_modules, bun; Vite, React,
+webpack, Next.js App Router, Angular, Nuxt, SvelteKit), builds it and checks
+in Chrome that an answer draws.
 
 ## Draw an answer
 
@@ -81,12 +89,17 @@ text is ever run. docs/security.md has the detail.
 
 ## Browsers
 
-Any browser with WebAssembly. Tested on every push in Chrome; Safari and
-Firefox are next (roadmap C3).
+Any browser with WebAssembly. Tested on every push in Chrome and Firefox;
+Safari is next (roadmap C3).
 
 ## Building it
 
 ```sh
 node sdk/web/build.mjs      # dist/: the WASM cores, the JS, the CSS
 node sdk/web/test-stream.mjs   # the browser tests need Chrome (CHROME=path)
+node sdk/web/size.mjs          # each file within its brotli budget
+node tools/sbom.mjs            # dist/sbom.cdx.json, and every bundled piece's licence checked
 ```
+
+Releases are `.github/workflows/release-web.yml`, by hand, with a version
+from CHANGELOG.md; `release-check.mjs` stops one until the package is ready.
