@@ -207,7 +207,11 @@ export function Analytics() {
     <Stack gap={6}>
       <PageHeader
         title="Analytics"
-        description="Every number in docs/tracking.md, read by its own query, in UTC."
+        description={
+          <>
+            Every number in docs/tracking.md, read by its own query, in UTC. Countries from <a href="https://db-ip.com">IP to Country Lite by DB-IP</a> (CC BY 4.0).
+          </>
+        }
         actions={
           <Button variant="secondary" size="sm" onClick={load}>
             Refresh

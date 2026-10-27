@@ -1,0 +1,18 @@
+# DB-IP's free country file for msapi (MORPHSCREEN_COUNTRY_DB), fetched by
+# tools/country-db.sh (installed as /usr/local/sbin/ms-country-db). msapi
+# reads a new file within the hour; a failed fetch keeps the old one.
+[Unit]
+Description=MorphScreen's country file (DB-IP IP to Country Lite, monthly)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ms-country-db /var/lib/morphscreen-geo/dbip-country-lite.mmdb
+Nice=10
+TimeoutStartSec=300
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/morphscreen-geo
