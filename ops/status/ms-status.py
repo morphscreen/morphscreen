@@ -151,14 +151,14 @@ def main():
 
     def table(name, n):
         if not n or not n["answers"] and not n["failed"]:
-            return f"<h2>Answers in {name}</h2><p class=\"quiet\">None yet.</p>"
+            return f"<section class=\"msui-panel card\"><h2 class=\"msui-headline\">Answers in {name}</h2><p class=\"msui-small\">None yet.</p></section>"
         failed = 100.0 * n["failed"] / (n["answers"] + n["failed"])
         return (
-            f"<h2>Answers in {name}</h2><table>"
-            f"<tr><th></th><th>Half under</th><th>95% under</th></tr>"
+            f"<section class=\"msui-panel card\"><h2 class=\"msui-headline\">Answers in {name}</h2><table>"
+            f"<tr><th>Time to</th><th>Half under</th><th>95% under</th></tr>"
             f"<tr><td>First words</td><td>{secs(n['first_p50'])}</td><td>{secs(n['first_p95'])}</td></tr>"
             f"<tr><td>Whole answer</td><td>{secs(n['whole_p50'])}</td><td>{secs(n['whole_p95'])}</td></tr>"
-            f"</table><p>Failed: {failed:.2f}% of answers</p>"
+            f"</table><p class=\"msui-small\">Failed: {failed:.2f}% of answers</p></section>"
         )
 
     checked = dt.datetime.fromtimestamp(now, dt.timezone.utc)
@@ -167,52 +167,51 @@ def main():
     def window(name, seconds):
         # Until the checks go back that far, the figure is only since they began.
         return name if first <= now - seconds + 120 else f"Since {started:%d %b}"
-    state = "up" if up else "down"
     headline = "The API is answering" if up else "The API isn't answering"
     page = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60">
 <title>MorphScreen status</title>
 <meta name="description" content="Whether the MorphScreen API is answering, its uptime and how fast its answers come.">
+<link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/morphscreenui.css">
+<meta name="theme-color" content="#050506">
 <style>
-:root {{ --bg: #ffffff; --ink: #0e1013; --ink2: #4a4f57; --line: #e3e5e8; --good: #1f7a4d; --good-tint: #e6f2ec; --some: #9a6a00; --bad: #b42318; --bad-tint: #fbeae8; --none: #d7dadf; color-scheme: light }}
-@media (prefers-color-scheme: dark) {{ :root {{ --bg: #0e1013; --ink: #eceef2; --ink2: #a6abb3; --line: #2a2e34; --good: #3fb37f; --good-tint: #13281e; --some: #d9a530; --bad: #f0625a; --bad-tint: #2d1514; --none: #2f333a; color-scheme: dark }} }}
-body {{ margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif }}
-main {{ max-width: 680px; margin: 0 auto; padding: 40px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)) }}
-h1 {{ font-size: 15px; font-weight: 600; margin: 0 0 24px }}
-h2 {{ font-size: 15px; font-weight: 600; margin: 32px 0 8px }}
-.now {{ display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 4px; font-size: 18px; font-weight: 600 }}
-.now.up {{ background: var(--good-tint) }} .now.down {{ background: var(--bad-tint) }}
-.dot {{ width: 10px; height: 10px; border-radius: 50%; flex: none }}
-.up .dot {{ background: var(--good) }} .down .dot {{ background: var(--bad) }}
-.quiet, .note {{ color: var(--ink2) }}
-.quiet {{ margin: 8px 0 0 }}
-.bars {{ display: grid; grid-template-columns: repeat({KEEP}, 1fr); gap: 2px; height: 32px; margin-top: 8px }}
-.bar {{ border-radius: 1px }} .bar.good {{ background: var(--good) }} .bar.some {{ background: var(--some) }} .bar.bad {{ background: var(--bad) }} .bar.none {{ background: var(--none) }}
-.ends {{ display: flex; justify-content: space-between; color: var(--ink2); font-size: 13px; margin-top: 4px }}
-dl {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 0 }}
-dt {{ color: var(--ink2); font-size: 13px }} dd {{ margin: 0; font-size: 18px; font-variant-numeric: tabular-nums }}
+main {{ max-width: 720px; margin: 0 auto; padding-block: 40px 56px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px }}
+h1, h2, p {{ margin: 0 }}
+.brand {{ font-size: 17px; font-weight: 650; font-stretch: 108%; margin-bottom: 12px }}
+.now {{ display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-radius: var(--msui-r-card); background: var(--tint) }}
+.now .msui-dot {{ width: 10px; height: 10px }}
+.card {{ display: grid; gap: 10px; padding: 20px 22px }}
+.figures {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 }}
+.figures dd {{ margin: 0; font-size: 28px; line-height: 34px; font-weight: 640; font-stretch: 70%; color: var(--msui-text); font-variant-numeric: tabular-nums }}
+.figures dt {{ font-size: 13px; color: var(--msui-text-3) }}
+.bars {{ display: grid; grid-template-columns: repeat({KEEP}, 1fr); gap: 2px; height: 34px }}
+.bar {{ border-radius: 2px }} .bar.good {{ background: var(--msui-mint-chart) }} .bar.some {{ background: var(--msui-butter-chart) }} .bar.bad {{ background: var(--msui-rose-chart) }} .bar.none {{ background: var(--msui-control) }}
+.ends {{ display: flex; justify-content: space-between }}
 table {{ border-collapse: collapse; width: 100% }}
-th, td {{ text-align: left; padding: 6px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums }}
-th {{ color: var(--ink2); font-weight: 400; font-size: 13px }}
-.note {{ font-size: 13px; margin-top: 40px; border-top: 1px solid var(--line); padding-top: 16px }}
-a {{ color: inherit }}
+th, td {{ text-align: left; padding: 8px 0; border-bottom: 1px solid var(--msui-hairline); font-variant-numeric: tabular-nums }}
+th {{ color: var(--msui-text-3); font-weight: 400; font-size: 13px }}
+td {{ color: var(--msui-text) }}
+td:first-child {{ color: var(--msui-text-2) }}
+.note {{ padding-top: 8px }}
 </style>
 </head>
 <body>
 <main>
-<h1>MorphScreen status</h1>
-<div class="now {state}"><span class="dot"></span>{headline}</div>
-<p class="quiet">Checked {checked:%d %b %Y, %H:%M} UTC. Checked every minute, from our server through the same address apps use.</p>
-<h2>Uptime</h2>
-<dl>{''.join(f"<div><dt>{window(name, seconds)}</dt><dd>{pct(uptime(since(seconds)))}</dd></div>" for name, seconds in [("24 hours", 86400), ("30 days", 30 * 86400), (f"{KEEP} days", KEEP * 86400)])}</dl>
+<h1 class="brand">MorphScreen status</h1>
+<div class="now msui-{'mint' if up else 'rose'}"><span class="msui-dot"></span><span class="msui-title3">{headline}</span></div>
+<p class="msui-caption">Checked {checked:%d %b %Y, %H:%M} UTC. Checked every minute, from our server through the same address apps use; reload for the latest.</p>
+<section class="msui-panel card">
+<h2 class="msui-headline">Uptime</h2>
+<dl class="figures">{''.join(f"<div><dt>{window(name, seconds)}</dt><dd>{pct(uptime(since(seconds)))}</dd></div>" for name, seconds in [("24 hours", 86400), ("30 days", 30 * 86400), (f"{KEEP} days", KEEP * 86400)])}</dl>
 <div class="bars" role="img" aria-label="Uptime for each of the last {KEEP} days">{''.join(bars)}</div>
-<div class="ends"><span>{KEEP} days ago</span><span>Today</span></div>
+<div class="ends msui-caption"><span>{KEEP} days ago</span><span>Today</span></div>
+</section>
 {''.join(table(name, n) for name, n in tables)}
-<p class="note">Checks since {started:%d %b %Y}. Times are measured at our server: from a request to the model's first words, and to the end of the answer. Something wrong? support@morphscreen.com</p>
+<p class="note msui-caption">Checks since {started:%d %b %Y}. Times are measured at our server: from a request to the model's first words, and to the end of the answer. Something wrong? support@morphscreen.com</p>
 </main>
 </body>
 </html>
