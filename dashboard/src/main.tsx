@@ -4,7 +4,7 @@
 
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Button, Container, ErrorState, Stack, Text, ThemeProvider, ToastProvider } from "hosanna-ui";
+import { Alert, Button, ErrorState, ThemeProvider, ToastProvider } from "hosanna-ui";
 import "hosanna-ui/styles.css";
 import "./dashboard.css";
 import { api, ApiError, said, type Account } from "./api";
@@ -26,8 +26,21 @@ function usePath() {
   return path;
 }
 
+/** Whether the browser thinks it's online. */
+function useOnline() {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(navigator.onLine);
+    addEventListener("online", on);
+    addEventListener("offline", on);
+    return () => (removeEventListener("online", on), removeEventListener("offline", on));
+  }, []);
+  return online;
+}
+
 function App() {
   const path = usePath();
+  const online = useOnline();
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [error, setError] = useState("");
   const load = useCallback(() => {
@@ -55,25 +68,20 @@ function App() {
   return (
     <>
       <header className="ms-bar">
-        <Container>
-          <Stack direction="row" gap={4} align="center">
-            <Text weight="semibold" className="ms-brand">
-              MorphScreen
-            </Text>
-            <span className="ms-spacer" />
-            <Text size="sm" tone="muted" className="ms-me">
-              {account.email}
-            </Text>
-            <Button variant="ghost" size="sm" onClick={signOut}>
-              Sign out
-            </Button>
-          </Stack>
-        </Container>
+        <span className="ms-brand">MorphScreen</span>
+        <span className="ms-spacer" />
+        <span className="msui-small ms-me">{account.email}</span>
+        <Button variant="ghost" size="sm" onClick={signOut}>
+          Sign out
+        </Button>
       </header>
       <main className="ms-main">
-        <Container>
-          <Home account={account} reload={load} signOut={signOut} />
-        </Container>
+        {!online && (
+          <Alert tone="warning" title="You're offline" className="ms-offline">
+            What's on screen stays as it was. Changes wait until you're back.
+          </Alert>
+        )}
+        <Home account={account} reload={load} signOut={signOut} />
       </main>
     </>
   );
@@ -81,7 +89,7 @@ function App() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="system" storageKey="ms-dashboard-theme">
+    <ThemeProvider defaultTheme="dark" storageKey={null}>
       <ToastProvider>
         <App />
       </ToastProvider>

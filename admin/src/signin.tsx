@@ -2,7 +2,7 @@
 // code. The first time, a QR code to set the authenticator up with.
 
 import { useEffect, useState } from "react";
-import { Button, Card, CardBody, Field, Heading, Input, Stack, Text } from "hosanna-ui";
+import { Button, Field, Input, Stack, Text } from "hosanna-ui";
 import { api, ApiError } from "./api";
 
 /** The QR code's rows of 1 (dark) and 0, drawn with a quiet zone of four. */
@@ -21,18 +21,15 @@ type SetUp = { email: string; second_factor: "set_up" | "code"; secret?: string;
 
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="ms-signin">
-      <Card>
-        <CardBody>
-          <Stack gap={5}>
-            <Heading level={1} size="lg">
-              {title}
-            </Heading>
-            {children}
-          </Stack>
-        </CardBody>
-      </Card>
-    </div>
+    <main className="ms-signin">
+      <span className="ms-title">MorphScreen admin</span>
+      <div className="msui-panel ms-signin__panel">
+        <Stack gap={5}>
+          <h1 className="msui-title3">{title}</h1>
+          {children}
+        </Stack>
+      </div>
+    </main>
   );
 }
 

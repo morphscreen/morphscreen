@@ -2,7 +2,7 @@
 // first time), opening that link, and the first key, shown once.
 
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, CardBody, Checkbox, Field, Heading, Input, Separator, Stack, Text } from "hosanna-ui";
+import { Alert, Button, Checkbox, Field, Input, Separator, Stack, Text } from "hosanna-ui";
 import { api, said, type NewKey } from "./api";
 import { CONSENT, device, from, useTurnstile } from "./human";
 
@@ -22,19 +22,13 @@ const BACK: Record<string, string> = {
 export function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <main className="ms-narrow">
-      <Text weight="semibold" className="ms-brand">
-        MorphScreen
-      </Text>
-      <Card>
-        <CardBody>
-          <Stack gap={5}>
-            <Heading level={1} size="lg">
-              {title}
-            </Heading>
-            {children}
-          </Stack>
-        </CardBody>
-      </Card>
+      <span className="ms-brand">MorphScreen</span>
+      <div className="msui-panel ms-narrow__panel">
+        <Stack gap={5}>
+          <h1 className="msui-title3">{title}</h1>
+          {children}
+        </Stack>
+      </div>
     </main>
   );
 }

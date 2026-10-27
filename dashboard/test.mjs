@@ -1,0 +1,208 @@
+// The dashboard's pages and states in a browser (roadmap Z3), against a
+// stand-in for the API with made-up numbers: sign-in, the overview (near the
+// daily limit), keys, calls (some failed, then none at all), billing, the
+// account, offline, and a key revoked then taken back with Undo. Each at 390
+// and 1280 px must have nothing wider than the screen, axe 0, and every word
+// white or grey. Screenshots land in dashboard/out/.
+//   node ui/build.mjs && node dashboard/build.mjs && node dashboard/test.mjs
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { dirname, extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { browserName, launch } from "../sdk/web/browser.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const dist = join(here, "dist");
+const out = join(here, "out");
+mkdirSync(out, { recursive: true });
+const require = createRequire(join(process.env.WEB_TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web"), "package.json"));
+const puppeteer = require("puppeteer-core");
+const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+
+// ---- the stand-in API ---------------------------------------------------------
+
+const day = (ago) => new Date(Date.now() - ago * 86400_000);
+const iso = (d) => d.toISOString();
+const days = Array.from({ length: 26 }, (_, i) => {
+  const d = day(25 - i).toISOString().slice(0, 10);
+  const calls = [22, 15, 0, 0, 39, 22, 15, 44, 90, 0, 86, 85, 34, 68, 42, 31, 26, 39, 124, 116, 117, 118, 41, 58, 103, 84][i];
+  return { day: d, calls, renders: calls * 3, included: Math.min(calls, i % 3 === 0 ? calls : 4) };
+});
+const state = { calls: true, revoked: new Set(), restored: [] };
+const account = () => ({
+  email: "you@example.com",
+  plan: "free",
+  yearly: false,
+  created_at: "2026-10-01 09:00:00+00",
+  github: true,
+  limits: { monthly: 3000, daily: 100, renders: 30000, included: 100, per_minute: 60, streams: 5 },
+  usage: { month_calls: 1847, today_calls: 84, month_renders: 5541, month_included: 64 },
+  days,
+  projects: [
+    {
+      name: "checkout-assistant",
+      debug_logs: true,
+      keys: [
+        { prefix: "ms_live_3f9a", created_at: iso(day(20)), last_used: iso(new Date(Date.now() - 120_000)) },
+        { prefix: "ms_live_b210", created_at: iso(day(2)), last_used: null },
+      ].filter((k) => !state.revoked.has(k.prefix)),
+    },
+  ],
+});
+const call = (id, ago, outcome, extra = {}) => ({ id, at: iso(new Date(Date.now() - ago * 3600_000)), project: "checkout-assistant", endpoint: "chat", model: "deepseek/deepseek-v4.1-flash", answered_by: null, outcome, counted: true, ms: 1840, first_ms: 310, valid: true, repaired: false, model_valid: true, model_errors: [], repair_rounds: null, ours: true, ...extra });
+const calls = [
+  call(1, 1, "done"),
+  call(2, 2, "done", { repaired: true, model_valid: false, model_errors: [{ component: "Table", class: "unknown-prop" }, { component: "Table", class: "unknown-prop" }], repair_rounds: 1 }),
+  call(3, 5, "failed", { counted: false, model: "anthropic/claude-sonnet-5.5", ms: 3100, first_ms: null, valid: null, ours: false }),
+  call(4, 30, "cut", { ms: 9200 }),
+  call(5, 50, "no_credit", { counted: false, valid: null, ms: 120, first_ms: null, ours: false }),
+];
+const billing = {
+  plan: "free",
+  yearly: false,
+  subscription: null,
+  prices: [
+    { plan: "build", calls: 25000, INR: { month: 399900, year: 3839000 }, USD: { month: 4900, year: 47000 } },
+    { plan: "scale", calls: 500000, INR: { month: 3999900, year: 38399000 }, USD: { month: 49900, year: 479000 } },
+  ],
+  gst_percent: 18,
+};
+function answer(method, path, body) {
+  const p = path.replace(/^\/v1\//, "");
+  if (p === "account") return [200, account()];
+  if (p.startsWith("account/calls")) return [200, { calls: !state.calls ? [] : p.includes("failed=true") ? calls.filter((c) => !["done", "cut"].includes(c.outcome) || c.valid === false) : calls }];
+  if (p === "billing") return [200, billing];
+  if (p === "account/keys/revoke") return state.revoked.add(body.prefix), [200, { revoked: 1, stops_at: iso(new Date(Date.now() + 8000)) }];
+  if (p === "account/keys/restore") return state.revoked.delete(body.prefix), state.restored.push(body.prefix), [200, { restored: 1 }];
+  if (p === "account/debug") return [200, { project: body.project, debug_logs: body.on }];
+  if (p === "signout") return [200, { signed_out: true }];
+  return [404, { error: { type: "not_found", message: "no such route in the stand-in" } }];
+}
+
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  if (url.pathname.startsWith("/v1/")) {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const [status, body] = answer(req.method, url.pathname + url.search, raw ? JSON.parse(raw) : {});
+    return res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+  }
+  const file = join(dist, url.pathname === "/privacy" ? "privacy.html" : url.pathname);
+  const path = existsSync(file) && extname(file) ? file : join(dist, "index.html");
+  res.writeHead(200, { "content-type": types[extname(path)] ?? "application/octet-stream" }).end(readFileSync(path));
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+// ---- the checks ---------------------------------------------------------------
+
+const browser = await launch(puppeteer);
+const problems = [];
+const allowed = ["rgb(244, 244, 246)", "rgb(185, 185, 193)", "rgb(134, 134, 143)", "rgb(5, 5, 6)"];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function look(page, name, width) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await wait(500);
+  const where = `${name} at ${width} px`;
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (wide > 0) {
+    const what = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && e.checkVisibility()).slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join(".")}`));
+    problems.push(`${where}: scrolls sideways by ${wide} px (${what.join(", ")})`);
+  }
+  const coloured = await page.evaluate((allowed) => {
+    const bad = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim() || !n.parentElement.checkVisibility()) continue;
+      const c = getComputedStyle(n.parentElement).color.replace(/rgba\((\d+), (\d+), (\d+), 1\)/, "rgb($1, $2, $3)");
+      if (!allowed.includes(c)) bad.push(`"${n.textContent.trim().slice(0, 30)}" in ${c}`);
+    }
+    return bad;
+  }, allowed);
+  for (const c of coloured) problems.push(`${where}: coloured text ${c}`);
+  // Anything a card or row holds stays inside it.
+  const spill = await page.evaluate(() => {
+    const bad = [];
+    for (const box of document.querySelectorAll(".msui-panel, .ms-row, .hos-toast, .ms-nav")) {
+      const b = box.getBoundingClientRect();
+      for (const el of box.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !el.checkVisibility() || getComputedStyle(el).position === "fixed") continue;
+        if (el.closest(".ms-table-panel, .ms-code, .ms-chart")) continue;
+        if (r.right > b.right + 1 || r.left < b.left - 1) bad.push(`${el.tagName.toLowerCase()}.${[...el.classList].join(".")} sticks out of ${box.className.split(" ")[0]}`);
+      }
+    }
+    return [...new Set(bad)].slice(0, 5);
+  });
+  for (const s of spill) problems.push(`${where}: ${s}`);
+  await page.addScriptTag({ content: axeSource });
+  const axe = await page.evaluate(async () => (await window.axe.run(document)).violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target}`));
+  for (const v of axe) problems.push(`${where}: axe ${v}`);
+  await page.screenshot({ path: join(out, `${name}-${width}.png`), fullPage: true });
+}
+
+for (const width of [390, 1280]) {
+  const page = await browser.newPage();
+  await page.setViewport({ width, height: 900 });
+  await page.setRequestInterception(true);
+  // Nothing leaves this machine: Turnstile and FingerprintJS's script are turned away.
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : r.abort()));
+  state.calls = true;
+
+  await page.goto(`${base}/signin`, { waitUntil: "networkidle0" });
+  await look(page, "signin", width);
+
+  await page.goto(`${base}/`, { waitUntil: "networkidle0" });
+  await look(page, "overview", width);
+  for (const tab of ["keys", "calls", "billing", "account"]) {
+    await page.goto(`${base}/#${tab}`, { waitUntil: "networkidle0" });
+    await look(page, tab, width);
+  }
+
+  // A revoke, then Undo: the stand-in sees the restore, and the key is back.
+  await page.goto(`${base}/#keys`, { waitUntil: "networkidle0" });
+  state.restored = [];
+  const [revoke] = await page.$$("::-p-text(Revoke)");
+  await revoke.click();
+  await wait(600);
+  await look(page, "revoke-undo", width);
+  const undo = await page.$("::-p-text(Undo)");
+  if (!undo) problems.push(`revoke at ${width} px: no Undo in the toast`);
+  else {
+    await undo.click();
+    await wait(600);
+    if (state.restored[0] !== "ms_live_3f9a") problems.push(`revoke at ${width} px: Undo didn't restore the key (${state.restored})`);
+    const back = await page.evaluate(() => document.body.innerText.includes("ms_live_3f9a..."));
+    if (!back) problems.push(`revoke at ${width} px: the key isn't listed again after Undo`);
+  }
+
+  // No calls yet: the first call to copy.
+  state.calls = false;
+  await page.goto(`${base}/#calls`, { waitUntil: "networkidle0" });
+  await look(page, "calls-empty", width);
+  if (!(await page.evaluate(() => document.body.innerText.includes("No calls yet")))) problems.push(`calls-empty at ${width} px: no empty state`);
+
+  // Offline.
+  await page.goto(`${base}/`, { waitUntil: "networkidle0" });
+  await page.setOfflineMode(true);
+  await page.evaluate(() => dispatchEvent(new Event("offline")));
+  await wait(300);
+  if (!(await page.evaluate(() => document.body.innerText.includes("You're offline")))) problems.push(`offline at ${width} px: no notice`);
+  await page.screenshot({ path: join(out, `offline-${width}.png`) });
+  await page.setOfflineMode(false);
+
+  await page.goto(`${base}/privacy`, { waitUntil: "networkidle0" });
+  await look(page, "privacy", width);
+  await page.close();
+}
+
+await browser.close();
+server.close();
+if (problems.length) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
+console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 9 pages and states, axe 0, nothing sticking out, every word white or grey, a revoke undone`);

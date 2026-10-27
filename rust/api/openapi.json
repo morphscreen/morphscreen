@@ -2055,7 +2055,7 @@
     "/v1/account/keys/revoke": {
       "post": {
         "operationId": "revokeKey",
-        "summary": "The account's key with this prefix stops working",
+        "summary": "The account's key with this prefix stops working in 8 seconds",
         "security": [
           {
             "dashboardSession": []
@@ -2083,17 +2083,23 @@
         },
         "responses": {
           "200": {
-            "description": "Revoked.",
+            "description": "Revoked; the key stops working at stops_at.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "required": [
-                    "revoked"
+                    "revoked",
+                    "stops_at"
                   ],
                   "properties": {
                     "revoked": {
                       "type": "integer"
+                    },
+                    "stops_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When calls with the key start being turned away."
                     }
                   }
                 }
@@ -2112,7 +2118,82 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "description": "The key keeps working for 8 seconds, so the revoke can be undone with /v1/account/keys/restore; then every call with it is turned away."
+      }
+    },
+    "/v1/account/keys/restore": {
+      "post": {
+        "operationId": "restoreKey",
+        "summary": "A revoke taken back while the key still works",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "prefix"
+                ],
+                "properties": {
+                  "prefix": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "description": "The key's first 12 characters, as the account lists them."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Restored: the key works as before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "restored"
+                  ],
+                  "properties": {
+                    "restored": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Too late: the key has already stopped working (`too_late`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "Within 8 seconds of a revoke the key keeps working, and this takes the revoke back. After that it has stopped for good."
       }
     },
     "/v1/account/debug": {

@@ -276,6 +276,75 @@
     background-color: var(--msui-glass-pill);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.24);
   }
+  /* hosanna-ui's line tabs as a glass capsule: its measured indicator becomes
+   * the pill that slides, overshooting a little, to the tab picked. */
+  .msui-glass-tabs.hos-tabs__list[data-variant="line"] {
+    gap: 0;
+    height: 52px;
+    padding: 4px;
+    box-sizing: border-box;
+    border-bottom: 0;
+  }
+  .msui-glass-tabs.hos-tabs__list[data-variant="line"]::after {
+    top: 4px;
+    bottom: auto;
+    height: 44px;
+    border-radius: 999px;
+    background-color: var(--msui-glass-pill);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.24);
+  }
+  .msui-glass-tabs.hos-tabs__list[data-variant="line"][data-animate]::after {
+    transition:
+      translate var(--msui-dur-pill) var(--msui-pill-ease),
+      width var(--msui-dur-pill) var(--msui-pill-ease);
+  }
+  .msui-glass-tabs .hos-tabs__tab {
+    z-index: 1;
+    height: 44px;
+    padding-inline: 18px;
+    border-radius: 999px;
+    color: var(--msui-text-2);
+    font-size: 15px;
+  }
+  .msui-glass-tabs .hos-tabs__tab:hover:not([data-disabled]):not([data-selected]) {
+    color: var(--msui-text);
+  }
+  .msui-glass-tabs .hos-tabs__tab[data-selected] {
+    color: var(--msui-text);
+    font-weight: 620;
+  }
+
+  /* A countdown to something taking effect: the ring empties as time runs out. */
+  .msui-ring {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    rotate: -90deg;
+  }
+  .msui-ring circle {
+    fill: none;
+    stroke-width: 2.4;
+  }
+  .msui-ring circle:first-child {
+    stroke: var(--msui-edge);
+  }
+  .msui-ring circle:last-child {
+    stroke: var(--mark, var(--msui-lilac));
+    stroke-linecap: round;
+    stroke-dasharray: 56.55;
+    animation: msui-ring var(--msui-ring-for, 8s) linear forwards;
+  }
+  @keyframes msui-ring {
+    to {
+      stroke-dashoffset: 56.55;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .msui-ring circle:last-child {
+      animation: none;
+    }
+  }
+
   @media (prefers-reduced-transparency: reduce) {
     .msui-glass {
       -webkit-backdrop-filter: none;
@@ -466,6 +535,15 @@
   }
   .hos-toast__action:hover {
     background-color: #ffffff;
+  }
+
+  /* hosanna-ui keeps a page header's actions from shrinking; on a phone a
+   * row of them then runs off the screen. They wrap instead. */
+  .hos-page-header__actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .hos-table__header-cell {

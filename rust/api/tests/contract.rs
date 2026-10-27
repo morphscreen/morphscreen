@@ -226,6 +226,7 @@ async fn every_operation_answers_as_described() {
         ("/v1/account/calls?failed=true", "GET", vec![], None, 401),
         ("/v1/account/keys", "POST", vec![], Some("{}".into()), 401),
         ("/v1/account/keys/revoke", "POST", vec![], Some(json!({ "prefix": "ms_live_0000" }).to_string()), 401),
+        ("/v1/account/keys/restore", "POST", vec![], Some(json!({ "prefix": "ms_live_0000" }).to_string()), 401),
         ("/v1/account/debug", "POST", vec![], Some(json!({ "on": true }).to_string()), 401),
         ("/v1/signout", "POST", vec![], None, 200),
         // Billing: signed in or nothing; its webhook closed with no Razorpay set.

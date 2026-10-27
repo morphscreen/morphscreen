@@ -1,43 +1,90 @@
-/* The admin's own layout; everything else is hosanna-ui's. */
+/* The admin's own layout. The look is MorphScreenUI's (ui/), loaded after
+ * this; the parts are hosanna-ui's. Text colours only from the three greys. */
 body {
   margin: 0;
-  background: var(--hos-bg, Canvas);
-  color: var(--hos-fg, CanvasText);
+  background: var(--msui-ground, Canvas);
+  color: var(--msui-text, CanvasText);
 }
-.ms-bar {
-  border-bottom: 1px solid var(--hos-border);
-  padding-block: 12px;
-}
-.ms-bar nav a,
-.ms-main a {
-  color: inherit;
-}
-.ms-bar nav a[aria-current="page"] {
-  font-weight: 600;
+code {
+  font-family: var(--msui-font-mono);
+  font-size: 0.92em;
 }
 .ms-spacer {
   flex: 1;
 }
-.ms-main {
-  padding-block: 24px 48px;
+.ms-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 84px;
+  box-sizing: border-box;
+  padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px));
 }
-.ms-signin {
-  max-width: 420px;
-  margin: 12vh auto 0;
-  padding-inline: 16px;
-}
-code {
-  font-family: var(--hos-font-mono);
-  font-size: 0.9em;
-}
-
 .ms-title {
+  font-size: 17px;
+  font-weight: 650;
+  font-stretch: 108%;
   white-space: nowrap;
 }
-@media (max-width: 640px) {
-  .ms-me {
-    display: none;
-  }
+.ms-me {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The views float over the page in a glass capsule. */
+.ms-nav {
+  position: fixed;
+  z-index: 20;
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  height: 52px;
+  padding: 4px;
+  box-sizing: border-box;
+}
+.ms-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-inline: 18px;
+  border-radius: 999px;
+  color: var(--msui-text-2);
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ms-nav a:hover {
+  color: var(--msui-text);
+}
+.ms-nav a[aria-current="page"] {
+  color: var(--msui-text);
+  font-weight: 620;
+}
+
+.ms-main {
+  max-width: 1248px;
+  margin: 0 auto;
+  padding-block: 12px 96px;
+  padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px));
+}
+.ms-main a {
+  color: var(--msui-text);
+}
+.ms-signin {
+  display: grid;
+  gap: 16px;
+  max-width: 420px;
+  margin: 12vh auto 0;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+}
+.ms-signin__panel {
+  padding: 24px;
+}
+.ms-signin__panel h1 {
+  margin: 0;
 }
 
 /* Analytics: definitions at reading width, the funnel's bars, calls a day. */
@@ -56,12 +103,15 @@ code {
 }
 .ms-funnel__track {
   height: 14px;
+  border-radius: 999px;
+  background: var(--msui-control);
+  overflow: hidden;
 }
 .ms-funnel__bar {
   height: 100%;
   min-width: 2px;
-  background: var(--hos-accent);
-  border-radius: 0 4px 4px 0;
+  background: var(--msui-chart-1);
+  border-radius: 999px;
 }
 .ms-chart {
   position: relative;
@@ -70,32 +120,52 @@ code {
   display: block;
 }
 .ms-chart__grid {
-  stroke: var(--hos-border-subtle);
+  stroke: var(--msui-hairline);
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
 .ms-chart__tick {
-  fill: var(--hos-fg-muted);
+  fill: var(--msui-text-3);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .ms-chart__bar {
-  fill: var(--hos-accent);
+  fill: var(--msui-chart-1);
 }
 .ms-chart__bar[data-on] {
-  fill: var(--hos-accent-hover);
+  fill: var(--msui-sky);
 }
 .ms-chart__tip {
   position: absolute;
   transform: translate(-50%, -100%);
-  padding: 6px 10px;
-  background: var(--hos-surface-raised);
-  border: 1px solid var(--hos-border);
-  border-radius: var(--hos-radius-sm);
+  padding: 8px 12px;
+  background: var(--msui-control);
+  border-radius: var(--msui-r-control);
+  box-shadow: var(--msui-shadow-float);
   pointer-events: none;
   white-space: nowrap;
 }
+
 @media (max-width: 640px) {
+  .ms-bar {
+    height: 64px;
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  }
+  .ms-me {
+    display: none;
+  }
+  .ms-main {
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+  .ms-nav {
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .ms-nav a {
+    padding-inline: 14px;
+    font-size: 14px;
+  }
   .ms-funnel__row {
     grid-template-columns: 1fr;
     gap: 4px;

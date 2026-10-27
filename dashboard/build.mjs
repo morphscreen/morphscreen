@@ -1,5 +1,6 @@
 // Builds dist/: MorphScreen's dashboard for customers (roadmap H3), React on
-// hosanna-ui, served by Caddy at app.morphscreen.com with /v1 sent to msapi.
+// hosanna-ui in MorphScreenUI (run `node ui/build.mjs` first), served by Caddy
+// at app.morphscreen.com with /v1 sent to msapi.
 // Packages live outside the repo (TOOLS, default ~/.cache/morphscreen-dashboard)
 // so node_modules never lands in a synced folder; esbuild and tsc come from
 // the web SDK's tools (~/.cache/morphscreen-web):
@@ -7,7 +8,7 @@
 //   (point its hosanna-ui at the local hosanna-ui/packages/hosanna-ui, absolute)
 //   pnpm install --dir ~/.cache/morphscreen-dashboard && node dashboard/build.mjs
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,6 +44,11 @@ await esbuild.build({
   define: { "process.env.NODE_ENV": '"production"' },
   legalComments: "none",
 });
+// MorphScreenUI's stylesheet and faces (node ui/build.mjs), served beside the app.
+const ui = join(here, "../ui/dist");
+copyFileSync(join(ui, "morphscreenui.css"), join(dist, "morphscreenui.css"));
+mkdirSync(join(dist, "fonts"), { recursive: true });
+for (const f of readdirSync(join(ui, "fonts"))) copyFileSync(join(ui, "fonts", f), join(dist, "fonts", f));
 copyFileSync(join(here, "src/index.html"), join(dist, "index.html"));
 // The privacy notice is a page of its own, readable with no script.
 copyFileSync(join(here, "src/privacy.html"), join(dist, "privacy.html"));

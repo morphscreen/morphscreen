@@ -1,27 +1,63 @@
-// Usage drawn: a meter per limit, and calls a day over the last 30 days
-// (one series, so no legend; a tooltip per day and a table view).
+// Usage drawn: a meter per limit with what happens next under it, and calls a
+// day over the last 30 days in two series (on our model, on the customer's
+// own key), with a tooltip per day and a table view.
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Heading, Stack, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Text } from "hosanna-ui";
+import { Button, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "hosanna-ui";
 import { count, type Account } from "./api";
 
-export function Meter({ label, used, of }: { label: string; used: number; of: number }) {
+/** The first of next month (UTC), as "1 November". */
+export function nextMonth(): string {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+}
+
+/** When the daily count starts again (midnight UTC), in the reader's own time. */
+function nextDay(): string {
+  const now = new Date();
+  const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  return at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** A meter's tone: white while there's room, butter near the limit, rose at it. */
+function tone(used: number, of: number) {
+  if (of > 0 && used >= of) return "msui-rose";
+  if (of > 0 && used / of >= 0.8) return "msui-butter";
+  return "";
+}
+
+function Meter({ label, used, of, note }: { label: string; used: number; of: number; note: string }) {
   const share = of > 0 ? Math.min(used / of, 1) : 0;
-  const state = used >= of ? "full" : share >= 0.8 ? "near" : "ok";
   return (
-    <div className="ms-meter" data-state={state}>
+    <div className="ms-meter">
       <div className="ms-meter__head">
-        <Text size="sm" weight="medium">
-          {label}
-        </Text>
-        <Text size="sm" tone="muted" numeric>
+        <span className="ms-meter__label">{label}</span>
+        <span className="msui-num ms-meter__count">
           {count(used)} of {count(of)}
-          {state === "full" ? ", limit reached" : state === "near" ? ", over 80%" : ""}
-        </Text>
+        </span>
       </div>
-      <div className="ms-meter__track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={of} aria-valuenow={used}>
-        <div className="ms-meter__fill" style={{ width: `${share * 100}%` }} />
+      <div className={`msui-meter ${tone(used, of)}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={of} aria-valuenow={used}>
+        <span style={{ width: `${share * 100}%` }} />
       </div>
+      <span className="msui-caption">{note}</span>
+    </div>
+  );
+}
+
+export function Meters({ a }: { a: Account }) {
+  const l = a.limits;
+  return (
+    <div className="msui-panel ms-meters">
+      <Meter label="This month" used={a.usage.month_calls} of={l.monthly} note={`Starts again on ${nextMonth()}`} />
+      {l.daily !== null && <Meter label="Today" used={a.usage.today_calls} of={l.daily} note={`Starts again at ${nextDay()} your time; paid plans have no daily limit`} />}
+      {l.included === null ? (
+        <p className="msui-small ms-meter-note">Every call can run on our model, with no OpenRouter key of yours.</p>
+      ) : l.included === 0 ? (
+        <p className="msui-small ms-meter-note">Calls here run on your own OpenRouter key: another account on this device already has the free calls on our model.</p>
+      ) : (
+        <Meter label="On our model" used={a.usage.month_included} of={l.included} note={`After ${count(l.included)}, calls need your OpenRouter key`} />
+      )}
+      <Meter label="Renders" used={a.usage.month_renders} of={l.renders} note="Free, within fair use" />
     </div>
   );
 }
@@ -34,7 +70,9 @@ function lastDays(days: Account["days"]) {
     const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 29 + i));
     const key = d.toISOString().slice(0, 10);
     const u = by.get(key);
-    return { key, label: d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }), calls: u?.calls ?? 0, included: u?.included ?? 0 };
+    const calls = u?.calls ?? 0;
+    const ours = Math.min(u?.included ?? 0, calls);
+    return { key, label: d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }), calls, ours, theirs: calls - ours };
   });
 }
 
@@ -46,6 +84,7 @@ function niceTop(n: number) {
 }
 
 const compact = (n: number) => (n >= 1000 ? `${n / 1000}K` : String(n));
+const share = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "0%");
 
 export function DailyCalls({ days }: { days: Account["days"] }) {
   const box = useRef<HTMLDivElement>(null);
@@ -60,31 +99,32 @@ export function DailyCalls({ days }: { days: Account["days"] }) {
     return () => ro.disconnect();
   }, [asTable]);
   const data = lastDays(days);
+  const total = data.reduce((s, d) => s + d.calls, 0);
+  const ours = data.reduce((s, d) => s + d.ours, 0);
   const top = niceTop(Math.max(...data.map((d) => d.calls)));
-  const [h, left, bottom, upper] = [160, 36, 22, 8];
+  const [h, left, bottom, upper] = [196, 36, 22, 8];
   const plotW = width - left;
   const plotH = h - bottom - upper;
   const band = plotW / data.length;
-  const barW = Math.min(24, band - 2);
+  const barW = Math.max(2, Math.min(18, band - 4));
   const y = (v: number) => upper + plotH - (v / top) * plotH;
-  const bar = (x: number, v: number) => {
-    const t = y(v);
-    const r = Math.min(4, barW / 2, upper + plotH - t);
-    const b = upper + plotH;
+  // A bar's segment from v0 up to v1, the top one rounded.
+  const seg = (x: number, v0: number, v1: number, round: boolean) => {
+    const [b, t] = [y(v0), y(v1)];
+    const r = round ? Math.min(4, barW / 2, b - t) : 0;
     return `M${x},${b}V${t + r}Q${x},${t} ${x + r},${t}H${x + barW - r}Q${x + barW},${t} ${x + barW},${t + r}V${b}Z`;
   };
   const tipped = hover === null ? null : data[hover];
   return (
-    <Stack gap={3}>
-      <Stack direction="row" gap={3} align="baseline" wrap>
-        <Heading level={2} size="md">
-          Calls a day, last 30 days
-        </Heading>
+    <div className="msui-panel ms-chart-panel">
+      <div className="ms-panel-head">
+        <h2 className="msui-headline">Calls a day</h2>
+        <span className="msui-caption">last 30 days, {count(total)} in all</span>
         <span className="ms-spacer" />
         <Button variant="ghost" size="sm" onClick={() => setAsTable(!asTable)}>
           {asTable ? "Show the chart" : "Show as a table"}
         </Button>
-      </Stack>
+      </div>
       {asTable ? (
         <Table density="compact" aria-label="Calls a day">
           <TableHead>
@@ -102,50 +142,61 @@ export function DailyCalls({ days }: { days: Account["days"] }) {
                 <TableRow key={d.key}>
                   <TableCell>{d.label}</TableCell>
                   <TableCell numeric>{count(d.calls)}</TableCell>
-                  <TableCell numeric>{count(d.included)}</TableCell>
+                  <TableCell numeric>{count(d.ours)}</TableCell>
                 </TableRow>
               ))}
           </TableBody>
         </Table>
       ) : (
-        <div className="ms-chart" ref={box} onMouseLeave={() => setHover(null)}>
-          <svg width={width} height={h} role="img" aria-label={`Calls a day over the last 30 days: ${count(data.reduce((s, d) => s + d.calls, 0))} in all`}>
-            {[0, top / 2, top].map((t) => (
-              <g key={t}>
-                <line className="ms-chart__grid" x1={left} x2={width} y1={y(t)} y2={y(t)} />
-                <text className="ms-chart__tick" x={left - 8} y={y(t)} dy="0.32em" textAnchor="end">
-                  {compact(t)}
-                </text>
-              </g>
-            ))}
-            {data.map((d, i) => {
-              const x = left + i * band + (band - barW) / 2;
-              return (
-                <g key={d.key} onMouseEnter={() => setHover(i)}>
-                  <rect x={left + i * band} y={upper} width={band} height={plotH} fill="transparent" />
-                  {d.calls > 0 && <path className="ms-chart__bar" data-on={hover === i || undefined} d={bar(x, d.calls)} />}
+        <>
+          <div className="ms-chart" ref={box} onMouseLeave={() => setHover(null)}>
+            <svg width={width} height={h} role="img" aria-label={`Calls a day over the last 30 days: ${count(total)} in all, ${count(ours)} on our model`}>
+              {[0, top / 2, top].map((t) => (
+                <g key={t}>
+                  <line className="ms-chart__grid" x1={left} x2={width} y1={y(t)} y2={y(t)} />
+                  <text className="ms-chart__tick" x={left - 8} y={y(t)} dy="0.32em" textAnchor="end">
+                    {compact(t)}
+                  </text>
                 </g>
-              );
-            })}
-            {[0, 14, 29].map((i) => (
-              <text key={i} className="ms-chart__tick" x={left + i * band + band / 2} y={h - 6} textAnchor={i === 0 ? "start" : i === 29 ? "end" : "middle"}>
-                {i === 29 ? "Today" : data[i].label}
-              </text>
-            ))}
-          </svg>
-          {tipped && (
-            <div className="ms-chart__tip" style={{ left: Math.min(Math.max(left + hover! * band + band / 2, 96), width - 96), top: Math.max(y(tipped.calls) - 8, 0) }}>
-              <Text size="sm" weight="medium">
-                {tipped.label}
-              </Text>
-              <Text size="sm" tone="muted" numeric>
-                {count(tipped.calls)} {tipped.calls === 1 ? "call" : "calls"}
-                {tipped.included > 0 && `, ${count(tipped.included)} on our model`}
-              </Text>
-            </div>
-          )}
-        </div>
+              ))}
+              {data.map((d, i) => {
+                const x = left + i * band + (band - barW) / 2;
+                return (
+                  <g key={d.key} onMouseEnter={() => setHover(i)} data-on={hover === i || undefined} className="ms-chart__day">
+                    <rect x={left + i * band} y={upper} width={band} height={plotH} fill="transparent" />
+                    {d.ours > 0 && <path className="ms-chart__ours" d={seg(x, 0, d.ours, d.theirs === 0)} />}
+                    {d.theirs > 0 && <path className="ms-chart__theirs" d={seg(x, d.ours, d.calls, true)} transform={d.ours > 0 ? "translate(0 -1)" : undefined} />}
+                  </g>
+                );
+              })}
+              {[0, 14, 29].map((i) => (
+                <text key={i} className="ms-chart__tick" x={left + i * band + band / 2} y={h - 6} textAnchor={i === 0 ? "start" : i === 29 ? "end" : "middle"}>
+                  {i === 29 ? "Today" : data[i].label}
+                </text>
+              ))}
+            </svg>
+            {tipped && (
+              <div className="ms-chart__tip" style={{ left: Math.min(Math.max(left + hover! * band + band / 2, 110), width - 110), top: Math.max(y(tipped.calls) - 10, 0) }}>
+                <span className="ms-chart__tip-day">{tipped.label}</span>
+                <span className="msui-caption">
+                  {count(tipped.calls)} {tipped.calls === 1 ? "call" : "calls"}
+                  {tipped.ours > 0 && `, ${count(tipped.ours)} on our model`}
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="ms-legend">
+            <span className="ms-legend__item">
+              <span className="ms-legend__swatch ms-chart__ours" />
+              On our model <span className="msui-num msui-caption">{share(ours, total)}</span>
+            </span>
+            <span className="ms-legend__item">
+              <span className="ms-legend__swatch ms-chart__theirs" />
+              On your OpenRouter key <span className="msui-num msui-caption">{share(total - ours, total)}</span>
+            </span>
+          </div>
+        </>
       )}
-    </Stack>
+    </div>
   );
 }

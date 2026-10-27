@@ -1,9 +1,10 @@
 // MorphScreen's admin (roadmap V2, V3): served by msapi on the tailnet only.
 // #t=... is a sign-in link opened; #/accounts, #/accounts/ID, #/analytics and #/audit the views.
 
-import { StrictMode, useCallback, useEffect, useState } from "react";
+import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Button, Container, Stack, Text, ThemeProvider, ToastProvider } from "hosanna-ui";
+import { Button, ThemeProvider, ToastProvider } from "hosanna-ui";
+import { lens } from "../../ui/glass";
 import "hosanna-ui/styles.css";
 import "./admin.css";
 import { api } from "./api";
@@ -20,6 +21,26 @@ function useHash() {
     return () => removeEventListener("hashchange", on);
   }, []);
   return hash;
+}
+
+/** The views, in a glass capsule that floats over the page. */
+function Nav({ hash }: { hash: string }) {
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => (nav.current ? lens(nav.current) : undefined), []);
+  const at = hash === "#/analytics" ? "analytics" : hash === "#/audit" ? "audit" : "accounts";
+  return (
+    <nav ref={nav} className="msui-glass ms-nav" aria-label="Admin">
+      {[
+        ["accounts", "Accounts"],
+        ["analytics", "Analytics"],
+        ["audit", "Audit log"],
+      ].map(([id, label]) => (
+        <a key={id} href={`#/${id}`} aria-current={at === id ? "page" : undefined} className={at === id ? "msui-glass-pill" : undefined}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
 }
 
 function App() {
@@ -41,44 +62,22 @@ function App() {
   return (
     <>
       <header className="ms-bar">
-        <Container>
-          <Stack direction="row" gap={5} align="center" wrap>
-            <Text weight="semibold" className="ms-title">
-              MorphScreen admin
-            </Text>
-            <nav>
-              <Stack direction="row" gap={4}>
-                <a href="#/accounts" aria-current={!hash.startsWith("#/audit") && hash !== "#/analytics" ? "page" : undefined}>
-                  Accounts
-                </a>
-                <a href="#/analytics" aria-current={hash === "#/analytics" ? "page" : undefined}>
-                  Analytics
-                </a>
-                <a href="#/audit" aria-current={hash === "#/audit" ? "page" : undefined}>
-                  Audit log
-                </a>
-              </Stack>
-            </nav>
-            <span className="ms-spacer" />
-            <Text size="sm" tone="muted" className="ms-me">
-              {me}
-            </Text>
-            <Button variant="ghost" size="sm" onClick={signOut}>
-              Sign out
-            </Button>
-          </Stack>
-        </Container>
+        <span className="ms-title">MorphScreen admin</span>
+        <span className="ms-spacer" />
+        <span className="msui-small ms-me">{me}</span>
+        <Button variant="ghost" size="sm" onClick={signOut}>
+          Sign out
+        </Button>
       </header>
-      <main className="ms-main">
-        <Container>{view}</Container>
-      </main>
+      <Nav hash={hash} />
+      <main className="ms-main">{view}</main>
     </>
   );
 }
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="system" storageKey="ms-admin-theme">
+    <ThemeProvider defaultTheme="dark" storageKey={null}>
       <ToastProvider>
         <App />
       </ToastProvider>

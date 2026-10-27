@@ -52,7 +52,8 @@ fn db(e: tokio_postgres::Error) -> String {
     crate::db::said(e)
 }
 
-/// The caller behind a key, unless it isn't one of ours or it was revoked.
+/// The caller behind a key, unless it isn't one of ours or it was revoked (a
+/// revoke from the dashboard takes effect a few seconds later, so it can be undone).
 pub async fn caller(pool: &Pool, key: &str) -> Result<Option<Caller>, String> {
     // Only a key of the shape we make reaches the database: a flood of made-up keys costs it nothing.
     if key.len() != 56 || !key.starts_with("ms_live_") || !key[8..].bytes().all(|c| c.is_ascii_hexdigit()) {
@@ -62,7 +63,7 @@ pub async fn caller(pool: &Pool, key: &str) -> Result<Option<Caller>, String> {
     let row = c
         .query_opt(
             "UPDATE api_keys k SET last_used = now() FROM projects p, accounts a
-             WHERE k.hash = $1 AND k.revoked_at IS NULL AND p.id = k.project_id AND a.id = p.account_id
+             WHERE k.hash = $1 AND (k.revoked_at IS NULL OR k.revoked_at > now()) AND p.id = k.project_id AND a.id = p.account_id
              RETURNING a.id, p.id, k.id, a.plan, a.suspended, p.debug_logs, a.included_off, a.bonus_calls",
             &[&hash(key)],
         )

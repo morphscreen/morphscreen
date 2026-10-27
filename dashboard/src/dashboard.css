@@ -1,15 +1,13 @@
-/* The dashboard's own layout; everything else is hosanna-ui's. */
+/* The dashboard's own layout. The look is MorphScreenUI's (ui/), loaded after
+ * this; the parts are hosanna-ui's. Text colours only from the three greys. */
 body {
   margin: 0;
-  background: var(--hos-bg, Canvas);
-  color: var(--hos-fg, CanvasText);
-}
-a {
-  color: inherit;
+  background: var(--msui-ground, Canvas);
+  color: var(--msui-text, CanvasText);
 }
 code {
-  font-family: var(--hos-font-mono);
-  font-size: 0.9em;
+  font-family: var(--msui-font-mono);
+  font-size: 0.92em;
 }
 .ms-spacer {
   flex: 1;
@@ -17,26 +15,267 @@ code {
 .ms-nowrap {
   white-space: nowrap;
 }
+
+/* The top: the name, who's signed in. The sections float over the page in glass. */
 .ms-bar {
-  border-bottom: 1px solid var(--hos-border);
-  padding-block: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 84px;
+  box-sizing: border-box;
+  padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px));
 }
 .ms-brand {
+  font-size: 17px;
+  font-weight: 650;
+  font-stretch: 108%;
   white-space: nowrap;
-  letter-spacing: -0.01em;
 }
+.ms-me {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ms-nav {
+  position: fixed;
+  z-index: 20;
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+  max-width: calc(100vw - 32px);
+}
+.ms-nav__count {
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--msui-rose);
+  color: var(--msui-on-light);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
 .ms-main {
-  padding-block: 20px 56px;
+  max-width: 1248px;
+  margin: 0 auto;
+  padding-block: 12px 96px;
+  padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px));
 }
-.ms-panel {
-  padding-top: 4px;
+.ms-offline {
+  margin-bottom: 20px;
 }
-.ms-narrow {
-  max-width: 440px;
-  margin: 10vh auto 48px;
-  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+.ms-page {
   display: grid;
   gap: 16px;
+}
+.ms-stack {
+  display: grid;
+  gap: 12px;
+}
+.ms-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A page's headline and what to do about it. */
+.ms-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px 32px;
+  padding-block: 8px 6px;
+}
+.ms-hero__text {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ms-hero__text h1,
+.ms-hero__text p {
+  margin: 0;
+}
+.ms-hero__text p {
+  max-width: 64ch;
+}
+.ms-hero__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.ms-hero__pace {
+  max-width: 220px;
+  text-align: right;
+}
+
+.ms-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Panels: a heading row, then rows split by hairlines. */
+.ms-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.ms-panel-head h2 {
+  margin: 0;
+}
+.ms-list-panel,
+.ms-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  margin: 0;
+  padding: 20px 22px;
+}
+.ms-list-panel .ms-panel-head {
+  padding-bottom: 8px;
+  align-items: center;
+}
+.ms-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  padding-block: 12px;
+  border-top: 1px solid var(--msui-hairline);
+  margin: 0;
+}
+.ms-facts .ms-row:first-child {
+  border-top: 0;
+}
+.ms-row__main {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.ms-row__key {
+  font-size: 13px;
+}
+.ms-row__strong {
+  color: var(--msui-text);
+  font-weight: 550;
+}
+.ms-row__link {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ms-facts dt {
+  width: 120px;
+  flex: none;
+}
+.ms-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Meters: a limit, how much of it is used, and what happens next. */
+.ms-meters {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+  padding: 24px;
+}
+.ms-meter {
+  display: grid;
+  gap: 8px;
+}
+.ms-meter__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.ms-meter__label {
+  font-size: 15px;
+  font-weight: 550;
+}
+.ms-meter__count {
+  font-size: 14px;
+  color: var(--msui-text-2);
+}
+.ms-meter-note {
+  margin: 0;
+}
+
+/* Calls a day: on our model in the chart order's first tone, on the customer's key in its second. */
+.ms-chart-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+  padding: 22px 24px;
+  min-width: 0;
+}
+.ms-chart {
+  position: relative;
+}
+.ms-chart svg {
+  display: block;
+}
+.ms-chart__grid {
+  stroke: var(--msui-hairline);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.ms-chart__tick {
+  fill: var(--msui-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ms-chart__ours {
+  fill: var(--msui-chart-1);
+  background: var(--msui-chart-1);
+}
+.ms-chart__theirs {
+  fill: var(--msui-chart-2);
+  background: var(--msui-chart-2);
+}
+.ms-chart__day[data-on] path {
+  filter: brightness(1.25);
+}
+.ms-chart__tip {
+  position: absolute;
+  display: grid;
+  gap: 2px;
+  transform: translate(-50%, -100%);
+  padding: 8px 12px;
+  background: var(--msui-control);
+  border-radius: var(--msui-r-control);
+  box-shadow: var(--msui-shadow-float);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ms-chart__tip-day {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ms-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 13px;
+}
+.ms-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ms-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }
 
 /* A key shown once, and code to copy. */
@@ -44,13 +283,15 @@ code {
 .ms-code {
   margin: 0;
   padding: 12px 14px;
-  font-family: var(--hos-font-mono);
-  font-size: var(--hos-text-sm);
-  background: var(--hos-bg-sunken);
-  border: 1px solid var(--hos-border);
-  border-radius: var(--hos-radius-sm);
+  font-family: var(--msui-font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--msui-text-2);
+  background: var(--msui-raised);
+  border-radius: var(--msui-r-control);
 }
 .ms-key {
+  color: var(--msui-text);
   word-break: break-all;
   white-space: pre-wrap;
   user-select: all;
@@ -60,70 +301,24 @@ code {
   white-space: pre;
 }
 
-/* A limit and how much of it is used. */
-.ms-meter {
+.ms-empty {
   display: grid;
-  gap: 6px;
-}
-.ms-meter__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  padding: 22px 24px;
 }
-.ms-meter__head > :last-child {
-  text-align: right;
+.ms-empty h2,
+.ms-empty p {
+  margin: 0;
 }
-.ms-meter__track {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--hos-bg-sunken);
-  overflow: hidden;
+.ms-table-panel {
+  padding: 8px 16px;
+  overflow-x: auto;
 }
-.ms-meter__fill {
-  height: 100%;
-  background: var(--hos-accent);
-  transition: width var(--hos-dur-base) var(--hos-ease-out);
-}
-.ms-meter[data-state="near"] .ms-meter__fill {
-  background: var(--hos-warning);
-}
-.ms-meter[data-state="full"] .ms-meter__fill {
-  background: var(--hos-danger);
-}
-
-/* Calls a day. */
-.ms-chart {
-  position: relative;
-}
-.ms-chart svg {
-  display: block;
-}
-.ms-chart__grid {
-  stroke: var(--hos-border-subtle);
-  stroke-width: 1;
-  shape-rendering: crispEdges;
-}
-.ms-chart__tick {
-  fill: var(--hos-fg-muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.ms-chart__bar {
-  fill: var(--hos-accent);
-}
-.ms-chart__bar[data-on] {
-  fill: var(--hos-accent-hover);
-}
-.ms-chart__tip {
-  position: absolute;
-  transform: translate(-50%, -100%);
-  padding: 6px 10px;
-  background: var(--hos-surface-raised);
-  border: 1px solid var(--hos-border);
-  border-radius: var(--hos-radius-sm);
-  pointer-events: none;
-  white-space: nowrap;
+.ms-toast-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .ms-plans {
@@ -131,9 +326,66 @@ code {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px;
 }
+.ms-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  padding: 22px 24px;
+}
+.ms-plan p {
+  margin: 0;
+}
 
+/* Sign-in and the other pages with one thing on them. */
+.ms-narrow {
+  max-width: 440px;
+  margin: 10vh auto 48px;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 16px;
+}
+.ms-narrow__panel {
+  padding: 24px;
+}
+.ms-narrow__panel h1 {
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .ms-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ms-hero__pace {
+    text-align: left;
+  }
+}
+
+/* On a phone the sections float at the bottom, where a thumb reaches them. */
 @media (max-width: 640px) {
+  .ms-bar {
+    height: 64px;
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  }
   .ms-me {
     display: none;
+  }
+  .ms-main {
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+  .ms-nav {
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .ms-nav {
+    max-width: calc(100vw - 16px);
+  }
+  .ms-nav .hos-tabs__tab {
+    padding-inline: 8px;
+    font-size: 13.5px;
+  }
+  .ms-facts dt {
+    width: 84px;
   }
 }

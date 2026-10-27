@@ -33,15 +33,23 @@ scp target.nosync/x86_64-unknown-linux-musl/release/msapi badal-core:/tmp/msapi
 ssh badal-core 'sudo install -m 0755 /tmp/msapi /usr/local/bin/msapi && sudo systemctl restart morphscreen-api && curl -s http://10.89.0.1:8780/v1/health'
 ```
 
-The dashboard:
+The dashboard (MorphScreenUI's stylesheet and fonts first, from `node ui/build.mjs`; the dashboard's build copies them in):
 
 ```sh
-node dashboard/build.mjs && (cd dashboard/dist && COPYFILE_DISABLE=1 tar czf /tmp/app.tgz .)
+node ui/build.mjs && node dashboard/build.mjs && (cd dashboard/dist && COPYFILE_DISABLE=1 tar czf /tmp/app.tgz .)
 scp /tmp/app.tgz badal-core:/tmp/app.tgz
 ssh badal-core 'sudo rm -rf /srv/morphscreen-app/* && sudo tar xzf /tmp/app.tgz -C /srv/morphscreen-app --no-same-owner && sudo chcon -R --reference=/srv/morphscreen-app /srv/morphscreen-app'
 ```
 
 New files there need the folder's SELinux label (the `chcon` above), or Caddy's container can't read them and every path gets the page instead.
+
+The admin (msapi reads its files at each request, so no restart):
+
+```sh
+node ui/build.mjs && node admin/build.mjs && (cd admin/dist && COPYFILE_DISABLE=1 tar czf /tmp/admin.tgz .)
+scp /tmp/admin.tgz badal-core:/tmp/admin.tgz
+ssh badal-core 'sudo rm -rf /usr/local/share/morphscreen-admin/* && sudo tar xzf /tmp/admin.tgz -C /usr/local/share/morphscreen-admin --no-same-owner'
+```
 
 A restart drops the answers streaming at that moment; the SDKs show the
 part that arrived. Accounts and keys are made with `msapi admin` on the box,

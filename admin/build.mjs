@@ -7,7 +7,7 @@
 //   (point its hosanna-ui at the local hosanna-ui/packages/hosanna-ui, absolute)
 //   pnpm install --dir ~/.cache/morphscreen-admin && node admin/build.mjs
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,5 +43,10 @@ await esbuild.build({
   define: { "process.env.NODE_ENV": '"production"' },
   legalComments: "none",
 });
+// MorphScreenUI's stylesheet and faces (node ui/build.mjs), served beside the app.
+const ui = join(here, "../ui/dist");
+copyFileSync(join(ui, "morphscreenui.css"), join(dist, "morphscreenui.css"));
+mkdirSync(join(dist, "fonts"), { recursive: true });
+for (const f of readdirSync(join(ui, "fonts"))) copyFileSync(join(ui, "fonts", f), join(dist, "fonts", f));
 copyFileSync(join(here, "src/index.html"), join(dist, "index.html"));
 console.log("admin/dist built");

@@ -25,7 +25,7 @@ const rgba = (t) => {
   return `rgb(${r} ${g} ${b} / ${v.alpha})`;
 };
 // The files whose text colours the lint holds to the rule.
-const LINTED = ["ui/theme.css"];
+const LINTED = ["ui/theme.css", "dashboard/src", "admin/src"];
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
 const pastels = Object.keys(color.pastel);
 

@@ -1,20 +1,16 @@
-// The signed-in dashboard (roadmap H3): usage, keys, calls, billing and the
-// account, each a tab (#keys, #calls, #billing, #account).
+// The signed-in dashboard (roadmap H3, drawn in MorphScreenUI by Z3): usage,
+// keys, calls, billing and the account, each a tab (#keys, #calls, #billing,
+// #account) in a glass capsule that floats over the page.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Badge,
   Button,
-  Card,
-  CardBody,
   ConfirmDialog,
   Dialog,
   EmptyState,
   ErrorState,
-  Heading,
-  PageHeader,
-  Stack,
   Switch,
   Tab,
   TabList,
@@ -26,47 +22,72 @@ import {
   TableHeaderCell,
   TableRow,
   Tabs,
-  Text,
   useToast,
 } from "hosanna-ui";
+import { lens } from "../../ui/glass";
 import { api, ApiError, count, planName, rupees, said, when, whenShort, type Account, type Billing, type Call, type NewKey } from "./api";
 import { useTurnstile } from "./human";
 import { KeyOnce } from "./signin";
-import { DailyCalls, Meter } from "./usage";
+import { DailyCalls, Meters, nextMonth } from "./usage";
 
 const TABS = ["overview", "keys", "calls", "billing", "account"] as const;
 type TabName = (typeof TABS)[number];
 
 const fromHash = (): TabName => ((TABS as readonly string[]).includes(location.hash.slice(1)) ? (location.hash.slice(1) as TabName) : "overview");
 
+/** How long a revoked key keeps working, so the revoke can be undone (UNDO_SECONDS in dashboard.rs). */
+const UNDO_SECONDS = 8;
+
+const FIRST_CALL = `curl https://api.morphscreen.com/v1/chat/completions \\
+  -H "X-MorphScreen-Key: $MORPHSCREEN_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model": "deepseek/deepseek-v4.1-flash", "messages": [{"role": "user", "content": "Plan a weekend in Lisbon"}]}'`;
+
+/** The countdown a toast carries while something can still be undone. */
+function Ring() {
+  return (
+    <svg className="msui-ring" viewBox="0 0 22 22" aria-hidden="true" style={{ ["--msui-ring-for" as string]: `${UNDO_SECONDS}s` }}>
+      <circle cx="11" cy="11" r="9" />
+      <circle cx="11" cy="11" r="9" />
+    </svg>
+  );
+}
+
 export function Home({ account, reload, signOut }: { account: Account; reload: () => void; signOut: () => void }) {
   const [tab, setTab] = useState<TabName>(fromHash);
+  const nav = useRef<HTMLDivElement>(null);
+  const failed = useFailed();
   useEffect(() => {
     const on = () => setTab(fromHash());
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
+  useEffect(() => (nav.current ? lens(nav.current) : undefined), []);
   const pick = (v: string) => {
     setTab(v as TabName);
     history.replaceState(null, "", v === "overview" ? "/" : `/#${v}`);
+    scrollTo({ top: 0 });
   };
+  const keys = useKeys(reload);
   return (
     <Tabs value={tab} onValueChange={pick}>
-      <TabList>
+      <TabList ref={nav} aria-label="Dashboard" className="msui-glass msui-glass-tabs ms-nav">
         <Tab value="overview">Overview</Tab>
         <Tab value="keys">Keys</Tab>
-        <Tab value="calls">Calls</Tab>
+        <Tab value="calls" badge={failed.calls && failed.calls.length > 0 ? <span className="ms-nav__count msui-num">{failed.calls.length}</span> : undefined}>
+          Calls
+        </Tab>
         <Tab value="billing">Billing</Tab>
         <Tab value="account">Account</Tab>
       </TabList>
       <TabPanel value="overview">
-        <Overview a={account} />
+        <Overview a={account} keys={keys} failed={failed} go={pick} />
       </TabPanel>
       <TabPanel value="keys">
-        <Keys a={account} reload={reload} />
+        <Keys a={account} keys={keys} />
       </TabPanel>
       <TabPanel value="calls">
-        <Calls />
+        <Calls go={pick} />
       </TabPanel>
       <TabPanel value="billing">
         <BillingTab a={account} reload={reload} />
@@ -74,56 +95,30 @@ export function Home({ account, reload, signOut }: { account: Account; reload: (
       <TabPanel value="account">
         <AccountTab a={account} signOut={signOut} />
       </TabPanel>
+      {keys.dialog}
     </Tabs>
   );
 }
 
-function Overview({ a }: { a: Account }) {
-  const l = a.limits;
-  return (
-    <Stack gap={6} className="ms-panel">
-      <PageHeader title="Usage" description="This month, in UTC. A call counts when it brought an answer back." meta={<Badge>{planName(a.plan)} plan</Badge>} />
-      <Card>
-        <CardBody>
-          <Stack gap={4}>
-            <Meter label="Calls this month" used={a.usage.month_calls} of={l.monthly} />
-            {l.daily !== null && <Meter label="Calls today" used={a.usage.today_calls} of={l.daily} />}
-            {l.included === null ? (
-              <Text size="sm" tone="muted">
-                Every call can run on our model, with no OpenRouter key of yours.
-              </Text>
-            ) : l.included === 0 ? (
-              <Text size="sm" tone="muted">
-                Calls on this account run on your own OpenRouter key: another account on this device already has the free calls on our model.
-              </Text>
-            ) : (
-              <Meter label="On our model this month" used={a.usage.month_included} of={l.included} />
-            )}
-            <Meter label="Renders this month" used={a.usage.month_renders} of={l.renders} />
-          </Stack>
-        </CardBody>
-      </Card>
-      <DailyCalls days={a.days} />
-      <Stack gap={3}>
-        <Heading level={2} size="md">
-          A first call
-        </Heading>
-        <pre className="ms-code">{`curl https://api.morphscreen.com/v1/chat/completions \\
-  -H "X-MorphScreen-Key: $MORPHSCREEN_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"model": "deepseek/deepseek-v4.1-flash", "messages": [{"role": "user", "content": "Plan a weekend in Lisbon"}]}'`}</pre>
-        <Text size="sm" tone="muted">
-          Add your own OpenRouter key as <code>Authorization: Bearer sk-or-...</code> to run any other model.
-        </Text>
-      </Stack>
-    </Stack>
-  );
+/** The calls that failed in the last 7 days, newest first, for "Needs a look" and the Calls tab's count. */
+function useFailed() {
+  const [calls, setCalls] = useState<Call[] | null>(null);
+  const [error, setError] = useState("");
+  const load = useCallback(() => {
+    const since = Date.now() - 7 * 86400_000;
+    api<{ calls: Call[] }>("GET", "account/calls?failed=true").then(
+      (v) => (setCalls(v.calls.filter((c) => new Date(c.at.replace(" ", "T").replace(/\+00$/, "Z")).getTime() >= since)), setError("")),
+      (e) => setError(said(e)),
+    );
+  }, []);
+  useEffect(load, [load]);
+  return { calls, error, load };
 }
 
-function Keys({ a, reload }: { a: Account; reload: () => void }) {
+/** Making keys, revoking them with 8 s to undo, and a project's debug logs, with undo too. */
+function useKeys(reload: () => void) {
   const { toast } = useToast();
   const [made, setMade] = useState<NewKey | null>(null);
-  const [revoking, setRevoking] = useState<string | null>(null);
   const [busy, setBusy] = useState("");
   const make = async (project: string) => {
     setBusy(project);
@@ -136,90 +131,238 @@ function Keys({ a, reload }: { a: Account; reload: () => void }) {
       setBusy("");
     }
   };
+  const restore = async (prefix: string) => {
+    try {
+      await api("POST", "account/keys/restore", { prefix });
+      toast({ id: `revoke-${prefix}`, title: `${prefix}... works as before`, duration: 4000 });
+      reload();
+    } catch (e) {
+      toast({ id: `revoke-${prefix}`, title: "Too late to undo", description: e instanceof ApiError && e.reason === "too_late" ? "The key had already stopped. Make a new one." : said(e), tone: "danger" });
+    }
+  };
   const revoke = async (prefix: string) => {
     try {
       await api("POST", "account/keys/revoke", { prefix });
-      toast({ title: `${prefix}... revoked`, tone: "success" });
+      toast({
+        id: `revoke-${prefix}`,
+        title: (
+          <span className="ms-toast-title">
+            <Ring />
+            {prefix}... revoked
+          </span>
+        ),
+        description: `Apps using it stop in ${UNDO_SECONDS} s.`,
+        duration: UNDO_SECONDS * 1000,
+        action: { label: "Undo", onClick: () => restore(prefix) },
+      });
       reload();
     } catch (e) {
       toast({ title: "The key wasn't revoked", description: said(e), tone: "danger" });
     }
   };
-  const debug = async (project: string, on: boolean) => {
+  const debug = async (project: string, on: boolean, undo = true) => {
     try {
       await api("POST", "account/debug", { project, on });
       reload();
+      if (undo)
+        toast({
+          id: `debug-${project}`,
+          title: on ? `Keeping prompts and answers for ${project}` : `Debug logs off for ${project}`,
+          description: on ? "From the next call, for 7 days each." : "Nothing new is kept; what's kept ages out within 7 days.",
+          duration: 6000,
+          action: { label: "Undo", onClick: () => debug(project, !on, false) },
+        });
     } catch (e) {
       toast({ title: "That didn't change", description: said(e), tone: "danger" });
     }
   };
+  const dialog = (
+    <Dialog open={made !== null} onOpenChange={(o) => !o && setMade(null)} title="Your new key" description={made ? `For the project called ${made.project}.` : undefined}>
+      {made && <KeyOnce k={made} />}
+    </Dialog>
+  );
+  return { make, revoke, debug, busy, dialog };
+}
+
+type KeyActions = ReturnType<typeof useKeys>;
+
+/** What the calls so far say about the rest of the month. */
+function pace(a: Account): string | null {
+  const now = new Date();
+  const day = now.getUTCDate();
+  const days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  const used = a.usage.month_calls;
+  if (day < 3 || used === 0) return null;
+  const perDay = used / day;
+  const projected = Math.round(perDay * days);
+  const limit = a.limits.monthly;
+  if (projected > limit && used < limit) {
+    const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), Math.ceil(limit / perDay)));
+    return `At this pace you pass ${count(limit)} around ${at.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}`;
+  }
+  const round = projected >= 1000 ? Math.round(projected / 100) * 100 : projected;
+  return `At this pace you'll use about ${count(round)} by the ${days}${days === 31 ? "st" : "th"}`;
+}
+
+function Overview({ a, keys, failed, go }: { a: Account; keys: KeyActions; failed: ReturnType<typeof useFailed>; go: (t: string) => void }) {
+  const used = a.usage.month_calls;
+  const next = pace(a);
+  const project = a.projects[0];
   return (
-    <Stack gap={6} className="ms-panel">
-      <PageHeader title="Keys" description="A key goes in the X-MorphScreen-Key header. Each is shown once when it's made; we keep only its hash." />
-      {a.projects.map((p) => (
-        <Stack gap={4} key={p.name}>
-          <Stack direction="row" gap={3} align="center" wrap>
-            <Heading level={2} size="md">
-              Project {p.name}
-            </Heading>
-            <span className="ms-spacer" />
-            <Button size="sm" onClick={() => make(p.name)} loading={busy === p.name}>
-              New key
+    <div className="ms-page">
+      <div className="ms-hero">
+        <div className="ms-hero__text">
+          <h1 className="msui-title1 msui-num">
+            {count(used)} {used === 1 ? "call" : "calls"} this month
+          </h1>
+          <p className="msui-body">
+            of {count(a.limits.monthly)} on the {planName(a.plan)} plan. The count starts again on {nextMonth()}.
+          </p>
+        </div>
+        <div className="ms-hero__act">
+          {next && <span className="msui-small ms-hero__pace">{next}</span>}
+          {a.plan === "free" && (
+            <Button variant="primary" size="lg" onClick={() => go("billing")}>
+              Move to Build
             </Button>
-          </Stack>
-          {p.keys.length === 0 ? (
-            <EmptyState size="sm" title="No keys yet" description="Make one to start calling the API." />
-          ) : (
-            <Table density="compact" aria-label={`Keys of ${p.name}`}>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>Key</TableHeaderCell>
-                  <TableHeaderCell>Made</TableHeaderCell>
-                  <TableHeaderCell>Last used</TableHeaderCell>
-                  <TableHeaderCell width={110}>{""}</TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {p.keys.map((k) => (
-                  <TableRow key={k.prefix}>
-                    <TableCell>
-                      <code>{k.prefix}...</code>
-                    </TableCell>
-                    <TableCell>{when(k.created_at)}</TableCell>
-                    <TableCell>{k.last_used ? when(k.last_used) : <Text tone="muted" as="span">Never</Text>}</TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="sm" onClick={() => setRevoking(k.prefix)}>
-                        Revoke
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
           )}
-          <Switch
-            checked={p.debug_logs}
-            onChange={(e) => debug(p.name, e.currentTarget.checked)}
-            label="Keep prompts and answers for 7 days"
-            description="To debug a project: we keep nothing a reader or a model wrote unless this is on, and delete it after 7 days."
-          />
-        </Stack>
-      ))}
-      <Dialog open={made !== null} onOpenChange={(o) => !o && setMade(null)} title="Your new key" description={made ? `For the project called ${made.project}.` : undefined}>
-        {made && <KeyOnce k={made} />}
-      </Dialog>
-      <ConfirmDialog
-        open={revoking !== null}
-        onOpenChange={(o) => !o && setRevoking(null)}
-        title="Revoke this key?"
-        description={`Every call with ${revoking}... is turned away from now on. Apps using it need a new key.`}
-        confirmLabel="Revoke"
-        destructive
-        onConfirm={() => (revoking ? revoke(revoking) : undefined)}
-      />
-    </Stack>
+        </div>
+      </div>
+
+      <div className="ms-grid">
+        <Meters a={a} />
+        <DailyCalls days={a.days} />
+      </div>
+
+      <div className="ms-grid">
+        <section className="msui-panel ms-list-panel" aria-labelledby="keys-head">
+          <div className="ms-panel-head">
+            <h2 id="keys-head" className="msui-headline">Keys</h2>
+            <span className="ms-spacer" />
+            {project && (
+              <Button size="sm" onClick={() => keys.make(project.name)} loading={keys.busy === project.name}>
+                New key
+              </Button>
+            )}
+          </div>
+          {a.projects.flatMap((p) => p.keys.map((k) => ({ p, k }))).length === 0 ? (
+            <p className="msui-small ms-row">No keys yet. Make one, then send your first call from a server.</p>
+          ) : (
+            a.projects
+              .flatMap((p) => p.keys.map((k) => ({ p, k })))
+              .slice(0, 4)
+              .map(({ p, k }) => (
+                <div className="ms-row" key={k.prefix}>
+                  <span className="ms-row__main">
+                    <code className="ms-row__key">{k.prefix}...</code>
+                    <span className="msui-caption">
+                      {p.name} · {k.last_used ? `used ${whenShort(k.last_used)}` : `never used, made ${whenShort(k.created_at)}`}
+                    </span>
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => keys.revoke(k.prefix)}>
+                    Revoke
+                  </Button>
+                </div>
+              ))
+          )}
+        </section>
+
+        <section className="msui-panel ms-list-panel" aria-labelledby="look-head">
+          <div className="ms-panel-head">
+            <h2 id="look-head" className="msui-headline">Needs a look</h2>
+            <span className="ms-spacer" />
+            {failed.calls && <span className="msui-caption">{failed.calls.length === 0 ? "the last 7 days" : `${failed.calls.length} failed in the last 7 days`}</span>}
+          </div>
+          {failed.error && <p className="msui-small ms-row">These didn't load: {failed.error}</p>}
+          {failed.calls?.length === 0 && <p className="msui-small ms-row">No call failed in the last 7 days.</p>}
+          {failed.calls?.slice(0, 3).map((c) => {
+            const [label, tone] = outcome(c);
+            return (
+              <div className="ms-row" key={c.id}>
+                <Badge tone={tone}>{label}</Badge>
+                <span className="ms-row__main msui-small">
+                  <span className="ms-row__strong">{c.model || c.endpoint}</span> {whenShort(c.at)}. {explain(c)}
+                </span>
+                <a href="#calls" onClick={(e) => (e.preventDefault(), go("calls"))} className="ms-row__link">
+                  Open
+                </a>
+              </div>
+            );
+          })}
+        </section>
+      </div>
+    </div>
   );
 }
+
+/** One sentence on what happened to a call that needs a look. */
+function explain(c: Call): string {
+  const errors = (c.model_errors ?? []).map((e) => [e.component, e.class].filter(Boolean).join(": "));
+  const counted = c.counted ? "" : " Not counted against your plan.";
+  if (c.outcome === "done" && c.repaired) return `${errors.length || "Some"} ${errors.length === 1 ? "error" : "errors"} fixed in ${c.repair_rounds ?? 1} ${c.repair_rounds === 1 ? "round" : "rounds"}; your users saw a valid answer.${counted}`;
+  if (c.outcome === "cut") return `The answer hit the length limit.${counted}`;
+  if (c.outcome === "failed") return `The model didn't answer.${counted}`;
+  return `${errors.slice(0, 2).join(", ") || outcome(c)[0]}.${counted}`;
+}
+
+function Keys({ a, keys }: { a: Account; keys: KeyActions }) {
+  return (
+    <div className="ms-page">
+      <div className="ms-hero__text">
+        <h1 className="msui-title2">Keys</h1>
+        <p className="msui-body">A key goes in the X-MorphScreen-Key header. Each is shown once when it's made; we keep only its hash. A revoked key keeps working for {UNDO_SECONDS} seconds, so you can undo it.</p>
+      </div>
+      {a.projects.map((p) => (
+        <section className="msui-panel ms-list-panel" key={p.name} aria-label={`Project ${p.name}`}>
+          <div className="ms-panel-head">
+            <h2 className="msui-headline">Project {p.name}</h2>
+            <span className="msui-caption">
+              {p.keys.length} of 20 keys
+            </span>
+            <span className="ms-spacer" />
+            <Button size="sm" onClick={() => keys.make(p.name)} loading={keys.busy === p.name}>
+              New key
+            </Button>
+          </div>
+          {p.keys.length === 0 ? (
+            <p className="msui-small ms-row">No keys yet. Make one to start calling the API.</p>
+          ) : (
+            p.keys.map((k) => (
+              <div className="ms-row" key={k.prefix}>
+                <span className="ms-row__main">
+                  <code className="ms-row__key">{k.prefix}...</code>
+                  <span className="msui-caption">
+                    made {when(k.created_at)} · {k.last_used ? `last used ${when(k.last_used)}` : "never used"}
+                  </span>
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => keys.revoke(k.prefix)}>
+                  Revoke
+                </Button>
+              </div>
+            ))
+          )}
+          <div className="ms-row">
+            <Switch
+              checked={p.debug_logs}
+              onChange={(e) => keys.debug(p.name, e.currentTarget.checked)}
+              label="Keep prompts and answers for 7 days"
+              description="To debug this project. We keep nothing a reader or a model wrote unless this is on, and delete it after 7 days."
+            />
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** The codes a call that never reached an answer is recorded with (chat.rs, pipeline.rs), in words. */
+const REFUSED: Record<string, string> = {
+  model_error: "Model error",
+  model_timeout: "Model timed out",
+  model_unavailable: "Model unavailable",
+  model_stream_ended: "Model stopped early",
+  model_stream_failed: "Model's stream broke",
+};
 
 /** A call's outcome in words, with the tone that goes with it. */
 function outcome(c: Call): [string, "success" | "warning" | "danger" | "neutral"] {
@@ -227,13 +370,15 @@ function outcome(c: Call): [string, "success" | "warning" | "danger" | "neutral"
   if (c.outcome === "cut") return ["Cut at the length limit", "warning"];
   if (c.outcome === "gone") return ["Reader left", "neutral"];
   if (c.outcome === "failed") return ["Model failed", "danger"];
-  return [c.outcome.replace(/_/g, " "), "danger"];
+  const words = REFUSED[c.outcome] ?? c.outcome.replace(/_/g, " ");
+  return [words.charAt(0).toUpperCase() + words.slice(1), "danger"];
 }
 
-function Calls() {
+function Calls({ go }: { go: (t: string) => void }) {
   const [failed, setFailed] = useState(false);
   const [calls, setCalls] = useState<Call[] | null>(null);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
   const load = useCallback(() => {
     setError("");
     api<{ calls: Call[] }>("GET", `account/calls${failed ? "?failed=true" : ""}`).then(
@@ -242,77 +387,90 @@ function Calls() {
     );
   }, [failed]);
   useEffect(load, [load]);
+  const copy = () => navigator.clipboard?.writeText(FIRST_CALL).then(() => setCopied(true), () => {});
   return (
-    <Stack gap={5} className="ms-panel">
-      <PageHeader
-        title="Calls"
-        description="The newest 100, with what each answer was like and what repair did. Never a prompt or an answer."
-        actions={
-          <Stack direction="row" gap={3} align="center">
-            <Switch checked={failed} onChange={(e) => setFailed(e.currentTarget.checked)} label="Only failed" />
-            <Button variant="secondary" size="sm" onClick={load}>
-              Refresh
-            </Button>
-          </Stack>
-        }
-      />
+    <div className="ms-page">
+      <div className="ms-hero">
+        <div className="ms-hero__text">
+          <h1 className="msui-title2">Calls</h1>
+          <p className="msui-body">The newest 100, with what each answer was like and what repair did. Never a prompt or an answer.</p>
+        </div>
+        <div className="ms-hero__act">
+          <Switch checked={failed} onChange={(e) => setFailed(e.currentTarget.checked)} label="Only failed" />
+          <Button variant="secondary" size="sm" onClick={load}>
+            Refresh
+          </Button>
+        </div>
+      </div>
       {error && <ErrorState title="The calls didn't load" description={error} onRetry={load} />}
-      {calls && calls.length === 0 && <EmptyState title={failed ? "No failed calls" : "No calls yet"} description={failed ? "Every call in the newest 100 brought a valid answer back." : "Calls show here as they're made."} />}
-      {calls && calls.length > 0 && (
-        <Table density="compact" aria-label="Calls">
-          <TableHead>
-            <TableRow>
-              <TableHeaderCell>When</TableHeaderCell>
-              <TableHeaderCell>Model</TableHeaderCell>
-              <TableHeaderCell>Outcome</TableHeaderCell>
-              <TableHeaderCell>Errors the model made</TableHeaderCell>
-              <TableHeaderCell numeric>First part</TableHeaderCell>
-              <TableHeaderCell numeric>Whole answer</TableHeaderCell>
-              <TableHeaderCell>Key</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {calls.map((c) => {
-              const [label, tone] = outcome(c);
-              const errors = (c.model_errors ?? []).map((e) => [e.component, e.class].filter(Boolean).join(": "));
-              return (
-                <TableRow key={c.id}>
-                  <TableCell className="ms-nowrap">{whenShort(c.at)}</TableCell>
-                  <TableCell>
-                    {c.model || c.endpoint}
-                    {c.answered_by && c.answered_by !== c.model && (
-                      <Text size="sm" tone="muted" as="span">
-                        {" "}
-                        answered by {c.answered_by}
-                      </Text>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge tone={tone} dot className="ms-nowrap">
-                      {label}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {errors.length === 0 ? (
-                      ""
-                    ) : (
-                      <Text size="sm" as="span">
-                        {errors.slice(0, 3).join(", ")}
-                        {errors.length > 3 && ` and ${errors.length - 3} more`}
-                        {c.repair_rounds ? `; ${c.repair_rounds} repair ${c.repair_rounds === 1 ? "round" : "rounds"}` : ""}
-                      </Text>
-                    )}
-                  </TableCell>
-                  <TableCell numeric>{c.first_ms === null ? "" : `${count(c.first_ms)} ms`}</TableCell>
-                  <TableCell numeric>{count(c.ms)} ms</TableCell>
-                  <TableCell>{c.ours ? "Our model" : "Yours"}</TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+      {calls && calls.length === 0 && failed && <EmptyState title="No failed calls" description="Every call so far brought a valid answer back." />}
+      {calls && calls.length === 0 && !failed && (
+        <section className="msui-panel ms-empty">
+          <h2 className="msui-title3">No calls yet</h2>
+          <p className="msui-small">Make a key, then send this from your server. Your first answer shows up here when you refresh.</p>
+          <pre className="ms-code" tabIndex={0} aria-label="The first call">
+            {FIRST_CALL}
+          </pre>
+          <div className="ms-actions">
+            <Button variant="primary" onClick={() => go("keys")}>
+              Make a key
+            </Button>
+            <Button variant="secondary" onClick={copy}>
+              {copied ? "Copied" : "Copy the call"}
+            </Button>
+          </div>
+        </section>
       )}
-    </Stack>
+      {calls && calls.length > 0 && (
+        <div className="msui-panel ms-table-panel">
+          <Table density="compact" aria-label="Calls">
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>When</TableHeaderCell>
+                <TableHeaderCell>Model</TableHeaderCell>
+                <TableHeaderCell>Outcome</TableHeaderCell>
+                <TableHeaderCell>Errors the model made</TableHeaderCell>
+                <TableHeaderCell numeric>First part</TableHeaderCell>
+                <TableHeaderCell numeric>Whole answer</TableHeaderCell>
+                <TableHeaderCell>Model paid by</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {calls.map((c) => {
+                const [label, tone] = outcome(c);
+                const errors = (c.model_errors ?? []).map((e) => [e.component, e.class].filter(Boolean).join(": "));
+                return (
+                  <TableRow key={c.id}>
+                    <TableCell className="ms-nowrap">{whenShort(c.at)}</TableCell>
+                    <TableCell>
+                      {c.model || c.endpoint}
+                      {c.answered_by && c.answered_by !== c.model && <span className="msui-caption"> answered by {c.answered_by}</span>}
+                    </TableCell>
+                    <TableCell>
+                      <Badge tone={tone} className="ms-nowrap">
+                        {label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {errors.length > 0 && (
+                        <span className="msui-small">
+                          {errors.slice(0, 3).join(", ")}
+                          {errors.length > 3 && ` and ${errors.length - 3} more`}
+                          {c.repair_rounds ? `; ${c.repair_rounds} repair ${c.repair_rounds === 1 ? "round" : "rounds"}` : ""}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell numeric>{c.first_ms === null ? "" : `${count(c.first_ms)} ms`}</TableCell>
+                    <TableCell numeric>{count(c.ms)} ms</TableCell>
+                    <TableCell>{c.ours ? "Us" : "You"}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -357,52 +515,56 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
       toast({ title: "It wasn't cancelled", description: said(e), tone: "danger" });
     }
   };
-  if (error) return <Alert tone="info" className="ms-panel">{error}</Alert>;
+  if (error)
+    return (
+      <div className="ms-page">
+        <Alert tone="info">{error}</Alert>
+      </div>
+    );
   if (!b) return null;
   return (
-    <Stack gap={6} className="ms-panel">
-      <PageHeader
-        title="Billing"
-        description={live ? `${planName(live.plan)}, paid ${live.yearly ? "yearly" : "monthly"}${live.current_end ? `, renews ${when(live.current_end)}` : ""}.` : `You're on the ${planName(a.plan)} plan.`}
-        actions={live && <Button variant="secondary" size="sm" onClick={() => setCancelling(true)}>Cancel plan</Button>}
-      />
-      {b.subscription && !live && b.subscription.status === "created" && (
-        <Alert tone="warning">Your last checkout wasn't finished. Choose a plan again to get a fresh payment page.</Alert>
-      )}
-      <Switch checked={yearly} onChange={(e) => setYearly(e.currentTarget.checked)} label="Pay yearly" description="20% off twelve months." />
+    <div className="ms-page">
+      <div className="ms-hero">
+        <div className="ms-hero__text">
+          <h1 className="msui-title2">Billing</h1>
+          <p className="msui-body">
+            {live ? `${planName(live.plan)}, paid ${live.yearly ? "yearly" : "monthly"}${live.current_end ? `, renews ${when(live.current_end)}` : ""}.` : `You're on the ${planName(a.plan)} plan.`}
+          </p>
+        </div>
+        <div className="ms-hero__act">
+          <Switch checked={yearly} onChange={(e) => setYearly(e.currentTarget.checked)} label="Pay yearly" description="20% off twelve months." />
+          {live && (
+            <Button variant="secondary" size="sm" onClick={() => setCancelling(true)}>
+              Cancel plan
+            </Button>
+          )}
+        </div>
+      </div>
+      {b.subscription && !live && b.subscription.status === "created" && <Alert tone="warning">Your last checkout wasn't finished. Choose a plan again to get a fresh payment page.</Alert>}
       <div className="ms-plans">
         {b.prices.map((p) => {
           const current = live?.plan === p.plan && live.yearly === yearly;
           return (
-            <Card key={p.plan}>
-              <CardBody>
-                <Stack gap={3}>
-                  <Heading level={2} size="md">
-                    {planName(p.plan)}
-                  </Heading>
-                  <Text>
-                    <Text as="span" size="xl" weight="semibold" numeric>
-                      {rupees(yearly ? p.INR.year : p.INR.month)}
-                    </Text>{" "}
-                    <Text as="span" tone="muted">
-                      a {yearly ? "year" : "month"}
-                    </Text>
-                  </Text>
-                  <Text size="sm" tone="muted">
-                    {count(p.calls)} calls a month, every one able to run on our model; past that, each extra call is billed.
-                  </Text>
-                  <Button variant={current ? "secondary" : "primary"} disabled={current} loading={busy === p.plan} onClick={() => choose(p.plan)}>
-                    {current ? "Your plan" : live ? `Change to ${planName(p.plan)}` : `Choose ${planName(p.plan)}`}
-                  </Button>
-                </Stack>
-              </CardBody>
-            </Card>
+            <section className="msui-panel ms-plan" key={p.plan} aria-label={`${planName(p.plan)} plan`}>
+              <div className="ms-panel-head">
+                <h2 className="msui-headline">{planName(p.plan)}</h2>
+                {current && <span className="msui-tag msui-mint">Your plan</span>}
+              </div>
+              <p className="ms-plan__price">
+                <span className="msui-figure">{rupees(yearly ? p.INR.year : p.INR.month)}</span>
+                <span className="msui-small"> a {yearly ? "year" : "month"}</span>
+              </p>
+              <p className="msui-small">{count(p.calls)} calls a month, every one able to run on our model; past that, each extra call is billed.</p>
+              <Button variant={current ? "secondary" : "primary"} disabled={current} loading={busy === p.plan} onClick={() => choose(p.plan)}>
+                {current ? "Your plan" : live ? `Change to ${planName(p.plan)}` : `Choose ${planName(p.plan)}`}
+              </Button>
+            </section>
           );
         })}
       </div>
-      <Text size="sm" tone="muted">
+      <p className="msui-caption">
         Prices in rupees{b.gst_percent > 0 ? `, ${b.gst_percent}% GST included` : ""}. Payments go through Razorpay; a change of plan takes effect at once. Paying in dollars comes later.
-      </Text>
+      </p>
       <ConfirmDialog
         open={cancelling}
         onOpenChange={setCancelling}
@@ -413,50 +575,51 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
         destructive
         onConfirm={cancel}
       />
-    </Stack>
+    </div>
   );
 }
 
 function AccountTab({ a, signOut }: { a: Account; signOut: () => void }) {
   const [deleting, setDeleting] = useState(false);
   return (
-    <Stack gap={6} className="ms-panel">
-      <PageHeader title="Account" actions={<Button variant="secondary" size="sm" onClick={signOut}>Sign out</Button>} />
-      <Table density="compact" aria-label="The account">
-        <TableBody>
-          <TableRow>
-            <TableHeaderCell>Email</TableHeaderCell>
-            <TableCell>{a.email}</TableCell>
-          </TableRow>
-          <TableRow>
-            <TableHeaderCell>GitHub</TableHeaderCell>
-            <TableCell>{a.github ? "Linked: you can sign in with it" : "Not linked: signing in with GitHub at this address links it"}</TableCell>
-          </TableRow>
-          <TableRow>
-            <TableHeaderCell>Signed up</TableHeaderCell>
-            <TableCell>{when(a.created_at)}</TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-      <Card>
-        <CardBody>
-          <Stack gap={3}>
-            <Heading level={2} size="md">
-              Delete the account
-            </Heading>
-            <Text tone="muted">
-              Everything goes: projects, keys, usage and records, and a paid plan is cancelled first. We mail a link to {a.email} to confirm, so nothing happens by accident.
-            </Text>
-            <div>
-              <Button variant="danger" onClick={() => setDeleting(true)}>
-                Delete my account
-              </Button>
-            </div>
-          </Stack>
-        </CardBody>
-      </Card>
+    <div className="ms-page">
+      <div className="ms-hero">
+        <div className="ms-hero__text">
+          <h1 className="msui-title2">Account</h1>
+        </div>
+        <div className="ms-hero__act">
+          <Button variant="secondary" size="sm" onClick={signOut}>
+            Sign out
+          </Button>
+        </div>
+      </div>
+      <dl className="msui-panel ms-facts">
+        <div className="ms-row">
+          <dt className="msui-small">Email</dt>
+          <dd>{a.email}</dd>
+        </div>
+        <div className="ms-row">
+          <dt className="msui-small">GitHub</dt>
+          <dd>{a.github ? "Linked: you can sign in with it" : "Not linked: signing in with GitHub at this address links it"}</dd>
+        </div>
+        <div className="ms-row">
+          <dt className="msui-small">Signed up</dt>
+          <dd>{when(a.created_at)}</dd>
+        </div>
+      </dl>
+      <section className="msui-panel ms-empty" aria-labelledby="delete-head">
+        <h2 id="delete-head" className="msui-headline">
+          Delete the account
+        </h2>
+        <p className="msui-small">Everything goes: projects, keys, usage and records, and a paid plan is cancelled first. We mail a link to {a.email} to confirm, so nothing happens by accident.</p>
+        <div className="ms-actions">
+          <Button variant="danger" onClick={() => setDeleting(true)}>
+            Delete my account
+          </Button>
+        </div>
+      </section>
       {deleting && <DeleteDialog email={a.email} onClose={() => setDeleting(false)} />}
-    </Stack>
+    </div>
   );
 }
 
@@ -487,25 +650,25 @@ function DeleteDialog({ email, onClose }: { email: string; onClose: () => void }
         sent ? (
           <Button onClick={onClose}>Close</Button>
         ) : (
-          <Stack direction="row" gap={2}>
+          <div className="ms-actions">
             <Button variant="secondary" onClick={onClose}>
               Keep it
             </Button>
             <Button variant="danger" disabled={!turnstile.token} loading={busy} onClick={send}>
               Mail me the link
             </Button>
-          </Stack>
+          </div>
         )
       }
     >
       {sent ? (
-        <Text>A link to {email} deletes the account when it's opened. It works once, for 15 minutes.</Text>
+        <p className="msui-small">A link to {email} deletes the account when it's opened. It works once, for 15 minutes.</p>
       ) : (
-        <Stack gap={3}>
-          <Text tone="muted">A link goes to {email}; the account is deleted only when it's opened.</Text>
+        <div className="ms-stack">
+          <p className="msui-small">A link goes to {email}; the account is deleted only when it's opened.</p>
           {error && <Alert tone="danger">{error}</Alert>}
           <div ref={turnstile.ref} className="ms-turnstile" />
-        </Stack>
+        </div>
       )}
     </Dialog>
   );

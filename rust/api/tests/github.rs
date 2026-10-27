@@ -307,18 +307,29 @@ async fn the_dashboard_keeps_to_its_own_account() {
     let (key, prefix) = keys[0].clone();
     assert_eq!(chat(&s, &key).await, 200);
     assert_eq!(post_json(&s, "/v1/account/keys/revoke", &other_session, json!({ "prefix": prefix })).await.0, 404, "not the other account's to revoke");
-    assert_eq!(post_json(&s, "/v1/account/keys/revoke", &session, json!({ "prefix": prefix })).await, (200, json!({ "revoked": 1 })));
-    assert_eq!(chat(&s, &key).await, 401, "revoked");
+    // A revoke takes effect 8 s later, so it can be undone; after that the key is refused and it's too late.
+    let (st, v) = post_json(&s, "/v1/account/keys/revoke", &session, json!({ "prefix": prefix })).await;
+    assert_eq!((st, &v["revoked"]), (200, &json!(1)), "{v}");
+    assert!(v["stops_at"].is_string(), "{v}");
+    assert_eq!(chat(&s, &key).await, 200, "still working while the revoke can be undone");
+    assert_eq!(post_json(&s, "/v1/account/keys/restore", &other_session, json!({ "prefix": prefix })).await.0, 404, "not the other account's to restore");
+    assert_eq!(post_json(&s, "/v1/account/keys/restore", &session, json!({ "prefix": prefix })).await, (200, json!({ "restored": 1 })));
+    assert_eq!(chat(&s, &key).await, 200, "restored");
+    assert_eq!(post_json(&s, "/v1/account/keys/revoke", &session, json!({ "prefix": prefix })).await.0, 200);
+    pool.get().await.unwrap().execute("UPDATE api_keys SET revoked_at = now() - interval '1 second' WHERE prefix = $1", &[&prefix]).await.unwrap();
+    assert_eq!(chat(&s, &key).await, 401, "revoked, the 8 s passed");
+    let (st, v) = post_json(&s, "/v1/account/keys/restore", &session, json!({ "prefix": prefix })).await;
+    assert_eq!((st, v["error"]["type"].as_str()), (409, Some("too_late")));
     let (_, a) = get_json(&s, "/v1/account", &session).await;
     assert_eq!(a["projects"][0]["keys"].as_array().unwrap().len(), 19);
-    assert_eq!(a["usage"]["month_calls"], json!(1));
+    assert_eq!(a["usage"]["month_calls"], json!(3));
     assert_eq!(a["days"].as_array().unwrap().len(), 1);
 
-    // Calls: the one that worked, and a failed one only under ?failed=true.
+    // Calls: the three that worked, and a failed one only under ?failed=true.
     let (st, v) = get_json(&s, "/v1/account/calls", &session).await;
     assert_eq!(st, 200);
     let calls = v["calls"].as_array().unwrap();
-    assert_eq!(calls.len(), 1);
+    assert_eq!(calls.len(), 3);
     assert_eq!((&calls[0]["outcome"], &calls[0]["model"], &calls[0]["valid"], &calls[0]["project"]), (&json!("done"), &json!("replay/t/ok"), &json!(true), &json!("app")));
     assert!(calls[0].get("request").is_none() && calls[0].get("answer").is_none(), "never a prompt or an answer");
     assert_eq!(get_json(&s, "/v1/account/calls?failed=true", &session).await.1["calls"], json!([]));

@@ -7,7 +7,8 @@
 //!   GET  /v1/account               the account, its limits, usage by day, projects and keys
 //!   GET  /v1/account/calls         its newest calls; ?failed=true for the ones that failed
 //!   POST /v1/account/keys          {project}         a new key, shown this once
-//!   POST /v1/account/keys/revoke   {prefix}
+//!   POST /v1/account/keys/revoke   {prefix}          the key stops working in 8 s
+//!   POST /v1/account/keys/restore  {prefix}          ...unless it's taken back before then
 //!   POST /v1/account/debug         {project, on}     keep prompts and answers 7 days, or stop
 //!   POST /v1/signout
 
@@ -26,6 +27,8 @@ use std::sync::Arc;
 pub const KEYS_PER_PROJECT: i64 = 20;
 /// The most calls one page lists.
 const CALLS: i64 = 100;
+/// How long a revoked key keeps working, so the revoke can be undone.
+pub const UNDO_SECONDS: f64 = 8.0;
 
 fn db(e: tokio_postgres::Error) -> Failure {
     unavailable(crate::db::said(e))
@@ -168,23 +171,55 @@ pub async fn new_key(State(api): State<Arc<Api>>, headers: HeaderMap, body: Resu
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({ "key": key, "prefix": accounts::prefix(&key), "project": name }))).into_response())
 }
 
-/// POST /v1/account/keys/revoke: the account's key with this prefix stops working.
+/// POST /v1/account/keys/revoke: the account's key with this prefix stops
+/// working in UNDO_SECONDS; until then, restore takes the revoke back.
 pub async fn revoke(State(api): State<Arc<Api>>, headers: HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
+    let (id, _) = session_account(&api, &headers).await?;
+    let o = object(body)?;
+    let prefix = field(&o, "prefix", 20).ok_or_else(|| Failure::bad("invalid_input", "prefix is the key's first 12 characters, as the dashboard lists it"))?;
+    let c = conn(&api).await?;
+    let stops: Vec<String> = c
+        .query(
+            "UPDATE api_keys k SET revoked_at = now() + make_interval(secs => $3) FROM projects p
+             WHERE p.id = k.project_id AND p.account_id = $1 AND k.prefix = $2 AND k.revoked_at IS NULL
+             RETURNING to_json(k.revoked_at)#>>'{}'",
+            &[&id, &prefix, &UNDO_SECONDS],
+        )
+        .await
+        .map_err(db)?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    let Some(at) = stops.first() else {
+        return Err(Failure::new(StatusCode::NOT_FOUND, "not_found", "no key of this account's has that prefix"));
+    };
+    Ok(Json(json!({ "revoked": stops.len(), "stops_at": at })).into_response())
+}
+
+/// POST /v1/account/keys/restore: a revoke taken back while the key still works.
+pub async fn restore(State(api): State<Arc<Api>>, headers: HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Response, Failure> {
     let (id, _) = session_account(&api, &headers).await?;
     let o = object(body)?;
     let prefix = field(&o, "prefix", 20).ok_or_else(|| Failure::bad("invalid_input", "prefix is the key's first 12 characters, as the dashboard lists it"))?;
     let c = conn(&api).await?;
     let n = c
         .execute(
-            "UPDATE api_keys k SET revoked_at = now() FROM projects p WHERE p.id = k.project_id AND p.account_id = $1 AND k.prefix = $2 AND k.revoked_at IS NULL",
+            "UPDATE api_keys k SET revoked_at = NULL FROM projects p WHERE p.id = k.project_id AND p.account_id = $1 AND k.prefix = $2 AND k.revoked_at > now()",
             &[&id, &prefix],
         )
         .await
         .map_err(db)?;
-    if n == 0 {
-        return Err(Failure::new(StatusCode::NOT_FOUND, "not_found", "no key of this account's has that prefix"));
+    if n > 0 {
+        return Ok(Json(json!({ "restored": n })).into_response());
     }
-    Ok(Json(json!({ "revoked": n })).into_response())
+    let gone = c
+        .query_opt("SELECT 1 FROM api_keys k JOIN projects p ON p.id = k.project_id WHERE p.account_id = $1 AND k.prefix = $2 AND k.revoked_at <= now()", &[&id, &prefix])
+        .await
+        .map_err(db)?;
+    Err(match gone {
+        Some(_) => Failure::new(StatusCode::CONFLICT, "too_late", "that key has already stopped working; make a new one"),
+        None => Failure::new(StatusCode::NOT_FOUND, "not_found", "no revoked key of this account's has that prefix"),
+    })
 }
 
 /// POST /v1/account/debug: a project's prompts and answers kept 7 days, or not.

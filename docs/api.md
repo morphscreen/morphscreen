@@ -214,7 +214,7 @@ Body: object.
 
 ### POST /v1/account/keys/revoke
 
-The account's key with this prefix stops working.
+The account's key with this prefix stops working in 8 seconds.
 
 Keys: `dashboardSession`.
 
@@ -222,10 +222,27 @@ Body: object.
 
 | Status | What comes back |
 |---|---|
-| 200 | Revoked. (object) |
+| 200 | Revoked; the key stops working at stops_at. (object) |
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
 | 404 | No such model. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/account/keys/restore
+
+A revoke taken back while the key still works.
+
+Keys: `dashboardSession`.
+
+Body: object.
+
+| Status | What comes back |
+|---|---|
+| 200 | Restored: the key works as before. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 404 | No such model. ([Error](#error)) |
+| 409 | Too late: the key has already stopped working (`too_late`). ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
 ### POST /v1/account/debug
