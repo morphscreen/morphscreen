@@ -101,7 +101,7 @@ export function home({ plans, board, families }) {
     <p class="section__note">The same ${46} briefs and models for both, judged by the same rules. Of ${measured} things measured, MorphScreen is ahead on ${board.tally.ours}, behind on ${board.tally.openui} and even on ${board.tally.tie}.</p>
   </div>
   <ul class="proof__list">${proof}</ul>
-  <p class="more"><a href="/compare/openui">All ${measured}, the ${board.tally.openui} where OpenUI is ahead included</a></p>
+  <p class="more"><a href="/benchmark">How it was measured, every raw answer, and the ${board.tally.openui} rows where OpenUI is ahead</a></p>
 </section>
 
 <section class="section how" id="how" aria-labelledby="how-title">

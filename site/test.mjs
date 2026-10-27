@@ -47,7 +47,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const PAGES = ["/", "/pricing", "/compare/openui", "/terms", "/privacy", "/refunds", "/delivery", "/contact", "/subprocessors", "/security", "/nowhere"];
+const PAGES = ["/", "/pricing", "/benchmark", "/compare/openui", "/terms", "/privacy", "/refunds", "/delivery", "/contact", "/subprocessors", "/security", "/nowhere"];
 const allowed = ["rgb(244, 244, 246)", "rgb(185, 185, 193)", "rgb(134, 134, 143)", "rgb(5, 5, 6)", "rgb(255, 255, 255)"];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];

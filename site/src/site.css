@@ -696,7 +696,7 @@ body:has(#cur-usd:checked) .cur-inr {
 .section.prose {
   max-width: none;
 }
-.prose h2 {
+.prose > h2 {
   margin: 2em 0 0.5em;
   padding-top: 1.2em;
   border-top: 1px solid var(--msui-rule);
@@ -704,7 +704,7 @@ body:has(#cur-usd:checked) .cur-inr {
   line-height: 1.35;
   font-weight: 620;
 }
-.prose h2:first-child {
+.prose > h2:first-child {
   margin-top: 0;
 }
 .prose p,
@@ -808,6 +808,45 @@ body:has(#cur-usd:checked) .cur-inr {
   color: var(--msui-text-3);
   font-size: 13px;
   min-width: 280px;
+}
+.runs {
+  min-width: 860px;
+}
+.runs tbody th {
+  min-width: 24ch;
+}
+.runs td.msui-num {
+  min-width: 12ch;
+}
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 80ch;
+}
+.reason {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reason__title {
+  font-size: var(--msui-headline-size);
+  font-weight: 620;
+}
+.reason__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+  color: var(--msui-text-3);
+  font-size: 14px;
+}
+.run-model {
+  display: block;
+  color: var(--msui-text-3);
+  font-size: 13px;
+  font-weight: 400;
 }
 .ahead {
   display: inline-flex;

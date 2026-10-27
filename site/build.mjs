@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join, relative } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { packs, plans, repo, scoreboard } from "./data.mjs";
+import { benchmarkPage } from "./pages/benchmark.mjs";
 import { compareOpenUI } from "./pages/compare.mjs";
 import { home } from "./pages/home.mjs";
 import { pricingPage } from "./pages/pricing.mjs";
@@ -64,7 +65,7 @@ const MARK = `<svg viewBox="0 0 280 200" aria-hidden="true" focusable="false"><p
 const NAV = [
   ["/#how", "How it works"],
   ["/pricing", "Pricing", true],
-  ["/compare/openui", "Against OpenUI"],
+  ["/benchmark", "Benchmark"],
   [`${STATUS}`, "Status"],
 ];
 
@@ -155,7 +156,7 @@ ${page.body}
       <p>&copy; 2026 Nandishwar Singh, trading as MorphScreen. Hiranagar, Jammu and Kashmir, India.</p>
     </div>
     <nav aria-labelledby="foot-product"><h2 id="foot-product">Product</h2><ul>
-      <li><a href="/#how">How it works</a></li><li><a href="/#components">Components</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/compare/openui">Against OpenUI</a></li><li><a href="${STATUS}">Status</a></li>
+      <li><a href="/#how">How it works</a></li><li><a href="/#components">Components</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/benchmark">Benchmark</a></li><li><a href="/compare/openui">Against OpenUI</a></li><li><a href="${STATUS}">Status</a></li>
     </ul></nav>
     <nav aria-labelledby="foot-account"><h2 id="foot-account">Account</h2><ul>
       <li><a href="${APP}/signin">Get a free key</a></li><li><a href="${APP}/signin">Sign in</a></li><li><a href="${DEMO}">Book a demo</a></li><li><a href="/contact">Contact</a></li>
@@ -186,6 +187,7 @@ const pages = [
   home({ plans: all, board, families }),
   pricingPage({ plans: all }),
   compareOpenUI({ board }),
+  benchmarkPage({ board, dist }),
   ...["terms.html", "privacy.html", "refunds.html", "delivery.html", "contact.html", "subprocessors.html", "security.html", "404.html"].map(textPage),
 ];
 
