@@ -98,6 +98,8 @@ jobs:
           BROWSER: firefox
           FIREFOX: /usr/bin/firefox
         run: for t in sdk/web/example/test.mjs sdk/web/example/packs-test.mjs sdk/web/test-*.mjs; do node "$t"; done
+      - name: MorphScreenUI's contrast, chart order and no coloured text (roadmap Z1)
+        run: node ui/build.mjs
       - name: The API reference matches the API's description
         run: node tools/api-reference.mjs --check
       - uses: actions/setup-python@v5

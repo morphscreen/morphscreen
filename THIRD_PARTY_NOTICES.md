@@ -253,3 +253,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Archivo
+
+MorphScreenUI's face (roadmap Z1) ships in `ui/fonts`: Archivo, variable in
+weight (100 to 900) and width (62 to 125), the Latin and Latin Extended subsets
+as Google Fonts serves them, otherwise unchanged. Its license is
+`ui/fonts/Archivo-OFL.txt`, the SIL Open Font License 1.1 as above. Beside it are
+IBM Plex Mono 400 and 500 from @fontsource/ibm-plex-mono 5.3.0, with
+`ui/fonts/IBMPlexMono-OFL.txt`.
+
+```
+Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+```
