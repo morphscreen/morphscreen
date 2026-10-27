@@ -147,7 +147,7 @@ a fallback that still works:
 
 | Component | iOS (SwiftUI) | Android (Compose) | Web with the DOM renderer | Web without JavaScript |
 |---|---|---|---|---|
-| `Map` | MapKit, markers, route; addresses geocoded on device | Maps Compose or osmdroid | MapLibre with OpenStreetMap tiles | numbered pins on a plain schematic, no tiles; every place links to OpenStreetMap |
+| `Map` | MapKit, markers, route; addresses geocoded on device | MapLibre on the app's own map provider | the app's own map provider's tiles, live with MapLibre | numbered pins on a plain schematic, no tiles; every place links to OpenStreetMap |
 | `Camera` | camera capture, or the photo library | CameraX / `TakePicture` | `capture` file input | `<input type="file" accept="image/*" capture>` |
 | `Scan` | VisionKit `DataScannerViewController` | ML Kit barcode scanning | `BarcodeDetector`, else typing | type the code or photograph it |
 | `Location` | `LocationButton` (one-time permission) | fused location provider | Geolocation API | a city or address field |
@@ -313,14 +313,14 @@ none):
 | Slider | a number |
 | Switch | `true` or `false` |
 | Checkboxes | an array of the chosen options |
-| Camera, File | an array of uploads: `{"file": upload id, "name", "type", "size"}` |
+| Camera, File | an array of the platform's file objects (`File` on the web) |
 | Location | `{"lat", "lng", "accuracy"}` in degrees and meters |
 
-Files and photos are uploaded first (`POST /v1/files`, multipart) and referred
-to by id, so a large photo never blocks the action. The renderer checks
-`required` before sending; the API checks again against the form as it was
-rendered and drops fields the form didn't have. Device values exist only after
-the user acted: a tap took the photo, a tap shared the location.
+Photos and files come to the app in the action as the platform's own file
+objects (a `File` on the web), for the app to upload where it likes; with
+AG-UI they go to the agent as content parts. The renderer checks `required`
+before sending. Device values exist only after the user acted: a tap took
+the photo, a tap shared the location.
 
 ### Component state
 

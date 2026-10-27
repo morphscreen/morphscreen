@@ -318,7 +318,7 @@ impl R<'_> {
                 let ang = core::f64::consts::PI * (1.0 - f);
                 let (x, y) = (50.0 + 40.0 * libm::cos(ang), 50.0 - 40.0 * libm::sin(ang));
                 format!(
-                    "<figure class=\"gauge {}\" role=\"meter\" aria-valuenow=\"{}\" aria-valuemin=\"{}\" aria-valuemax=\"{}\" aria-label=\"{}\"><svg viewBox=\"0 0 100 56\" aria-hidden=\"true\"><path class=\"track\" d=\"M10 50A40 40 0 0 1 90 50\"/>{}</svg><strong>{}{}</strong><figcaption>{}</figcaption><small>{}</small><small>{}</small></figure>",
+                    "<figure class=\"gauge {}\"><svg viewBox=\"0 0 100 56\" role=\"meter\" aria-valuenow=\"{}\" aria-valuemin=\"{}\" aria-valuemax=\"{}\" aria-label=\"{}\"><path class=\"track\" d=\"M10 50A40 40 0 0 1 90 50\"/>{}</svg><strong>{}{}</strong><figcaption>{}</figcaption><small>{}</small><small>{}</small></figure>",
                     tone(a("tone"), TONES, "neutral"),
                     if v.is_nan() { String::new() } else { num_str(v) },
                     num_str(min),
