@@ -29,7 +29,7 @@ const days = Array.from({ length: 26 }, (_, i) => {
   const calls = [22, 15, 0, 0, 39, 22, 15, 44, 90, 0, 86, 85, 34, 68, 42, 31, 26, 39, 124, 116, 117, 118, 41, 58, 103, 84][i];
   return { day: d, calls, renders: calls * 3, included: Math.min(calls, i % 3 === 0 ? calls : 4) };
 });
-const state = { calls: true, revoked: new Set(), restored: [] };
+const state = { calls: true, revoked: new Set(), restored: [], confirmed: null };
 const account = () => ({
   email: "you@example.com",
   plan: "free",
@@ -76,6 +76,8 @@ function answer(method, path, body) {
   if (p === "account/keys/revoke") return state.revoked.add(body.prefix), [200, { revoked: 1, stops_at: iso(new Date(Date.now() + 8000)) }];
   if (p === "account/keys/restore") return state.revoked.delete(body.prefix), state.restored.push(body.prefix), [200, { restored: 1 }];
   if (p === "account/debug") return [200, { project: body.project, debug_logs: body.on }];
+  if (p === "billing/subscribe") return [200, { subscription: "sub_test", key: "rzp_test_key", pay_at: "https://rzp.test/pay" }];
+  if (p === "billing/confirm") return (state.confirmed = body), [200, { status: "active", plan: "build" }];
   if (p === "signout") return [200, { signed_out: true }];
   return [404, { error: { type: "not_found", message: "no such route in the stand-in" } }];
 }
@@ -148,8 +150,14 @@ for (const width of [390, 1280]) {
   const page = await browser.newPage();
   await page.setViewport({ width, height: 900 });
   await page.setRequestInterception(true);
-  // Nothing leaves this machine: Turnstile and FingerprintJS's script are turned away.
-  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : r.abort()));
+  // Nothing leaves this machine: Turnstile and FingerprintJS's script are turned away, and
+  // Razorpay's checkout is a stand-in that pays at once and answers as Razorpay does.
+  page.on("request", (r) => {
+    if (r.url().startsWith(base)) return r.continue();
+    if (r.url() === "https://checkout.razorpay.com/v1/checkout.js")
+      return r.respond({ contentType: "text/javascript", body: "window.Razorpay = function (o) { this.open = () => setTimeout(() => o.handler({ razorpay_payment_id: 'pay_test', razorpay_subscription_id: o.subscription_id, razorpay_signature: 'sig_test' }), 50); };" });
+    r.abort();
+  });
   state.calls = true;
 
   await page.goto(`${base}/signin`, { waitUntil: "networkidle0" });
@@ -179,6 +187,17 @@ for (const width of [390, 1280]) {
     if (!back) problems.push(`revoke at ${width} px: the key isn't listed again after Undo`);
   }
 
+  // Paying for Build: Razorpay's window on the page, its answer confirmed, the plan named.
+  state.confirmed = null;
+  await page.goto(`${base}/#billing`, { waitUntil: "networkidle0" });
+  const build = await page.waitForSelector("::-p-text(Choose Build)", { timeout: 5000 });
+  await build.click();
+  await wait(800);
+  if (JSON.stringify(state.confirmed) !== JSON.stringify({ payment: "pay_test", subscription: "sub_test", signature: "sig_test" })) problems.push(`checkout at ${width} px: confirm got ${JSON.stringify(state.confirmed)}`);
+  if (!(await page.evaluate(() => document.body.innerText.includes("You're on Build")))) problems.push(`checkout at ${width} px: no word that the plan started`);
+  if (!page.url().startsWith(base)) problems.push(`checkout at ${width} px: left the dashboard for ${page.url()}`);
+  await page.screenshot({ path: join(out, `checkout-${width}.png`) });
+
   // No calls yet: the first call to copy.
   state.calls = false;
   await page.goto(`${base}/#calls`, { waitUntil: "networkidle0" });
@@ -205,4 +224,4 @@ if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 9 pages and states, axe 0, nothing sticking out, every word white or grey, a revoke undone`);
+console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 9 pages and states, axe 0, nothing sticking out, every word white or grey, a revoke undone, a plan paid without leaving the page`);

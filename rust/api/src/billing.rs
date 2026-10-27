@@ -1,7 +1,8 @@
 //! Billing (roadmap G11) with Razorpay Subscriptions. A customer signed in
 //! (the dashboard's session) subscribes to Build or Scale, monthly or yearly,
-//! through Razorpay's own payment page; the plan starts when Razorpay says
-//! the first charge went through. Razorpay's webhooks, checked by their
+//! in Razorpay's checkout over the dashboard (its hosted page as a fallback);
+//! the plan starts when Razorpay says the first charge went through, which
+//! the checkout's signed answer tells us at once and the webhook again. Razorpay's webhooks, checked by their
 //! signature and handled once each, carry the rest: renewals, a failed
 //! charge (Razorpay retries; we mail) and the end of retries (back to free),
 //! cancellations at the end of the paid period, refunds. A plan change takes
@@ -9,7 +10,8 @@
 //! an add-on on the next invoice.
 //!
 //!   GET  /v1/billing              the plan, the subscription, the prices
-//!   POST /v1/billing/subscribe    {plan, yearly, currency}: Razorpay's payment page
+//!   POST /v1/billing/subscribe    {plan, yearly, currency}: a subscription to pay in checkout
+//!   POST /v1/billing/confirm      {payment, subscription, signature}: checkout's answer, checked
 //!   POST /v1/billing/change       {plan, yearly}: at once
 //!   POST /v1/billing/cancel       at the end of the paid period
 //!   POST /v1/billing/razorpay     Razorpay's webhooks
@@ -85,6 +87,15 @@ impl Billing {
         } else {
             Err(v["error"]["description"].as_str().unwrap_or("Razorpay turned the request down").to_string())
         }
+    }
+
+    /// Whether checkout's answer for a subscription is Razorpay's: HMAC-SHA256
+    /// of "payment|subscription" with the key secret, in hex.
+    pub fn paid(&self, payment: &str, subscription: &str, signature: &str) -> bool {
+        let mut mac = Hmac::<Sha256>::new_from_slice(self.key_secret.as_bytes()).expect("any key length");
+        mac.update(format!("{payment}|{subscription}").as_bytes());
+        let Some(given) = unhex(signature.trim()) else { return false };
+        mac.verify_slice(&given).is_ok()
     }
 
     /// Whether a webhook's body carries Razorpay's signature (HMAC-SHA256
@@ -257,7 +268,58 @@ pub async fn subscribe(State(api): State<Arc<Api>>, headers: HeaderMap, body: By
     c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, $3, $4, $5, $6)", &[&id, &account, &plan.name, &yearly, &currency, &made["status"].as_str().unwrap_or("created")])
         .await
         .map_err(db)?;
-    Ok(Json(json!({ "subscription": id, "pay_at": made["short_url"] })).into_response())
+    // Checkout opens on the dashboard with the public key; the hosted page is for when it can't.
+    Ok(Json(json!({ "subscription": id, "key": b.key_id, "pay_at": made["short_url"] })).into_response())
+}
+
+/// POST /v1/billing/confirm: checkout's answer when the first payment went
+/// through. Its signature is checked against the subscription this account
+/// made, then Razorpay is asked where the subscription stands, so the plan
+/// starts now rather than when the webhook arrives (which still comes, and
+/// changes nothing twice).
+pub async fn confirm(State(api): State<Arc<Api>>, headers: HeaderMap, body: Bytes) -> Result<Response, Failure> {
+    let (account, _) = crate::signup::session_account(&api, &headers).await?;
+    let (b, pool) = parts(&api)?;
+    let o = object(&body)?;
+    let field = |k: &str| o.get(k).and_then(Value::as_str).filter(|v| !v.is_empty() && v.len() <= 200).ok_or_else(|| Failure::bad("invalid_input", format!("{k} is what checkout answered")));
+    let (payment, sub_id, signature) = (field("payment")?, field("subscription")?, field("signature")?);
+    let mut c = pool.get().await.map_err(unavailable)?;
+    if c.query_opt("SELECT 1 FROM subscriptions WHERE id = $1 AND account_id = $2", &[&sub_id, &account]).await.map_err(db)?.is_none() {
+        return Err(Failure::new(StatusCode::NOT_FOUND, "not_found", "this account made no subscription with that id"));
+    }
+    if !b.paid(payment, sub_id, signature) {
+        return Err(Failure::bad("invalid_signature", "checkout's signature doesn't match this subscription"));
+    }
+    let sub = b.call(reqwest::Method::GET, &format!("/subscriptions/{sub_id}"), None).await.map_err(razorpay)?;
+    let status = sub["status"].as_str().unwrap_or("created").to_string();
+    let t = c.transaction().await.map_err(db)?;
+    t.execute(
+        "UPDATE subscriptions SET status = $2, current_end = coalesce(to_timestamp($3::float8), current_end), updated_at = now() WHERE id = $1",
+        &[&sub_id, &status, &sub["current_end"].as_i64().map(|e| e as f64)],
+    )
+    .await
+    .map_err(db)?;
+    if status == "active" {
+        let (plan, yearly) = subscribed(&t, sub_id, sub["plan_id"].as_str().unwrap_or("")).await?;
+        set_plan(&t, account, &plan, yearly).await?;
+    }
+    let plan: String = t.query_one("SELECT plan FROM accounts WHERE id = $1", &[&account]).await.map_err(db)?.get(0);
+    t.commit().await.map_err(db)?;
+    Ok(Json(json!({ "status": status, "plan": plan })).into_response())
+}
+
+/// The plan a subscription is for: the one Razorpay names, or the one it was made for.
+async fn subscribed(t: &deadpool_postgres::Transaction<'_>, sub_id: &str, plan_id: &str) -> Result<(String, bool), Failure> {
+    let named = t.query_opt("SELECT plan, yearly FROM razorpay_plans WHERE id = $1", &[&plan_id]).await.map_err(db)?;
+    let (plan, yearly): (String, bool) = match named {
+        Some(r) => (r.get(0), r.get(1)),
+        None => {
+            let r = t.query_one("SELECT plan, yearly FROM subscriptions WHERE id = $1", &[&sub_id]).await.map_err(db)?;
+            (r.get(0), r.get(1))
+        }
+    };
+    t.execute("UPDATE subscriptions SET plan = $2, yearly = $3 WHERE id = $1", &[&sub_id, &plan, &yearly]).await.map_err(db)?;
+    Ok((plan, yearly))
 }
 
 /// POST /v1/billing/change: another plan on the same subscription, at once.
@@ -334,17 +396,7 @@ pub async fn webhook(State(api): State<Arc<Api>>, headers: HeaderMap, body: Byte
         let about = About { account: Some(account), ..About::default() };
         match event.as_str() {
             "subscription.activated" | "subscription.charged" | "subscription.updated" | "subscription.resumed" => {
-                // The plan Razorpay names, or the one this subscription was made for.
-                let plan_id = sub["plan_id"].as_str().unwrap_or("");
-                let named = t.query_opt("SELECT plan, yearly FROM razorpay_plans WHERE id = $1", &[&plan_id]).await.map_err(db)?;
-                let (plan, yearly): (String, bool) = match named {
-                    Some(r) => (r.get(0), r.get(1)),
-                    None => {
-                        let r = t.query_one("SELECT plan, yearly FROM subscriptions WHERE id = $1", &[&sub_id]).await.map_err(db)?;
-                        (r.get(0), r.get(1))
-                    }
-                };
-                t.execute("UPDATE subscriptions SET plan = $2, yearly = $3 WHERE id = $1", &[&sub_id, &plan, &yearly]).await.map_err(db)?;
+                let (plan, yearly) = subscribed(&t, &sub_id, sub["plan_id"].as_str().unwrap_or("")).await?;
                 set_plan(&t, account, &plan, yearly).await?;
                 if event == "subscription.charged" {
                     let (pid, amount, currency) = (pay["id"].as_str().unwrap_or(""), pay["amount"].as_i64().unwrap_or(0), pay["currency"].as_str().unwrap_or(""));

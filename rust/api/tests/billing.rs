@@ -23,6 +23,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 const SECRET: &str = "whsec_test";
+/// While set, the stand-in says a subscription is authenticated (a UPI mandate set up, its first charge still on its way).
+static AUTHENTICATED: AtomicBool = AtomicBool::new(false);
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
 
@@ -49,6 +51,7 @@ async fn razorpay() -> (String, Calls) {
             ("POST", ["plans"]) => json!({ "id": format!("plan_t{}{n}", std::process::id()), "item": b["item"] }),
             ("POST", ["subscriptions"]) => json!({ "id": format!("sub_t{}{n}", std::process::id()), "status": "created", "short_url": "https://rzp.test/pay" }),
             ("PATCH", ["subscriptions", id]) => json!({ "id": id, "status": "active" }),
+            ("GET", ["subscriptions", id]) => json!({ "id": id, "status": if AUTHENTICATED.load(Ordering::Relaxed) { "authenticated" } else { "active" }, "plan_id": "plan_not_ours", "current_end": 1_792_600_000 }),
             ("POST", ["subscriptions", id, "cancel"]) => json!({ "id": id, "status": "active", "current_end": 1_900_000_000 }),
             ("POST", ["subscriptions", _, "addons"]) => json!({ "id": format!("ao_t{n}"), "item": b["item"] }),
             ("POST", ["payments", id, "refund"]) => json!({ "id": format!("rfnd_t{n}"), "payment_id": id, "status": "processed" }),
@@ -283,4 +286,40 @@ async fn deleting_an_account_cancels_its_plan_first() {
     assert!(w.calls.lock().unwrap().iter().any(|(m, p, b)| m == "POST" && *p == format!("/subscriptions/{sub}/cancel") && b["cancel_at_cycle_end"] == json!(0)), "at once");
     let status: String = w.pool.get().await.unwrap().query_one("SELECT status FROM subscriptions WHERE id = $1", &[&sub]).await.unwrap().get(0);
     assert_eq!(status, "cancelled");
+}
+
+/// Checkout's answer on the dashboard (it used to send people to Razorpay's
+/// own page, which never came back): a forged answer or another account's
+/// changes nothing; a real one starts the plan as soon as Razorpay says the
+/// subscription is active, without waiting for the webhook.
+#[tokio::test]
+async fn checkout_answers_on_the_dashboard_and_the_plan_starts_at_once() {
+    let Some(pool) = pool().await else { return };
+    let w = world(pool).await;
+    let (id, _, session) = customer(&w.pool).await;
+    let (_, _, other) = customer(&w.pool).await;
+    let (st, v) = ask(&w, "POST", "/v1/billing/subscribe", &session, json!({ "plan": "build" })).await;
+    assert_eq!((st, &v["key"]), (200, &json!("rzp_test_k")), "{v}");
+    let sub = v["subscription"].as_str().unwrap().to_string();
+    let pay = format!("pay_t{}", std::process::id());
+    let signed = |secret: &str| {
+        let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
+        mac.update(format!("{pay}|{sub}").as_bytes());
+        mac.finalize().into_bytes().iter().map(|x| format!("{x:02x}")).collect::<String>()
+    };
+    let answer = |signature: String| json!({ "payment": pay, "subscription": sub, "signature": signature });
+
+    let (st, v) = ask(&w, "POST", "/v1/billing/confirm", &session, answer(signed("not-the-key-secret"))).await;
+    assert_eq!((st, v["error"]["type"].as_str()), (400, Some("invalid_signature")), "forged");
+    assert_eq!(ask(&w, "POST", "/v1/billing/confirm", &other, answer(signed("s"))).await.0, 404, "another account's subscription");
+    assert_eq!(plan_of(&w, id).await, ("free".into(), false));
+
+    AUTHENTICATED.store(true, Ordering::Relaxed);
+    assert_eq!(ask(&w, "POST", "/v1/billing/confirm", &session, answer(signed("s"))).await, (200, json!({ "status": "authenticated", "plan": "free" })), "the first charge still on its way");
+    AUTHENTICATED.store(false, Ordering::Relaxed);
+    assert_eq!(ask(&w, "POST", "/v1/billing/confirm", &session, answer(signed("s"))).await, (200, json!({ "status": "active", "plan": "build" })));
+    assert_eq!(plan_of(&w, id).await, ("build".into(), false));
+    assert!(w.calls.lock().unwrap().iter().any(|(m, p, _)| m == "GET" && *p == format!("/subscriptions/{sub}")), "Razorpay was asked where it stands");
+    let (_, b) = ask(&w, "GET", "/v1/billing", &session, Value::Null).await;
+    assert_eq!(b["subscription"]["status"], json!("active"));
 }

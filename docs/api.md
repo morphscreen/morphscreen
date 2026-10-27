@@ -284,7 +284,7 @@ Keys: `dashboardSession`.
 
 ### POST /v1/billing/subscribe
 
-A subscription to Build or Scale, paid on Razorpay's page.
+A subscription to Build or Scale, paid in Razorpay's checkout.
 
 Keys: `dashboardSession`.
 
@@ -292,10 +292,27 @@ Body: [Subscribe](#subscribe).
 
 | Status | What comes back |
 |---|---|
-| 200 | Where to pay. (object) |
+| 200 | The subscription to pay. (object) |
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
 | 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/billing/confirm
+
+Checkout's answer for a subscription's first payment, checked.
+
+Keys: `dashboardSession`.
+
+Body: object.
+
+| Status | What comes back |
+|---|---|
+| 200 | Checked: where the subscription stands, and the account's plan now. (object) |
+| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 404 | No such model. ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 

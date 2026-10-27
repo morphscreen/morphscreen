@@ -26,6 +26,7 @@ import {
 } from "hosanna-ui";
 import { lens } from "../../ui/glass";
 import { api, ApiError, count, planName, rupees, said, when, whenShort, type Account, type Billing, type Call, type NewKey } from "./api";
+import { checkout } from "./checkout";
 import { useTurnstile } from "./human";
 import { KeyOnce } from "./signin";
 import { DailyCalls, Meters, nextMonth } from "./usage";
@@ -497,14 +498,48 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
         load();
         reload();
       } else {
-        const v = await api<{ pay_at: string }>("POST", "billing/subscribe", { plan, yearly, currency: "INR" });
-        location.assign(v.pay_at);
+        const v = await api<{ subscription: string; key: string; pay_at: string }>("POST", "billing/subscribe", { plan, yearly, currency: "INR" });
+        let paid;
+        try {
+          paid = await checkout({ key: v.key, subscription: v.subscription, plan: planName(plan), email: a.email });
+        } catch {
+          // Razorpay's window couldn't open here (a blocker, say): its own page, which doesn't come back.
+          location.assign(v.pay_at);
+          return;
+        }
+        if (!paid) {
+          toast({ title: "Checkout closed", description: "Nothing was charged. Choose a plan again when you're ready." });
+          load();
+          return;
+        }
+        const r = await api<{ status: string; plan: string }>("POST", "billing/confirm", { payment: paid.razorpay_payment_id, subscription: paid.razorpay_subscription_id, signature: paid.razorpay_signature });
+        if (r.status === "active") toast({ title: `You're on ${planName(r.plan)}`, description: `${count(b?.prices.find((p) => p.plan === r.plan)?.calls ?? 0)} calls a month from now. Thanks for paying.`, tone: "success" });
+        else {
+          toast({ title: "Payment authorised", description: "Your plan starts when Razorpay confirms the first charge, usually within a minute. This page updates when it does.", tone: "success", duration: 10000 });
+          waitForPlan();
+        }
+        load();
+        reload();
       }
     } catch (e) {
       toast({ title: "That didn't go through", description: said(e), tone: "danger" });
     } finally {
       setBusy("");
     }
+  };
+  // While Razorpay confirms a first charge (a UPI mandate, say), look again every 5 s for 2 minutes.
+  const waitForPlan = () => {
+    let tries = 0;
+    const look = setInterval(() => {
+      tries += 1;
+      api<Billing>("GET", "billing").then((v) => {
+        if ((v.subscription && v.subscription.status === "active") || tries >= 24) {
+          clearInterval(look);
+          setB(v);
+          reload();
+        }
+      }, () => tries >= 24 && clearInterval(look));
+    }, 5000);
   };
   const cancel = async () => {
     try {

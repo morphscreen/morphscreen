@@ -2325,13 +2325,13 @@
     "/v1/billing/subscribe": {
       "post": {
         "operationId": "subscribe",
-        "summary": "A subscription to Build or Scale, paid on Razorpay's page",
+        "summary": "A subscription to Build or Scale, paid in Razorpay's checkout",
         "security": [
           {
             "dashboardSession": []
           }
         ],
-        "description": "The plan starts when Razorpay says the first payment went through.",
+        "description": "Open Razorpay's checkout with `subscription` and `key`; its answer goes to /v1/billing/confirm. `pay_at` is Razorpay's own page, for when checkout can't open; it doesn't come back to the dashboard. The plan starts when Razorpay says the first payment went through.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2344,7 +2344,7 @@
         },
         "responses": {
           "200": {
-            "description": "Where to pay.",
+            "description": "The subscription to pay.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2352,6 +2352,10 @@
                   "properties": {
                     "subscription": {
                       "type": "string"
+                    },
+                    "key": {
+                      "type": "string",
+                      "description": "Razorpay's public key id, for checkout."
                     },
                     "pay_at": {
                       "type": "string",
@@ -2370,6 +2374,90 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/billing/confirm": {
+      "post": {
+        "operationId": "confirmPayment",
+        "summary": "Checkout's answer for a subscription's first payment, checked",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "description": "What Razorpay's checkout hands the page when the first payment went through. The signature is checked against a subscription this account made; then Razorpay is asked where the subscription stands, and an active one starts its plan at once.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payment",
+                  "subscription",
+                  "signature"
+                ],
+                "properties": {
+                  "payment": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "razorpay_payment_id"
+                  },
+                  "subscription": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "razorpay_subscription_id"
+                  },
+                  "signature": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "razorpay_signature"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checked: where the subscription stands, and the account's plan now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "plan"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "description": "Razorpay's status for the subscription: active once the first charge went through, authenticated while it's still on its way."
+                    },
+                    "plan": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "502": {
             "$ref": "#/components/responses/BadGateway"
