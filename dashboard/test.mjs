@@ -229,10 +229,46 @@ for (const width of [390, 1280]) {
   await page.close();
 }
 
+// Clarity on the sign-in page only, after a yes, and never in the dashboard (V5).
+{
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  const outside = [];
+  await page.setRequestInterception(true);
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : (outside.push(r.url()), r.abort())));
+  const shown = () => page.evaluate(() => !!document.querySelector(".ms-consent"));
+  await page.goto(`${base}/signin`, { waitUntil: "networkidle0" });
+  if (!(await shown())) problems.push("signin: the recording question isn't asked on a first visit");
+  await wait(2500);
+  if (outside.some((u) => u.includes("clarity"))) problems.push("signin: Clarity was asked for before a yes");
+  if (!(await page.$eval("form", (f) => f.dataset.clarityMask === "true"))) problems.push("signin: the email form isn't masked");
+  await (await page.waitForSelector("::-p-text(Yes, record)")).click();
+  await wait(4500);
+  if (!outside.includes("https://www.clarity.ms/tag/z48i0099gs")) problems.push(`signin: Clarity didn't load after a yes (${outside.join(", ")})`);
+  if (await shown()) problems.push("signin: the question stays after it's answered");
+  // Into the dashboard: the page starts again, without Clarity.
+  // (history's change is a navigation to Puppeteer too, so wait for the reload itself)
+  await page.evaluate(() => (history.replaceState(null, "", "/"), dispatchEvent(new PopStateEvent("popstate")))).catch(() => {});
+  await wait(2500);
+  if (await page.evaluate(() => "clarity" in window)) problems.push("the dashboard kept Clarity after leaving the sign-in page");
+  await context.close();
+  // An answer given on morphscreen.com comes with its link and isn't asked again.
+  const c2 = await browser.createBrowserContext();
+  const p2 = await c2.newPage();
+  const out2 = [];
+  await p2.setRequestInterception(true);
+  p2.on("request", (r) => (r.url().startsWith(base) ? r.continue() : (out2.push(r.url()), r.abort())));
+  await p2.goto(`${base}/signin?rec=no`, { waitUntil: "networkidle0" });
+  await wait(2500);
+  if (await p2.evaluate(() => !!document.querySelector(".ms-consent"))) problems.push("signin: asked again after a no on morphscreen.com");
+  if (out2.some((u) => u.includes("clarity"))) problems.push("signin: Clarity loaded after a no on morphscreen.com");
+  await c2.close();
+}
+
 await browser.close();
 server.close();
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 9 pages and states, axe 0, nothing sticking out, every word white or grey, a revoke undone, a plan paid without leaving the page`);
+console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 9 pages and states, axe 0, nothing sticking out, every word white or grey, a revoke undone, a plan paid without leaving the page, Clarity on the sign-in page only after a yes`);

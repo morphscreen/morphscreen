@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Field, Input, Separator, Stack, Text } from "hosanna-ui";
 import { api, said, type NewKey } from "./api";
 import { CONSENT, device, from, useTurnstile } from "./human";
+import { useRecording } from "./recording";
 
 /** Why GitHub sent the browser back here (github.rs), in words. */
 const BACK: Record<string, string> = {
@@ -31,6 +32,27 @@ export function Shell({ title, children }: { title: string; children: React.Reac
         </Stack>
       </div>
     </main>
+  );
+}
+
+/** Asking before Clarity records this page (V5), as morphscreen.com asks. */
+function Recording() {
+  const { ask, answer } = useRecording();
+  if (!ask) return null;
+  return (
+    <div className="ms-consent" role="region" aria-label="Recording this visit">
+      <Text size="sm">
+        Can Microsoft Clarity record how you use this page? It sees clicks and scrolling, never what you type, and sets cookies. The dashboard is never recorded. <a href="https://morphscreen.com/privacy">Privacy notice</a>
+      </Text>
+      <div className="ms-consent__actions">
+        <Button variant="secondary" size="sm" onClick={() => answer(false)}>
+          No
+        </Button>
+        <Button size="sm" onClick={() => answer(true)}>
+          Yes, record
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -75,10 +97,32 @@ export function SignIn() {
     }
   };
 
+  return (
+    <>
+      <SignInPanel {...{ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, ready, github, mail }} />
+      <Recording />
+    </>
+  );
+}
+
+function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, ready, github, mail }: {
+  turnstile: ReturnType<typeof useTurnstile>;
+  agreed: boolean;
+  setAgreed: (v: boolean) => void;
+  email: string;
+  setEmail: (v: string) => void;
+  busy: "" | "github" | "mail";
+  error: string;
+  sent: string;
+  setSent: (v: string) => void;
+  ready: boolean;
+  github: () => void;
+  mail: (e: React.FormEvent) => void;
+}) {
   if (sent) {
     return (
       <Shell title="Check your mail">
-        <Text tone="muted">
+        <Text tone="muted" data-clarity-mask="true">
           A link is on its way to {sent}. It works once, for 15 minutes. Open it in this browser or any other.
         </Text>
         <Button variant="secondary" onClick={() => (setSent(""), turnstile.reset())}>
@@ -107,7 +151,7 @@ export function SignIn() {
         Continue with GitHub
       </Button>
       <Separator label="or" />
-      <form onSubmit={mail}>
+      <form onSubmit={mail} data-clarity-mask="true">
         <Stack gap={4}>
           <Field label="Your email">
             <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

@@ -389,3 +389,30 @@ code {
     width: 84px;
   }
 }
+
+/* Asking before Clarity records the sign-in page (V5), as morphscreen.com asks. */
+.ms-consent {
+  position: fixed;
+  z-index: 30;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 16px 16px 16px 22px;
+  border-radius: 22px;
+  background-color: var(--msui-raised);
+  box-shadow: inset 0 0 0 1px var(--msui-edge), var(--msui-shadow-lift);
+}
+.ms-consent > p {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.ms-consent__actions {
+  display: flex;
+  gap: 8px;
+}

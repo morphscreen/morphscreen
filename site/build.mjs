@@ -161,7 +161,7 @@ ${page.body}
       <li><a href="${APP}/signin">Get a free key</a></li><li><a href="${APP}/signin">Sign in</a></li><li><a href="${DEMO}">Book a demo</a></li><li><a href="/contact">Contact</a></li>
     </ul></nav>
     <nav aria-labelledby="foot-legal"><h2 id="foot-legal">Legal</h2><ul>
-      <li><a href="/terms">Terms of service</a></li><li><a href="/privacy">Privacy notice</a></li><li><a href="/refunds">Cancellation and refunds</a></li><li><a href="/delivery">Shipping and delivery</a></li><li><a href="/security">Security</a></li><li><button type="button" class="linkish" id="recording-choices">Recording choices</button></li>
+      <li><a href="/terms">Terms of service</a></li><li><a href="/privacy">Privacy notice</a></li><li><a href="/refunds">Cancellation and refunds</a></li><li><a href="/delivery">Shipping and delivery</a></li><li><a href="/subprocessors">Sub-processors</a></li><li><a href="/security">Security</a></li><li><button type="button" class="linkish" id="recording-choices">Recording choices</button></li>
     </ul></nav>
   </div>
 </footer>
@@ -186,7 +186,7 @@ const pages = [
   home({ plans: all, board, families }),
   pricingPage({ plans: all }),
   compareOpenUI({ board }),
-  ...["terms.html", "privacy.html", "refunds.html", "delivery.html", "contact.html", "security.html", "404.html"].map(textPage),
+  ...["terms.html", "privacy.html", "refunds.html", "delivery.html", "contact.html", "subprocessors.html", "security.html", "404.html"].map(textPage),
 ];
 
 for (const page of pages) {

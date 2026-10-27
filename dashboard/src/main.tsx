@@ -9,6 +9,7 @@ import "hosanna-ui/styles.css";
 import "./dashboard.css";
 import { api, ApiError, said, type Account } from "./api";
 import { Home } from "./home";
+import { recording } from "./recording";
 import { SignIn, Verify, Welcome } from "./signin";
 
 function go(path: string) {
@@ -19,7 +20,9 @@ function go(path: string) {
 function usePath() {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {
-    const on = () => setPath(location.pathname);
+    // Clarity records the sign-in page only: leaving it once Clarity loaded
+    // starts the page again without it, so the dashboard is never recorded.
+    const on = () => (recording() && location.pathname !== "/signin" ? location.reload() : setPath(location.pathname));
     addEventListener("popstate", on);
     return () => removeEventListener("popstate", on);
   }, []);

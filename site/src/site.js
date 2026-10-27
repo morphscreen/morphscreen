@@ -47,13 +47,18 @@
     }
     set(session, "ms-from", JSON.stringify(from));
   }
-  if (Object.keys(from).length) {
+  // The sign-up links carry where the visit came from, and the answer about
+  // recording when there is one, so the sign-in page doesn't ask again.
+  const carry = () => {
+    const rec = get(local, "ms-recording");
     for (const a of document.querySelectorAll(`a[href^="${APP}"]`)) {
       const u = new URL(a.href);
       for (const [k, v] of Object.entries(from)) u.searchParams.set(k, v);
+      if (rec === "yes" || rec === "no") u.searchParams.set("rec", rec);
       a.href = u.href;
     }
-  }
+  };
+  carry();
 
   // The visit: the page and its source; the server counts the visitor once a day.
   const visit = JSON.stringify({ path: location.pathname, source: from.utm_source || from.ref || "" });
@@ -90,6 +95,7 @@
   const ask = () => banner && (banner.hidden = false);
   const answer = (yes) => {
     set(local, CHOICE, yes ? "yes" : "no");
+    carry();
     if (banner) banner.hidden = true;
     if (yes) idle(record);
     else if (loaded) {
