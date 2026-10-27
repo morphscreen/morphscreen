@@ -756,7 +756,7 @@ export function arrive(el: HTMLElement, type: string) {
       play((t) => (first.textContent = p.fmt(lerp(0, p.n, t))), { duration: 0.55, bounce: 0, key: first }).then(() => (first.textContent = text));
     }
   } else if (type === "Funnel") {
-    el.querySelectorAll<HTMLElement>(".ms-bar > span").forEach((s, k) => {
+    el.querySelectorAll<SVGSVGElement>(".ms-bar > svg").forEach((s, k) => {
       s.style.transformOrigin = "0 50%";
       animate(s, { transform: ["scaleX(0)", "scaleX(1)"] }, { duration: 0.4, delay: k * 0.05, ease: [0.2, 0.9, 0.25, 1] }).finished.then(() => {
         s.style.removeProperty("transform");

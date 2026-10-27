@@ -5,7 +5,7 @@
 
 use super::{chart_num, esc, keep_ids, list, slug, title, tone, R};
 use crate::inline::{self, Span};
-use crate::jsnum::{encode_uri_component, fixed_num, num_str, number};
+use crate::jsnum::{encode_uri_component, fixed_num, num_str, number, round};
 use crate::tree::{Data, Node};
 use crate::validate::list_items;
 use alloc::format;
@@ -205,16 +205,20 @@ fn tree_html(paths: &[Vec<String>], class: &str, files: bool) -> String {
     o
 }
 
+/// Stars to the nearest half, each lit, half lit or not, by class: no
+/// style attribute, so a strict style-src draws it whole.
 fn stars(value: f64, max: f64) -> String {
     let max = if max.is_nan() || max <= 0.0 { 5.0 } else { max.min(10.0) };
     let v = if value.is_nan() { 0.0 } else { value.clamp(0.0, max) };
-    let all: String = (0..max as usize).map(|_| '\u{2605}').collect();
-    format!(
-        "<span class=\"stars\" role=\"img\" aria-label=\"{} out of {}\"><span style=\"width:{}%\">{all}</span>{all}</span>",
-        num_str(v),
-        num_str(max),
-        fixed_num(v / max * 100.0, 1)
-    )
+    let halves = round(v * 2.0) as usize;
+    let each: String = (0..max as usize)
+        .map(|i| match halves.saturating_sub(i * 2) {
+            0 => "<span>\u{2605}</span>",
+            1 => "<span class=\"half\">\u{2605}</span>",
+            _ => "<span class=\"lit\">\u{2605}</span>",
+        })
+        .collect();
+    format!("<span class=\"stars\" role=\"img\" aria-label=\"{} out of {}\">{each}</span>", num_str(v), num_str(max))
 }
 
 /// An .ics file for AddToCalendar, as a data: URL that downloads without JavaScript.
@@ -343,7 +347,8 @@ impl R<'_> {
                     for c in r.iter().skip(1) {
                         let v = chart_num(c);
                         let f = if v.is_nan() || !(hi > lo) { 0.0 } else { (v - lo) / (hi - lo) };
-                        o.push_str(&format!("<td style=\"--ms-v:{}\">{}</td>", fixed_num(f, 2), esc(c)));
+                        // Its shade in tenths, by class (heat0 to heat10), not a style attribute.
+                        o.push_str(&format!("<td class=\"heat{}\">{}</td>", round(f * 10.0) as u32, esc(c)));
                     }
                     o.push_str("</tr>");
                 }
@@ -358,7 +363,7 @@ impl R<'_> {
                     let v = chart_num(&raw_v);
                     let pct = if v.is_nan() { 0.0 } else { (v / first * 100.0).clamp(0.0, 100.0) };
                     o.push_str(&format!(
-                        "<li><span class=\"label\">{}</span><span class=\"bar\"><span style=\"width:{}%\"></span></span><span class=\"n\">{}</span><small>{}%</small></li>",
+                        "<li><span class=\"label\">{}</span><span class=\"bar\"><svg viewBox=\"0 0 100 1\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><rect width=\"{}\" height=\"1\"/></svg></span><span class=\"n\">{}</span><small>{}%</small></li>",
                         esc(r.first().map(String::as_str).unwrap_or("")),
                         fixed_num(pct, 1),
                         esc(&raw_v),

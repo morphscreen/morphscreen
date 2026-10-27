@@ -1,5 +1,6 @@
-//! The finished tree as HTML: no JavaScript, no inline styles (it passes a
-//! strict CSP), charts and maps as SVG drawn with attributes. A port of
+//! The finished tree as HTML: no JavaScript and no style attributes (it
+//! passes a strict CSP, style-src included), charts, maps and bars as SVG
+//! drawn with attributes, other amounts as classes. A port of
 //! render/html.ts, which it matches output for output; render/theme.css
 //! styles it.
 //!
@@ -972,19 +973,21 @@ impl R<'_> {
                 field(
                 a("label").unwrap_or(""),
                 format!(
-                    "<input type=\"range\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}{} style=\"--ms-p:{}%\"><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
+                    "<input type=\"range\" class=\"fill{}\" name=\"{}\" min=\"{}\" max=\"{}\"{}{}{}><span class=\"range\"><small>{}</small><output>{}</output><small>{}</small></span>",
+                    // How far the accent fills the track, to the thumb, in whole percent by
+                    // class (fill0 to fill100), not a style attribute; the SDK keeps it as
+                    // the reader drags.
+                    {
+                        let (lo, hi) = (number(a("min").unwrap_or("0")), number(a("max").unwrap_or("100")));
+                        let v = a("value").map(number).filter(|v| v.is_finite()).unwrap_or((lo + hi) / 2.0);
+                        round(if lo.is_finite() && hi.is_finite() && hi > lo { ((v - lo) / (hi - lo) * 100.0).clamp(0.0, 100.0) } else { 50.0 }) as u32
+                    },
                     esc(&name),
                     s("min"),
                     s("max"),
                     if truthy("step") { format!(" step=\"{}\"", s("step")) } else { String::new() },
                     if n.has("value") { format!(" value=\"{}\"", s("value")) } else { String::new() },
                     unit.map(|u| format!(" data-unit=\"{}\" data-places=\"{places}\"", esc(u))).unwrap_or_default(),
-                    // How far the accent fills the track, to the thumb (the SDK keeps it as the reader drags).
-                    {
-                        let (lo, hi) = (number(a("min").unwrap_or("0")), number(a("max").unwrap_or("100")));
-                        let v = a("value").map(number).filter(|v| v.is_finite()).unwrap_or((lo + hi) / 2.0);
-                        fixed_num(if lo.is_finite() && hi.is_finite() && hi > lo { ((v - lo) / (hi - lo) * 100.0).clamp(0.0, 100.0) } else { 50.0 }, 1)
-                    },
                     esc(&shown(a("min").unwrap_or("").to_string())),
                     // Where it starts (the browser's own start is halfway).
                     esc(&shown(n.attr("value").map(str::to_string).unwrap_or_else(|| {

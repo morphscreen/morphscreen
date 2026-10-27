@@ -175,8 +175,24 @@ fn plans_keep_their_notes_place_and_products_take_a_tag() {
 
 #[test]
 fn a_slider_fills_to_its_value() {
-    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"200\" value=\"50\" />\n", &[]).contains("style=\"--ms-p:25%\""));
-    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"10\" />\n", &[]).contains("style=\"--ms-p:50%\""));
+    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"200\" value=\"50\" />\n", &[]).contains("class=\"ms-fill25\""));
+    assert!(html("<Slider label=\"Rate\" min=\"0\" max=\"10\" />\n", &[]).contains("class=\"ms-fill50\""));
+}
+
+/// Amounts are drawn without style attributes, which a strict style-src
+/// turns away (in server-rendered HTML and in the SDK's, which is the core's):
+/// funnel bars as SVG, stars, heatmap shades and slider fills as classes.
+#[test]
+fn no_answer_needs_a_style_attribute() {
+    let h = html(
+        "<Rating value=\"3.7\" count=\"12\" />\n\n<Funnel title=\"Sign-ups\">\n| Step | People |\n|---|---|\n| Visited | 1000 |\n| Signed up | 552 |\n</Funnel>\n\n<Heatmap title=\"Calls\">\n| Day | AM | PM |\n|---|---|---|\n| Mon | 1 | 9 |\n</Heatmap>\n\n<Slider label=\"Rate\" min=\"0\" max=\"10\" value=\"3\" />\n",
+        &["commerce", "data"],
+    );
+    assert!(!h.contains("style="), "{h}");
+    assert!(h.contains("aria-label=\"3.7 out of 5\"><span class=\"ms-lit\">\u{2605}</span><span class=\"ms-lit\">\u{2605}</span><span class=\"ms-lit\">\u{2605}</span><span class=\"ms-half\">\u{2605}</span><span>\u{2605}</span></span>"), "3.7 shows as three and a half: {h}");
+    assert!(h.contains("<rect width=\"55.2\" height=\"1\"/>"), "{h}");
+    assert!(h.contains("<td class=\"ms-heat0\">1</td><td class=\"ms-heat10\">9</td>"), "{h}");
+    assert!(h.contains("class=\"ms-fill30\""), "{h}");
 }
 
 #[test]
