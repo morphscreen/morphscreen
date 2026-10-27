@@ -96,6 +96,7 @@ jobs:
       - run: node sdk/web/test-stream.mjs
       - run: node sdk/web/test-api.mjs
       - run: node sdk/web/test-embed.mjs
+      - run: node sdk/web/test-csp.mjs
       - run: node test/api-sdks.mjs
       - name: The same web tests in Firefox (roadmap C3)
         env:
@@ -104,8 +105,15 @@ jobs:
         run: for t in sdk/web/example/test.mjs sdk/web/example/packs-test.mjs sdk/web/test-*.mjs; do node "$t"; done
       - name: MorphScreenUI's contrast, chart order and no coloured text (roadmap Z1)
         run: node ui/build.mjs
-      - name: morphscreen.com built from the repository's numbers, in Chrome and Firefox (roadmap N1)
+      - name: The docs' build tools (site/tools)
+        run: |
+          mkdir -p ~/.cache/morphscreen-site
+          cp site/tools/package.json site/tools/package-lock.json ~/.cache/morphscreen-site/
+          npm ci --prefix ~/.cache/morphscreen-site
+      - name: morphscreen.com and its docs, built from the repository, in Chrome and Firefox (roadmap N1, H1)
         run: node site/build.mjs && node site/test.mjs && BROWSER=firefox FIREFOX=/usr/bin/firefox node site/test.mjs
+      - name: The docs' server snippets, run against a recorded answer (roadmap H1)
+        run: node site/docs/test-snippets.mjs
       - name: The API reference matches the API's description
         run: node tools/api-reference.mjs --check
       - uses: actions/setup-python@v5

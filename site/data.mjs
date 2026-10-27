@@ -4,7 +4,8 @@
 // the site needs and can't find stops the build, so none can go stale.
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const repo = join(import.meta.dirname, "..");
@@ -71,6 +72,21 @@ export function answerHtml(file) {
     encoding: "utf8",
     maxBuffer: 16 << 20,
   });
+}
+
+let mscore = null;
+/** Any answer text drawn by the core as HTML, with these packs (the docs' live previews). */
+export function coreHtml(text, packs = "all") {
+  if (!mscore) {
+    execFileSync("cargo", ["build", "--quiet", "--release", "-p", "morphscreen-cli"], { cwd: join(repo, "rust"), stdio: "inherit" });
+    mscore = join(repo, "rust/target.nosync/release/mscore");
+  }
+  const f = join(tmpdir(), `morphscreen-docs-${process.pid}.md`);
+  writeFileSync(f, text);
+  // A preview in the docs must be an answer the core finds valid.
+  const verdict = execFileSync(mscore, ["verdict", f, "--packs", packs], { encoding: "utf8" });
+  if (!verdict.startsWith("complete=true") || !verdict.includes("errs=[]")) throw new Error(`a docs preview isn't valid (${verdict.trim()}):\n${text}`);
+  return execFileSync(mscore, ["html", f, "--packs", packs], { encoding: "utf8", maxBuffer: 16 << 20 });
 }
 
 /** The model and timing a saved everyday answer was made with (its run's meta.jsonl). */

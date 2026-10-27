@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join, relative } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { packs, plans, repo, scoreboard } from "./data.mjs";
+import { docs } from "./docs.mjs";
 import { benchmarkPage } from "./pages/benchmark.mjs";
 import { compareOpenUI } from "./pages/compare.mjs";
 import { home } from "./pages/home.mjs";
@@ -47,8 +48,10 @@ const css = {
   ui: hashed("morphscreenui.css", readFileSync(ui)),
   site: hashed("site.css", readFileSync(join(here, "src/site.css"))),
   answer: hashed("answer.css", readFileSync(answers)),
+  docs: hashed("docs.css", readFileSync(join(here, "src/docs.css"))),
 };
 const js = hashed("site.js", readFileSync(join(here, "src/site.js")));
+const docsJs = hashed("docs.js", readFileSync(join(here, "src/docs.js")));
 for (const f of readdirSync(join(here, "static"), { recursive: true })) {
   const from = join(here, "static", f);
   if (statSync(from).isDirectory()) continue;
@@ -63,8 +66,8 @@ const families = packs();
 const MARK = `<svg viewBox="0 0 280 200" aria-hidden="true" focusable="false"><path d="M20,20 L100,20 L140,104 L180,20 L260,20 L260,180 L20,180 Z" fill="currentColor"/></svg>`;
 
 const NAV = [
-  ["/#how", "How it works"],
-  ["/pricing", "Pricing", true],
+  ["/docs", "Docs", true],
+  ["/pricing", "Pricing"],
   ["/benchmark", "Benchmark"],
   [`${STATUS}`, "Status"],
 ];
@@ -103,7 +106,7 @@ function structured(page) {
 
 function layout(page) {
   const url = `${ORIGIN}${page.path === "/" ? "/" : page.path}`;
-  const current = (href) => (href === page.path ? ` aria-current="page"` : "");
+  const current = (href) => (href === page.path || (href === "/docs" && page.docs) ? ` aria-current="page"` : "");
   return `<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
@@ -120,7 +123,7 @@ ${page.noindex ? `<meta name="robots" content="noindex">` : `<link rel="canonica
 <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${css.ui}">
 <link rel="stylesheet" href="${css.site}">
-${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}<meta property="og:type" content="website">
+${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.docs ? `<link rel="stylesheet" href="${css.docs}">\n<script src="${docsJs}" defer></script>\n` : ""}<meta property="og:type" content="website">
 <meta property="og:site_name" content="MorphScreen">
 <meta property="og:title" content="${esc(page.title)}">
 <meta property="og:description" content="${esc(page.description)}">
@@ -156,7 +159,7 @@ ${page.body}
       <p>&copy; 2026 Nandishwar Singh, trading as MorphScreen. Hiranagar, Jammu and Kashmir, India.</p>
     </div>
     <nav aria-labelledby="foot-product"><h2 id="foot-product">Product</h2><ul>
-      <li><a href="/#how">How it works</a></li><li><a href="/#components">Components</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/benchmark">Benchmark</a></li><li><a href="/compare/openui">Against OpenUI</a></li><li><a href="${STATUS}">Status</a></li>
+      <li><a href="/docs">Docs</a></li><li><a href="/#how">How it works</a></li><li><a href="/docs/components">Components</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/benchmark">Benchmark</a></li><li><a href="/compare/openui">Against OpenUI</a></li><li><a href="${STATUS}">Status</a></li>
     </ul></nav>
     <nav aria-labelledby="foot-account"><h2 id="foot-account">Account</h2><ul>
       <li><a href="${APP}/signin">Get a free key</a></li><li><a href="${APP}/signin">Sign in</a></li><li><a href="${DEMO}">Book a demo</a></li><li><a href="/contact">Contact</a></li>
@@ -189,6 +192,7 @@ const pages = [
   compareOpenUI({ board }),
   benchmarkPage({ board, dist }),
   ...["terms.html", "privacy.html", "refunds.html", "delivery.html", "contact.html", "subprocessors.html", "security.html", "404.html"].map(textPage),
+  ...docs({ dist, board, plans: all }),
 ];
 
 for (const page of pages) {
@@ -210,7 +214,7 @@ let raw = 0;
 let br = 0;
 for (const f of readdirSync(dist, { recursive: true })) {
   const p = join(dist, f);
-  if (statSync(p).isDirectory() || !/\.(html|css|js|svg|xml|txt|json)$/.test(f)) continue;
+  if (statSync(p).isDirectory() || !/\.(html|css|js|svg|xml|txt|json|md)$/.test(f)) continue;
   const data = readFileSync(p);
   const b = brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: data.length } });
   writeFileSync(`${p}.br`, b);

@@ -47,7 +47,8 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const PAGES = ["/", "/pricing", "/benchmark", "/compare/openui", "/terms", "/privacy", "/refunds", "/delivery", "/contact", "/subprocessors", "/security", "/nowhere"];
+// Every page in the sitemap, and one that isn't there.
+const PAGES = [...readFileSync(join(dist, "sitemap.xml"), "utf8").matchAll(/<loc>https:\/\/morphscreen\.com([^<]*)<\/loc>/g)].map((m) => m[1] || "/").concat("/nowhere");
 const allowed = ["rgb(244, 244, 246)", "rgb(185, 185, 193)", "rgb(134, 134, 143)", "rgb(5, 5, 6)", "rgb(255, 255, 255)"];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
@@ -77,7 +78,14 @@ async function look(page, name, width) {
   for (const c of coloured) problems.push(`${where}: coloured text ${c}`);
   // The layout checker the answers are held to, on the page around them.
   await page.addScriptTag({ content: checker });
-  const defects = await page.evaluate(() => window.layoutCheck(document.querySelector("main")).filter((d) => !d.at.includes("ms-")));
+  // The page around the answers; an answer's own layout is the SDK's tests' to judge.
+  const defects = await page.evaluate(() => {
+    const answers = [...document.querySelectorAll("main .ms-answer")];
+    for (const a of answers) a.style.visibility = "hidden";
+    const found = window.layoutCheck(document.querySelector("main")).filter((d) => !d.at.includes("ms-"));
+    for (const a of answers) a.style.visibility = "";
+    return found;
+  });
   for (const d of defects.slice(0, 5)) problems.push(`${where}: layout ${d.kind} at ${d.at}${d.detail ? ` (${d.detail})` : ""}`);
   await page.addScriptTag({ content: axeSource });
   const axe = await page.evaluate(async () => (await window.axe.run(document)).violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target}`));
@@ -93,12 +101,18 @@ for (const width of [390, 760, 1280]) {
   // Nothing leaves this machine; what would have is noted.
   page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : (outside.push(r.url()), r.abort())));
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  // Firefox reports a font whose load was cut short by the next page as an error; one that's really missing still counts.
+  page.on("pageerror", (e) => {
+    const font = e.message.match(/^downloadable font: download failed .*source: \S+?(\/fonts\/[^\s]+)/);
+    if (!(font && existsSync(join(dist, font[1])))) errors.push(e.message);
+  });
   for (const path of PAGES) {
     await page.goto(`${base}${path}`, { waitUntil: "networkidle0" });
     // The banner shows on a first visit; the checks look at the page under it, then it's answered below.
     await page.evaluate(() => document.getElementById("consent")?.setAttribute("hidden", ""));
     if (await page.$eval("#consent", (b) => b.checkVisibility())) problems.push(`${path} at ${width} px: the recording question shows while hidden`);
+    // Every page at phone and desktop widths; the 760 px pass covers the site's own pages and the docs' main ones.
+    if (width === 760 && path.startsWith("/docs/") && !["/docs/quickstart", "/docs/components/core", "/docs/reference/api/chat-completions"].includes(path)) continue;
     await look(page, path === "/" ? "home" : path.slice(1), width);
   }
   for (const e of errors) problems.push(`at ${width} px: script error ${e}`);
@@ -124,6 +138,36 @@ for (const width of [390, 760, 1280]) {
       }
     }
   }
+  await page.close();
+}
+
+// The docs' own parts: search, tabs that remember the package manager, the phone's page menu.
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.setRequestInterception(true);
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : r.abort()));
+  await page.goto(`${base}/docs/quickstart`, { waitUntil: "networkidle0" });
+  await page.keyboard.press("/");
+  await page.waitForSelector("#search:not([hidden])", { timeout: 3000 }).catch(() => problems.push("docs: / doesn't open search"));
+  await page.type(".search__input", "repair");
+  await page.waitForFunction(() => [...document.querySelectorAll(".search__results a")].some((a) => a.getAttribute("href").startsWith("/docs/format/validation")), { timeout: 5000 }).catch(() => problems.push("docs: searching repair doesn't find Validation and repair"));
+  await page.keyboard.press("Escape");
+  const pm = await page.$('.tabs[data-tabs="pm"] [role="tab"][data-tab="pnpm"]');
+  if (!pm) problems.push("docs: no package-manager tabs on the quick start");
+  else {
+    await pm.click();
+    const shown = await page.$$eval('.tabs[data-tabs="pm"] .tabs__panel.on', (ps) => ps.map((p) => p.dataset.tab));
+    if (!shown.length || shown.some((t) => t !== "pnpm")) problems.push(`docs: picking pnpm shows ${shown}`);
+    await page.goto(`${base}/docs/integrations/react`, { waitUntil: "networkidle0" });
+    const kept = await page.$eval('.tabs[data-tabs="pm"] .tabs__panel.on', (p) => p.dataset.tab).catch(() => "");
+    if (kept !== "pnpm") problems.push(`docs: the package manager isn't remembered (${kept})`);
+  }
+  await page.setViewport({ width: 390, height: 800 });
+  await page.goto(`${base}/docs/format`, { waitUntil: "networkidle0" });
+  if (await page.$eval(".side", (e) => e.checkVisibility())) problems.push("docs: the page list shows open on a phone");
+  await page.click(".side-toggle__label");
+  if (!(await page.$eval(".side", (e) => e.checkVisibility()))) problems.push("docs: Pages doesn't open the page list on a phone");
   await page.close();
 }
 
