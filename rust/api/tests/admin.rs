@@ -6,13 +6,14 @@ mod common;
 
 use common::{mail_server, mails_to, Mails};
 use morphscreen_api::admin::{app, Admin};
+use morphscreen_api::billing::Billing;
 use morphscreen_api::mail::Mailer;
 use morphscreen_api::meter::Meter;
 use morphscreen_api::{accounts, db, listen, totp, Api};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 async fn pool() -> Option<deadpool_postgres::Pool> {
     let Ok(url) = std::env::var("MORPHSCREEN_DATABASE_URL") else {
@@ -26,8 +27,14 @@ async fn pool() -> Option<deadpool_postgres::Pool> {
 
 /// The admin on a free port; this machine's address let in or not.
 async fn server(pool: &deadpool_postgres::Pool, allow_loopback: bool) -> (String, Mails) {
+    server_with(pool, allow_loopback, None).await
+}
+
+/// The same, with billing on (against a stand-in for Razorpay).
+async fn server_with(pool: &deadpool_postgres::Pool, allow_loopback: bool, billing: Option<Billing>) -> (String, Mails) {
     let (smtp, mails) = mail_server(Arc::new(AtomicBool::new(false))).await;
     let mut api = Api::new(None);
+    api.billing = billing.map(Arc::new);
     api.log = false;
     api.meter = Some(Arc::new(Meter::new(pool.clone())));
     api.mailer = Some(Arc::new(Mailer::new(&smtp, "MorphScreen <support@morphscreen.com>").unwrap()));
@@ -225,4 +232,72 @@ async fn the_analytics_are_the_tracking_plans_numbers() {
     assert_eq!(calls["columns"], json!(["day", "calls", "renders", "accounts_calling"]));
     let audited: i64 = pool.get().await.unwrap().query_one("SELECT count(*) FROM admin_audit WHERE admin_email = $1 AND action = 'view_analytics'", &[&admin_email]).await.unwrap().get(0);
     assert_eq!(audited, 1);
+}
+
+type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+/// Razorpay's API as far as a plan set by the admin uses it, each call kept.
+async fn razorpay() -> (String, Calls) {
+    use axum::extract::{Path, State};
+    use axum::http::Method;
+    let calls: Calls = Arc::default();
+    async fn answer(State(calls): State<Calls>, method: Method, Path(path): Path<String>, body: axum::body::Bytes) -> axum::Json<Value> {
+        let b: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        calls.lock().unwrap().push((method.to_string(), format!("/{path}"), b.clone()));
+        let p: Vec<&str> = path.split('/').collect();
+        axum::Json(match (method.as_str(), p.as_slice()) {
+            ("POST", ["plans"]) => json!({ "id": format!("plan_a{}{}", std::process::id(), calls.lock().unwrap().len()) }),
+            ("PATCH", ["subscriptions", id]) => json!({ "id": id, "status": "active" }),
+            ("POST", ["subscriptions", id, "cancel"]) => json!({ "id": id, "status": "cancelled" }),
+            _ => json!({ "error": { "description": "not in the stand-in" } }),
+        })
+    }
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}/v1", l.local_addr().unwrap());
+    let router = axum::Router::new().route("/v1/{*path}", axum::routing::any(answer)).with_state(calls.clone());
+    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
+    (at, calls)
+}
+
+/// A plan set here for an account paying through Razorpay moves what Razorpay
+/// charges with it, or cancels it for free; before, only the plan changed, the
+/// subscription kept charging and its next renewal put the plan back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plan_set_here_moves_or_cancels_what_razorpay_charges() {
+    let Some(pool) = pool().await else { return };
+    let (base, calls) = razorpay().await;
+    let mut b = Billing::new("rzp_test_k", "s", "whsec");
+    b.base = base;
+    let (at, mails) = server_with(&pool, true, Some(b)).await;
+    let (_, _, cookie) = signed_in_admin(&pool, &at, &mails).await;
+    let post = |path: String, body: Value| ask("POST", format!("{at}{path}"), Some(&cookie), Some(body));
+    let c = pool.get().await.unwrap();
+
+    let email = unique("payer");
+    let id = accounts::create_account(&pool, &email, "build").await.unwrap();
+    let sub = format!("sub_a{}{id}", std::process::id());
+    c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'INR', 'active')", &[&sub, &id]).await.unwrap();
+    let (_, v, _) = ask("GET", format!("{at}/admin/api/accounts/{id}"), Some(&cookie), None).await;
+    assert_eq!((&v["subscription"]["plan"], &v["subscription"]["status"]), (&json!("build"), &json!("active")), "the admin sees what Razorpay charges");
+
+    // Another paid plan: Razorpay charges that one from now.
+    let (s, v, _) = post(format!("/admin/api/accounts/{id}/plan"), json!({ "plan": "scale" })).await;
+    assert_eq!((s, &v["subscription"]), (200, &json!("changed")), "{v}");
+    assert!(calls.lock().unwrap().iter().any(|(m, p, b)| m == "PATCH" && *p == format!("/subscriptions/{sub}") && b["schedule_change_at"] == json!("now")));
+    let r = c.query_one("SELECT s.plan, a.plan FROM subscriptions s JOIN accounts a ON a.id = s.account_id WHERE s.id = $1", &[&sub]).await.unwrap();
+    assert_eq!((r.get::<_, String>(0), r.get::<_, String>(1)), ("scale".into(), "scale".into()));
+
+    // Free: the subscription is cancelled at once, so nothing more is charged.
+    let (s, v, _) = post(format!("/admin/api/accounts/{id}/plan"), json!({ "plan": "free", "yearly": true })).await;
+    assert_eq!((s, &v["subscription"], &v["yearly"]), (200, &json!("cancelled"), &json!(false)), "{v}");
+    assert!(calls.lock().unwrap().iter().any(|(m, p, b)| m == "POST" && *p == format!("/subscriptions/{sub}/cancel") && b["cancel_at_cycle_end"] == json!(0)));
+    let r = c.query_one("SELECT s.status, a.plan FROM subscriptions s JOIN accounts a ON a.id = s.account_id WHERE s.id = $1", &[&sub]).await.unwrap();
+    assert_eq!((r.get::<_, String>(0), r.get::<_, String>(1)), ("cancelled".into(), "free".into()));
+
+    // An account with no subscription: a plan given free, nothing sent to Razorpay.
+    let before = calls.lock().unwrap().len();
+    let other = accounts::create_account(&pool, &unique("gift"), "free").await.unwrap();
+    let (s, v, _) = post(format!("/admin/api/accounts/{other}/plan"), json!({ "plan": "build" })).await;
+    assert_eq!((s, &v["subscription"]), (200, &json!("none")), "{v}");
+    assert_eq!(calls.lock().unwrap().len(), before);
 }

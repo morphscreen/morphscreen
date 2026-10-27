@@ -24,6 +24,7 @@ const accounts = [row(1, "first@example.com", "build"), row(2, "second@example.o
 const holdings = {
   account: { id: 1, email: "first@example.com", created_at: iso(20), plan: "build", yearly: false, suspended: false, verified_at: iso(19), consent: "2026-10-26", consented_at: iso(20), shared_device: false, admin: false, bonus_calls: 0, device_known: true, same_device_accounts: 1 },
   this_month: { calls: 1747, today: 84, renders: 5541, on_our_key: 1200 },
+  subscription: { id: "sub_test", plan: "build", yearly: false, status: "active", current_end: iso(-24 * 30) },
   projects: [{ id: 1, name: "checkout-assistant", debug_logs: false, created_at: iso(20), keys: [{ prefix: "ms_live_3f9a", created_at: iso(19), last_used: iso(1), revoked_at: null }, { prefix: "ms_live_77c1", created_at: iso(18), last_used: null, revoked_at: iso(2) }] }],
   usage: Array.from({ length: 12 }, (_, i) => ({ day: new Date(Date.now() - (11 - i) * 86400_000).toISOString().slice(0, 10), calls: 40 + i * 9, renders: 100, included: 30 })),
   calls: [

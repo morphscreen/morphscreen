@@ -152,19 +152,31 @@ impl Billing {
         Ok(kept.get(0))
     }
 
-    /// Cancels an account's live subscription at once (a deletion); nothing when it has none.
-    pub async fn cancel_now(&self, pool: &deadpool_postgres::Pool, account: i64) -> Result<(), String> {
+    /// Cancels an account's live subscription at once (a deletion, or the
+    /// admin putting it on free); how many it had, none when it has none.
+    pub async fn cancel_now(&self, pool: &deadpool_postgres::Pool, account: i64) -> Result<usize, String> {
         let c = pool.get().await.map_err(|e| e.to_string())?;
         let live = c
             .query("SELECT id FROM subscriptions WHERE account_id = $1 AND status IN ('created', 'authenticated', 'active', 'pending')", &[&account])
             .await
             .map_err(crate::db::said)?;
-        for r in live {
+        for r in &live {
             let id: String = r.get(0);
             self.call(reqwest::Method::POST, &format!("/subscriptions/{id}/cancel"), Some(json!({ "cancel_at_cycle_end": 0 }))).await?;
             c.execute("UPDATE subscriptions SET status = 'cancelled', updated_at = now() WHERE id = $1", &[&id]).await.map_err(crate::db::said)?;
         }
-        Ok(())
+        Ok(live.len())
+    }
+
+    /// Puts an account's live subscription on another plan at once, so what
+    /// Razorpay charges from now is that plan's; its id, or None when it has none.
+    pub async fn change_now(&self, pool: &deadpool_postgres::Pool, account: i64, plan: &Plan, yearly: bool) -> Result<Option<String>, Failure> {
+        let c = pool.get().await.map_err(unavailable)?;
+        let Some((id, _, _, currency, _)) = live(&c, account).await? else { return Ok(None) };
+        let plan_id = self.plan_id(pool, plan, yearly, &currency).await?;
+        self.call(reqwest::Method::PATCH, &format!("/subscriptions/{id}"), Some(json!({ "plan_id": plan_id, "schedule_change_at": "now" }))).await.map_err(razorpay)?;
+        c.execute("UPDATE subscriptions SET plan = $2, yearly = $3, updated_at = now() WHERE id = $1", &[&id, &plan.name, &yearly]).await.map_err(db)?;
+        Ok(Some(id))
     }
 
     /// Refunds a payment, all of it or `amount` of it (the admin's).
@@ -327,11 +339,7 @@ pub async fn change(State(api): State<Arc<Api>>, headers: HeaderMap, body: Bytes
     let (account, email) = crate::signup::session_account(&api, &headers).await?;
     let (b, pool) = parts(&api)?;
     let (plan, yearly) = chosen(&object(&body)?)?;
-    let c = pool.get().await.map_err(unavailable)?;
-    let (id, _, _, currency, _) = live(&c, account).await?.ok_or_else(|| Failure::new(StatusCode::CONFLICT, "not_subscribed", "this account has no plan to change: subscribe first"))?;
-    let plan_id = b.plan_id(pool, plan, yearly, &currency).await?;
-    b.call(reqwest::Method::PATCH, &format!("/subscriptions/{id}"), Some(json!({ "plan_id": plan_id, "schedule_change_at": "now" }))).await.map_err(razorpay)?;
-    c.execute("UPDATE subscriptions SET plan = $2, yearly = $3, updated_at = now() WHERE id = $1", &[&id, &plan.name, &yearly]).await.map_err(db)?;
+    b.change_now(pool, account, plan, yearly).await?.ok_or_else(|| Failure::new(StatusCode::CONFLICT, "not_subscribed", "this account has no plan to change: subscribe first"))?;
     accounts::set_plan(pool, &email, plan.name, yearly, "billing").await.map_err(unavailable)?;
     Ok(Json(json!({ "plan": plan.name, "yearly": yearly })).into_response())
 }

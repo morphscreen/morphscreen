@@ -156,6 +156,19 @@ export function Accounts() {
 type Action = "suspend" | "resend" | "delete" | "plan" | "bonus" | null;
 
 /** One account: what it holds, and what can be done to it. */
+
+const LIVE = ["created", "authenticated", "active", "pending"];
+const paying = (s: Holdings["subscription"]) => s !== null && LIVE.includes(s.status);
+
+/** What Razorpay charges the account, in words. */
+function billing(s: Holdings["subscription"]): string {
+  if (!s) return "no subscription";
+  const what = `${s.plan}, ${s.yearly ? "yearly" : "monthly"}, through Razorpay`;
+  if (s.status === "active") return `${what}; renews ${when(s.current_end)}`;
+  if (LIVE.includes(s.status)) return `${what}; ${s.status}`;
+  return `none now (the last, ${what}, ${s.status})`;
+}
+
 export function Account({ id }: { id: number }) {
   const [data, setData] = useState<Holdings | null>(null);
   const [error, setError] = useState("");
@@ -249,6 +262,7 @@ export function Account({ id }: { id: number }) {
             <TableBody>
               {[
                 ["Plan", `${a.plan}${a.yearly ? ", yearly" : ""}${a.bonus_calls ? `, ${count(a.bonus_calls)} calls a month on top` : ""}`],
+                ["Billing", billing(data.subscription)],
                 ["Calls this month", `${count(data.this_month.calls)} (${count(data.this_month.today)} today, ${count(data.this_month.on_our_key)} on our key)`],
                 ["Renders this month", count(data.this_month.renders)],
                 ["Signed up", when(a.created_at)],
@@ -438,8 +452,12 @@ export function Account({ id }: { id: number }) {
       <Dialog
         open={open === "plan"}
         onOpenChange={(o) => !o && setOpen(null)}
-        title="Give a plan"
-        description="Given here, a plan isn't billed: use it for a plan given free, or to set one straight."
+        title="Set the plan"
+        description={
+          paying(data.subscription)
+            ? `This account pays for ${data.subscription!.plan} through Razorpay. Free cancels that subscription now (no refund on its own); another plan changes what it's charged from now.`
+            : "This account has no subscription, so a plan set here isn't billed: a plan given free."
+        }
         footer={
           <Stack direction="row" gap={2} justify="end">
             <Button variant="ghost" onClick={() => setOpen(null)}>

@@ -14,7 +14,7 @@
 //!   GET    /admin/api/accounts/{id}
 //!   GET    /admin/api/accounts/{id}/export
 //!   POST   /admin/api/accounts/{id}/suspend   {suspended}
-//!   POST   /admin/api/accounts/{id}/plan      {plan, yearly}: a plan given, billed or not
+//!   POST   /admin/api/accounts/{id}/plan      {plan, yearly}: the plan, and its Razorpay subscription with it
 //!   POST   /admin/api/accounts/{id}/bonus     {calls}: calls a month on top of the plan's
 //!   POST   /admin/api/accounts/{id}/resend    a sign-in link to the account's address
 //!   POST   /admin/api/accounts/{id}/notes     {text}
@@ -400,6 +400,12 @@ async fn holdings(c: &deadpool_postgres::Object, id: i64, all_calls: bool) -> Re
         .map(|r| json!({ "at": r.get::<_, String>(0), "by": r.get::<_, String>(1), "text": r.get::<_, String>(2) }))
         .collect();
     let u = accounts::usage_with(c, id).await.map_err(unavailable)?;
+    // The newest subscription, so a plan isn't changed without knowing what Razorpay charges.
+    let subscription = c
+        .query_opt("SELECT id, plan, yearly, status, current_end::text FROM subscriptions WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1", &[&id])
+        .await
+        .map_err(db)?
+        .map(|r| json!({ "id": r.get::<_, String>(0), "plan": r.get::<_, String>(1), "yearly": r.get::<_, bool>(2), "status": r.get::<_, String>(3), "current_end": r.get::<_, Option<String>>(4) }));
     Ok(json!({
         "account": {
             "id": a.get::<_, i64>(0), "email": a.get::<_, String>(1), "created_at": a.get::<_, String>(2), "plan": a.get::<_, String>(3), "yearly": a.get::<_, bool>(4),
@@ -408,6 +414,7 @@ async fn holdings(c: &deadpool_postgres::Object, id: i64, all_calls: bool) -> Re
             "same_device_accounts": a.get::<_, i64>(13),
         },
         "this_month": { "calls": u.month_calls, "today": u.today_calls, "renders": u.month_renders, "on_our_key": u.month_included },
+        "subscription": subscription,
         "projects": projects, "usage": usage, "calls": calls, "events": events, "notes": notes,
     }))
 }
@@ -453,18 +460,34 @@ async fn suspend(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): 
     Ok(Json(json!({ "suspended": on })).into_response())
 }
 
-/// POST /admin/api/accounts/{id}/plan: a plan given; one given without a
-/// payment is a plan given free.
+/// POST /admin/api/accounts/{id}/plan: the account's plan, and its billing
+/// with it. An account paying through Razorpay has its subscription cancelled
+/// at once for free, or moved to the plan given (charged as that plan from
+/// now); without one, a plan given here isn't billed (a plan given free).
+/// Before 2026-10-27 only the plan changed, and the subscription kept
+/// charging and put the plan back at its next renewal.
 async fn plan(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): Path<String>, body: Bytes) -> Result<Response, Failure> {
     let who = signed_in(&admin, &headers).await?;
     let id = id_of(&id)?;
     let o = object(body)?;
-    let plan = o.get("plan").and_then(Value::as_str).filter(|p| crate::plans::plan(p).is_some()).ok_or_else(|| Failure::bad("invalid_input", "plan is free, build or scale"))?;
-    let yearly = o.get("yearly").and_then(Value::as_bool).unwrap_or(false);
+    let chosen = o.get("plan").and_then(Value::as_str).and_then(crate::plans::plan).ok_or_else(|| Failure::bad("invalid_input", "plan is free, build or scale"))?;
+    let yearly = o.get("yearly").and_then(Value::as_bool).unwrap_or(false) && chosen.name != "free";
     let email = email_of(&admin, id).await?;
-    accounts::set_plan(pool(&admin)?, &email, plan, yearly, "admin").await.map_err(unavailable)?;
-    audit(&admin, &who, "plan", Some(id), json!({ "plan": plan, "yearly": yearly })).await?;
-    Ok(Json(json!({ "plan": plan, "yearly": yearly })).into_response())
+    let pool = pool(&admin)?;
+    let mut billing = "none";
+    if let Some(b) = &admin.api.billing {
+        if chosen.name == "free" {
+            let n = b.cancel_now(pool, id).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("its subscription couldn't be cancelled, so the plan wasn't changed: {e}")))?;
+            if n > 0 {
+                billing = "cancelled";
+            }
+        } else if b.change_now(pool, id, chosen, yearly).await?.is_some() {
+            billing = "changed";
+        }
+    }
+    accounts::set_plan(pool, &email, chosen.name, yearly, "admin").await.map_err(unavailable)?;
+    audit(&admin, &who, "plan", Some(id), json!({ "plan": chosen.name, "yearly": yearly, "subscription": billing })).await?;
+    Ok(Json(json!({ "plan": chosen.name, "yearly": yearly, "subscription": billing })).into_response())
 }
 
 /// POST /admin/api/accounts/{id}/bonus: calls a month on top of the plan's.

@@ -73,6 +73,8 @@ export interface Holdings {
     same_device_accounts: number;
   };
   this_month: { calls: number; today: number; renders: number; on_our_key: number };
+  /** The newest Razorpay subscription, whatever its state. */
+  subscription: { id: string; plan: string; yearly: boolean; status: string; current_end: string | null } | null;
   projects: { id: number; name: string; debug_logs: boolean; created_at: string; keys: Key[] }[];
   usage: { day: string; calls: number; renders: number; included: number }[];
   calls: { at: string; endpoint: string; model: string; outcome: string; counted: boolean; ms: number; first_ms: number | null; valid: boolean | null; repaired: boolean | null; answered_by: string | null; ours: boolean; cost: number | null }[];
