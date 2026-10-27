@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Badge,
   Button,
+  Checkbox,
   ConfirmDialog,
   Dialog,
   EmptyState,
@@ -169,6 +170,9 @@ function billing(s: Holdings["subscription"]): string {
   return `none now (the last, ${what}, ${s.status})`;
 }
 
+/** An amount in the currency's smallest unit, as money. */
+const money = (n: number, currency: string) => (currency === "INR" ? `₹${(n / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : `$${(n / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`);
+
 export function Account({ id }: { id: number }) {
   const [data, setData] = useState<Holdings | null>(null);
   const [error, setError] = useState("");
@@ -177,6 +181,8 @@ export function Account({ id }: { id: number }) {
   const [yearly, setYearly] = useState(false);
   const [bonus, setBonus] = useState("0");
   const [note, setNote] = useState("");
+  const [refunding, setRefunding] = useState<Holdings["payments"][number] | null>(null);
+  const [endPlan, setEndPlan] = useState(true);
   const { toast } = useToast();
   const load = useCallback(() => {
     api<Holdings>("GET", `accounts/${id}`).then(
@@ -250,6 +256,9 @@ export function Account({ id }: { id: number }) {
           <Tab value="keys">Projects and keys</Tab>
           <Tab value="usage">Usage</Tab>
           <Tab value="calls">Calls</Tab>
+          <Tab value="payments" badge={data.payments.length || undefined}>
+            Payments
+          </Tab>
           <Tab value="events" badge={data.events.length || undefined}>
             Events
           </Tab>
@@ -263,6 +272,7 @@ export function Account({ id }: { id: number }) {
               {[
                 ["Plan", `${a.plan}${a.yearly ? ", yearly" : ""}${a.bonus_calls ? `, ${count(a.bonus_calls)} calls a month on top` : ""}`],
                 ["Billing", billing(data.subscription)],
+                ["Plan set by", a.plan_by === "billing" ? "its subscription" : a.plan_by === "admin" ? "an admin (given, not billed)" : "sign-up (the free plan)"],
                 ["Calls this month", `${count(data.this_month.calls)} (${count(data.this_month.today)} today, ${count(data.this_month.on_our_key)} on our key)`],
                 ["Renders this month", count(data.this_month.renders)],
                 ["Signed up", when(a.created_at)],
@@ -375,6 +385,42 @@ export function Account({ id }: { id: number }) {
             </Table>
           )}
         </TabPanel>
+        <TabPanel value="payments">
+          {data.payments.length === 0 ? (
+            <EmptyState title="No payments" description="Each charge Razorpay makes shows here, with what's been refunded of it." />
+          ) : (
+            <Table density="compact" aria-label="Payments">
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>When</TableHeaderCell>
+                  <TableHeaderCell>Payment</TableHeaderCell>
+                  <TableHeaderCell numeric>Amount</TableHeaderCell>
+                  <TableHeaderCell numeric>Refunded</TableHeaderCell>
+                  <TableHeaderCell>Give back</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data.payments.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell>{when(p.at)}</TableCell>
+                    <TableCell>
+                      <code>{p.id}</code>
+                    </TableCell>
+                    <TableCell numeric>{money(p.amount, p.currency)}</TableCell>
+                    <TableCell numeric>{p.refunded ? money(p.refunded, p.currency) : ""}</TableCell>
+                    <TableCell>
+                      {p.refunded < p.amount && (
+                        <Button variant="ghost" size="sm" onClick={() => (setEndPlan(true), setRefunding(p))}>
+                          Refund
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabPanel>
         <TabPanel value="events">
           {data.events.length === 0 ? (
             <EmptyState title="No events" description="Sign-up, plan changes, payments and refunds show here." />
@@ -423,11 +469,43 @@ export function Account({ id }: { id: number }) {
         </TabPanel>
       </Tabs>
 
+      <Dialog
+        open={refunding !== null}
+        onOpenChange={(o) => !o && setRefunding(null)}
+        title="Refund this payment?"
+        description={refunding ? `${money(refunding.amount - refunding.refunded, refunding.currency)} of ${refunding.id} goes back to where it was paid from.` : undefined}
+        footer={
+          <Stack direction="row" gap={2} justify="end">
+            <Button variant="ghost" onClick={() => setRefunding(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => refunding && act(endPlan ? "Refunded, and the plan ended" : "Refunded", "POST", `accounts/${id}/refund`, { payment: refunding.id, cancel: endPlan }).then(() => setRefunding(null))}
+            >
+              Refund
+            </Button>
+          </Stack>
+        }
+      >
+        <Checkbox
+          checked={endPlan}
+          onChange={(e) => setEndPlan(e.currentTarget.checked)}
+          label="End the plan too"
+          description="Cancels the subscription now and puts the account on free. Without it, the plan runs on and Razorpay charges it again at renewal."
+        />
+      </Dialog>
       <ConfirmDialog
         open={open === "suspend"}
         onOpenChange={(o) => !o && setOpen(null)}
         title={a.suspended ? "Restore this account?" : "Suspend this account?"}
-        description={a.suspended ? "Its keys work again at once." : "Its keys stop working at once; nothing it holds is deleted."}
+        description={
+          a.suspended
+            ? "Its keys work again at once. Its plan doesn't come back: the customer subscribes again."
+            : paying(data.subscription)
+              ? `Its keys stop working at once and it can't sign in. Its ${data.subscription!.plan} subscription is cancelled now so it isn't charged while suspended (no refund on its own); nothing it holds is deleted.`
+              : "Its keys stop working at once and it can't sign in; nothing it holds is deleted."
+        }
         confirmLabel={a.suspended ? "Restore" : "Suspend"}
         destructive={!a.suspended}
         onConfirm={() => act(a.suspended ? "Restored" : "Suspended", "POST", `accounts/${id}/suspend`, { suspended: !a.suspended })}

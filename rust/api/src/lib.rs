@@ -228,6 +228,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/billing/confirm"),
     ("POST", "/v1/billing/change"),
     ("POST", "/v1/billing/cancel"),
+    ("POST", "/v1/billing/keep"),
     ("POST", "/v1/billing/razorpay"),
 ];
 
@@ -255,6 +256,7 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/billing/confirm" => post(billing::confirm),
         "/v1/billing/change" => post(billing::change),
         "/v1/billing/cancel" => post(billing::cancel),
+        "/v1/billing/keep" => post(billing::keep),
         "/v1/billing/razorpay" => post(billing::webhook),
         p => unreachable!("no handler for {p}"),
     }

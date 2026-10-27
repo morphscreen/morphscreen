@@ -16,6 +16,7 @@ const BACK: Record<string, string> = {
   email_not_allowed: "Throwaway addresses can't have an account. Use an address you keep.",
   too_many_sign_ups: "Too many sign-ins from this network today. Try again tomorrow, or write to support@morphscreen.com.",
   github_closed: "Signing in with GitHub isn't available just now. Use an email link instead.",
+  account_suspended: "This account is suspended. Write to support@morphscreen.com to talk about it.",
   accounts_unavailable: "Accounts can't be reached just now. Try again in a minute.",
 };
 

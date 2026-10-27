@@ -49,10 +49,11 @@ let in (no key, a limit reached) leaves no line; the request log has it.
 | `plan_started` | A paid plan's first payment goes through | Billing (G11) | `plan`, `yearly`, `amount`, `currency`, Razorpay's subscription and payment ids | With G11 |
 | `plan_renewed` | Each later payment goes through | Billing (G11) | as `plan_started` | With G11 |
 | `payment_failed` | A payment fails | Billing (G11) | `plan`, `amount`, `currency`, `reason`, Razorpay's ids | With G11 |
-| `plan_cancelled` | A paid plan is cancelled; it runs to the end of what was paid | Billing (G11) | `plan`, `ends` | With G11 |
+| `plan_cancelled` | A paid plan is cancelled; it runs to the end of what was paid (said once, when it's asked for, or when Razorpay ends it without our asking) | Billing (G11) | `plan`, `yearly`, `ends`, `subscription` | With G11 |
 | `refunded` | Money goes back | Billing (G11) | `amount`, `currency`, Razorpay's refund and payment ids | With G11 |
 | `credit_low` | Our OpenRouter key's balance falls under its warning, said at most once a day | The server's hourly check (P8) | `left`, `alert` (dollars) | Now |
 | `free_budget_reached` | The free plan's month on our key is spent, so its calls with the model included pause; said each time it's crossed | The server's check each minute (G7) | `spent`, `budget` (dollars), `paying` (the accounts that raised the budget) | Now |
+| `subscription_duplicated` | Two subscriptions charge one account at once (two checkouts both paid); we're mailed, to refund and cancel one | Billing (G11) | `kept`, `other` (Razorpay's subscription ids) | Now |
 
 Each event is written in the same transaction as the change it records, so
 it happens exactly once or not at all. `amount` is in the currency's
@@ -211,17 +212,17 @@ ORDER BY 1, 2;
 
 ### Money
 
-**Monthly recurring revenue**: each active subscription's monthly price, a
-yearly one's over twelve, by currency, before GST, from the subscriptions
-billing (G11) keeps. The prices are the plans' (`rust/api/src/plans.rs`);
-check it against Razorpay's dashboard.
+**Monthly recurring revenue**: each subscription paying now, its price a
+cycle before GST as billing recorded it when it was made or changed (a
+yearly one's over twelve), by currency, in the currency's whole units. No
+price is written here, so a new price or GST can't leave it behind; check it
+against Razorpay's dashboard.
 
 ```sql
-WITH price (plan, currency, month, year) AS (VALUES ('build', 'INR', 3999, 38390), ('scale', 'INR', 39999, 383990), ('build', 'USD', 49, 470), ('scale', 'USD', 499, 4790))
 SELECT s.currency, count(*) AS paying,
-       round(sum(CASE WHEN s.yearly THEN p.year / 12.0 ELSE p.month END), 2) AS monthly_recurring
-FROM subscriptions s JOIN price p ON p.plan = s.plan AND p.currency = s.currency
-WHERE s.status = 'active'
+       round(sum(s.price / 100.0 / CASE WHEN s.yearly THEN 12 ELSE 1 END), 2) AS monthly_recurring
+FROM subscriptions s
+WHERE s.status IN ('active', 'pending') AND (s.starts_at IS NULL OR s.starts_at <= now())
 GROUP BY 1
 ORDER BY 1;
 ```

@@ -262,15 +262,32 @@ async fn a_deletion_request_removes_everything() {
         "SELECT count(*) FROM projects WHERE account_id = $1",
         "SELECT count(*) FROM calls WHERE account_id = $1",
         "SELECT count(*) FROM usage_daily WHERE account_id = $1",
-        "SELECT count(*) FROM events WHERE account_id = $1",
         "SELECT count(*) FROM sessions WHERE account_id = $1",
     ] {
         assert_eq!(count(sql).await, 0, "{sql}");
     }
+    // What happened stays counted, with nothing of the account but its number.
+    assert!(count("SELECT count(*) FROM events WHERE account_id = $1 AND name = 'signed_up'").await >= 1, "the sign-up still counts");
     assert_eq!(one(&pool, "SELECT count(*) FROM magic_links WHERE email = $1", &email).await, 0);
     let res = reqwest::Client::new().post(format!("{at}/v1/chat/completions")).header("x-morphscreen-key", &key).body(json!({ "model": "replay/t/ok", "messages": [{ "role": "user", "content": "Hi" }] }).to_string()).send().await.unwrap();
     assert_eq!(res.status().as_u16(), 401, "its key is gone with it");
     // Links go out before the answer does, so there's nothing to wait for.
     assert!(mails.lock().unwrap().iter().all(|(to, _)| *to != nobody), "no mail to an address with no account");
     assert!(mails_to(&mails, &email, 4).await.last().unwrap().contains("Subject: Your MorphScreen account is deleted"));
+}
+
+/// A suspended account's sign-in link says so, rather than starting a
+/// session the dashboard then turns away with no word.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_suspended_account_is_told_so_at_sign_in() {
+    let Some(pool) = pool().await else { return };
+    let (at, mails) = server(&pool).await;
+    let email = unique("held", "example.org");
+    morphscreen_api::accounts::create_account(&pool, &email, "free").await.unwrap();
+    pool.get().await.unwrap().execute("UPDATE accounts SET suspended = true, verified_at = now() WHERE email = $1", &[&email]).await.unwrap();
+    assert_eq!(post_json(&at, "/v1/signup", sign_up(&email, "dev-held"), "198.51.100.70").await.0, 202);
+    let (token, _) = link(&mails, &email, 1).await;
+    let (s, v, h) = post_json(&at, "/v1/signup/verify", json!({ "token": token }), "198.51.100.70").await;
+    assert_eq!((s, reason(&v)), (403, "account_suspended"), "{v}");
+    assert!(h.get("set-cookie").is_none(), "no session");
 }

@@ -48,7 +48,12 @@ export function Meters({ a }: { a: Account }) {
   const l = a.limits;
   return (
     <div className="msui-panel ms-meters">
-      <Meter label="This month" used={a.usage.month_calls} of={l.monthly} note={`Starts again on ${nextMonth()}`} />
+      <Meter
+        label="This month"
+        used={a.usage.plan_calls}
+        of={l.monthly}
+        note={`${l.extra ? `Past ${count(l.monthly)}, calls go on as extra, billed with the month. ` : ""}Starts again on ${nextMonth()}${a.usage.plan_since ? `; counted from the day you moved to this plan` : ""}`}
+      />
       {l.daily !== null && <Meter label="Today" used={a.usage.today_calls} of={l.daily} note={`Starts again at ${nextDay()} your time; paid plans have no daily limit`} />}
       {l.included === null ? (
         <p className="msui-small ms-meter-note">Every call can run on our model, with no OpenRouter key of yours.</p>

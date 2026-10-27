@@ -318,7 +318,7 @@ Body: object.
 
 ### POST /v1/billing/change
 
-Another plan, at once, the quota with it.
+Another plan: now, or from the end of the period.
 
 Keys: `dashboardSession`.
 
@@ -326,7 +326,7 @@ Body: [ChangePlan](#changeplan).
 
 | Status | What comes back |
 |---|---|
-| 200 | The plan now. (object) |
+| 200 | Changed now, or set to change at the end of the period. (object) |
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
 | 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
@@ -342,6 +342,20 @@ Keys: `dashboardSession`.
 | Status | What comes back |
 |---|---|
 | 200 | Cancelled. (object) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/billing/keep
+
+The plan kept after a cancel, from the end of the period.
+
+Keys: `dashboardSession`.
+
+| Status | What comes back |
+|---|---|
+| 200 | Set to go on from the end of the period. (object) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
 | 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
@@ -629,9 +643,11 @@ boolean or object or object or object.
 |---|---|---|---|
 | `plan` | string | yes |  |
 | `yearly` | boolean | yes |  |
-| `subscription` | object or null |  | The newest Razorpay subscription: id, plan, yearly, currency, status (created, authenticated, active, pending, halted, cancelled, completed, expired), current_end. |
+| `subscription` | object or null |  | The subscription paying now, or the newest when none does: id, plan, yearly, currency, status (created, authenticated, active, pending, halted, cancelled, completed, expired), current_end, ends_at (set when it's cancelled to end with its period), starts_at, payment_method (card, upi, emandate). |
 | `prices` | array of object | yes | Each paid plan's calls and its price a month and a year, in paise (INR) and cents (USD), GST included once charged. |
 | `gst_percent` | integer |  |  |
+| `next` | object or null |  | A subscription authorised to start later (a change, or the plan kept after a cancel, from the end of the period), with the same fields. |
+| `given` | boolean |  | The plan was given by us, not paid for: it stops at its month rather than running on as extra. |
 
 ### Subscribe
 

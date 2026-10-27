@@ -1006,7 +1006,7 @@
               "object",
               "null"
             ],
-            "description": "The newest Razorpay subscription: id, plan, yearly, currency, status (created, authenticated, active, pending, halted, cancelled, completed, expired), current_end."
+            "description": "The subscription paying now, or the newest when none does: id, plan, yearly, currency, status (created, authenticated, active, pending, halted, cancelled, completed, expired), current_end, ends_at (set when it's cancelled to end with its period), starts_at, payment_method (card, upi, emandate)."
           },
           "prices": {
             "type": "array",
@@ -1017,6 +1017,17 @@
           },
           "gst_percent": {
             "type": "integer"
+          },
+          "next": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "A subscription authorised to start later (a change, or the plan kept after a cancel, from the end of the period), with the same fields."
+          },
+          "given": {
+            "type": "boolean",
+            "description": "The plan was given by us, not paid for: it stops at its month rather than running on as extra."
           }
         }
       },
@@ -2444,6 +2455,14 @@
                     },
                     "plan": {
                       "type": "string"
+                    },
+                    "starts_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When a subscription that starts later starts charging."
                     }
                   }
                 }
@@ -2471,7 +2490,7 @@
     "/v1/billing/change": {
       "post": {
         "operationId": "changePlan",
-        "summary": "Another plan, at once, the quota with it",
+        "summary": "Another plan: now, or from the end of the period",
         "security": [
           {
             "dashboardSession": []
@@ -2489,17 +2508,42 @@
         },
         "responses": {
           "200": {
-            "description": "The plan now.",
+            "description": "Changed now, or set to change at the end of the period.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "at"
+                  ],
                   "properties": {
+                    "at": {
+                      "type": "string",
+                      "enum": [
+                        "now",
+                        "period_end"
+                      ]
+                    },
                     "plan": {
                       "type": "string"
                     },
                     "yearly": {
                       "type": "boolean"
+                    },
+                    "charged": {
+                      "type": "integer",
+                      "description": "The difference added to the next invoice, in the currency's smallest unit."
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "checkout": {
+                      "type": "object",
+                      "description": "subscription, key and pay_at, as /v1/billing/subscribe answers."
                     }
                   }
                 }
@@ -2521,7 +2565,8 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "description": "An upgrade on a card subscription takes effect at once, and the new plan's price for the rest of the period, less the old one's, is added to the next invoice (`charged`). Anything else (a downgrade, monthly to yearly or back, a UPI or e-mandate subscription, which Razorpay won't update) starts at the end of what's paid: open `checkout` to authorise it now; nothing is charged until `starts_at`."
       }
     },
     "/v1/billing/cancel": {
@@ -2546,9 +2591,11 @@
                     },
                     "until": {
                       "type": [
-                        "integer",
+                        "string",
                         "null"
-                      ]
+                      ],
+                      "format": "date-time",
+                      "description": "When the plan ends."
                     }
                   }
                 }
@@ -2568,6 +2615,75 @@
             "$ref": "#/components/responses/Unavailable"
           }
         }
+      }
+    },
+    "/v1/billing/keep": {
+      "post": {
+        "operationId": "keepPlan",
+        "summary": "The plan kept after a cancel, from the end of the period",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Set to go on from the end of the period.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "at"
+                  ],
+                  "properties": {
+                    "at": {
+                      "type": "string",
+                      "enum": [
+                        "now",
+                        "period_end"
+                      ]
+                    },
+                    "plan": {
+                      "type": "string"
+                    },
+                    "yearly": {
+                      "type": "boolean"
+                    },
+                    "charged": {
+                      "type": "integer",
+                      "description": "The difference added to the next invoice, in the currency's smallest unit."
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "checkout": {
+                      "type": "object",
+                      "description": "subscription, key and pay_at, as /v1/billing/subscribe answers."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "Razorpay can't take a cancel back, so this is a new subscription to the same plan from the end of what's paid: open `checkout` to authorise it now; nothing is charged until `starts_at`."
       }
     },
     "/v1/billing/razorpay": {

@@ -43,7 +43,10 @@ pub async fn account(State(api): State<Arc<Api>>, headers: HeaderMap) -> Result<
     let (id, _) = session_account(&api, &headers).await?;
     let c = conn(&api).await?;
     let a = c
-        .query_one("SELECT email, plan, yearly, to_json(created_at)#>>'{}', github_id IS NOT NULL, bonus_calls, included_off FROM accounts WHERE id = $1", &[&id])
+        .query_one(
+            &format!("SELECT a.email, a.plan, a.yearly, to_json(a.created_at)#>>'{{}}', a.github_id IS NOT NULL, a.bonus_calls, a.included_off, ({})::bigint, {}, to_json(a.plan_month)#>>'{{}}' FROM accounts a WHERE a.id = $1", accounts::OFFSET, accounts::BILLED),
+            &[&id],
+        )
         .await
         .map_err(db)?;
     let plan_name: String = a.get(1);
@@ -92,12 +95,15 @@ pub async fn account(State(api): State<Arc<Api>>, headers: HeaderMap) -> Result<
             "monthly": plan.monthly as i64 + bonus as i64,
             "daily": plan.daily,
             "renders": plan.renders,
-            // Calls a month on our model; null: every call. A second free account from one device has none.
-            "included": if a.get::<_, bool>(6) { Some(0) } else { plan.included },
+            // Calls a month on our model; null: every call. A second free account from one device has none (paid plans have every call).
+            "included": if a.get::<_, bool>(6) && plan.included.is_some() { Some(0) } else { plan.included },
+            // Whether calls run on past the month as extra, billed: a paid plan a subscription pays for.
+            "extra": plan.extra.is_some() && a.get::<_, bool>(8),
             "per_minute": plan.per_minute,
             "streams": plan.streams,
         },
-        "usage": { "month_calls": used.month_calls, "today_calls": used.today_calls, "month_renders": used.month_renders, "month_included": used.month_included },
+        // plan_calls: this month's calls since the account moved to its plan (from plan_since), what its month counts.
+        "usage": { "month_calls": used.month_calls, "plan_calls": used.on_plan(a.get::<_, i64>(7)), "plan_since": (a.get::<_, i64>(7) > 0).then(|| a.get::<_, Option<String>>(9)).flatten(), "today_calls": used.today_calls, "month_renders": used.month_renders, "month_included": used.month_included },
         "days": days,
         "projects": projects,
     });

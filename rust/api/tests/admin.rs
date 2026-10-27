@@ -249,6 +249,7 @@ async fn razorpay() -> (String, Calls) {
             ("POST", ["plans"]) => json!({ "id": format!("plan_a{}{}", std::process::id(), calls.lock().unwrap().len()) }),
             ("PATCH", ["subscriptions", id]) => json!({ "id": id, "status": "active" }),
             ("POST", ["subscriptions", id, "cancel"]) => json!({ "id": id, "status": "cancelled" }),
+            ("POST", ["payments", id, "refund"]) => json!({ "id": format!("rfnd_{id}"), "payment_id": id, "status": "processed" }),
             _ => json!({ "error": { "description": "not in the stand-in" } }),
         })
     }
@@ -300,4 +301,64 @@ async fn a_plan_set_here_moves_or_cancels_what_razorpay_charges() {
     let (s, v, _) = post(format!("/admin/api/accounts/{other}/plan"), json!({ "plan": "build" })).await;
     assert_eq!((s, &v["subscription"]), (200, &json!("none")), "{v}");
     assert_eq!(calls.lock().unwrap().len(), before);
+}
+
+/// Suspending a paying account cancels its subscription at once: suspended,
+/// it can't open the dashboard to cancel, and Razorpay used to go on
+/// charging it. A refund can end the plan too; on its own it leaves the plan
+/// running (and charging), as the dialog says. The account's page lists its
+/// payments to refund from.
+#[tokio::test(flavor = "multi_thread")]
+async fn suspending_or_refunding_with_the_plan_ended_stops_the_charges() {
+    let Some(pool) = pool().await else { return };
+    let (base, calls) = razorpay().await;
+    let mut b = Billing::new("rzp_test_k", "s", "whsec");
+    b.base = base;
+    let (at, mails) = server_with(&pool, true, Some(b)).await;
+    let (_, _, cookie) = signed_in_admin(&pool, &at, &mails).await;
+    let post = |path: String, body: Value| ask("POST", format!("{at}{path}"), Some(&cookie), Some(body));
+    let c = pool.get().await.unwrap();
+    // A paying account, with a subscription and a payment.
+    let paying = |tag: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let id = accounts::create_account(&pool, &unique(tag), "build").await.unwrap();
+            let (sub, pay) = (format!("sub_{tag}{}{id}", std::process::id()), format!("pay_{tag}{}{id}", std::process::id()));
+            let c = pool.get().await.unwrap();
+            c.execute("UPDATE accounts SET plan_by = 'billing' WHERE id = $1", &[&id]).await.unwrap();
+            c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'INR', 'active')", &[&sub, &id]).await.unwrap();
+            c.execute("INSERT INTO payments (id, account_id, subscription_id, amount, currency) VALUES ($1, $2, $3, 399900, 'INR')", &[&pay, &id, &sub]).await.unwrap();
+            (id, sub, pay)
+        }
+    };
+    let state = |id: i64| {
+        let pool = pool.clone();
+        async move {
+            let r = pool.get().await.unwrap().query_one("SELECT a.plan, s.status FROM accounts a JOIN subscriptions s ON s.account_id = a.id WHERE a.id = $1", &[&id]).await.unwrap();
+            (r.get::<_, String>(0), r.get::<_, String>(1))
+        }
+    };
+    let cancelled_now = |sub: &str| calls.lock().unwrap().iter().any(|(m, p, b)| m == "POST" && *p == format!("/subscriptions/{sub}/cancel") && b["cancel_at_cycle_end"] == json!(0));
+
+    let (id, sub, pay) = paying("held").await;
+    let (_, v, _) = ask("GET", format!("{at}/admin/api/accounts/{id}"), Some(&cookie), None).await;
+    assert_eq!((&v["payments"][0]["id"], &v["payments"][0]["refunded"], &v["account"]["plan_by"]), (&json!(pay), &json!(0), &json!("billing")), "{v}");
+    let (s, v, _) = post(format!("/admin/api/accounts/{id}/suspend"), json!({ "suspended": true })).await;
+    assert_eq!((s, &v["subscription"]), (200, &json!("cancelled")), "{v}");
+    assert!(cancelled_now(&sub), "at once");
+    assert_eq!(state(id).await, ("free".into(), "cancelled".into()));
+
+    let (id, sub, pay) = paying("ended").await;
+    let (s, v, _) = post(format!("/admin/api/accounts/{id}/refund"), json!({ "payment": pay, "cancel": true })).await;
+    assert_eq!((s, &v["cancelled"]), (200, &json!(true)), "{v}");
+    assert!(calls.lock().unwrap().iter().any(|(m, p, _)| m == "POST" && *p == format!("/payments/{pay}/refund")));
+    assert!(cancelled_now(&sub));
+    assert_eq!(state(id).await, ("free".into(), "cancelled".into()));
+
+    let (id, sub, pay) = paying("kept").await;
+    let (s, v, _) = post(format!("/admin/api/accounts/{id}/refund"), json!({ "payment": pay })).await;
+    assert_eq!((s, &v["cancelled"]), (200, &json!(false)), "{v}");
+    assert!(!cancelled_now(&sub), "a refund alone leaves the plan");
+    assert_eq!(state(id).await, ("build".into(), "active".into()));
+    let _ = c;
 }

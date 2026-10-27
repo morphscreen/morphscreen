@@ -183,15 +183,19 @@ pub fn payer(api: &crate::Api, headers: &HeaderMap, call: &mut Call, admitted: O
 }
 
 /// This month's spend on our key by free accounts, and the accounts paying
-/// PAID_FROM dollars a month or more.
+/// PAID_FROM dollars a month or more: through a subscription, not a plan the
+/// admin gave, which pays nothing.
 pub async fn free_spend(pool: &deadpool_postgres::Pool) -> Result<(f64, i64), String> {
     let c = pool.get().await.map_err(|e| e.to_string())?;
     let paying: Vec<&str> = crate::plans::PLANS.iter().filter(|p| p.usd_month >= PAID_FROM).map(|p| p.name).collect();
     let r = c
         .query_one(
-            "SELECT (SELECT coalesce(sum(c.cost), 0)::float8 FROM calls c JOIN accounts a ON a.id = c.account_id
-                     WHERE c.ours AND a.plan = 'free' AND c.at >= date_trunc('month', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc'),
-                    (SELECT count(*) FROM accounts WHERE plan = ANY($1) AND NOT suspended)",
+            &format!(
+                "SELECT (SELECT coalesce(sum(c.cost), 0)::float8 FROM calls c JOIN accounts a ON a.id = c.account_id
+                         WHERE c.ours AND a.plan = 'free' AND c.at >= date_trunc('month', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc'),
+                        (SELECT count(*) FROM accounts a WHERE a.plan = ANY($1) AND NOT a.suspended AND {})",
+                crate::accounts::BILLED
+            ),
             &[&paying],
         )
         .await

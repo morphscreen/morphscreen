@@ -10,6 +10,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
+use futures::StreamExt;
 use common::serve;
 use morphscreen_api::included::{FALLBACK, MODEL};
 use morphscreen_api::meter::Meter;
@@ -50,6 +51,16 @@ async fn completions(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) 
         return (StatusCode::SERVICE_UNAVAILABLE, axum::Json(json!({ "error": { "code": 503, "message": "No allowed providers are available for the selected model." } }))).into_response();
     }
     let chunk = |delta: &str, finish: Option<&str>| format!("data: {}\n\n", json!({ "id": "gen-1", "provider": "GMICloud", "model": model, "object": "chat.completion.chunk", "created": 1, "choices": [{ "index": 0, "delta": { "content": delta }, "finish_reason": finish }] }));
+    // A slow answer: its start at once, the rest seconds later (a reader can leave between).
+    if body["messages"].as_array().and_then(|m| m.last()).is_some_and(|m| m["content"] == "slow") {
+        let start = chunk("<Card title=\"Hi\">\n", None);
+        let rest = [chunk("There.\n</Card>\n", None), chunk("", Some("stop")), "data: [DONE]\n\n".to_string()].concat();
+        let stream = futures::stream::iter([Ok::<_, std::io::Error>(start)]).chain(futures::stream::once(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            Ok(rest)
+        }));
+        return ([("content-type", "text/event-stream")], axum::body::Body::from_stream(stream)).into_response();
+    }
     let mut events = vec![chunk(ANSWER, None), chunk("", Some("stop"))];
     events.push(format!("data: {}\n\n", json!({ "id": "gen-1", "object": "chat.completion.chunk", "choices": [], "usage": { "prompt_tokens": 2900, "completion_tokens": 40, "total_tokens": 2940, "cost": 0.0004 } })));
     events.push("data: [DONE]\n\n".into());
@@ -207,7 +218,10 @@ async fn a_paid_plan_runs_past_its_month_up_to_twice_it() {
     let Some(pool) = pool().await else { return };
     let (base, _) = stand_in().await;
     let at = server(&pool, &base, OURS).await;
-    let (_, key) = account(&pool, "build").await;
+    let (email, key) = account(&pool, "build").await;
+    let c = pool.get().await.unwrap();
+    let id: i64 = c.query_one("SELECT id FROM accounts WHERE email = $1", &[&email]).await.unwrap().get(0);
+    c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'USD', 'active')", &[&format!("sub_inc{}{id}", std::process::id()), &id]).await.unwrap();
     // A month of 2: two more as extra, then a stop.
     for k in 0..4 {
         let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
@@ -215,6 +229,24 @@ async fn a_paid_plan_runs_past_its_month_up_to_twice_it() {
     }
     let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
     assert_eq!((s, reason(&out)), (402, "extra_limit_reached".into()), "{out}");
+    let extra: i32 = c.query_one("SELECT coalesce(sum(calls), 0)::int FROM extra_calls WHERE account_id = $1 AND plan = 'build'", &[&id]).await.unwrap().get(0);
+    assert_eq!(extra, 2, "the two past the month, counted as extra under the plan they were made on");
+}
+
+/// A plan the admin gave, with no subscription paying for it, stops at its
+/// month: there's no invoice to put extra calls on (it used to run on to
+/// twice its month, never billed).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plan_given_without_a_subscription_stops_at_its_month() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (_, key) = account(&pool, "build").await;
+    for k in 0..2 {
+        assert_eq!(chat(&at, &key, None, MODEL, "Hi").await.0, 200, "call {}", k + 1);
+    }
+    let (s, out) = chat(&at, &key, None, MODEL, "Hi").await;
+    assert_eq!((s, reason(&out)), (402, "plan_quota_reached".into()), "{out}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -332,10 +364,14 @@ async fn the_free_spend_counts_free_calls_on_our_key() {
     )
     .await
     .unwrap();
-    account(&pool, "build").await;
+    // A Build plan given by the admin pays nothing, so it raises nothing; one a subscription pays for does.
+    let (given, _) = account(&pool, "build").await;
+    assert_eq!(morphscreen_api::included::free_spend(&pool).await.unwrap().1, paying, "a plan given, not paid for");
+    let id: i64 = c.query_one("SELECT id FROM accounts WHERE email = $1", &[&given]).await.unwrap().get(0);
+    c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'USD', 'active')", &[&format!("sub_spend{}{id}", std::process::id()), &id]).await.unwrap();
     let (after, paying_after) = morphscreen_api::included::free_spend(&pool).await.unwrap();
     assert!((after - spent - 1.25).abs() < 0.01 || after - spent > 1.25, "{spent} then {after}");
-    assert!(paying_after > paying, "a new Build account pays: {paying} then {paying_after}");
+    assert!(paying_after > paying, "a Build account a subscription pays for: {paying} then {paying_after}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -355,4 +391,46 @@ async fn a_low_balance_on_our_key_is_said_once_and_pauses_the_trial() {
     }
     assert_eq!(after, before + 1, "$0.50 left, under the $10 warning");
     assert!(paused.load(std::sync::atomic::Ordering::Relaxed), "and under the $3 reserve: the trial waits");
+}
+
+/// A call on our key that its reader leaves once the answer has started
+/// counts, as one on our model: we paid for it, and hanging up just before
+/// the end used to make the included model free (and unlimited). One on the
+/// customer's own key, left the same way, still doesn't.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_on_our_key_left_part_way_still_counts() {
+    let Some(pool) = pool().await else { return };
+    let (base, _) = stand_in().await;
+    let at = server(&pool, &base, OURS).await;
+    let (email, key) = account(&pool, "free").await;
+    let leave = |theirs: Option<&'static str>| {
+        let (at, key) = (at.clone(), key.clone());
+        async move {
+            let mut r = reqwest::Client::new().post(format!("{at}/v1/chat/completions")).header("x-morphscreen-key", &key).body(json!({ "model": MODEL, "stream": true, "messages": [{ "role": "user", "content": "slow" }], "morphscreen": { "packs": [] } }).to_string());
+            if let Some(t) = theirs {
+                r = r.header("authorization", format!("Bearer {t}"));
+            }
+            let mut res = r.send().await.unwrap();
+            // Read until the answer's first words arrive, then hang up.
+            let mut got = String::new();
+            while !got.contains("Card") {
+                got.push_str(&String::from_utf8_lossy(&res.chunk().await.unwrap().unwrap()));
+            }
+            drop(res);
+        }
+    };
+    leave(None).await;
+    leave(Some(THEIRS)).await;
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    let c = pool.get().await.unwrap();
+    let rows: Vec<(String, bool, bool)> = c
+        .query("SELECT c.outcome, c.counted, c.ours FROM calls c JOIN accounts a ON a.id = c.account_id WHERE a.email = $1 ORDER BY c.id", &[&email])
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(rows, [("gone".to_string(), true, true), ("gone".to_string(), false, false)], "ours counted, theirs not");
+    let included: i64 = c.query_one("SELECT coalesce(sum(u.included), 0)::bigint FROM usage_daily u JOIN accounts a ON a.id = u.account_id WHERE a.email = $1", &[&email]).await.unwrap().get(0);
+    assert_eq!(included, 1, "one of the month's calls on our model used");
 }

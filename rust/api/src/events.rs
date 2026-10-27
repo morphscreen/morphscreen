@@ -36,6 +36,9 @@ pub enum Event {
     /// The free plan's month on our key is spent, so it pauses (G7): `spent`,
     /// `budget` (dollars), `paying` (the accounts that raised it).
     FreeBudgetReached,
+    /// Two subscriptions charging one account at once (G11): `kept`, `other`;
+    /// we're mailed, to refund and cancel one.
+    SubscriptionDuplicated,
 }
 
 impl Event {
@@ -53,6 +56,7 @@ impl Event {
         Event::Refunded,
         Event::CreditLow,
         Event::FreeBudgetReached,
+        Event::SubscriptionDuplicated,
     ];
 
     pub fn name(self) -> &'static str {
@@ -70,6 +74,7 @@ impl Event {
             Event::Refunded => "refunded",
             Event::CreditLow => "credit_low",
             Event::FreeBudgetReached => "free_budget_reached",
+            Event::SubscriptionDuplicated => "subscription_duplicated",
         }
     }
 }

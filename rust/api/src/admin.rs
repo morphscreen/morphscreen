@@ -344,7 +344,7 @@ async fn holdings(c: &deadpool_postgres::Object, id: i64, all_calls: bool) -> Re
     let a = c
         .query_opt(
             "SELECT id, email, created_at::text, plan, yearly, suspended, verified_at::text, consent, consented_at::text, included_off, admin, bonus_calls, device IS NOT NULL,
-                    (SELECT count(*) FROM accounts o WHERE o.device = accounts.device AND o.id <> accounts.id)
+                    (SELECT count(*) FROM accounts o WHERE o.device = accounts.device AND o.id <> accounts.id), plan_by
              FROM accounts WHERE id = $1",
             &[&id],
         )
@@ -400,6 +400,14 @@ async fn holdings(c: &deadpool_postgres::Object, id: i64, all_calls: bool) -> Re
         .map(|r| json!({ "at": r.get::<_, String>(0), "by": r.get::<_, String>(1), "text": r.get::<_, String>(2) }))
         .collect();
     let u = accounts::usage_with(c, id).await.map_err(unavailable)?;
+    // Its payments, each with what's been refunded of it, newest first.
+    let payments: Vec<Value> = c
+        .query("SELECT id, amount, currency, refunded, at::text, subscription_id FROM payments WHERE account_id = $1 ORDER BY at DESC", &[&id])
+        .await
+        .map_err(db)?
+        .iter()
+        .map(|r| json!({ "id": r.get::<_, String>(0), "amount": r.get::<_, i64>(1), "currency": r.get::<_, String>(2), "refunded": r.get::<_, i64>(3), "at": r.get::<_, String>(4), "subscription": r.get::<_, Option<String>>(5) }))
+        .collect();
     // The newest subscription, so a plan isn't changed without knowing what Razorpay charges.
     let subscription = c
         .query_opt("SELECT id, plan, yearly, status, current_end::text FROM subscriptions WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1", &[&id])
@@ -411,10 +419,10 @@ async fn holdings(c: &deadpool_postgres::Object, id: i64, all_calls: bool) -> Re
             "id": a.get::<_, i64>(0), "email": a.get::<_, String>(1), "created_at": a.get::<_, String>(2), "plan": a.get::<_, String>(3), "yearly": a.get::<_, bool>(4),
             "suspended": a.get::<_, bool>(5), "verified_at": a.get::<_, Option<String>>(6), "consent": a.get::<_, Option<String>>(7), "consented_at": a.get::<_, Option<String>>(8),
             "shared_device": a.get::<_, bool>(9), "admin": a.get::<_, bool>(10), "bonus_calls": a.get::<_, i32>(11), "device_known": a.get::<_, bool>(12),
-            "same_device_accounts": a.get::<_, i64>(13),
+            "same_device_accounts": a.get::<_, i64>(13), "plan_by": a.get::<_, String>(14),
         },
         "this_month": { "calls": u.month_calls, "today": u.today_calls, "renders": u.month_renders, "on_our_key": u.month_included },
-        "subscription": subscription,
+        "subscription": subscription, "payments": payments,
         "projects": projects, "usage": usage, "calls": calls, "events": events, "notes": notes,
     }))
 }
@@ -450,14 +458,38 @@ async fn email_of(admin: &Admin, id: i64) -> Result<String, Failure> {
         .ok_or_else(|| Failure::new(StatusCode::NOT_FOUND, "not_found", "no such account"))
 }
 
+/// POST /admin/api/accounts/{id}/suspend: the account stopped, or let go
+/// on. A suspended account can't call the API or open the dashboard, so it
+/// couldn't cancel its own plan: suspending cancels its subscription at once
+/// and puts it on free. Restoring doesn't bring a plan back; the customer
+/// subscribes again.
 async fn suspend(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): Path<String>, body: Bytes) -> Result<Response, Failure> {
     let who = signed_in(&admin, &headers).await?;
     let id = id_of(&id)?;
     let on = object(body)?.get("suspended").and_then(Value::as_bool).ok_or_else(|| Failure::bad("invalid_input", "suspended is true or false"))?;
     let email = email_of(&admin, id).await?;
-    accounts::set_suspended(pool(&admin)?, &email, on, "admin").await.map_err(unavailable)?;
-    audit(&admin, &who, if on { "suspend" } else { "restore" }, Some(id), json!({})).await?;
-    Ok(Json(json!({ "suspended": on })).into_response())
+    let pool = pool(&admin)?;
+    let mut billing = "none";
+    if on {
+        if let Some(b) = &admin.api.billing {
+            let n = b.cancel_now(pool, id).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("its subscription couldn't be cancelled, so it wasn't suspended: {e}")))?;
+            if n > 0 {
+                billing = "cancelled";
+                free(pool, id).await?;
+            }
+        }
+    }
+    accounts::set_suspended(pool, &email, on, "admin").await.map_err(unavailable)?;
+    audit(&admin, &who, if on { "suspend" } else { "restore" }, Some(id), json!({ "subscription": billing })).await?;
+    Ok(Json(json!({ "suspended": on, "subscription": billing })).into_response())
+}
+
+/// The account on the free plan, nobody's (its subscription just cancelled).
+async fn free(pool: &deadpool_postgres::Pool, id: i64) -> Result<(), Failure> {
+    let mut c = pool.get().await.map_err(unavailable)?;
+    let t = c.transaction().await.map_err(|e| unavailable(crate::db::said(e)))?;
+    accounts::set_plan_tx(&t, id, "free", false, "admin", "signup").await.map_err(unavailable)?;
+    t.commit().await.map_err(|e| unavailable(crate::db::said(e)))
 }
 
 /// POST /admin/api/accounts/{id}/plan: the account's plan, and its billing
@@ -472,7 +504,7 @@ async fn plan(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): Pat
     let o = object(body)?;
     let chosen = o.get("plan").and_then(Value::as_str).and_then(crate::plans::plan).ok_or_else(|| Failure::bad("invalid_input", "plan is free, build or scale"))?;
     let yearly = o.get("yearly").and_then(Value::as_bool).unwrap_or(false) && chosen.name != "free";
-    let email = email_of(&admin, id).await?;
+    email_of(&admin, id).await?;
     let pool = pool(&admin)?;
     let mut billing = "none";
     if let Some(b) = &admin.api.billing {
@@ -485,7 +517,16 @@ async fn plan(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): Pat
             billing = "changed";
         }
     }
-    accounts::set_plan(pool, &email, chosen.name, yearly, "admin").await.map_err(unavailable)?;
+    // What carries the plan from now: the subscription it was moved on, or the admin's word.
+    let source = match (billing, chosen.name) {
+        ("changed", _) => "billing",
+        (_, "free") => "signup",
+        _ => "admin",
+    };
+    let mut c = pool.get().await.map_err(unavailable)?;
+    let t = c.transaction().await.map_err(|e| unavailable(crate::db::said(e)))?;
+    accounts::set_plan_tx(&t, id, chosen.name, yearly, "admin", source).await.map_err(unavailable)?;
+    t.commit().await.map_err(|e| unavailable(crate::db::said(e)))?;
     audit(&admin, &who, "plan", Some(id), json!({ "plan": chosen.name, "yearly": yearly, "subscription": billing })).await?;
     Ok(Json(json!({ "plan": chosen.name, "yearly": yearly, "subscription": billing })).into_response())
 }
@@ -562,21 +603,32 @@ async fn delete_account(State(admin): State<Arc<Admin>>, headers: HeaderMap, Pat
 }
 
 /// POST /admin/api/accounts/{id}/refund: one of the account's payments
-/// refunded; Razorpay's webhook records it when it's processed.
+/// refunded, all of it or `amount` of it, and with `cancel` its plan ended
+/// at once too (a refund on its own leaves the plan running and charging);
+/// Razorpay's webhook records the refund when it's processed.
 async fn refund(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): Path<String>, body: Bytes) -> Result<Response, Failure> {
     let who = signed_in(&admin, &headers).await?;
     let id = id_of(&id)?;
     let o = object(body)?;
     let payment = o.get("payment").and_then(Value::as_str).unwrap_or("").to_string();
     let amount = o.get("amount").and_then(Value::as_i64).filter(|a| *a > 0);
+    let cancel = o.get("cancel").and_then(Value::as_bool).unwrap_or(false);
     let b = admin.api.billing.clone().ok_or_else(|| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "billing_closed", "billing isn't open on this server"))?;
     let c = pool(&admin)?.get().await.map_err(unavailable)?;
     if c.query_opt("SELECT 1 FROM payments WHERE id = $1 AND account_id = $2", &[&payment, &id]).await.map_err(|e| unavailable(crate::db::said(e)))?.is_none() {
         return Err(Failure::bad("invalid_input", "payment is one of this account's payments (pay_...)"));
     }
     let r = b.refund(&payment, amount).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("Razorpay: {e}")))?;
-    audit(&admin, &who, "refund", Some(id), json!({ "payment": payment, "amount": amount, "refund": r["id"] })).await?;
-    Ok(Json(json!({ "refund": r["id"], "status": r["status"] })).into_response())
+    let mut cancelled = false;
+    if cancel {
+        let n = b.cancel_now(pool(&admin)?, id).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("refunded, but its subscription couldn't be cancelled: {e}")))?;
+        cancelled = n > 0;
+        if cancelled {
+            free(pool(&admin)?, id).await?;
+        }
+    }
+    audit(&admin, &who, "refund", Some(id), json!({ "payment": payment, "amount": amount, "refund": r["id"], "cancelled": cancelled })).await?;
+    Ok(Json(json!({ "refund": r["id"], "status": r["status"], "cancelled": cancelled })).into_response())
 }
 
 async fn audit_log(State(admin): State<Arc<Admin>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Result<Response, Failure> {

@@ -38,8 +38,10 @@ export interface Account {
   yearly: boolean;
   created_at: string;
   github: boolean;
-  limits: { monthly: number; daily: number | null; renders: number; included: number | null; per_minute: number; streams: number };
-  usage: { month_calls: number; today_calls: number; month_renders: number; month_included: number };
+  /** extra: calls run on past the month, billed (a paid plan a subscription pays for). */
+  limits: { monthly: number; daily: number | null; renders: number; included: number | null; extra: boolean; per_minute: number; streams: number };
+  /** plan_calls: this month's calls since the account moved to its plan (plan_since), what its month counts. */
+  usage: { month_calls: number; plan_calls: number; plan_since: string | null; today_calls: number; month_renders: number; month_included: number };
   days: { day: string; calls: number; renders: number; included: number }[];
   projects: { name: string; debug_logs: boolean; keys: Key[] }[];
 }
@@ -63,12 +65,40 @@ export interface Call {
   ours: boolean;
 }
 
+export interface Subscription {
+  id: string;
+  plan: string;
+  yearly: boolean;
+  currency: string;
+  status: string;
+  current_end: string | null;
+  /** Set when it's cancelled to end with its period. */
+  ends_at: string | null;
+  /** Set for one that starts later. */
+  starts_at: string | null;
+  payment_method: string | null;
+}
+
 export interface Billing {
   plan: string;
   yearly: boolean;
-  subscription: { id: string; plan: string; yearly: boolean; currency: string; status: string; current_end: string | null } | null;
+  /** The plan was given by us, not paid for. */
+  given: boolean;
+  /** The subscription paying now, or the newest when none does. */
+  subscription: Subscription | null;
+  /** One authorised to start later: a change, or the plan kept. */
+  next: Subscription | null;
   prices: { plan: string; calls: number; INR: { month: number; year: number }; USD: { month: number; year: number } }[];
   gst_percent: number;
+}
+
+/** What a change of plan did: at once, or set for the end of the period with a checkout to authorise it. */
+export interface Change {
+  at: "now" | "period_end";
+  charged?: number;
+  currency?: string;
+  starts_at?: string;
+  checkout?: { subscription: string; key: string; pay_at: string };
 }
 
 export interface NewKey {

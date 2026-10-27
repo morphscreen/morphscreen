@@ -227,7 +227,7 @@ async fn main() {
         match morphscreen_api::billing::Billing::from_env() {
             Some(b) => {
                 let b = Arc::new(b);
-                morphscreen_api::billing::keep_billing(b.clone(), pool.clone());
+                morphscreen_api::billing::keep_billing(b.clone(), api.mailer.clone(), pool.clone());
                 eprintln!("billing: Razorpay on");
                 api.billing = Some(b);
             }

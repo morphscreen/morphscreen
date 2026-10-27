@@ -29,15 +29,15 @@ const days = Array.from({ length: 26 }, (_, i) => {
   const calls = [22, 15, 0, 0, 39, 22, 15, 44, 90, 0, 86, 85, 34, 68, 42, 31, 26, 39, 124, 116, 117, 118, 41, 58, 103, 84][i];
   return { day: d, calls, renders: calls * 3, included: Math.min(calls, i % 3 === 0 ? calls : 4) };
 });
-const state = { calls: true, revoked: new Set(), restored: [], confirmed: null };
+const state = { calls: true, revoked: new Set(), restored: [], confirmed: null, ending: false };
 const account = () => ({
   email: "you@example.com",
   plan: "free",
   yearly: false,
   created_at: "2026-10-01 09:00:00+00",
   github: true,
-  limits: { monthly: 3000, daily: 100, renders: 30000, included: 100, per_minute: 60, streams: 5 },
-  usage: { month_calls: 1847, today_calls: 84, month_renders: 5541, month_included: 64 },
+  limits: { monthly: 3000, daily: 100, renders: 30000, included: 100, extra: false, per_minute: 60, streams: 5 },
+  usage: { month_calls: 1847, plan_calls: 1847, plan_since: null, today_calls: 84, month_renders: 5541, month_included: 64 },
   days,
   projects: [
     {
@@ -58,26 +58,29 @@ const calls = [
   call(4, 30, "cut", { ms: 9200 }),
   call(5, 50, "no_credit", { counted: false, valid: null, ms: 120, first_ms: null, ours: false }),
 ];
-const billing = {
-  plan: "free",
+const billing = () => ({
+  plan: state.ending ? "build" : "free",
   yearly: false,
-  subscription: null,
+  given: false,
+  // A Build plan cancelled to end with its period, when the test asks for one.
+  subscription: state.ending ? { id: "sub_end", plan: "build", yearly: false, currency: "INR", status: "active", current_end: "2026-11-27T00:00:00Z", ends_at: "2026-11-27T00:00:00Z", starts_at: null, payment_method: "card" } : null,
+  next: null,
   prices: [
     { plan: "build", calls: 25000, INR: { month: 399900, year: 3839000 }, USD: { month: 4900, year: 47000 } },
     { plan: "scale", calls: 500000, INR: { month: 3999900, year: 38399000 }, USD: { month: 49900, year: 479000 } },
   ],
   gst_percent: 18,
-};
+});
 function answer(method, path, body) {
   const p = path.replace(/^\/v1\//, "");
   if (p === "account") return [200, account()];
   if (p.startsWith("account/calls")) return [200, { calls: !state.calls ? [] : p.includes("failed=true") ? calls.filter((c) => !["done", "cut"].includes(c.outcome) || c.valid === false) : calls }];
-  if (p === "billing") return [200, billing];
+  if (p === "billing") return [200, billing()];
   if (p === "account/keys/revoke") return state.revoked.add(body.prefix), [200, { revoked: 1, stops_at: iso(new Date(Date.now() + 8000)) }];
   if (p === "account/keys/restore") return state.revoked.delete(body.prefix), state.restored.push(body.prefix), [200, { restored: 1 }];
   if (p === "account/debug") return [200, { project: body.project, debug_logs: body.on }];
   if (p === "billing/subscribe") return [200, { subscription: "sub_test", key: "rzp_test_key", pay_at: "https://rzp.test/pay" }];
-  if (p === "billing/confirm") return (state.confirmed = body), [200, { status: "active", plan: "build" }];
+  if (p === "billing/confirm") return (state.confirmed = body), [200, { status: "active", plan: "build", starts_at: null }];
   if (p === "signout") return [200, { signed_out: true }];
   return [404, { error: { type: "not_found", message: "no such route in the stand-in" } }];
 }
@@ -197,6 +200,16 @@ for (const width of [390, 1280]) {
   if (!(await page.evaluate(() => document.body.innerText.includes("You're on Build")))) problems.push(`checkout at ${width} px: no word that the plan started`);
   if (!page.url().startsWith(base)) problems.push(`checkout at ${width} px: left the dashboard for ${page.url()}`);
   await page.screenshot({ path: join(out, `checkout-${width}.png`) });
+
+  // A plan cancelled to end with its period: when it ends, and a way to keep it.
+  state.ending = true;
+  await page.goto("about:blank");
+  await page.goto(`${base}/#billing`, { waitUntil: "networkidle0" });
+  await page.waitForSelector("::-p-text(Keep Build)", { timeout: 5000 }).catch(() => problems.push(`ending at ${width} px: no way to keep the plan`));
+  if (!(await page.evaluate(() => document.body.innerText.includes("ends 27 November 2026")))) problems.push(`ending at ${width} px: doesn't say when the plan ends`);
+  if (await page.evaluate(() => document.body.innerText.includes("Cancel plan"))) problems.push(`ending at ${width} px: still offers to cancel`);
+  await look(page, "billing-ending", width);
+  state.ending = false;
 
   // No calls yet: the first call to copy.
   state.calls = false;

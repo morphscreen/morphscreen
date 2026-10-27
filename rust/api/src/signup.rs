@@ -351,6 +351,11 @@ pub async fn signup(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
     Ok(sent())
 }
 
+/// What a suspended account hears when it tries to sign in.
+pub(crate) fn suspended() -> Failure {
+    Failure::new(StatusCode::FORBIDDEN, "account_suspended", "this account is suspended: write to support@morphscreen.com")
+}
+
 pub(crate) fn unavailable(e: String) -> Failure {
     Failure::new(StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable", format!("accounts can't be reached just now; try again ({e})"))
 }
@@ -469,7 +474,12 @@ pub async fn verify(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
         .ok_or_else(|| Failure::new(StatusCode::GONE, "link_expired", "this link was used or has expired: ask for a new one"))?;
     let (purpose, email, key, props): (String, String, String, Value) = (link.get(0), link.get(1), link.get(2), link.get(3));
     let db = |e: tokio_postgres::Error| unavailable(crate::db::said(e));
-    let found = t.query_opt("SELECT id FROM accounts WHERE email_key = $1 FOR UPDATE", &[&key]).await.map_err(db)?.map(|r| r.get::<_, i64>(0));
+    let row = t.query_opt("SELECT id, suspended FROM accounts WHERE email_key = $1 FOR UPDATE", &[&key]).await.map_err(db)?;
+    let found = row.as_ref().map(|r| r.get::<_, i64>(0));
+    // A suspended account isn't signed in only for the dashboard to turn it away: it's told why.
+    if purpose != "delete" && row.is_some_and(|r| r.get::<_, bool>(1)) {
+        return Err(suspended());
+    }
 
     if purpose == "delete" {
         if let Some(id) = found {

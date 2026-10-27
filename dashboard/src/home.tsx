@@ -25,7 +25,7 @@ import {
   useToast,
 } from "hosanna-ui";
 import { lens } from "../../ui/glass";
-import { api, ApiError, count, planName, rupees, said, when, whenShort, type Account, type Billing, type Call, type NewKey } from "./api";
+import { api, ApiError, count, planName, rupees, said, when, whenShort, type Account, type Billing, type Call, type Change, type NewKey } from "./api";
 import { checkout } from "./checkout";
 import { useTurnstile } from "./human";
 import { KeyOnce } from "./signin";
@@ -192,7 +192,7 @@ function pace(a: Account): string | null {
   const now = new Date();
   const day = now.getUTCDate();
   const days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
-  const used = a.usage.month_calls;
+  const used = a.usage.plan_calls;
   if (day < 3 || used === 0) return null;
   const perDay = used / day;
   const projected = Math.round(perDay * days);
@@ -206,7 +206,7 @@ function pace(a: Account): string | null {
 }
 
 function Overview({ a, keys, failed, go }: { a: Account; keys: KeyActions; failed: ReturnType<typeof useFailed>; go: (t: string) => void }) {
-  const used = a.usage.month_calls;
+  const used = a.usage.plan_calls;
   const next = pace(a);
   const project = a.projects[0];
   return (
@@ -477,6 +477,9 @@ function Calls({ go }: { go: (t: string) => void }) {
 
 const LIVE = ["authenticated", "active", "pending"];
 
+/** A day as "27 November 2026". */
+const day = (ts: string | null | undefined) => (ts ? new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "");
+
 function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
   const { toast } = useToast();
   const [b, setB] = useState<Billing | null>(null);
@@ -489,44 +492,8 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
   }, []);
   useEffect(load, [load]);
   const live = b?.subscription && LIVE.includes(b.subscription.status) ? b.subscription : null;
-  const choose = async (plan: string) => {
-    setBusy(plan);
-    try {
-      if (live) {
-        await api("POST", "billing/change", { plan, yearly });
-        toast({ title: `You're on ${planName(plan)} now`, tone: "success" });
-        load();
-        reload();
-      } else {
-        const v = await api<{ subscription: string; key: string; pay_at: string }>("POST", "billing/subscribe", { plan, yearly, currency: "INR" });
-        let paid;
-        try {
-          paid = await checkout({ key: v.key, subscription: v.subscription, plan: planName(plan), email: a.email });
-        } catch {
-          // Razorpay's window couldn't open here (a blocker, say): its own page, which doesn't come back.
-          location.assign(v.pay_at);
-          return;
-        }
-        if (!paid) {
-          toast({ title: "Checkout closed", description: "Nothing was charged. Choose a plan again when you're ready." });
-          load();
-          return;
-        }
-        const r = await api<{ status: string; plan: string }>("POST", "billing/confirm", { payment: paid.razorpay_payment_id, subscription: paid.razorpay_subscription_id, signature: paid.razorpay_signature });
-        if (r.status === "active") toast({ title: `You're on ${planName(r.plan)}`, description: `${count(b?.prices.find((p) => p.plan === r.plan)?.calls ?? 0)} calls a month from now. Thanks for paying.`, tone: "success" });
-        else {
-          toast({ title: "Payment authorised", description: "Your plan starts when Razorpay confirms the first charge, usually within a minute. This page updates when it does.", tone: "success", duration: 10000 });
-          waitForPlan();
-        }
-        load();
-        reload();
-      }
-    } catch (e) {
-      toast({ title: "That didn't go through", description: said(e), tone: "danger" });
-    } finally {
-      setBusy("");
-    }
-  };
+  const calls = (plan: string) => count(b?.prices.find((p) => p.plan === plan)?.calls ?? 0);
+
   // While Razorpay confirms a first charge (a UPI mandate, say), look again every 5 s for 2 minutes.
   const waitForPlan = () => {
     let tries = 0;
@@ -541,13 +508,74 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
       }, () => tries >= 24 && clearInterval(look));
     }, 5000);
   };
+
+  /** Pays or authorises a subscription in Razorpay's window, then has the server check its answer. */
+  const pay = async (v: { subscription: string; key: string; pay_at: string }, plan: string): Promise<{ status: string; plan: string; starts_at: string | null } | null> => {
+    let paid;
+    try {
+      paid = await checkout({ key: v.key, subscription: v.subscription, plan: planName(plan), email: a.email });
+    } catch {
+      // Razorpay's window couldn't open here (a blocker, say): its own page, which doesn't come back.
+      location.assign(v.pay_at);
+      return null;
+    }
+    if (!paid) {
+      toast({ title: "Checkout closed", description: "Nothing was charged. Choose a plan again when you're ready." });
+      load();
+      return null;
+    }
+    return api("POST", "billing/confirm", { payment: paid.razorpay_payment_id, subscription: paid.razorpay_subscription_id, signature: paid.razorpay_signature });
+  };
+
+  const choose = async (plan: string) => {
+    setBusy(plan);
+    try {
+      if (live) {
+        const r = await api<Change>("POST", "billing/change", { plan, yearly });
+        if (r.at === "now") {
+          const extra = r.charged ? ` ${r.currency === "INR" ? rupees(r.charged) : `$${r.charged / 100}`} for the rest of this period is added to your next invoice.` : "";
+          toast({ title: `You're on ${planName(plan)} now`, description: `${calls(plan)} calls a month from today.${extra}`, tone: "success" });
+        } else if (r.checkout) {
+          const done = await pay(r.checkout, plan);
+          if (done) toast({ title: `${planName(plan)} from ${day(r.starts_at)}`, description: `Your plan stays as it is until then; nothing more is charged before ${day(r.starts_at)}.`, tone: "success" });
+        }
+      } else {
+        const v = await api<{ subscription: string; key: string; pay_at: string }>("POST", "billing/subscribe", { plan, yearly, currency: "INR" });
+        const r = await pay(v, plan);
+        if (r?.status === "active") toast({ title: `You're on ${planName(r.plan)}`, description: `${calls(r.plan)} calls a month from now. Thanks for paying.`, tone: "success" });
+        else if (r) {
+          toast({ title: "Payment authorised", description: "Your plan starts when Razorpay confirms the first charge, usually within a minute. This page updates when it does.", tone: "success", duration: 10000 });
+          waitForPlan();
+        }
+      }
+      load();
+      reload();
+    } catch (e) {
+      toast({ title: "That didn't go through", description: said(e), tone: "danger" });
+    } finally {
+      setBusy("");
+    }
+  };
   const cancel = async () => {
     try {
-      await api("POST", "billing/cancel");
-      toast({ title: "Cancelled", description: "Your plan runs to the end of what's paid, then you're on the free plan.", tone: "success" });
+      const r = await api<{ until: string | null }>("POST", "billing/cancel");
+      toast({ title: "Cancelled", description: `Your plan runs to ${day(r.until) || "the end of what's paid"}, then you're on the free plan. Changed your mind? Keep it from this page until then.`, tone: "success" });
       load();
     } catch (e) {
       toast({ title: "It wasn't cancelled", description: said(e), tone: "danger" });
+    }
+  };
+  const keep = async () => {
+    if (!live) return;
+    setBusy("keep");
+    try {
+      const r = await api<Change>("POST", "billing/keep");
+      if (r.checkout && (await pay(r.checkout, live.plan))) toast({ title: `${planName(live.plan)} goes on`, description: `Nothing is charged before ${day(r.starts_at)}, when it renews.`, tone: "success" });
+      load();
+    } catch (e) {
+      toast({ title: "That didn't go through", description: said(e), tone: "danger" });
+    } finally {
+      setBusy("");
     }
   };
   if (error)
@@ -557,28 +585,48 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
       </div>
     );
   if (!b) return null;
+  const ending = live?.ends_at ?? null;
+  const card = live?.payment_method === "card";
   return (
     <div className="ms-page">
       <div className="ms-hero">
         <div className="ms-hero__text">
           <h1 className="msui-title2">Billing</h1>
           <p className="msui-body">
-            {live ? `${planName(live.plan)}, paid ${live.yearly ? "yearly" : "monthly"}${live.current_end ? `, renews ${when(live.current_end)}` : ""}.` : `You're on the ${planName(a.plan)} plan.`}
+            {live
+              ? `${planName(live.plan)}, paid ${live.yearly ? "yearly" : "monthly"}${ending ? `, ends ${day(ending)}; then the free plan.` : live.current_end ? `, renews ${day(live.current_end)}.` : "."}`
+              : b.given
+                ? `You're on the ${planName(a.plan)} plan, given by MorphScreen: not billed, and its calls stop at its month.`
+                : `You're on the ${planName(a.plan)} plan.`}
           </p>
         </div>
         <div className="ms-hero__act">
           <Switch checked={yearly} onChange={(e) => setYearly(e.currentTarget.checked)} label="Pay yearly" description="20% off twelve months." />
-          {live && (
+          {live && !ending && (
             <Button variant="secondary" size="sm" onClick={() => setCancelling(true)}>
               Cancel plan
             </Button>
           )}
+          {live && ending && !b.next && (
+            <Button variant="primary" size="sm" loading={busy === "keep"} onClick={keep}>
+              Keep {planName(live.plan)}
+            </Button>
+          )}
         </div>
       </div>
-      {b.subscription && !live && b.subscription.status === "created" && <Alert tone="warning">Your last checkout wasn't finished. Choose a plan again to get a fresh payment page.</Alert>}
+      {b.next && (
+        <Alert tone="info" title={`${planName(b.next.plan)}, ${b.next.yearly ? "yearly" : "monthly"}, from ${day(b.next.starts_at)}`}>
+          Authorised and set to start when this period ends. Nothing is charged for it before then.
+        </Alert>
+      )}
+      {b.subscription && !live && b.subscription.status === "created" && <Alert tone="warning">Your last checkout wasn't finished. Choose a plan again to pay for it.</Alert>}
       <div className="ms-plans">
         {b.prices.map((p) => {
-          const current = live?.plan === p.plan && live.yearly === yearly;
+          const current = live?.plan === p.plan && live.yearly === yearly && !ending;
+          const coming = b.next?.plan === p.plan && b.next.yearly === yearly;
+          // The plan that's ending is kept, not changed to.
+          const keeping = !!ending && !b.next && live?.plan === p.plan && live.yearly === yearly;
+          const label = current ? "Your plan" : coming ? `From ${day(b.next?.starts_at)}` : keeping ? `Keep ${planName(p.plan)}` : live ? `Change to ${planName(p.plan)}` : `Choose ${planName(p.plan)}`;
           return (
             <section className="msui-panel ms-plan" key={p.plan} aria-label={`${planName(p.plan)} plan`}>
               <div className="ms-panel-head">
@@ -590,21 +638,27 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
                 <span className="msui-small"> a {yearly ? "year" : "month"}</span>
               </p>
               <p className="msui-small">{count(p.calls)} calls a month, every one able to run on our model; past that, each extra call is billed.</p>
-              <Button variant={current ? "secondary" : "primary"} disabled={current} loading={busy === p.plan} onClick={() => choose(p.plan)}>
-                {current ? "Your plan" : live ? `Change to ${planName(p.plan)}` : `Choose ${planName(p.plan)}`}
+              <Button variant={current || coming ? "secondary" : "primary"} disabled={current || coming} loading={busy === p.plan || (keeping && busy === "keep")} onClick={() => (keeping ? keep() : choose(p.plan))}>
+                {label}
               </Button>
             </section>
           );
         })}
       </div>
       <p className="msui-caption">
-        Prices in rupees{b.gst_percent > 0 ? `, ${b.gst_percent}% GST included` : ""}. Payments go through Razorpay; a change of plan takes effect at once. Paying in dollars comes later.
+        Prices in rupees{b.gst_percent > 0 ? `, ${b.gst_percent}% GST included` : ""}. Payments go through Razorpay.{" "}
+        {live
+          ? card
+            ? "An upgrade starts at once, with the difference for the rest of this period on your next invoice; a downgrade, or a switch to or from yearly, starts when this period ends."
+            : "Razorpay changes UPI and e-mandate subscriptions only at renewal, so a change starts when this period ends."
+          : "Paying in dollars comes later."}{" "}
+        A plan's month of calls counts from the day you move to it.
       </p>
       <ConfirmDialog
         open={cancelling}
         onOpenChange={setCancelling}
         title="Cancel your plan?"
-        description="It runs to the end of what's paid, then the account moves to the free plan. Your keys keep working."
+        description={`It runs to ${day(live?.current_end) || "the end of what's paid"}, then the account moves to the free plan. Your keys keep working, and you can keep the plan from this page until then.`}
         confirmLabel="Cancel plan"
         cancelLabel="Keep it"
         destructive

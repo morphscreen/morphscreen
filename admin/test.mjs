@@ -22,9 +22,10 @@ const iso = (ago) => new Date(Date.now() - ago * 3600_000).toISOString();
 const row = (id, email, plan, extra = {}) => ({ id, email, created_at: iso(id * 20), plan, yearly: false, suspended: false, verified: true, consent: "2026-10-26", shared_device: false, admin: false, bonus_calls: 0, country: "IN", source: { utm_source: "x.com" }, first_key: iso(id * 20 - 1), first_call: iso(id * 20 - 2), month_calls: 1847 - id * 100, ...extra });
 const accounts = [row(1, "first@example.com", "build"), row(2, "second@example.org", "free", { shared_device: true }), row(3, "third@example.net", "free", { verified: false, first_key: null, first_call: null, month_calls: 0 }), row(4, "fourth@example.com", "free", { suspended: true, country: null })];
 const holdings = {
-  account: { id: 1, email: "first@example.com", created_at: iso(20), plan: "build", yearly: false, suspended: false, verified_at: iso(19), consent: "2026-10-26", consented_at: iso(20), shared_device: false, admin: false, bonus_calls: 0, device_known: true, same_device_accounts: 1 },
+  account: { plan_by: "billing", id: 1, email: "first@example.com", created_at: iso(20), plan: "build", yearly: false, suspended: false, verified_at: iso(19), consent: "2026-10-26", consented_at: iso(20), shared_device: false, admin: false, bonus_calls: 0, device_known: true, same_device_accounts: 1 },
   this_month: { calls: 1747, today: 84, renders: 5541, on_our_key: 1200 },
   subscription: { id: "sub_test", plan: "build", yearly: false, status: "active", current_end: iso(-24 * 30) },
+  payments: [{ id: "pay_test1", amount: 399900, currency: "INR", refunded: 0, at: iso(48), subscription: "sub_test" }, { id: "pay_test0", amount: 399900, currency: "INR", refunded: 100000, at: iso(24 * 31), subscription: "sub_test" }],
   projects: [{ id: 1, name: "checkout-assistant", debug_logs: false, created_at: iso(20), keys: [{ prefix: "ms_live_3f9a", created_at: iso(19), last_used: iso(1), revoked_at: null }, { prefix: "ms_live_77c1", created_at: iso(18), last_used: null, revoked_at: iso(2) }] }],
   usage: Array.from({ length: 12 }, (_, i) => ({ day: new Date(Date.now() - (11 - i) * 86400_000).toISOString().slice(0, 10), calls: 40 + i * 9, renders: 100, included: 30 })),
   calls: [
@@ -105,9 +106,25 @@ for (const width of [390, 1280]) {
   await look(page, "signin", width);
   signedIn = true;
   for (const [name, hash] of [["accounts", "#/accounts"], ["account", "#/accounts/1"], ["analytics", "#/analytics"], ["audit", "#/audit"]]) {
+    // (The account's Payments tab is checked below, after its page.)
     await page.goto("about:blank");
     await page.goto(`${base}/${hash}`, { waitUntil: "networkidle0" });
     await look(page, name, width);
+    if (name === "account") {
+      const tab = await page.waitForSelector("::-p-text(Payments)");
+      await tab.click();
+      await new Promise((r) => setTimeout(r, 300));
+      if (!(await page.evaluate(() => document.body.innerText.includes("pay_test1") && document.body.innerText.includes("₹3,999")))) problems.push(`payments at ${width} px: not listed`);
+      await look(page, "account-payments", width);
+      const refund = (await page.evaluateHandle(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Refund"))).asElement();
+      if (!refund) problems.push(`payments at ${width} px: no Refund`);
+      else {
+        await refund.click();
+        await new Promise((r) => setTimeout(r, 400));
+        if (!(await page.evaluate(() => document.body.innerText.includes("End the plan too")))) problems.push(`refund at ${width} px: no choice to end the plan`);
+        await look(page, "account-refund", width);
+      }
+    }
   }
   await page.close();
 }

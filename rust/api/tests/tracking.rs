@@ -32,11 +32,8 @@ fn the_quota_limits_written_down_are_the_plans() {
         // The margin's prices: a month, a year, an extra call, the month's calls.
         let extra = p.extra.map_or("0".to_string(), |e| format!("{e}"));
         assert!(PLAN.contains(&format!("('{}', {}, {}, {extra}, {})", p.name, p.usd_month, p.usd_year, p.monthly)), "{}'s prices", p.name);
-        // Recurring revenue's prices, in both currencies.
-        if p.usd_month > 0 {
-            assert!(PLAN.contains(&format!("('{}', 'INR', {}, {})", p.name, p.inr_month, p.inr_year)), "{} in rupees", p.name);
-            assert!(PLAN.contains(&format!("('{}', 'USD', {}, {})", p.name, p.usd_month, p.usd_year)), "{} in dollars", p.name);
-        }
+        // Recurring revenue reads each subscription's recorded price, so no price is written down for it to fall behind.
+        assert!(!PLAN.contains(&format!("('{}', 'INR', {}, {})", p.name, p.inr_month, p.inr_year)), "no rupee price written down for {}", p.name);
     }
 }
 
@@ -69,7 +66,7 @@ async fn every_number_written_down_has_a_query_that_runs() {
     }
     t.execute(call, &[&account, &project, &key, &1f64, &"render", &None::<bool>, &None::<bool>, &json!([]), &None::<i16>, &None::<i32>]).await.unwrap();
     t.execute("INSERT INTO usage_daily (account_id, day, calls, renders) VALUES ($1, (now() AT TIME ZONE 'utc')::date, 2, 1)", &[&account]).await.unwrap();
-    t.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'INR', 'active')", &[&format!("sub_tracking_{}", std::process::id()), &account]).await.unwrap();
+    t.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status, price) VALUES ($1, $2, 'build', false, 'INR', 'active', 399900)", &[&format!("sub_tracking_{}", std::process::id()), &account]).await.unwrap();
     t.execute("INSERT INTO quota_warnings (account_id, month, percent) VALUES ($1, date_trunc('month', now() AT TIME ZONE 'utc')::date, 80)", &[&account]).await.unwrap();
     for (i, q) in qs.iter().enumerate() {
         let rows = match t.query(*q, &[]).await {
@@ -85,6 +82,8 @@ async fn every_number_written_down_has_a_query_that_runs() {
         if q.contains("AS monthly_recurring") {
             let r = rows.iter().find(|r| r.get::<_, String>("currency") == "INR").expect("the rupee subscription");
             assert!(r.get::<_, i64>("paying") >= 1, "the active subscription");
+            let mrr: f64 = t.query_one(&format!("SELECT monthly_recurring::float8 FROM ({}) m WHERE currency = 'INR'", q.trim().trim_end_matches(';')), &[]).await.unwrap().get(0);
+            assert!(mrr >= 3999.0, "₹3,999 a month from its recorded price, not a price written in the query: {mrr}");
         }
         if q.contains("AS called_in_week_2") {
             let r = rows.iter().find(|r| r.get::<_, String>("source") == "hn").expect("the sign-up's week");

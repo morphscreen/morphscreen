@@ -342,9 +342,33 @@ async fn the_dashboard_keeps_to_its_own_account() {
     let by: Value = c.query_one("SELECT e.props FROM events e JOIN accounts a ON a.id = e.account_id WHERE a.email = $1 AND e.name = 'debug_logs_changed'", &[&email]).await.unwrap().get(0);
     assert_eq!(by, json!({ "on": true, "by": "customer" }));
 
+    // A second account from one device has no calls on our model on the free
+    // plan; once it pays, it has every call there, and the dashboard says so
+    // (it used to say none).
+    c.execute("UPDATE accounts SET included_off = true WHERE email = $1", &[&email]).await.unwrap();
+    assert_eq!(get_json(&s, "/v1/account", &session).await.1["limits"]["included"], json!(0));
+    c.execute("UPDATE accounts SET plan = 'build' WHERE email = $1", &[&email]).await.unwrap();
+    assert_eq!(get_json(&s, "/v1/account", &session).await.1["limits"]["included"], Value::Null, "paid: every call");
+    c.execute("UPDATE accounts SET plan = 'free', included_off = false WHERE email = $1", &[&email]).await.unwrap();
+
     // Signing out ends this session only.
     let res = http().post(format!("{}/v1/signout", s.at)).header("cookie", format!("ms_session={session}")).send().await.unwrap();
     assert!(set_cookie(res.headers(), "ms_session").unwrap().1.contains("Max-Age=0"));
     assert_eq!(get_json(&s, "/v1/account", &session).await.0, 401);
     assert_eq!(get_json(&s, "/v1/account", &other_session).await.0, 200);
+}
+
+/// A suspended account signing in with GitHub is told why, rather than
+/// signed in and turned away by the dashboard with no word.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_suspended_account_is_told_so_at_sign_in() {
+    let Some(pool) = pool().await else { return };
+    let s = server(&pool).await;
+    let (id, email) = unique("held", "example.org");
+    let (to, session) = trip(&s, id, primary(&email, true), "198.51.100.60").await;
+    assert!(session.is_some(), "{to}");
+    pool.get().await.unwrap().execute("UPDATE accounts SET suspended = true WHERE email = $1", &[&email]).await.unwrap();
+    let (to, session) = trip(&s, id, primary(&email, true), "198.51.100.60").await;
+    assert!(to.ends_with("/signin?error=account_suspended"), "{to}");
+    assert!(session.is_none(), "no session for it");
 }

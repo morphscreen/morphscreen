@@ -235,6 +235,7 @@ async fn every_operation_answers_as_described() {
         ("/v1/billing/confirm", "POST", vec![], Some(json!({ "payment": "pay_x", "subscription": "sub_x", "signature": "00" }).to_string()), 401),
         ("/v1/billing/change", "POST", vec![], Some(json!({ "plan": "scale" }).to_string()), 401),
         ("/v1/billing/cancel", "POST", vec![], Some("{}".into()), 401),
+        ("/v1/billing/keep", "POST", vec![], Some("{}".into()), 401),
         ("/v1/billing/razorpay", "POST", vec![], Some("{}".into()), 503),
     ];
     for (path, method, headers, body, want) in cases {

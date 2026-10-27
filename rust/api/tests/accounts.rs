@@ -308,3 +308,65 @@ async fn a_calls_line_says_what_its_answer_was_like_and_never_what_it_said() {
     // A recording: no repair asked of it, no model behind it.
     assert_eq!((rows[1].get::<_, Option<i16>>(5), rows[1].get::<_, Option<String>>(6)), (None, None));
 }
+
+/// Limits are an account's, however many keys it has: a second key used to
+/// bring a second minute's requests and a second set of streams (and with
+/// 20 keys, twenty).
+#[tokio::test(flavor = "multi_thread")]
+async fn limits_are_the_accounts_however_many_keys_it_has() {
+    let Some(pool) = pool().await else { return };
+    static TIGHT: &[Plan] = &[Plan { name: "free", monthly: 1_000, daily: None, per_minute: 2, streams: 1, renders: 10, usd_month: 0, usd_year: 0, included: None, extra: None, inr_month: 0, inr_year: 0, inr_extra: None }];
+    let mut api = Api::new(Some(replay(Pace::Recorded)));
+    api.meter = Some(Arc::new(Meter::with_plans(pool.clone(), TIGHT)));
+    let at = serve(api).await;
+    let (email, key) = account(&pool, "free").await;
+    let second = accounts::create_key(&pool, &email, "app").await.unwrap();
+    let first = reqwest::Client::new().post(format!("{at}/v1/chat/completions")).header("x-morphscreen-key", &key).body(json!({ "model": "replay/t/ok", "stream": true, "messages": [{ "role": "user", "content": "Hi" }] }).to_string()).send().await.unwrap();
+    assert_eq!(first.status().as_u16(), 200);
+    let (s, _, v) = chat(&at, Some(&second), "replay/t/ok", false).await;
+    assert_eq!((s, v["error"]["type"].as_str()), (429, Some("too_many_streams")), "the other key shares the account's one stream: {v}");
+    let (s, _, v) = chat(&at, Some(&second), "replay/t/ok", false).await;
+    assert_eq!((s, v["error"]["type"].as_str()), (429, Some("rate_limited")), "and its two requests a minute, one used by each key: {v}");
+    drop(first);
+}
+
+/// A plan's month counts from when the account moved to it: calls made on
+/// the free plan earlier in the month don't use up the new plan's month (or
+/// make its first calls extra).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plans_month_counts_from_when_the_account_moved_to_it() {
+    let Some(pool) = pool().await else { return };
+    let at = server(&pool, Pace::None).await;
+    let (email, key) = account(&pool, "free").await;
+    for _ in 0..2 {
+        assert_eq!(chat(&at, Some(&key), "replay/t/ok", false).await.0, 200);
+    }
+    // To the test's "scale", a month of 2: both still to use.
+    accounts::set_plan(&pool, &email, "scale", false, "admin").await.unwrap();
+    for k in 0..2 {
+        let (s, _, v) = chat(&at, Some(&key), "replay/t/ok", false).await;
+        assert_eq!(s, 200, "call {} on the new plan: {v}", k + 1);
+    }
+    let (s, _, v) = chat(&at, Some(&key), "replay/t/ok", false).await;
+    assert_eq!((s, v["error"]["type"].as_str()), (402, Some("plan_quota_reached")), "{v}");
+    assert_eq!(one(&pool, USED, &email).await, 4, "every call still counted for the month");
+}
+
+/// The month's warnings count the calls an admin gave on top: an account
+/// with 2 and 8 more isn't told at 2 that its month is used.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_warnings_count_calls_given_on_top() {
+    let Some(pool) = pool().await else { return };
+    let at = server(&pool, Pace::None).await;
+    let (email, key) = account(&pool, "scale").await;
+    pool.get().await.unwrap().execute("UPDATE accounts SET bonus_calls = 8 WHERE email = $1", &[&email]).await.unwrap();
+    let warned = || one(&pool, "SELECT count(*) FROM quota_warnings w JOIN accounts a ON a.id = w.account_id WHERE a.email = $1", &email);
+    for _ in 0..2 {
+        assert_eq!(chat(&at, Some(&key), "replay/t/ok", false).await.0, 200);
+    }
+    assert_eq!(warned().await, 0, "2 of 10: no warning yet");
+    for _ in 0..6 {
+        assert_eq!(chat(&at, Some(&key), "replay/t/ok", false).await.0, 200);
+    }
+    assert_eq!(warned().await, 1, "8 of 10: the 80% one");
+}

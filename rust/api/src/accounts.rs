@@ -23,11 +23,18 @@ pub struct Caller {
     pub included_off: bool,
     /// Calls a month an admin gave on top of the plan's.
     pub bonus_calls: i32,
+    /// This month's calls made before the account moved to its plan: the
+    /// plan's month counts from there.
+    pub offset: i64,
+    /// A subscription pays for the plan: only then may calls run past the
+    /// month as extra (billed); a plan given by the admin stops at its month.
+    pub billed: bool,
 }
 
 /// What an account used: calls this month (UTC) and today, renders this
 /// month, and this month's calls that ran on our key.
 pub struct Usage {
+    /// Every call this month, on whatever plan; Usage::on_plan is what counts against the plan.
     pub month_calls: i64,
     pub today_calls: i64,
     pub month_renders: i64,
@@ -62,14 +69,16 @@ pub async fn caller(pool: &Pool, key: &str) -> Result<Option<Caller>, String> {
     let c = pool.get().await.map_err(|e| e.to_string())?;
     let row = c
         .query_opt(
-            "UPDATE api_keys k SET last_used = now() FROM projects p, accounts a
-             WHERE k.hash = $1 AND (k.revoked_at IS NULL OR k.revoked_at > now()) AND p.id = k.project_id AND a.id = p.account_id
-             RETURNING a.id, p.id, k.id, a.plan, a.suspended, p.debug_logs, a.included_off, a.bonus_calls",
+            &format!(
+                "UPDATE api_keys k SET last_used = now() FROM projects p, accounts a
+                 WHERE k.hash = $1 AND (k.revoked_at IS NULL OR k.revoked_at > now()) AND p.id = k.project_id AND a.id = p.account_id
+                 RETURNING a.id, p.id, k.id, a.plan, a.suspended, p.debug_logs, a.included_off, a.bonus_calls, ({OFFSET})::bigint, {BILLED}"
+            ),
             &[&hash(key)],
         )
         .await
         .map_err(db)?;
-    Ok(row.map(|r| Caller { account: r.get(0), project: r.get(1), key: r.get(2), plan: r.get(3), suspended: r.get(4), debug: r.get(5), included_off: r.get(6), bonus_calls: r.get(7) }))
+    Ok(row.map(|r| Caller { account: r.get(0), project: r.get(1), key: r.get(2), plan: r.get(3), suspended: r.get(4), debug: r.get(5), included_off: r.get(6), bonus_calls: r.get(7), offset: r.get(8), billed: r.get(9) }))
 }
 
 pub async fn usage(pool: &Pool, account: i64) -> Result<Usage, String> {
@@ -92,6 +101,20 @@ pub async fn usage_with(c: &deadpool_postgres::Object, account: i64) -> Result<U
         .map_err(db)?;
     Ok(Usage { month_calls: r.get(0), today_calls: r.get(1), month_renders: r.get(2), month_included: r.get(3) })
 }
+
+impl Usage {
+    /// This month's calls since the account moved to its plan.
+    pub fn on_plan(&self, offset: i64) -> i64 {
+        (self.month_calls - offset).max(0)
+    }
+}
+
+/// What, this month, counts against no plan: the calls made before the
+/// account moved to the one it's on (SQL over `accounts a`).
+pub const OFFSET: &str = "CASE WHEN a.plan_month = date_trunc('month', now() AT TIME ZONE 'utc')::date THEN a.plan_offset ELSE 0 END";
+
+/// Whether a subscription pays for the account's plan now (SQL over `accounts a`).
+pub const BILLED: &str = "EXISTS (SELECT 1 FROM subscriptions s WHERE s.account_id = a.id AND s.status IN ('active', 'pending') AND (s.starts_at IS NULL OR s.starts_at <= now()))";
 
 // ---- What the admin does (msapi admin, until sign-up and the admin pages) ----
 
@@ -132,17 +155,39 @@ pub async fn revoke_key(pool: &Pool, prefix: &str) -> Result<u64, String> {
 /// Moves an account to a plan; `by` is who did it (admin, billing). A change
 /// is an event (plan_changed); setting the plan it has already isn't.
 pub async fn set_plan(pool: &Pool, email: &str, plan: &str, yearly: bool, by: &str) -> Result<(), String> {
-    crate::plans::plan(plan).ok_or_else(|| format!("no plan named {plan}"))?;
     let mut c = pool.get().await.map_err(|e| e.to_string())?;
     let t = c.transaction().await.map_err(db)?;
-    let row = t.query_opt("SELECT id, plan, yearly FROM accounts WHERE email = $1 FOR UPDATE", &[&email.to_lowercase()]).await.map_err(db)?.ok_or_else(|| format!("no account for {email}"))?;
-    let (id, from, was_yearly): (i64, String, bool) = (row.get(0), row.get(1), row.get(2));
-    if (from.as_str(), was_yearly) != (plan, yearly) {
-        t.execute("UPDATE accounts SET plan = $2, yearly = $3 WHERE id = $1", &[&id, &plan, &yearly]).await.map_err(db)?;
-        let props = serde_json::json!({ "from": from, "to": plan, "was_yearly": was_yearly, "yearly": yearly, "by": by });
-        track(&t, Event::PlanChanged, About { account: Some(id), ..About::default() }, props).await?;
-    }
+    let id: i64 = t.query_opt("SELECT id FROM accounts WHERE email = $1", &[&email.to_lowercase()]).await.map_err(db)?.ok_or_else(|| format!("no account for {email}"))?.get(0);
+    let source = if by == "billing" { "billing" } else { "admin" };
+    set_plan_tx(&t, id, plan, yearly, by, source).await?;
     t.commit().await.map_err(db)
+}
+
+/// The same in a transaction, by the account's id. `source` is what carries
+/// the plan from now (billing: a subscription; admin: given, not billed);
+/// billing's end of a subscription ends only a plan billing set. A plan's
+/// month counts from the move: this month's calls so far count against
+/// neither plan, so a change never makes calls already made extra.
+pub async fn set_plan_tx(t: &deadpool_postgres::Transaction<'_>, account: i64, plan: &str, yearly: bool, by: &str, source: &str) -> Result<bool, String> {
+    crate::plans::plan(plan).ok_or_else(|| format!("no plan named {plan}"))?;
+    let yearly = yearly && plan != "free";
+    let row = t.query_one("SELECT plan, yearly FROM accounts WHERE id = $1 FOR UPDATE", &[&account]).await.map_err(db)?;
+    let (from, was_yearly): (String, bool) = (row.get(0), row.get(1));
+    t.execute("UPDATE accounts SET plan_by = $2 WHERE id = $1", &[&account, &source]).await.map_err(db)?;
+    if (from.as_str(), was_yearly) == (plan, yearly) {
+        return Ok(false);
+    }
+    t.execute(
+        "UPDATE accounts SET plan = $2, yearly = $3, plan_month = date_trunc('month', now() AT TIME ZONE 'utc')::date,
+                plan_offset = (SELECT coalesce(sum(calls), 0)::int FROM usage_daily WHERE account_id = $1 AND day >= date_trunc('month', now() AT TIME ZONE 'utc')::date)
+         WHERE id = $1",
+        &[&account, &plan, &yearly],
+    )
+    .await
+    .map_err(db)?;
+    let props = serde_json::json!({ "from": from, "to": plan, "was_yearly": was_yearly, "yearly": yearly, "by": by });
+    track(t, Event::PlanChanged, About { account: Some(account), ..About::default() }, props).await?;
+    Ok(true)
 }
 
 /// Suspends an account or restores it; an event when it changes.

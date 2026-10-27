@@ -39,6 +39,8 @@ async fn a_warning_goes_out_once_for_its_month() {
     let email = format!("mail{}-{}@test.morphscreen.com", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
     let account = accounts::create_account(&pool, &email, "build").await.unwrap();
     let c = pool.get().await.unwrap();
+    // Paid for in rupees: extra calls go on, at the rupee price.
+    c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'INR', 'active')", &[&format!("sub_mail{}{account}", std::process::id()), &account]).await.unwrap();
     c.execute("INSERT INTO usage_daily (account_id, day, calls) VALUES ($1, (now() AT TIME ZONE 'utc')::date, 20000)", &[&account]).await.unwrap();
     c.execute("INSERT INTO quota_warnings (account_id, month, percent) VALUES ($1, date_trunc('month', now() AT TIME ZONE 'utc')::date, 80)", &[&account]).await.unwrap();
     c.execute("INSERT INTO quota_warnings (account_id, month, percent) VALUES ($1, (date_trunc('month', now() AT TIME ZONE 'utc') - interval '1 month')::date, 100)", &[&account]).await.unwrap();
@@ -59,7 +61,8 @@ async fn a_warning_goes_out_once_for_its_month() {
     assert!(mail[0].contains("Subject: MorphScreen: 80% of this month's calls used"), "{}", mail[0]);
     assert!(mail[0].contains("From: MorphScreen <support@morphscreen.com>"), "{}", mail[0]);
     assert!(mail[0].contains("20,000 of this month's 25,000 calls on the Build plan"), "{}", mail[0]);
-    assert!(mail[0].contains("Past 25,000, calls go on as extra at $0.002 each"), "{}", mail[0]);
+    // The rupee sign goes out quoted-printable, as =E2=82=B9.
+    assert!(mail[0].contains("Past 25,000, calls go on as extra at =E2=82=B90.20 plus GST each"), "{}", mail[0]);
     assert_eq!(sent_at().await, 1);
 
     send_all(&pool, &mailer).await;

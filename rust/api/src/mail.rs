@@ -72,17 +72,20 @@ pub fn count(n: i64) -> String {
     }
 }
 
-/// A month's warning: its subject and text. `next` is the day the month
-/// starts again ("1 November").
-pub fn warning(plan: &Plan, percent: i32, used: i64, next: &str) -> (String, String) {
+/// A month's warning: its subject and text. `monthly` is the plan's month
+/// with any calls given on top; `extra`, an extra call's price as the account
+/// pays it ("₹0.20 plus GST"), None when its calls stop at the month (the
+/// free plan, or a plan given rather than paid for); `next`, the day the
+/// month starts again ("1 November").
+pub fn warning(plan: &Plan, monthly: i64, extra: Option<&str>, percent: i32, used: i64, next: &str) -> (String, String) {
     let name = format!("{}{}", plan.name[..1].to_uppercase(), &plan.name[1..]);
-    let month = count(plan.monthly as i64);
+    let month = count(monthly);
     let subject = if percent >= 100 { "MorphScreen: this month's calls are used".to_string() } else { format!("MorphScreen: {percent}% of this month's calls used") };
-    let then = match (plan.extra, percent >= 100) {
+    let then = match (extra, percent >= 100) {
         (None, true) => format!("Its calls have stopped until the month starts again on {next} (UTC)."),
         (None, false) => format!("At {month} its calls stop until the month starts again on {next} (UTC)."),
-        (Some(price), true) => format!("Calls go on as extra at ${price} each, up to {month} more, billed with the month. The count starts again on {next} (UTC)."),
-        (Some(price), false) => format!("Past {month}, calls go on as extra at ${price} each, up to {month} more, billed with the month. The count starts again on {next} (UTC)."),
+        (Some(price), true) => format!("Calls go on as extra at {price} each, up to {month} more, billed with the month. The count starts again on {next} (UTC)."),
+        (Some(price), false) => format!("Past {month}, calls go on as extra at {price} each, up to {month} more, billed with the month. The count starts again on {next} (UTC)."),
     };
     let text = format!(
         "Hi,\n\nYour MorphScreen account has used {} of this month's {month} calls on the {name} plan.\n\n{then}\n\nTo move up a plan, or for anything else, reply to this mail.\n\nMorphScreen\n",
@@ -100,6 +103,9 @@ pub async fn send_queued(pool: &Pool, mailer: &Mailer) -> Result<usize, String> 
         .query(
             "SELECT w.account_id, w.month::text, w.percent, a.email, a.plan, to_char((w.month + interval '1 month')::date, 'FMDD FMMonth'),
                     (SELECT coalesce(sum(u.calls), 0)::bigint FROM usage_daily u WHERE u.account_id = w.account_id AND u.day >= w.month AND u.day < (w.month + interval '1 month')::date)
+                      - CASE WHEN a.plan_month = w.month THEN a.plan_offset ELSE 0 END,
+                    a.bonus_calls,
+                    (SELECT s.currency FROM subscriptions s WHERE s.account_id = a.id AND s.status IN ('active', 'pending') ORDER BY s.created_at DESC LIMIT 1)
              FROM quota_warnings w JOIN accounts a ON a.id = w.account_id
              WHERE w.sent_at IS NULL AND w.month = date_trunc('month', now() AT TIME ZONE 'utc')::date
              ORDER BY w.created_at LIMIT 20 FOR UPDATE OF w SKIP LOCKED",
@@ -110,9 +116,15 @@ pub async fn send_queued(pool: &Pool, mailer: &Mailer) -> Result<usize, String> 
     let mut sent = 0;
     for r in rows {
         let (account, month, percent): (i64, String, i32) = (r.get(0), r.get(1), r.get(2));
-        let (email, plan_name, next, used): (String, String, String, i64) = (r.get(3), r.get(4), r.get(5), r.get(6));
+        let (email, plan_name, next, used, bonus, currency): (String, String, String, i64, i32, Option<String>) = (r.get(3), r.get(4), r.get(5), r.get(6), r.get(7), r.get(8));
         let Some(plan) = plans::plan(&plan_name) else { continue };
-        let (subject, text) = warning(plan, percent, used, &next);
+        // Extra calls only for a plan a subscription pays for, at its currency's price.
+        let extra = match (currency.as_deref(), plan.extra, plan.inr_extra) {
+            (Some("INR"), _, Some(inr)) => Some(format!("₹{inr:.2} plus GST")),
+            (Some(_), Some(usd), _) => Some(format!("${usd}")),
+            _ => None,
+        };
+        let (subject, text) = warning(plan, plan.monthly as i64 + bonus.max(0) as i64, extra.as_deref(), percent, used.max(0), &next);
         if let Err(e) = mailer.send(&email, &subject, text).await {
             eprintln!("mail: account {account}'s {percent}% warning waits: {e}");
             break;
@@ -148,12 +160,15 @@ mod tests {
 
     #[test]
     fn a_warning_says_what_happens_next_on_its_plan() {
-        let (s, t) = warning(plans::plan("free").unwrap(), 80, 2_400, "1 November");
+        let (s, t) = warning(plans::plan("free").unwrap(), 3_000, None, 80, 2_400, "1 November");
         assert_eq!(s, "MorphScreen: 80% of this month's calls used");
         assert!(t.contains("used 2,400 of this month's 3,000 calls on the Free plan.") && t.contains("At 3,000 its calls stop until the month starts again on 1 November (UTC)."), "{t}");
-        let (s, t) = warning(plans::plan("build").unwrap(), 100, 25_000, "1 November");
+        let (s, t) = warning(plans::plan("build").unwrap(), 25_000, Some("$0.002"), 100, 25_000, "1 November");
         assert_eq!(s, "MorphScreen: this month's calls are used");
         assert!(t.contains("Calls go on as extra at $0.002 each, up to 25,000 more, billed with the month."), "{t}");
+        // Calls given on top count in the month; a plan given, not paid for, stops at it.
+        let (_, t) = warning(plans::plan("build").unwrap(), 30_000, None, 80, 24_000, "1 November");
+        assert!(t.contains("used 24,000 of this month's 30,000 calls") && t.contains("At 30,000 its calls stop"), "{t}");
         assert!(!t.contains('\u{2014}'), "no dashes of that kind in what we send");
     }
 

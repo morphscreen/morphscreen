@@ -166,6 +166,11 @@ async fn signed_in(api: &Api, ip: IpAddr, headers: &HeaderMap, mut back: HashMap
     let t = c.transaction().await.map_err(|_| "accounts_unavailable")?;
     let db = |_| "accounts_unavailable";
     let linked = t.query_opt("SELECT id FROM accounts WHERE github_id = $1", &[&github]).await.map_err(db)?.map(|r| r.get::<_, i64>(0));
+    // A suspended account is told why rather than signed in and turned away.
+    let suspended: bool = t.query_one("SELECT EXISTS (SELECT 1 FROM accounts WHERE (github_id = $1 OR email_key = $2) AND suspended)", &[&github, &key]).await.map_err(db)?.get(0);
+    if suspended {
+        return Err("account_suspended");
+    }
     let (account, new) = match linked {
         Some(id) => (id, false),
         None => match t.query_opt("SELECT id, github_id FROM accounts WHERE email_key = $1 FOR UPDATE", &[&key]).await.map_err(db)? {

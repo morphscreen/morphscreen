@@ -35,14 +35,17 @@ pub struct Run {
 }
 
 /// Counts the run: an answer that came back (finished or cut off) counts;
-/// one turned down, failed or left by its reader doesn't.
+/// one turned down, failed or left by its reader doesn't. On our key a run
+/// its reader left once the answer had started does: we paid for it, and
+/// hanging up just before the end mustn't make the included model free.
 async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Option<bool>, quality: Quality, cost: Option<f64>) {
     let Some((admitted, request)) = run.billing else { return };
+    let counted = matches!(outcome, "done" | "cut") || (outcome == "gone" && run.ours && !answer.is_empty());
     let o = Outcome {
         endpoint: run.endpoint,
         model: &run.model,
         outcome,
-        counted: matches!(outcome, "done" | "cut"),
+        counted,
         valid: Some(valid),
         repaired,
         debug: Some((&request, answer)),
