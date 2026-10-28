@@ -29,7 +29,7 @@ const { tab, close } = await open({
   css: ".wrap { width: 760px; margin-left: 1060px; padding-top: 140px; }",
 });
 await tab.evaluate((urls) => window.decodePhotos(urls), photos);
-const length = await film(
+const { length } = await film(
   tab,
   join(out, "hero.mp4"),
   async () => {

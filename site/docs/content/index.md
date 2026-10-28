@@ -4,8 +4,8 @@ description: MorphScreen lets a model answer with real UI. It reads the answer a
 ---
 
 <figure class="doc-video">
-<video src="/docs/media/intro.mp4" poster="/docs/media/intro.jpg" autoplay muted loop playsinline preload="metadata" aria-label="An answer about the planets streaming into a page with photos, a chart, products, a quiz, flashcards and a form, then a reader answering the quiz, flipping a flashcard and using the form"></video>
-<figcaption>A saved answer from DeepSeek V4 Flash to "Tell me about the planets in our solar system", unedited, streaming through the web SDK at the pace the model wrote it, then a reader using it. The photos it asked for are NASA's, public domain, put in for this video and credited under each.</figcaption>
+<video data-src="/docs/media/intro.mp4" poster="/docs/media/intro.jpg" muted loop playsinline preload="none" aria-label="An answer about the planets streaming into a page with photos, a chart, products, a quiz, flashcards and a form, then a reader answering the quiz and turning a flashcard"></video>
+<figcaption>A saved answer from DeepSeek V4 Flash to "Tell me about the planets in our solar system", unedited, streaming through the web SDK at the pace the model wrote it, then a reader using it; the scrolls between are cut. The photos it asked for are NASA's, public domain, put in for this video and credited under each.</figcaption>
 </figure>
 
 A model writes its answer as Markdown with a few tags, like `<Card>`, `<Chart>`, `<Quiz>` and `<Form>`. MorphScreen's core reads that text as it arrives, checks each line against the components your app allows, and hands your page something it can draw at once. When a line breaks a rule, the API asks the same model to fix only that line.

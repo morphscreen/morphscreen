@@ -83,6 +83,20 @@
     }
   }
 
+  // A page's video loads once the page has, and plays while it's in view; with reduced
+  // motion it waits, with its controls, for the reader to start it.
+  for (const v of document.querySelectorAll("video[data-src]")) {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = () => {
+      v.src = v.dataset.src;
+      if (still) return void (v.controls = true);
+      const io = new IntersectionObserver(([e]) => (e.isIntersecting ? v.play().catch(() => {}) : v.pause()));
+      io.observe(v);
+    };
+    if (document.readyState === "complete") start();
+    else addEventListener("load", start, { once: true });
+  }
+
   // Search.
   const dialog = document.getElementById("search");
   if (!dialog) return;

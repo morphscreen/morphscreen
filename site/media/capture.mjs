@@ -108,23 +108,35 @@ window.ready = true;
   return { tab, close: async () => (await browser.close(), server.close()) };
 }
 
-/** Moves the cursor to `handle`, bringing it into view first if it's near an edge, and taps it. */
-export async function tap(tab, handle, settle = 900) {
+/** Moves the cursor to `handle`, bringing it into view first if it's near an edge, and taps it; marks each step. */
+export async function tap(tab, handle, settle = 900, mark = () => {}, name = "tap") {
   const box0 = await handle.boundingBox();
   const vh = tab.viewport().height;
-  if (box0.y < 60 || box0.y + box0.height > vh - 60) await handle.evaluate((el) => window.bring(el));
+  if (box0.y < 60 || box0.y + box0.height > vh - 60) {
+    mark(`${name}:scroll`);
+    await handle.evaluate((el) => window.bring(el));
+    mark(`${name}:scrolled`);
+  }
   const box = await handle.boundingBox();
   await tab.evaluate((x, y) => window.glide(x, y), box.x + box.width / 2, box.y + box.height / 2);
+  mark(name, { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) });
   await Promise.all([tab.evaluate(() => window.press()), handle.click()]);
   await wait(settle);
+  mark(`${name}:settled`);
 }
 
-/** Films `act` at 60 fps and writes `out` (H.264, no sound), with optional fades in and out (seconds). */
+/**
+ * Films `act` at 60 fps and writes `out` (H.264, no sound), with optional
+ * fades in and out (seconds). `act` gets mark(name, data), which notes when
+ * something happened in the take, for the edit; film returns the take's
+ * length and those marks.
+ */
 export async function film(tab, out, act, { crf = 26, fadeIn = 0, fadeOut = 0, width } = {}) {
   const webm = out.replace(/\.mp4$/, ".webm");
   const recorder = await tab.screencast({ path: webm, fps: 60, quality: 8 });
   const t0 = Date.now();
-  await act();
+  const marks = [];
+  await act((name, data = {}) => marks.push({ name, t: +((Date.now() - t0) / 1000).toFixed(3), ...data }));
   // The screencast's WebM carries no duration of its own: the take's length is the time it ran.
   const length = (Date.now() - t0) / 1000;
   await recorder.stop();
@@ -134,5 +146,5 @@ export async function film(tab, out, act, { crf = 26, fadeIn = 0, fadeOut = 0, w
   if (fadeOut) filters.push(`fade=t=out:st=${(length - fadeOut).toFixed(2)}:d=${fadeOut}`);
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", webm, ...(filters.length ? ["-vf", filters.join(",")] : []), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", String(crf), "-preset", "slow", "-r", "60", "-movflags", "+faststart", "-an", out]);
   rmSync(webm);
-  return length;
+  return { length, marks };
 }
