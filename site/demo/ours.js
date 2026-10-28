@@ -5,6 +5,10 @@ import { streams } from "./frame.js";
 
 const el = document.getElementById("answer");
 const core = await loadCore(el.dataset.core);
+// An app's fonts are in before its answers stream, and so are this frame's,
+// so a font arriving isn't counted as the answer moving. (OpenUI's theme
+// names Inter without shipping it, so its side draws in the system's font.)
+await Promise.all(["400 1em 'IBM Plex Sans'", "600 1em 'IBM Plex Sans'", "400 1em 'IBM Plex Mono'"].map((f) => document.fonts.load(f)));
 let answer = null;
 let fed = 0;
 streams("ours", (text, done) => {

@@ -72,7 +72,7 @@ export async function demoPage({ dist, css }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${title}</title>
+<title>${title}</title>${side === "ours" ? `\n<link rel="preload" href="/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>` : ""}
 ${styles.map((s) => `<link rel="stylesheet" href="${s}">`).join("\n")}
 <link rel="stylesheet" href="${frameCss}">
 <script type="module" src="${script}"></script>
