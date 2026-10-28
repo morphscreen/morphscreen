@@ -1,60 +1,75 @@
-// Razorpay's checkout over the dashboard (roadmap G11): a subscription paid in
-// a window on this page, so the customer never leaves it. Razorpay's script
-// loads only when someone pays; its answer goes to /v1/billing/confirm, which
-// checks it. A failed payment stays in Razorpay's window, which offers a retry.
+// Dodo Payments' checkout over the dashboard (roadmap G11): a plan paid in an
+// overlay on this page, so the customer never leaves it. The SDK is bundled;
+// the overlay is a frame from Dodo's checkout host. Paid, it doesn't navigate
+// (manualRedirect): the dashboard asks /v1/billing/confirm, which looks the
+// payment up with Dodo itself, so nothing rests on what the frame says.
 
-export interface Answer {
-  razorpay_payment_id: string;
-  razorpay_subscription_id: string;
-  razorpay_signature: string;
+import { DodoPayments, type CheckoutEvent } from "dodopayments-checkout";
+
+/** How a checkout ended: paid, closed before paying, or failed. */
+export type Outcome = "paid" | "closed" | "failed";
+
+let mode: "test" | "live" | null = null;
+let waiting: ((o: Outcome) => void) | null = null;
+let paid = false;
+
+function settle(o: Outcome) {
+  const w = waiting;
+  waiting = null;
+  w?.(o);
 }
 
-interface Options {
-  key: string;
-  subscription_id: string;
-  name: string;
-  description: string;
-  prefill?: { email?: string };
-  theme?: { color: string };
-  handler: (a: Answer) => void;
-  modal?: { ondismiss?: () => void };
+/** A field the frame sent, wherever in its message it sits. */
+function said(e: CheckoutEvent, key: string): string {
+  const d = (e.data ?? {}) as Record<string, unknown>;
+  const m = (d.message ?? {}) as Record<string, unknown>;
+  const v = m[key] ?? d[key];
+  return typeof v === "string" ? v : "";
 }
 
-declare global {
-  interface Window {
-    Razorpay?: new (o: Options) => { open(): void };
+function onEvent(e: CheckoutEvent) {
+  switch (e.event_type) {
+    case "checkout.status": {
+      const s = said(e, "status");
+      if (s === "succeeded" || s === "active") paid = true;
+      if (s === "failed" || s === "cancelled") settle("failed");
+      break;
+    }
+    // Checkout is done and would go to our return URL: paid, unless the URL says otherwise.
+    case "checkout.redirect_requested": {
+      const to = said(e, "redirect_to") || said(e, "url");
+      const status = to ? new URL(to, location.origin).searchParams.get("status") : null;
+      DodoPayments.Checkout.close();
+      settle(status === "failed" || status === "cancelled" ? "failed" : "paid");
+      break;
+    }
+    case "checkout.closed":
+      settle(paid ? "paid" : "closed");
+      break;
+    case "checkout.error":
+    case "checkout.link_expired":
+      if (DodoPayments.Checkout.isOpen()) DodoPayments.Checkout.close();
+      settle("failed");
+      break;
   }
 }
 
-const SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
-
-let loading: Promise<void> | null = null;
-
-function load(): Promise<void> {
-  if (window.Razorpay) return Promise.resolve();
-  loading ??= new Promise<void>((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = SCRIPT;
-    s.onload = () => (window.Razorpay ? resolve() : reject(new Error("no checkout")));
-    s.onerror = () => ((loading = null), s.remove(), reject(new Error("checkout didn't load")));
-    document.head.append(s);
-  });
-  return loading;
-}
-
-/** Pays a subscription in Razorpay's window: its signed answer, or null when it was closed first. Throws if the window can't open. */
-export async function checkout(o: { key: string; subscription: string; plan: string; email: string }): Promise<Answer | null> {
-  await load();
-  return new Promise((resolve) => {
-    new window.Razorpay!({
-      key: o.key,
-      subscription_id: o.subscription,
-      name: "MorphScreen",
-      description: `The ${o.plan} plan`,
-      prefill: { email: o.email },
-      theme: { color: "#161619" },
-      handler: resolve,
-      modal: { ondismiss: () => resolve(null) },
-    }).open();
+/** Opens Dodo's checkout at `url` over the page: how it ended. Throws if it can't open. */
+export function checkout(url: string, test: boolean): Promise<Outcome> {
+  const want = test ? "test" : "live";
+  if (mode !== want) {
+    DodoPayments.Initialize({ mode: want, displayType: "overlay", onEvent });
+    mode = want;
+  }
+  paid = false;
+  settle("closed");
+  return new Promise((resolve, reject) => {
+    waiting = resolve;
+    try {
+      DodoPayments.Checkout.open({ checkoutUrl: url, options: { manualRedirect: true, showTimer: false } });
+    } catch (e) {
+      waiting = null;
+      reject(e);
+    }
   });
 }

@@ -25,7 +25,7 @@ import {
   useToast,
 } from "hosanna-ui";
 import { lens } from "../../ui/glass";
-import { api, ApiError, count, planName, rupees, said, when, whenShort, type Account, type Billing, type Call, type Change, type NewKey } from "./api";
+import { api, ApiError, count, money, planName, said, when, whenShort, type Account, type Billing, type Call, type Change, type NewKey } from "./api";
 import { checkout } from "./checkout";
 import { useTurnstile } from "./human";
 import { KeyOnce } from "./signin";
@@ -34,7 +34,8 @@ import { DailyCalls, Meters, nextMonth } from "./usage";
 const TABS = ["overview", "keys", "calls", "billing", "account"] as const;
 type TabName = (typeof TABS)[number];
 
-const fromHash = (): TabName => ((TABS as readonly string[]).includes(location.hash.slice(1)) ? (location.hash.slice(1) as TabName) : "overview");
+// Dodo's checkout page comes back to /billing.
+const fromHash = (): TabName => (location.pathname === "/billing" ? "billing" : (TABS as readonly string[]).includes(location.hash.slice(1)) ? (location.hash.slice(1) as TabName) : "overview");
 
 /** How long a revoked key keeps working, so the revoke can be undone (UNDO_SECONDS in dashboard.rs). */
 const UNDO_SECONDS = 8;
@@ -475,79 +476,150 @@ function Calls({ go }: { go: (t: string) => void }) {
   );
 }
 
-const LIVE = ["authenticated", "active", "pending"];
+/** Paying now: Dodo charges it and the plan follows it. */
+const PAYING = ["active", "past_due"];
 
 /** A day as "27 November 2026". */
 const day = (ts: string | null | undefined) => (ts ? new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "");
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The currency picked last on this device; dollars until rupees are. */
+function useCurrency(): ["USD" | "INR", (c: "USD" | "INR") => void] {
+  const [c, setC] = useState<"USD" | "INR">(() => {
+    try {
+      return localStorage.getItem("ms-currency") === "INR" ? "INR" : "USD";
+    } catch {
+      return "USD";
+    }
+  });
+  const pick = (v: "USD" | "INR") => {
+    setC(v);
+    try {
+      localStorage.setItem("ms-currency", v);
+    } catch {
+      // A private window: the pick lasts the visit.
+    }
+  };
+  return [c, pick];
+}
+
+/** One of a few choices, side by side: a radio group the arrow keys move through. */
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void }) {
+  const on = options.filter((o) => !o.disabled);
+  const key = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = on[(on.findIndex((o) => o.value === value) + step + on.length) % on.length];
+    onChange(next.value);
+    (e.currentTarget.querySelector(`[data-value="${next.value}"]`) as HTMLElement | null)?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-label={label} className="ms-seg" onKeyDown={key}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} disabled={o.disabled} className="ms-seg__opt" onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A change to confirm before it's made: what happens, in plain words. */
+interface Ask {
+  plan: string;
+  yearly: boolean;
+  title: string;
+  description: string;
+  label: string;
+}
 
 function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
   const { toast } = useToast();
   const [b, setB] = useState<Billing | null>(null);
   const [error, setError] = useState("");
-  const [yearly, setYearly] = useState(false);
+  const [picked, setPicked] = useState<"month" | "year">("month");
+  const [chosenCurrency, setCurrency] = useCurrency();
   const [busy, setBusy] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const load = useCallback(() => {
     api<Billing>("GET", "billing").then(setB, (e) => setError(e instanceof ApiError && e.status === 503 ? "Paying for a plan opens soon. Until then, the free plan is yours." : said(e)));
   }, []);
   useEffect(load, [load]);
-  const live = b?.subscription && LIVE.includes(b.subscription.status) ? b.subscription : null;
-  const calls = (plan: string) => count(b?.prices.find((p) => p.plan === plan)?.calls ?? 0);
 
-  // While Razorpay confirms a first charge (a UPI mandate, say), look again every 5 s for 2 minutes.
-  const waitForPlan = () => {
-    let tries = 0;
-    const look = setInterval(() => {
-      tries += 1;
-      api<Billing>("GET", "billing").then((v) => {
-        if ((v.subscription && v.subscription.status === "active") || tries >= 24) {
-          clearInterval(look);
-          setB(v);
-          reload();
-        }
-      }, () => tries >= 24 && clearInterval(look));
-    }, 5000);
+  const sub = b?.subscription ?? null;
+  const live = sub && PAYING.includes(sub.status) ? sub : null;
+  const ending = live?.ends_at ?? null;
+  const next = live?.next ?? null;
+  // Once paying, the currency is the subscription's and a yearly plan stays yearly.
+  const currency = live?.currency ?? chosenCurrency;
+  const yearly = live?.yearly ? true : picked === "year";
+  useEffect(() => {
+    if (live?.yearly) setPicked("year");
+  }, [live?.yearly]);
+  const calls = (plan: string) => b?.prices.find((p) => p.plan === plan)?.calls ?? 0;
+
+  /** Asks the server where the plan stands after a checkout, a few times while Dodo confirms it. */
+  const settle = async (body: object) => {
+    for (let i = 0; i < 10; i++) {
+      const r = await api<{ status: string; plan: string }>("POST", "billing/confirm", body);
+      if (r.status === "active") {
+        toast({ title: `You're on ${planName(r.plan)}`, description: `${count(calls(r.plan))} calls a month from now. Thanks for paying.`, tone: "success" });
+        load();
+        reload();
+        return;
+      }
+      await sleep(3000);
+    }
+    toast({ title: "Payment received", description: "Your plan starts when Dodo confirms the payment, usually within a minute. This page shows it then.", tone: "success", duration: 10000 });
+    load();
   };
 
-  /** Pays or authorises a subscription in Razorpay's window, then has the server check its answer. */
-  const pay = async (v: { subscription: string; key: string; pay_at: string }, plan: string): Promise<{ status: string; plan: string; starts_at: string | null } | null> => {
-    let paid;
-    try {
-      paid = await checkout({ key: v.key, subscription: v.subscription, plan: planName(plan), email: a.email });
-    } catch {
-      // Razorpay's window couldn't open here (a blocker, say): its own page, which doesn't come back.
-      location.assign(v.pay_at);
-      return null;
-    }
-    if (!paid) {
-      toast({ title: "Checkout closed", description: "Nothing was charged. Choose a plan again when you're ready." });
-      load();
-      return null;
-    }
-    return api("POST", "billing/confirm", { payment: paid.razorpay_payment_id, subscription: paid.razorpay_subscription_id, signature: paid.razorpay_signature });
-  };
+  // Back from Dodo's own checkout page (when the overlay couldn't open): its subscription, checked once.
+  const returned = useRef(false);
+  useEffect(() => {
+    if (!b || returned.current || location.pathname !== "/billing") return;
+    returned.current = true;
+    const q = new URLSearchParams(location.search);
+    const id = q.get("subscription_id");
+    history.replaceState(null, "", "/#billing");
+    if (id && q.get("status") !== "failed") settle({ subscription: id }).catch((e) => toast({ title: "We couldn't check that payment", description: said(e), tone: "danger" }));
+    else if (id) toast({ title: "The payment didn't go through", description: "Nothing was charged. Try again, or with another card.", tone: "danger" });
+  });
 
-  const choose = async (plan: string) => {
+  const subscribe = async (plan: string) => {
+    if (!b) return;
     setBusy(plan);
     try {
-      if (live) {
-        const r = await api<Change>("POST", "billing/change", { plan, yearly });
-        if (r.at === "now") {
-          const extra = r.charged ? ` ${r.currency === "INR" ? rupees(r.charged) : `$${r.charged / 100}`} for the rest of this period is added to your next invoice.` : "";
-          toast({ title: `You're on ${planName(plan)} now`, description: `${calls(plan)} calls a month from today.${extra}`, tone: "success" });
-        } else if (r.checkout) {
-          const done = await pay(r.checkout, plan);
-          if (done) toast({ title: `${planName(plan)} from ${day(r.starts_at)}`, description: `Your plan stays as it is until then; nothing more is charged before ${day(r.starts_at)}.`, tone: "success" });
-        }
-      } else {
-        const v = await api<{ subscription: string; key: string; pay_at: string }>("POST", "billing/subscribe", { plan, yearly, currency: "INR" });
-        const r = await pay(v, plan);
-        if (r?.status === "active") toast({ title: `You're on ${planName(r.plan)}`, description: `${calls(r.plan)} calls a month from now. Thanks for paying.`, tone: "success" });
-        else if (r) {
-          toast({ title: "Payment authorised", description: "Your plan starts when Razorpay confirms the first charge, usually within a minute. This page updates when it does.", tone: "success", duration: 10000 });
-          waitForPlan();
-        }
+      const { url } = await api<{ url: string }>("POST", "billing/subscribe", { plan, yearly, currency });
+      let outcome;
+      try {
+        outcome = await checkout(url, b.test_mode);
+      } catch {
+        // The overlay couldn't open here (a blocker, say): Dodo's own page, which comes back to /billing.
+        location.assign(url);
+        return;
       }
+      if (outcome === "paid") await settle({});
+      else if (outcome === "failed") toast({ title: "The payment didn't go through", description: "Nothing was charged. Try again, or with another card.", tone: "danger" });
+      else toast({ title: "Checkout closed", description: "Nothing was charged. Choose a plan again when you're ready." });
+    } catch (e) {
+      toast({ title: "That didn't go through", description: said(e), tone: "danger" });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const change = async (plan: string, toYearly: boolean) => {
+    setBusy(plan);
+    try {
+      const r = await api<Change>("POST", "billing/change", { plan, yearly: toYearly });
+      const cycle = toYearly ? "yearly" : "monthly";
+      if (r.at === "now") toast({ title: `You're on ${planName(plan)}, ${cycle}`, description: `${count(calls(plan))} calls a month from today. Dodo charged the time left of this period.`, tone: "success" });
+      else if (r.at === "kept") toast({ title: `${planName(plan)} goes on`, description: "The change you'd set for your next billing date is off.", tone: "success" });
+      else toast({ title: `${planName(plan)} from ${day(r.starts_at)}`, description: `Your plan stays as it is until then. Nothing is charged now.`, tone: "success" });
       load();
       reload();
     } catch (e) {
@@ -556,6 +628,7 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
       setBusy("");
     }
   };
+
   const cancel = async () => {
     try {
       const r = await api<{ until: string | null }>("POST", "billing/cancel");
@@ -565,12 +638,13 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
       toast({ title: "It wasn't cancelled", description: said(e), tone: "danger" });
     }
   };
+
   const keep = async () => {
     if (!live) return;
     setBusy("keep");
     try {
-      const r = await api<Change>("POST", "billing/keep");
-      if (r.checkout && (await pay(r.checkout, live.plan))) toast({ title: `${planName(live.plan)} goes on`, description: `Nothing is charged before ${day(r.starts_at)}, when it renews.`, tone: "success" });
+      await api("POST", "billing/keep");
+      toast({ title: `${planName(live.plan)} goes on`, description: `It renews on ${day(live.current_end)} as before.`, tone: "success" });
       load();
     } catch (e) {
       toast({ title: "That didn't go through", description: said(e), tone: "danger" });
@@ -578,6 +652,25 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
       setBusy("");
     }
   };
+
+  // Dodo's page for invoices and the card, in a tab of its own so the dashboard stays.
+  const portal = async () => {
+    const w = window.open("about:blank", "_blank");
+    setBusy("portal");
+    try {
+      const { url } = await api<{ url: string }>("POST", "billing/portal");
+      if (w) {
+        w.opener = null;
+        w.location.href = url;
+      } else location.assign(url);
+    } catch (e) {
+      w?.close();
+      toast({ title: "Invoices didn't open", description: said(e), tone: "danger" });
+    } finally {
+      setBusy("");
+    }
+  };
+
   if (error)
     return (
       <div className="ms-page">
@@ -585,73 +678,158 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
       </div>
     );
   if (!b) return null;
-  const ending = live?.ends_at ?? null;
-  const card = live?.payment_method === "card";
+
+  const price = (p: Billing["prices"][number], y: boolean) => p[currency][y ? "year" : "month"];
+  const current = live ? b.prices.find((p) => p.plan === live.plan) : undefined;
+  const where = live
+    ? `${planName(live.plan)}, paid ${live.yearly ? "yearly" : "monthly"} in ${live.currency === "INR" ? "rupees" : "dollars"}. ${
+        ending ? `It ends on ${day(ending)}; then the free plan. Keep it to change it.` : next ? `Moves to ${planName(next.plan)} on ${day(next.starts_at)}.` : `Renews on ${day(live.current_end)}.`
+      }`
+    : b.given
+      ? `You're on the ${planName(a.plan)} plan, given by MorphScreen: not billed, and its calls stop at its month.`
+      : `You're on the ${planName(a.plan)} plan.`;
+
+  /** The button on a plan's card: what choosing it does from where the account is. */
+  const action = (p: Billing["prices"][number]) => {
+    const name = planName(p.plan);
+    if (!live) return { label: `Choose ${name}`, primary: true, go: () => subscribe(p.plan) };
+    const same = live.plan === p.plan;
+    if (ending) return same && live.yearly === yearly ? { label: `Keep ${name}`, primary: true, go: keep } : { label: `Choose ${name}`, disabled: true };
+    if (same && live.yearly === yearly) return { label: "Your plan", disabled: true };
+    if (next && next.plan === p.plan && next.yearly === yearly) return { label: `From ${day(next.starts_at)}`, disabled: true };
+    const now = price(p, yearly);
+    const higher = p.calls > (current?.calls ?? 0);
+    if (higher || (same && yearly && !live.yearly))
+      return {
+        label: same ? "Switch to yearly" : `Upgrade to ${name}`,
+        primary: true,
+        go: () =>
+          setAsk({
+            plan: p.plan,
+            yearly,
+            title: same ? `${name} by the year, from today?` : `${name} from today?`,
+            description: yearly && !live.yearly
+              ? `A year of ${name} at ${money(now, currency)} starts today, less what's left of this month. It renews each year after.`
+              : `${count(p.calls)} calls a month from today. You pay now for the time left until ${day(live.current_end)}, then ${money(now, currency)} a ${yearly ? "year" : "month"}.`,
+            label: same ? "Switch to yearly" : `Upgrade to ${name}`,
+          }),
+      };
+    return {
+      label: `Move to ${name}`,
+      go: () =>
+        setAsk({
+          plan: p.plan,
+          yearly,
+          title: `${name} from ${day(live.current_end)}?`,
+          description: `You keep ${planName(live.plan)} until then. From ${day(live.current_end)} it's ${name}, ${money(now, currency)} a ${yearly ? "year" : "month"}. Nothing is charged now, and you can stay on ${planName(live.plan)} from this page until then.`,
+          label: `Move to ${name}`,
+        }),
+    };
+  };
+
   return (
     <div className="ms-page">
       <div className="ms-hero">
         <div className="ms-hero__text">
           <h1 className="msui-title2">Billing</h1>
-          <p className="msui-body">
-            {live
-              ? `${planName(live.plan)}, paid ${live.yearly ? "yearly" : "monthly"}${ending ? `, ends ${day(ending)}; then the free plan.` : live.current_end ? `, renews ${day(live.current_end)}.` : "."}`
-              : b.given
-                ? `You're on the ${planName(a.plan)} plan, given by MorphScreen: not billed, and its calls stop at its month.`
-                : `You're on the ${planName(a.plan)} plan.`}
-          </p>
+          <p className="msui-body">{where}</p>
         </div>
         <div className="ms-hero__act">
-          <Switch checked={yearly} onChange={(e) => setYearly(e.currentTarget.checked)} label="Pay yearly" description="20% off twelve months." />
-          {live && !ending && (
-            <Button variant="secondary" size="sm" onClick={() => setCancelling(true)}>
-              Cancel plan
+          {b.portal && (
+            <Button variant="secondary" size="sm" loading={busy === "portal"} onClick={portal}>
+              Invoices and card
             </Button>
           )}
-          {live && ending && !b.next && (
-            <Button variant="primary" size="sm" loading={busy === "keep"} onClick={keep}>
-              Keep {planName(live.plan)}
+          {live && !ending && (
+            <Button variant="ghost" size="sm" onClick={() => setCancelling(true)}>
+              Cancel plan
             </Button>
           )}
         </div>
       </div>
-      {b.next && (
-        <Alert tone="info" title={`${planName(b.next.plan)}, ${b.next.yearly ? "yearly" : "monthly"}, from ${day(b.next.starts_at)}`}>
-          Authorised and set to start when this period ends. Nothing is charged for it before then.
+      {b.test_mode && (
+        <Alert tone="info" title="Test mode">
+          Billing runs on Dodo's test mode for now: no money moves. Dodo's test card 4242 4242 4242 4242, with any future date and any CVC, pays.
         </Alert>
       )}
-      {b.subscription && !live && b.subscription.status === "created" && <Alert tone="warning">Your last checkout wasn't finished. Choose a plan again to pay for it.</Alert>}
+      {sub?.status === "past_due" && (
+        <Alert tone="warning" title="Your last payment didn't go through">
+          Your plan goes on while Dodo tries again over the next few days. Check your card under Invoices and card.
+        </Alert>
+      )}
+      {sub && ["on_hold", "paused"].includes(sub.status) && (
+        <Alert tone="danger" title={`${planName(sub.plan)} is on hold`}>
+          Dodo couldn't take the renewal, so you're on the free plan. Update your card under Invoices and card and it starts again.
+        </Alert>
+      )}
+      {sub?.status === "pending" && <Alert tone="info">Your payment is on its way. The plan starts when Dodo confirms it, usually within a minute.</Alert>}
+      {live && next && (
+        <Alert tone="info" title={`${planName(next.plan)}, ${next.yearly ? "yearly" : "monthly"}, from ${day(next.starts_at)}`}>
+          <span>Until then you keep {planName(live.plan)}, and nothing more is charged. </span>
+          <Button variant="secondary" size="sm" loading={busy === live.plan} onClick={() => change(live.plan, live.yearly)}>
+            Stay on {planName(live.plan)}
+          </Button>
+        </Alert>
+      )}
+      <div className="ms-billing-pick">
+        <Segmented
+          label="Billed"
+          value={yearly ? "year" : "month"}
+          onChange={setPicked}
+          options={[
+            { value: "month", label: "Monthly", disabled: !!live?.yearly },
+            { value: "year", label: "Yearly, 20% off" },
+          ]}
+        />
+        {!live && (
+          <Segmented
+            label="Currency"
+            value={currency}
+            onChange={setCurrency}
+            options={[
+              { value: "USD", label: "US dollars" },
+              { value: "INR", label: "Indian rupees" },
+            ]}
+          />
+        )}
+        {live?.yearly && <span className="msui-caption">A yearly plan stays yearly.</span>}
+      </div>
       <div className="ms-plans">
         {b.prices.map((p) => {
-          const current = live?.plan === p.plan && live.yearly === yearly && !ending;
-          const coming = b.next?.plan === p.plan && b.next.yearly === yearly;
-          // The plan that's ending is kept, not changed to.
-          const keeping = !!ending && !b.next && live?.plan === p.plan && live.yearly === yearly;
-          const label = current ? "Your plan" : coming ? `From ${day(b.next?.starts_at)}` : keeping ? `Keep ${planName(p.plan)}` : live ? `Change to ${planName(p.plan)}` : `Choose ${planName(p.plan)}`;
+          const act = action(p);
+          const mine = live?.plan === p.plan && live.yearly === yearly;
+          const perMonth = Math.round(p[currency].year / 12);
+          const saved = p[currency].month * 12 - p[currency].year;
+          const extra = p[currency].extra;
           return (
             <section className="msui-panel ms-plan" key={p.plan} aria-label={`${planName(p.plan)} plan`}>
               <div className="ms-panel-head">
                 <h2 className="msui-headline">{planName(p.plan)}</h2>
-                {current && <span className="msui-tag msui-mint">Your plan</span>}
+                {mine && <span className="msui-tag msui-mint">Your plan</span>}
+                {next?.plan === p.plan && next.yearly === yearly && <span className="msui-tag msui-sky">From {day(next.starts_at)}</span>}
               </div>
               <p className="ms-plan__price">
-                <span className="msui-figure">{rupees(yearly ? p.INR.year : p.INR.month)}</span>
+                <span className="msui-figure">{money(price(p, yearly), currency)}</span>
                 <span className="msui-small"> a {yearly ? "year" : "month"}</span>
               </p>
-              <p className="msui-small">{count(p.calls)} calls a month, every one able to run on our model; past that, each extra call is billed.</p>
-              <Button variant={current || coming ? "secondary" : "primary"} disabled={current || coming} loading={busy === p.plan || (keeping && busy === "keep")} onClick={() => (keeping ? keep() : choose(p.plan))}>
-                {label}
+              <p className="msui-caption">
+                {yearly ? `${money(perMonth, currency)} a month, ${money(saved, currency)} less than monthly. ` : ""}Tax included.
+              </p>
+              <p className="msui-small">
+                {count(p.calls)} calls a month, every one able to run on our model{extra ? `; past that, ${currency === "INR" ? `₹${extra.toFixed(2)}` : `$${extra}`} a call` : ""}.
+              </p>
+              <Button variant={act.primary ? "primary" : "secondary"} disabled={act.disabled} loading={busy === p.plan || (act.label.startsWith("Keep") && busy === "keep")} onClick={act.go}>
+                {act.label}
               </Button>
             </section>
           );
         })}
       </div>
       <p className="msui-caption">
-        Prices in rupees{b.gst_percent > 0 ? `, ${b.gst_percent}% GST included` : ""}. Payments go through Razorpay.{" "}
+        Every price includes its tax. Dodo Payments sells our plans as the merchant of record, so the charge and the invoice come from Dodo.{" "}
         {live
-          ? card
-            ? "An upgrade starts at once, with the difference for the rest of this period on your next invoice; a downgrade, or a switch to or from yearly, starts when this period ends."
-            : "Razorpay changes UPI and e-mandate subscriptions only at renewal, so a change starts when this period ends."
-          : "Paying in dollars comes later."}{" "}
+          ? "A higher plan, or a move to yearly, starts at once, and you pay for the time left of this period; a lower plan starts on your next billing date."
+          : "Checkout opens over this page."}{" "}
         A plan's month of calls counts from the day you move to it.
       </p>
       <ConfirmDialog
@@ -663,6 +841,15 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
         cancelLabel="Keep it"
         destructive
         onConfirm={cancel}
+      />
+      <ConfirmDialog
+        open={ask !== null}
+        onOpenChange={(o) => !o && setAsk(null)}
+        title={ask?.title ?? ""}
+        description={ask?.description}
+        confirmLabel={ask?.label ?? ""}
+        cancelLabel="Not now"
+        onConfirm={() => (ask ? change(ask.plan, ask.yearly) : undefined)}
       />
     </div>
   );

@@ -264,6 +264,16 @@ impl Billing {
         self.call(reqwest::Method::POST, "/refunds", Some(body)).await
     }
 
+    /// The subscription a checkout's payment made, as Dodo has it now; None
+    /// until the checkout is paid.
+    async fn paid_in(&self, checkout: &str) -> Result<Option<Value>, String> {
+        let k = self.call(reqwest::Method::GET, &format!("/checkouts/{checkout}"), None).await?;
+        let Some(payment) = k["payment_id"].as_str().filter(|p| k["payment_status"] == json!("succeeded") && is_id(p)) else { return Ok(None) };
+        let p = self.call(reqwest::Method::GET, &format!("/payments/{payment}"), None).await?;
+        let Some(sub) = p["subscription_id"].as_str().filter(|s| is_id(s)) else { return Ok(None) };
+        self.call(reqwest::Method::GET, &format!("/subscriptions/{sub}"), None).await.map(Some)
+    }
+
     /// Asks Dodo where a subscription stands and applies it, now.
     async fn refresh(&self, pool: &deadpool_postgres::Pool, id: &str) -> Result<Option<Applied>, Failure> {
         let s = self.call(reqwest::Method::GET, &format!("/subscriptions/{id}"), None).await.map_err(dodo)?;
@@ -416,6 +426,11 @@ fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
+/// One of Dodo's ids, safe in a path: letters, digits and underscores.
+fn is_id(v: &str) -> bool {
+    !v.is_empty() && v.len() <= 60 && v.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+
 fn title(name: &str) -> String {
     format!("{}{}", name[..1].to_uppercase(), &name[1..])
 }
@@ -501,8 +516,8 @@ pub fn prices() -> Vec<Value> {
         .map(|p| {
             json!({
                 "plan": p.name, "calls": p.monthly,
-                "USD": { "month": Billing::price(p, false, "USD"), "year": Billing::price(p, true, "USD") },
-                "INR": { "month": Billing::price(p, false, "INR"), "year": Billing::price(p, true, "INR") },
+                "USD": { "month": Billing::price(p, false, "USD"), "year": Billing::price(p, true, "USD"), "extra": p.extra },
+                "INR": { "month": Billing::price(p, false, "INR"), "year": Billing::price(p, true, "INR"), "extra": p.inr_extra },
             })
         })
         .collect()
@@ -572,6 +587,10 @@ pub async fn subscribe(State(api): State<Arc<Api>>, headers: HeaderMap, body: By
                 "customer": customer,
                 "return_url": format!("{}/billing", api.signup.app_url),
                 "metadata": { "account": account.to_string(), "plan": plan.name, "yearly": yearly.to_string() },
+                // The product's own currency and price, in the dashboard's dark;
+                // no phone number or discount code asked for.
+                "feature_flags": { "allow_currency_selection": false, "allow_discount_code": false, "allow_phone_number_collection": false },
+                "customization": { "theme": "dark" },
             })),
         )
         .await
@@ -586,18 +605,47 @@ pub async fn subscribe(State(api): State<Arc<Api>>, headers: HeaderMap, body: By
 }
 
 /// POST /v1/billing/confirm: back from checkout with the subscription Dodo
-/// made. Dodo is asked where it stands and, when it's this account's, that's
+/// made, or, from the checkout over the dashboard, with nothing: then the
+/// account's own checkouts, newest first, are looked up with Dodo. Dodo is
+/// asked where the subscription stands and, when it's this account's, that's
 /// applied, so the plan starts now rather than with the webhook (which still
 /// comes, and changes nothing twice).
 pub async fn confirm(State(api): State<Arc<Api>>, headers: HeaderMap, body: Bytes) -> Result<Response, Failure> {
     let (account, _) = crate::signup::session_account(&api, &headers).await?;
     let (b, pool) = parts(&api)?;
     let o = object(&body)?;
-    let id = o.get("subscription").and_then(Value::as_str).filter(|v| v.starts_with("sub_") && v.len() <= 60 && v.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')).ok_or_else(|| Failure::bad("invalid_input", "subscription is the id checkout came back with"))?;
-    let s = b.call(reqwest::Method::GET, &format!("/subscriptions/{id}"), None).await.map_err(dodo)?;
+    let s = match o.get("subscription") {
+        Some(v) => {
+            let id = v.as_str().filter(|v| v.starts_with("sub_") && is_id(v)).ok_or_else(|| Failure::bad("invalid_input", "subscription is the id checkout came back with"))?;
+            b.call(reqwest::Method::GET, &format!("/subscriptions/{id}"), None).await.map_err(dodo)?
+        }
+        None => {
+            let c = pool.get().await.map_err(unavailable)?;
+            let open: Vec<String> = c.query("SELECT id FROM checkouts WHERE account_id = $1 ORDER BY created_at DESC", &[&account]).await.map_err(db)?.iter().map(|r| r.get(0)).collect();
+            drop(c);
+            let mut paid = None;
+            for k in open {
+                if let Some(s) = b.paid_in(&k).await.map_err(dodo)? {
+                    paid = Some(s);
+                    break;
+                }
+            }
+            match paid {
+                Some(s) => s,
+                // Nothing paid in a checkout yet, or taken up already: where the account stands.
+                None => {
+                    let c = pool.get().await.map_err(unavailable)?;
+                    let plan: String = c.query_one("SELECT plan FROM accounts WHERE id = $1", &[&account]).await.map_err(db)?.get(0);
+                    let status = current(&c, account).await?.map_or("pending".to_string(), |s| s.status);
+                    return Ok(Json(json!({ "status": status, "plan": plan })).into_response());
+                }
+            }
+        }
+    };
     if s["metadata"]["account"].as_str() != Some(account.to_string().as_str()) {
         return Err(Failure::new(StatusCode::NOT_FOUND, "not_found", "this account made no subscription with that id"));
     }
+    let id = s["subscription_id"].as_str().filter(|v| is_id(v)).ok_or_else(|| dodo("a subscription without its id".into()))?;
     let mut c = pool.get().await.map_err(unavailable)?;
     let t = c.transaction().await.map_err(db)?;
     let applied = b.apply(&t, &s, None).await?.unwrap_or_default();
@@ -610,7 +658,8 @@ pub async fn confirm(State(api): State<Arc<Api>>, headers: HeaderMap, body: Byte
 /// POST /v1/billing/change: another plan, on the same subscription. A higher
 /// plan at once, the difference for the rest of the period charged now;
 /// monthly to yearly at once, a year started less what's left of the month;
-/// a lower plan from the next billing date. Yearly to monthly isn't offered.
+/// a lower plan from the next billing date, taken back by choosing the plan
+/// it's on. Yearly to monthly isn't offered.
 pub async fn change(State(api): State<Arc<Api>>, headers: HeaderMap, body: Bytes) -> Result<Response, Failure> {
     let (account, _) = crate::signup::session_account(&api, &headers).await?;
     let (b, pool) = parts(&api)?;
@@ -619,7 +668,15 @@ pub async fn change(State(api): State<Arc<Api>>, headers: HeaderMap, body: Bytes
     let cur = current(&c, account).await?.filter(|s| matches!(s.status.as_str(), "active" | "past_due")).ok_or_else(|| Failure::new(StatusCode::CONFLICT, "not_subscribed", "this account has no plan to change: subscribe first"))?;
     drop(c);
     if (cur.plan.as_str(), cur.yearly) == (plan.name, yearly) {
-        return Err(Failure::new(StatusCode::CONFLICT, "same_plan", "this account is on that plan already"));
+        if cur.next_plan.is_none() {
+            return Err(Failure::new(StatusCode::CONFLICT, "same_plan", "this account is on that plan already"));
+        }
+        // Back to the plan it's on: the change set for the next billing date is taken back.
+        b.call(reqwest::Method::DELETE, &format!("/subscriptions/{}/change-plan/scheduled", cur.id), None).await.map_err(dodo)?;
+        b.refresh(pool, &cur.id).await?;
+        let c = pool.get().await.map_err(unavailable)?;
+        let now_on = current(&c, account).await?;
+        return Ok(Json(json!({ "at": "kept", "plan": plan.name, "yearly": yearly, "starts_at": null, "subscription": now_on.as_ref().map(sub_json) })).into_response());
     }
     if cur.yearly && !yearly {
         return Err(Failure::new(StatusCode::CONFLICT, "yearly_stays_yearly", "a yearly plan stays yearly: change to another plan by the year"));
@@ -821,16 +878,15 @@ pub async fn in_step(b: &Billing, mailer: Option<&crate::mail::Mailer>, pool: &d
     drop(c);
     let mut changed = 0;
     for id in open {
-        let Ok(k) = b.call(reqwest::Method::GET, &format!("/checkouts/{id}"), None).await else { continue };
-        let Some(payment) = k["payment_id"].as_str().filter(|_| k["payment_status"] == json!("succeeded")) else { continue };
-        let Some(sub) = b.call(reqwest::Method::GET, &format!("/payments/{payment}"), None).await.ok().and_then(|p| p["subscription_id"].as_str().map(str::to_string)) else { continue };
-        let s = match b.call(reqwest::Method::GET, &format!("/subscriptions/{sub}"), None).await {
-            Ok(s) => s,
+        let s = match b.paid_in(&id).await {
+            Ok(Some(s)) => s,
+            Ok(None) => continue,
             Err(e) => {
-                eprintln!("billing: {sub}, paid in checkout {id}, can't be looked at: {e}");
+                eprintln!("billing: checkout {id} can't be looked at: {e}");
                 continue;
             }
         };
+        let sub = s["subscription_id"].as_str().unwrap_or("").to_string();
         let mut c = pool.get().await.map_err(|e| e.to_string())?;
         let t = c.transaction().await.map_err(crate::db::said)?;
         let applied = b.apply(&t, &s, None).await.map_err(|f| f.message.clone())?;

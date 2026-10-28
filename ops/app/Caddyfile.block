@@ -2,10 +2,11 @@
 # MorphScreen repo), its files in /srv/morphscreen-app. /v1 goes to msapi as
 # api.morphscreen.com does, so the sign-in cookie belongs to this host;
 # every other path is the page, apart from its files; /privacy, which moved
-# to morphscreen.com with the terms, sends readers there. Razorpay's
-# checkout opens over the page when someone pays: its script, its window and
-# what it calls are allowed, nothing else of theirs. Clarity's hosts are
-# allowed for the sign-in page, which loads it only after a visitor's yes (V5).
+# to morphscreen.com with the terms, sends readers there. Dodo Payments'
+# checkout opens over the page when someone pays: its script is bundled in
+# ours, so only its frame (test mode's and live's) is allowed, with the
+# Payment Request API for the wallets in it. Clarity's hosts are allowed for
+# the sign-in page, which loads it only after a visitor's yes (V5).
 app.morphscreen.com {
 	encode zstd gzip
 	handle /v1/* {
@@ -26,8 +27,8 @@ app.morphscreen.com {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
-		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://checkout.razorpay.com https://cdn.razorpay.com https://*.clarity.ms https://c.bing.com; frame-src https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.razorpay.com https://*.clarity.ms https://c.bing.com; font-src 'self' data:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://*.clarity.ms https://c.bing.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(\"https://checkout.dodopayments.com\" \"https://test.checkout.dodopayments.com\"), usb=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://*.clarity.ms https://c.bing.com; frame-src https://challenges.cloudflare.com https://checkout.dodopayments.com https://test.checkout.dodopayments.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.clarity.ms https://c.bing.com; font-src 'self' data:; connect-src 'self' https://*.clarity.ms https://c.bing.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	}
 }
 # END morphscreen-app

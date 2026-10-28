@@ -24,8 +24,8 @@ const accounts = [row(1, "first@example.com", "build"), row(2, "second@example.o
 const holdings = {
   account: { plan_by: "billing", id: 1, email: "first@example.com", created_at: iso(20), plan: "build", yearly: false, suspended: false, verified_at: iso(19), consent: "2026-10-26", consented_at: iso(20), shared_device: false, admin: false, bonus_calls: 0, device_known: true, same_device_accounts: 1 },
   this_month: { calls: 1747, today: 84, renders: 5541, on_our_key: 1200 },
-  subscription: { id: "sub_test", plan: "build", yearly: false, status: "active", current_end: iso(-24 * 30) },
-  payments: [{ id: "pay_test1", amount: 399900, currency: "INR", refunded: 0, at: iso(48), subscription: "sub_test" }, { id: "pay_test0", amount: 399900, currency: "INR", refunded: 100000, at: iso(24 * 31), subscription: "sub_test" }],
+  subscription: { id: "sub_test", plan: "build", yearly: false, status: "active", current_end: iso(-24 * 30), currency: "USD", ends_at: null, next_plan: null },
+  payments: [{ id: "pay_test1", amount: 4900, currency: "USD", refunded: 0, at: iso(48), subscription: "sub_test" }, { id: "pay_test0", amount: 4900, currency: "USD", refunded: 1000, at: iso(24 * 31), subscription: "sub_test" }],
   projects: [{ id: 1, name: "checkout-assistant", debug_logs: false, created_at: iso(20), keys: [{ prefix: "ms_live_3f9a", created_at: iso(19), last_used: iso(1), revoked_at: null }, { prefix: "ms_live_77c1", created_at: iso(18), last_used: null, revoked_at: iso(2) }] }],
   usage: Array.from({ length: 12 }, (_, i) => ({ day: new Date(Date.now() - (11 - i) * 86400_000).toISOString().slice(0, 10), calls: 40 + i * 9, renders: 100, included: 30 })),
   calls: [
@@ -40,7 +40,7 @@ const analytics = {
   numbers: [
     { section: "Acquisition", title: "The funnel", definition: "Each week's sign-ups and how far they got.", columns: ["week", "source", "signed_up", "verified", "made_a_key", "called_in_week_1", "called_in_week_2", "paid"], rows: [["2026-10-19", "x.com", 40, 31, 22, 15, 9, 2], ["2026-10-26", "direct", 25, 20, 14, 8, 0, 1]] },
     { section: "Usage", title: "Calls a day", definition: "Calls that brought an answer back, by day (UTC).", columns: ["day", "calls"], rows: Array.from({ length: 20 }, (_, i) => [new Date(Date.now() - (19 - i) * 86400_000).toISOString().slice(0, 10), 100 + ((i * 37) % 90)]) },
-    { section: "Revenue", title: "Monthly recurring revenue", definition: "What live plans bring in a month, in each currency.", columns: ["currency", "plans", "mrr"], rows: [["INR", 3, 11997]] },
+    { section: "Revenue", title: "Monthly recurring revenue", definition: "What live plans bring in a month, in each currency.", columns: ["currency", "plans", "mrr"], rows: [["USD", 3, 147]] },
   ],
 };
 const audit = { audit: [{ at: iso(2), admin: "admin@example.com", action: "view_account", account: 1, detail: {} }, { at: iso(4), admin: "admin@example.com", action: "set_plan", account: 2, detail: { plan: "build" } }], total: 2, page: 1, per_page: 50 };
@@ -114,7 +114,7 @@ for (const width of [390, 1280]) {
       const tab = await page.waitForSelector("::-p-text(Payments)");
       await tab.click();
       await new Promise((r) => setTimeout(r, 300));
-      if (!(await page.evaluate(() => document.body.innerText.includes("pay_test1") && document.body.innerText.includes("₹3,999")))) problems.push(`payments at ${width} px: not listed`);
+      if (!(await page.evaluate(() => document.body.innerText.includes("pay_test1") && document.body.innerText.includes("$49")))) problems.push(`payments at ${width} px: not listed`);
       await look(page, "account-payments", width);
       const refund = (await page.evaluateHandle(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Refund"))).asElement();
       if (!refund) problems.push(`payments at ${width} px: no Refund`);

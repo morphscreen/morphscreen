@@ -83,6 +83,7 @@ async fn subscribed_in(w: &World, account: i64, session: &str, currency: &str) -
     assert!(url.starts_with("https://test.checkout.dodopayments.com/"), "{url}");
     let made = w.dodo.calls.lock().unwrap().iter().rev().find(|(m, p, b)| m == "POST" && p == "/checkouts" && b["metadata"]["account"] == json!(account.to_string())).cloned().expect("the checkout");
     assert!(made.2["return_url"].as_str().unwrap().ends_with("/billing"), "back to the dashboard: {}", made.2);
+    assert_eq!((&made.2["feature_flags"]["allow_currency_selection"], &made.2["customization"]["theme"]), (&json!(false), &json!("dark")), "the product's currency, in our dark: {}", made.2);
     let sub = w.dodo.pay(&url);
     hook(&w.at, &format!("{sub}-act"), "subscription.active", w.dodo.event(&sub, "active")).await;
     let price = if currency == "INR" { 499_900 } else { 4_900 };
@@ -272,10 +273,16 @@ async fn a_change_now_or_from_the_next_billing_date() {
     assert_eq!(plan_of(&w, account).await, ("scale".into(), false), "until then, the plan as it is");
     let (_, b) = ask(&w, "GET", "/v1/billing", &session, Value::Null).await;
     assert_eq!(b["subscription"]["next"], json!({ "plan": "build", "yearly": false, "starts_at": NEXT }), "the change to come: {b}");
+    // Taken back by choosing the plan it's on; then set again.
+    let (s, v) = change("scale", false).await;
+    assert_eq!((s, &v["at"], &v["subscription"]["next"]), (200, &json!("kept"), &Value::Null), "{v}");
+    assert_eq!(w.dodo.calls.lock().unwrap().iter().filter(|(m, p, _)| m == "DELETE" && *p == format!("/subscriptions/{sub}/change-plan/scheduled")).count(), 1);
+    assert_eq!(change("scale", false).await.0, 409, "nothing set to come now: on that plan already");
+    assert_eq!(change("build", false).await.1["at"], json!("next_billing_date"));
 
     // A cancel takes the change to come with it; keeping the plan, then on to yearly.
     assert_eq!(ask(&w, "POST", "/v1/billing/cancel", &session, json!({})).await.0, 200);
-    assert!(w.dodo.calls.lock().unwrap().iter().any(|(m, p, _)| m == "DELETE" && *p == format!("/subscriptions/{sub}/change-plan/scheduled")));
+    assert_eq!(w.dodo.calls.lock().unwrap().iter().filter(|(m, p, _)| m == "DELETE" && *p == format!("/subscriptions/{sub}/change-plan/scheduled")).count(), 2, "the cancel took the change to come");
     assert_eq!(change("scale", true).await.0, 409, "set to end: keep it first");
     assert_eq!(ask(&w, "POST", "/v1/billing/keep", &session, json!({})).await.0, 200);
     let (s, v) = change("scale", true).await;
@@ -417,7 +424,8 @@ async fn deleting_an_account_cancels_its_plan_first() {
 }
 
 /// Back from checkout: the subscription Dodo made is applied at once, without
-/// waiting for the webhook; another account's, or a made-up id, changes nothing.
+/// waiting for the webhook; another account's, or a made-up id, changes
+/// nothing; with no id, the account's own paid checkout is found.
 #[tokio::test(flavor = "multi_thread")]
 async fn back_from_checkout_the_plan_starts_at_once() {
     let Some(pool) = pool().await else { return };
@@ -436,6 +444,15 @@ async fn back_from_checkout_the_plan_starts_at_once() {
     assert_eq!(ask(&w, "POST", "/v1/billing/confirm", &session, json!({ "subscription": sub })).await, (200, json!({ "status": "active", "plan": "build" })));
     assert_eq!(plan_of(&w, id).await, ("build".into(), false));
     assert!(w.dodo.calls.lock().unwrap().iter().any(|(m, p, _)| m == "GET" && *p == format!("/subscriptions/{sub}")), "Dodo was asked where it stands");
+
+    // From the checkout over the dashboard, with no id: the account's own checkout, looked up.
+    let (other_id, _, other) = customer(&w.pool).await;
+    let (_, v) = ask(&w, "POST", "/v1/billing/subscribe", &other, json!({ "plan": "scale", "yearly": true })).await;
+    assert_eq!(ask(&w, "POST", "/v1/billing/confirm", &other, json!({})).await, (200, json!({ "status": "pending", "plan": "free" })), "not paid yet");
+    w.dodo.pay(v["url"].as_str().unwrap());
+    assert_eq!(ask(&w, "POST", "/v1/billing/confirm", &other, json!({})).await, (200, json!({ "status": "active", "plan": "scale" })));
+    assert_eq!(plan_of(&w, other_id).await, ("scale".into(), true));
+    assert_eq!(ask(&w, "POST", "/v1/billing/confirm", &other, json!({})).await, (200, json!({ "status": "active", "plan": "scale" })), "asked again, where it stands");
 }
 
 /// Against Dodo's own test mode (no money moves), with the test key in

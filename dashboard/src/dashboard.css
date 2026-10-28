@@ -321,6 +321,47 @@ code {
   gap: 10px;
 }
 
+/* Billed monthly or yearly, in dollars or rupees: two segmented switches,
+   drawn as MorphScreenUI's solid tabs. */
+.ms-billing-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+.ms-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background-color: var(--msui-raised);
+}
+.ms-seg__opt {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--msui-text-3);
+  font: inherit;
+  font-size: var(--msui-small-size);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.ms-seg__opt:hover:not(:disabled):not([aria-checked="true"]) {
+  color: var(--msui-text-2);
+}
+.ms-seg__opt[aria-checked="true"] {
+  background-color: var(--msui-pressed);
+  color: var(--msui-text);
+}
+.ms-seg__opt:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.ms-seg__opt:focus-visible {
+  outline: 2px solid var(--msui-sky);
+  outline-offset: 2px;
+}
+
 .ms-plans {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

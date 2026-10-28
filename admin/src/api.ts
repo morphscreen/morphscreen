@@ -75,8 +75,8 @@ export interface Holdings {
     plan_by: string;
   };
   this_month: { calls: number; today: number; renders: number; on_our_key: number };
-  /** The newest Razorpay subscription, whatever its state. */
-  subscription: { id: string; plan: string; yearly: boolean; status: string; current_end: string | null } | null;
+  /** The newest Dodo subscription, whatever its state. */
+  subscription: { id: string; plan: string; yearly: boolean; status: string; current_end: string | null; currency: string; ends_at: string | null; next_plan: string | null } | null;
   /** Its payments, newest first, with what's been refunded of each (smallest unit). */
   payments: { id: string; amount: number; currency: string; refunded: number; at: string; subscription: string | null }[];
   projects: { id: number; name: string; debug_logs: boolean; created_at: string; keys: Key[] }[];

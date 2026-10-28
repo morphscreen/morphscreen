@@ -158,15 +158,17 @@ type Action = "suspend" | "resend" | "delete" | "plan" | "bonus" | null;
 
 /** One account: what it holds, and what can be done to it. */
 
-const LIVE = ["created", "authenticated", "active", "pending"];
+/** Dodo's states of a subscription that still charges, or may again. */
+const LIVE = ["pending", "active", "past_due", "on_hold", "paused"];
 const paying = (s: Holdings["subscription"]) => s !== null && LIVE.includes(s.status);
 
-/** What Razorpay charges the account, in words. */
+/** What Dodo charges the account, in words. */
 function billing(s: Holdings["subscription"]): string {
   if (!s) return "no subscription";
-  const what = `${s.plan}, ${s.yearly ? "yearly" : "monthly"}, through Razorpay`;
-  if (s.status === "active") return `${what}; renews ${when(s.current_end)}`;
-  if (LIVE.includes(s.status)) return `${what}; ${s.status}`;
+  const what = `${s.plan}, ${s.yearly ? "yearly" : "monthly"}, in ${s.currency}, through Dodo`;
+  if (s.status === "active" && s.ends_at) return `${what}; cancelled, ends ${when(s.ends_at)}`;
+  if (s.status === "active") return `${what}; renews ${when(s.current_end)}${s.next_plan ? `, then ${s.next_plan}` : ""}`;
+  if (LIVE.includes(s.status)) return `${what}; ${s.status.replace("_", " ")}`;
   return `none now (the last, ${what}, ${s.status})`;
 }
 
@@ -387,7 +389,7 @@ export function Account({ id }: { id: number }) {
         </TabPanel>
         <TabPanel value="payments">
           {data.payments.length === 0 ? (
-            <EmptyState title="No payments" description="Each charge Razorpay makes shows here, with what's been refunded of it." />
+            <EmptyState title="No payments" description="Each charge Dodo makes shows here, with what's been refunded of it." />
           ) : (
             <Table density="compact" aria-label="Payments">
               <TableHead>
@@ -492,7 +494,7 @@ export function Account({ id }: { id: number }) {
           checked={endPlan}
           onChange={(e) => setEndPlan(e.currentTarget.checked)}
           label="End the plan too"
-          description="Cancels the subscription now and puts the account on free. Without it, the plan runs on and Razorpay charges it again at renewal."
+          description="Cancels the subscription now and puts the account on free. Without it, the plan runs on and Dodo charges it again at renewal."
         />
       </Dialog>
       <ConfirmDialog
@@ -533,7 +535,7 @@ export function Account({ id }: { id: number }) {
         title="Set the plan"
         description={
           paying(data.subscription)
-            ? `This account pays for ${data.subscription!.plan} through Razorpay. Free cancels that subscription now (no refund on its own); another plan changes what it's charged from now.`
+            ? `This account pays for ${data.subscription!.plan} through Dodo. Free cancels that subscription now (no refund on its own); another plan moves it there now, with nothing charged for the difference.`
             : "This account has no subscription, so a plan set here isn't billed: a plan given free."
         }
         footer={

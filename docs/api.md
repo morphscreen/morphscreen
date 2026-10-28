@@ -669,7 +669,7 @@ boolean or object or object or object.
 | `plan` | string | yes |  |
 | `yearly` | boolean | yes |  |
 | `subscription` | object or null |  | The subscription paying now, or the newest when none does: id, plan, yearly, currency, status (pending, active, on_hold, paused, cancelled, failed, expired, past_due), current_end (the next billing date), ends_at (set when it's cancelled to end with what's paid), next ({plan, yearly, starts_at}: a change set for the next billing date). |
-| `prices` | array of object | yes | Each paid plan's calls and its price a month and a year, in cents (USD) and paise (INR), tax included. |
+| `prices` | array of object | yes | Each paid plan's calls and, by currency, its price a month and a year in cents (USD) or paise (INR), tax included, and `extra`: an extra call past the month, in dollars or rupees. |
 | `tax_included` | boolean | yes | Every price includes its tax: Dodo Payments sells as the merchant of record and works out the tax in checkout. |
 | `portal` | boolean | yes | There's something paid, so /v1/billing/portal opens Dodo's page for invoices and the payment method. |
 | `test_mode` | boolean | yes | Billing runs against Dodo's test mode: no money moves. |

@@ -69,14 +69,23 @@ export interface Subscription {
   id: string;
   plan: string;
   yearly: boolean;
-  currency: string;
+  currency: "USD" | "INR";
+  /** Dodo's: pending, active, past_due, on_hold, paused, cancelled, failed, expired. */
   status: string;
+  /** The next billing date. */
   current_end: string | null;
-  /** Set when it's cancelled to end with its period. */
+  /** Set when it's cancelled to end with what's paid. */
   ends_at: string | null;
-  /** Set for one that starts later. */
-  starts_at: string | null;
-  payment_method: string | null;
+  /** A change set for the next billing date. */
+  next: { plan: string; yearly: boolean; starts_at: string | null } | null;
+}
+
+export interface Price {
+  /** Cents or paise, tax included. */
+  month: number;
+  year: number;
+  /** An extra call past the month, in dollars or rupees. */
+  extra: number | null;
 }
 
 export interface Billing {
@@ -86,19 +95,20 @@ export interface Billing {
   given: boolean;
   /** The subscription paying now, or the newest when none does. */
   subscription: Subscription | null;
-  /** One authorised to start later: a change, or the plan kept. */
-  next: Subscription | null;
-  prices: { plan: string; calls: number; INR: { month: number; year: number }; USD: { month: number; year: number } }[];
-  gst_percent: number;
+  prices: { plan: string; calls: number; USD: Price; INR: Price }[];
+  tax_included: boolean;
+  /** Something's been paid, so Dodo's portal has invoices and the card. */
+  portal: boolean;
+  /** Billing runs on Dodo's test mode: no money moves. */
+  test_mode: boolean;
 }
 
-/** What a change of plan did: at once, or set for the end of the period with a checkout to authorise it. */
+/** What a change of plan did: at once, from the next billing date, or a change to come taken back. */
 export interface Change {
-  at: "now" | "period_end";
-  charged?: number;
-  currency?: string;
-  starts_at?: string;
-  checkout?: { subscription: string; key: string; pay_at: string };
+  at: "now" | "next_billing_date" | "kept";
+  plan: string;
+  yearly: boolean;
+  starts_at: string | null;
 }
 
 export interface NewKey {
@@ -125,7 +135,10 @@ export function whenShort(ts: string): string {
 
 export const count = (n: number) => n.toLocaleString("en-US");
 
-/** Paise as rupees: 399900 as "₹3,999". */
+/** Paise as rupees: 499900 as "₹4,999". */
 export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+/** Cents or paise in their currency: 4900 USD as "$49", 3917 as "$39.17". */
+export const money = (minor: number, currency: string) => (currency === "INR" ? rupees(minor) : `$${(minor / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`);
 
 export const planName = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);

@@ -29,7 +29,8 @@ const days = Array.from({ length: 26 }, (_, i) => {
   const calls = [22, 15, 0, 0, 39, 22, 15, 44, 90, 0, 86, 85, 34, 68, 42, 31, 26, 39, 124, 116, 117, 118, 41, 58, 103, 84][i];
   return { day: d, calls, renders: calls * 3, included: Math.min(calls, i % 3 === 0 ? calls : 4) };
 });
-const state = { calls: true, revoked: new Set(), restored: [], confirmed: null, ending: false };
+// sub: no subscription, or "ending" (Build cancelled to end with its period), "monthly" or "yearly" (Build paid that way).
+const state = { calls: true, revoked: new Set(), restored: [], confirmed: null, changed: null, sub: null };
 const account = () => ({
   email: "you@example.com",
   plan: "free",
@@ -59,17 +60,19 @@ const calls = [
   call(5, 50, "no_credit", { counted: false, valid: null, ms: 120, first_ms: null, ours: false }),
 ];
 const billing = () => ({
-  plan: state.ending ? "build" : "free",
-  yearly: false,
+  plan: state.sub ? "build" : "free",
+  yearly: state.sub === "yearly",
   given: false,
-  // A Build plan cancelled to end with its period, when the test asks for one.
-  subscription: state.ending ? { id: "sub_end", plan: "build", yearly: false, currency: "INR", status: "active", current_end: "2026-11-27T00:00:00Z", ends_at: "2026-11-27T00:00:00Z", starts_at: null, payment_method: "card" } : null,
-  next: null,
+  subscription: state.sub
+    ? { id: "sub_test", plan: "build", yearly: state.sub === "yearly", currency: "USD", status: "active", current_end: "2026-11-27T00:00:00Z", ends_at: state.sub === "ending" ? "2026-11-27T00:00:00Z" : null, next: null }
+    : null,
   prices: [
-    { plan: "build", calls: 25000, INR: { month: 399900, year: 3839000 }, USD: { month: 4900, year: 47000 } },
-    { plan: "scale", calls: 500000, INR: { month: 3999900, year: 38399000 }, USD: { month: 49900, year: 479000 } },
+    { plan: "build", calls: 25000, USD: { month: 4900, year: 47000, extra: 0.002 }, INR: { month: 499900, year: 4799000, extra: 0.2 } },
+    { plan: "scale", calls: 500000, USD: { month: 49900, year: 479000, extra: 0.001 }, INR: { month: 4999900, year: 47999000, extra: 0.1 } },
   ],
-  gst_percent: 18,
+  tax_included: true,
+  portal: !!state.sub,
+  test_mode: true,
 });
 function answer(method, path, body) {
   const p = path.replace(/^\/v1\//, "");
@@ -79,8 +82,9 @@ function answer(method, path, body) {
   if (p === "account/keys/revoke") return state.revoked.add(body.prefix), [200, { revoked: 1, stops_at: iso(new Date(Date.now() + 8000)) }];
   if (p === "account/keys/restore") return state.revoked.delete(body.prefix), state.restored.push(body.prefix), [200, { restored: 1 }];
   if (p === "account/debug") return [200, { project: body.project, debug_logs: body.on }];
-  if (p === "billing/subscribe") return [200, { subscription: "sub_test", key: "rzp_test_key", pay_at: "https://rzp.test/pay" }];
-  if (p === "billing/confirm") return (state.confirmed = body), [200, { status: "active", plan: "build", starts_at: null }];
+  if (p === "billing/subscribe") return (state.subscribed = body), [200, { url: "https://test.checkout.dodopayments.com/session/cks_teststandin0123456789" }];
+  if (p === "billing/confirm") return (state.confirmed = body), [200, { status: "active", plan: "build" }];
+  if (p === "billing/change") return (state.changed = body), [200, { at: "now", plan: body.plan, yearly: body.yearly, starts_at: null }];
   if (p === "signout") return [200, { signed_out: true }];
   return [404, { error: { type: "not_found", message: "no such route in the stand-in" } }];
 }
@@ -101,6 +105,15 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
+// Dodo's overlay frame, as far as the page sees it: the messages its SDK listens for.
+const dodoFrame = `<!doctype html><title>Checkout</title><script>
+const send = (event_type, data) => parent.postMessage({ event_type, data }, "*");
+send("checkout.opened", {});
+setTimeout(() => {
+  send("checkout.status", { message: { status: "succeeded" } });
+  send("checkout.redirect_requested", { message: { redirect_to: "${'${base}'}/billing?subscription_id=sub_test&status=active" } });
+}, 150);
+</script>`;
 // ---- the checks ---------------------------------------------------------------
 
 const browser = await launch(puppeteer);
@@ -154,11 +167,14 @@ for (const width of [390, 1280]) {
   await page.setViewport({ width, height: 900 });
   await page.setRequestInterception(true);
   // Nothing leaves this machine: Turnstile and FingerprintJS's script are turned away, and
-  // Razorpay's checkout is a stand-in that pays at once and answers as Razorpay does.
+  // Dodo's checkout frame is a stand-in on Dodo's own host that pays at once and
+  // tells the page as Dodo's does, by message, asking to go to our return URL.
+  if (process.env.DEBUG) page.on("console", (m) => console.log("console:", m.text())), page.on("pageerror", (e) => console.log("pageerror:", e.message));
   page.on("request", (r) => {
+    if (process.env.DEBUG && !r.url().startsWith(base)) console.log("request:", r.url());
     if (r.url().startsWith(base)) return r.continue();
-    if (r.url() === "https://checkout.razorpay.com/v1/checkout.js")
-      return r.respond({ contentType: "text/javascript", body: "window.Razorpay = function (o) { this.open = () => setTimeout(() => o.handler({ razorpay_payment_id: 'pay_test', razorpay_subscription_id: o.subscription_id, razorpay_signature: 'sig_test' }), 50); };" });
+    if (r.url().startsWith("https://test.checkout.dodopayments.com/overlay/session/cks_teststandin0123456789"))
+      return r.respond({ contentType: "text/html", body: dodoFrame });
     r.abort();
   });
   state.calls = true;
@@ -190,26 +206,63 @@ for (const width of [390, 1280]) {
     if (!back) problems.push(`revoke at ${width} px: the key isn't listed again after Undo`);
   }
 
-  // Paying for Build: Razorpay's window on the page, its answer confirmed, the plan named.
-  state.confirmed = null;
+  // Prices in dollars by default, rupees a click away, and back.
+  const text = () => page.evaluate(() => document.body.innerText);
   await page.goto(`${base}/#billing`, { waitUntil: "networkidle0" });
+  await page.waitForFunction(() => document.body.innerText.includes("Choose Build"), { timeout: 5000 });
+  if (!(await text()).includes("$49")) problems.push(`billing at ${width} px: not in dollars by default`);
+  await (await page.waitForSelector("::-p-text(Indian rupees)")).click();
+  await wait(200);
+  if (!(await text()).includes("₹4,999")) problems.push(`billing at ${width} px: rupees don't show ₹4,999`);
+  await look(page, "billing-rupees", width);
+  await (await page.waitForSelector("::-p-text(US dollars)")).click();
+  await (await page.waitForSelector("::-p-text(Yearly, 20% off)")).click();
+  await wait(200);
+  if (!(await text()).includes("$470")) problems.push(`billing at ${width} px: yearly doesn't show $470`);
+  await look(page, "billing-yearly", width);
+  await (await page.waitForSelector("::-p-text(Monthly)")).click();
+
+  // Paying for Build: Dodo's checkout over the page, then the server asked where the plan stands.
+  state.confirmed = null;
   const build = await page.waitForSelector("::-p-text(Choose Build)", { timeout: 5000 });
   await build.click();
-  await wait(800);
-  if (JSON.stringify(state.confirmed) !== JSON.stringify({ payment: "pay_test", subscription: "sub_test", signature: "sig_test" })) problems.push(`checkout at ${width} px: confirm got ${JSON.stringify(state.confirmed)}`);
-  if (!(await page.evaluate(() => document.body.innerText.includes("You're on Build")))) problems.push(`checkout at ${width} px: no word that the plan started`);
+  await page.waitForFunction(() => document.body.innerText.includes("You're on Build"), { timeout: 5000 }).catch(() => problems.push(`checkout at ${width} px: no word that the plan started`));
+  if (JSON.stringify(state.subscribed) !== JSON.stringify({ plan: "build", yearly: false, currency: "USD" })) problems.push(`checkout at ${width} px: subscribed with ${JSON.stringify(state.subscribed)}`);
+  if (JSON.stringify(state.confirmed) !== "{}") problems.push(`checkout at ${width} px: confirm got ${JSON.stringify(state.confirmed)}`);
+  if (await page.$("iframe")) problems.push(`checkout at ${width} px: Dodo's frame is still on the page`);
   if (!page.url().startsWith(base)) problems.push(`checkout at ${width} px: left the dashboard for ${page.url()}`);
   await page.screenshot({ path: join(out, `checkout-${width}.png`) });
 
+  // Paying monthly: invoices, an upgrade asked about first, then made.
+  state.sub = "monthly";
+  state.changed = null;
+  await page.goto("about:blank");
+  await page.goto(`${base}/#billing`, { waitUntil: "networkidle0" });
+  if (!(await text()).includes("Invoices and card")) problems.push(`paying at ${width} px: no way to the invoices`);
+  await (await page.waitForSelector("::-p-text(Upgrade to Scale)")).click();
+  await wait(700);
+  await look(page, "billing-upgrade", width);
+  const sure = await page.$$("::-p-text(Upgrade to Scale)");
+  await sure[sure.length - 1].click();
+  await wait(500);
+  if (JSON.stringify(state.changed) !== JSON.stringify({ plan: "scale", yearly: false })) problems.push(`upgrade at ${width} px: changed with ${JSON.stringify(state.changed)}`);
+
+  // Paying yearly: monthly isn't offered.
+  state.sub = "yearly";
+  await page.goto("about:blank");
+  await page.goto(`${base}/#billing`, { waitUntil: "networkidle0" });
+  if (!(await page.evaluate(() => [...document.querySelectorAll('[role="radio"]')].some((t) => t.textContent === "Monthly" && t.hasAttribute("disabled"))))) problems.push(`yearly at ${width} px: monthly is still offered`);
+  await look(page, "billing-yearly-plan", width);
+
   // A plan cancelled to end with its period: when it ends, and a way to keep it.
-  state.ending = true;
+  state.sub = "ending";
   await page.goto("about:blank");
   await page.goto(`${base}/#billing`, { waitUntil: "networkidle0" });
   await page.waitForSelector("::-p-text(Keep Build)", { timeout: 5000 }).catch(() => problems.push(`ending at ${width} px: no way to keep the plan`));
-  if (!(await page.evaluate(() => document.body.innerText.includes("ends 27 November 2026")))) problems.push(`ending at ${width} px: doesn't say when the plan ends`);
-  if (await page.evaluate(() => document.body.innerText.includes("Cancel plan"))) problems.push(`ending at ${width} px: still offers to cancel`);
+  if (!(await text()).includes("ends on 27 November 2026")) problems.push(`ending at ${width} px: doesn't say when the plan ends`);
+  if ((await text()).includes("Cancel plan")) problems.push(`ending at ${width} px: still offers to cancel`);
   await look(page, "billing-ending", width);
-  state.ending = false;
+  state.sub = null;
 
   // No calls yet: the first call to copy.
   state.calls = false;

@@ -1016,7 +1016,7 @@
             "items": {
               "type": "object"
             },
-            "description": "Each paid plan's calls and its price a month and a year, in cents (USD) and paise (INR), tax included."
+            "description": "Each paid plan's calls and, by currency, its price a month and a year in cents (USD) or paise (INR), tax included, and `extra`: an extra call past the month, in dollars or rupees."
           },
           "tax_included": {
             "type": "boolean",
@@ -2448,16 +2448,13 @@
             "dashboardSession": []
           }
         ],
-        "description": "Dodo is asked where the subscription stands; when it's this account's, that's applied, so the plan starts now rather than with the webhook (which still comes, and changes nothing twice).",
+        "description": "With `subscription` (the id checkout returned with) or without it (from the checkout over the dashboard): then the account's own checkouts, newest first, are looked up with Dodo. Dodo is asked where the subscription stands; when it's this account's, that's applied, so the plan starts now rather than with the webhook (which still comes, and changes nothing twice). Nothing paid yet answers `pending`.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "subscription"
-                ],
                 "properties": {
                   "subscription": {
                     "type": "string",
@@ -2547,7 +2544,8 @@
                       "type": "string",
                       "enum": [
                         "now",
-                        "next_billing_date"
+                        "next_billing_date",
+                        "kept"
                       ]
                     },
                     "plan": {
@@ -2592,7 +2590,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "A higher plan takes effect at once, the difference for the rest of the period charged now and the billing date kept; monthly to yearly takes effect at once, a year starting today less what's left of the month. A lower plan starts at the next billing date, nothing charged now. Yearly to monthly isn't offered (409 yearly_stays_yearly); a plan set to end is kept first (409 ending)."
+        "description": "A higher plan takes effect at once, the difference for the rest of the period charged now and the billing date kept; monthly to yearly takes effect at once, a year starting today less what's left of the month. A lower plan starts at the next billing date, nothing charged now; choosing the plan it's on before then takes that back (`kept`). Yearly to monthly isn't offered (409 yearly_stays_yearly); a plan set to end is kept first (409 ending)."
       }
     },
     "/v1/billing/cancel": {

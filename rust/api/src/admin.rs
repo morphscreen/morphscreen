@@ -410,10 +410,15 @@ async fn holdings(c: &deadpool_postgres::Object, id: i64, all_calls: bool) -> Re
         .collect();
     // The newest subscription, so a plan isn't changed without knowing what Dodo charges.
     let subscription = c
-        .query_opt("SELECT id, plan, yearly, status, current_end::text FROM subscriptions WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1", &[&id])
+        .query_opt("SELECT id, plan, yearly, status, current_end::text, currency, ends_at::text, next_plan FROM subscriptions WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1", &[&id])
         .await
         .map_err(db)?
-        .map(|r| json!({ "id": r.get::<_, String>(0), "plan": r.get::<_, String>(1), "yearly": r.get::<_, bool>(2), "status": r.get::<_, String>(3), "current_end": r.get::<_, Option<String>>(4) }));
+        .map(|r| {
+            json!({
+                "id": r.get::<_, String>(0), "plan": r.get::<_, String>(1), "yearly": r.get::<_, bool>(2), "status": r.get::<_, String>(3), "current_end": r.get::<_, Option<String>>(4),
+                "currency": r.get::<_, String>(5), "ends_at": r.get::<_, Option<String>>(6), "next_plan": r.get::<_, Option<String>>(7),
+            })
+        });
     Ok(json!({
         "account": {
             "id": a.get::<_, i64>(0), "email": a.get::<_, String>(1), "created_at": a.get::<_, String>(2), "plan": a.get::<_, String>(3), "yearly": a.get::<_, bool>(4),
