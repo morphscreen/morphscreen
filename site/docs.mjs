@@ -103,7 +103,8 @@ function tabs(group, panels) {
 
 /** An answer in our format, drawn by the core, with its source beside it. */
 export function preview(md, packs = "all") {
-  const html = coreHtml(md, packs);
+  // A sample's media at example.com is a placeholder: the player is drawn without it, so nothing asks for a file that isn't there.
+  const html = coreHtml(md, packs).replace(/(<(?:video|audio)\b[^>]*?) src="https:\/\/example\.com\/[^"]*"/g, "$1");
   return tabs("preview", [
     ["Preview", `<div class="preview"><div class="ms-answer">${html}</div></div>`],
     ["Source", codeBlock(md, "markdown", "The model's answer")],

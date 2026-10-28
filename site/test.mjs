@@ -2,19 +2,21 @@
 // and 1280 px with nothing scrolling sideways, no layout defects
 // (bench/quality/check.js), axe at 0, and no coloured words outside the
 // answer the core drew; every link inside the site going to a page that
-// exists; the visit counted (N6); and Clarity asked for nothing until the
-// visitor says yes, then loaded (V5). Screenshots go to site/out/.
+// exists; nothing the security policy Caddy sends would block; the live
+// demo streaming into both frames (N2); the visit counted (N6); and Clarity
+// asked for nothing until the visitor says yes, then loaded (V5).
+// Screenshots go to site/out/.
 //
 //   node site/build.mjs && node site/test.mjs     (BROWSER=firefox for Firefox)
 
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 import { browserName, launch } from "../sdk/web/browser.mjs";
 
 const here = import.meta.dirname;
-const dist = join(here, "dist");
+const dist = join(here, "dist.nosync");
 const out = join(here, "out");
 mkdirSync(out, { recursive: true });
 const require = createRequire(join(process.env.WEB_TOOLS ?? join(process.env.HOME, ".cache/morphscreen-web"), "package.json"));
@@ -22,12 +24,17 @@ const puppeteer = require("puppeteer-core");
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const checker = readFileSync(join(here, "../bench/quality/check.js"), "utf8");
 
-// The site as Caddy serves it: /pricing is pricing.html, /v1/visit is msapi's.
+// The site as Caddy serves it: /pricing is pricing.html, /v1/visit is msapi's,
+// and each page with the security policy ops/site/Caddyfile.block gives its
+// path (less the https upgrade, as this server is plain http).
 const visits = [];
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".xml": "application/xml", ".txt": "text/plain" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".xml": "application/xml", ".txt": "text/plain", ".wasm": "application/wasm", ".json": "application/json" };
+const policy = Object.fromEntries([...readFileSync(join(here, "../ops/site/Caddyfile.block"), "utf8").matchAll(/header @(\w+) \{\s*X-Frame-Options (\w+)\s*Content-Security-Policy "([^"]+)"/g)].map(([, name, frame, csp]) => [name, { "x-frame-options": frame, "content-security-policy": csp.replace("; upgrade-insecure-requests", "") }]));
+if (!policy.pages || !policy.frames || !policy.openui) throw new Error("ops/site/Caddyfile.block: the pages', frames' and OpenUI frame's policies weren't all found");
+const headers = (path) => (path === "/demo/frames/openui.html" ? policy.openui : path.startsWith("/demo/frames/") ? policy.frames : policy.pages);
 const file = (path) => {
   const f = join(dist, decodeURIComponent(path));
-  if (existsSync(f) && extname(f)) return f;
+  if (existsSync(f) && extname(f) && statSync(f).isFile()) return f;
   if (existsSync(`${f}.html`)) return `${f}.html`;
   if (path === "/") return join(dist, "index.html");
   return null;
@@ -41,8 +48,8 @@ const server = createServer(async (req, res) => {
     return res.writeHead(204).end();
   }
   const f = file(url.pathname);
-  if (!f) return res.writeHead(404, { "content-type": types[".html"] }).end(readFileSync(join(dist, "404.html")));
-  res.writeHead(200, { "content-type": types[extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
+  if (!f) return res.writeHead(404, { "content-type": types[".html"], ...policy.pages }).end(readFileSync(join(dist, "404.html")));
+  res.writeHead(200, { "content-type": types[extname(f)] ?? "application/octet-stream", ...headers(url.pathname) }).end(readFileSync(f));
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -77,7 +84,7 @@ async function look(page, name, width) {
   }, allowed);
   for (const c of coloured) problems.push(`${where}: coloured text ${c}`);
   // The layout checker the answers are held to, on the page around them.
-  await page.addScriptTag({ content: checker });
+  await page.evaluate(checker);
   // The page around the answers; an answer's own layout is the SDK's tests' to judge.
   const defects = await page.evaluate(() => {
     const answers = [...document.querySelectorAll("main .ms-answer")];
@@ -87,7 +94,7 @@ async function look(page, name, width) {
     return found;
   });
   for (const d of defects.slice(0, 5)) problems.push(`${where}: layout ${d.kind} at ${d.at}${d.detail ? ` (${d.detail})` : ""}`);
-  await page.addScriptTag({ content: axeSource });
+  await page.evaluate(axeSource);
   const axe = await page.evaluate(async () => (await window.axe.run(document)).violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target}`));
   for (const v of axe) problems.push(`${where}: axe ${v}`);
   await page.screenshot({ path: join(out, `${name.replaceAll("/", "_") || "home"}-${width}.png`), fullPage: true });
@@ -101,6 +108,7 @@ for (const width of [390, 760, 1280]) {
   // Nothing leaves this machine; what would have is noted.
   page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : (outside.push(r.url()), r.abort())));
   const errors = [];
+  page.on("console", (m) => /Content.Security.Policy/i.test(m.text()) && errors.push(`${m.text().slice(0, 160)} (${m.location()?.url || page.url()})`));
   // Firefox reports a font whose load was cut short by the next page as an error; one that's really missing still counts.
   page.on("pageerror", (e) => {
     const font = e.message.match(/^downloadable font: download failed .*source: \S+?(\/fonts\/[^\s]+)/);
@@ -168,6 +176,42 @@ for (const width of [390, 760, 1280]) {
   if (await page.$eval(".side", (e) => e.checkVisibility())) problems.push("docs: the page list shows open on a phone");
   await page.click(".side-toggle__label");
   if (!(await page.$eval(".side", (e) => e.checkVisibility()))) problems.push("docs: Pages doesn't open the page list on a phone");
+  await page.close();
+}
+
+// The live demo: each brief streams into both frames and both report what it cost; our frame
+// under the strict policy, nothing blocked in either, and no script error on our side.
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.setRequestInterception(true);
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : r.abort()));
+  const errors = [];
+  page.on("console", (m) => {
+    const where = m.location()?.url ?? "";
+    if (/Content.Security.Policy/i.test(m.text()) || (m.type() === "error" && !where.includes("/demo/frames/openui") && !/\/v1\/visit/.test(where + m.text()))) errors.push(`${m.text().slice(0, 160)} (${where})`);
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${base}/demo`, { waitUntil: "load" });
+  const briefs = await page.$$eval("[data-brief]", (bs) => bs.map((b) => b.dataset.brief));
+  for (const [i, brief] of briefs.entries()) {
+    if (i) {
+      await page.waitForFunction(() => !document.getElementById("demo-replay").disabled, { timeout: 120_000 });
+      await page.click(`[data-brief="${brief}"]`);
+    }
+    await page.waitForFunction(() => document.getElementById("demo-replay").disabled, { timeout: 60_000 }).catch(() => {});
+    const done = await page.waitForFunction(() => !document.getElementById("demo-replay").disabled && document.querySelectorAll(".demo__stats dd").length >= 8, { timeout: 120_000 }).then(() => true, () => false);
+    if (!done) {
+      problems.push(`demo: ${brief} didn't finish in both frames`);
+      continue;
+    }
+    const stats = await page.$$eval(".demo__stats", (ds) => Object.fromEntries(ds.map((d) => [d.dataset.side, [...d.querySelectorAll("dt")].map((dt) => dt.textContent)])));
+    if (stats.ours.includes("Stopped") || stats.openui.includes("Stopped")) problems.push(`demo: ${brief} stopped: ${await page.$$eval(".demo__stats dd", (dd) => dd.map((d) => d.textContent).join(" | "))}`);
+    const drawn = await Promise.all(page.frames().slice(1).map((f) => f.evaluate(() => [location.pathname, document.body.innerText.trim().length])));
+    for (const [path, n] of drawn) if (n < 200) problems.push(`demo: ${brief}: ${path} drew ${n} characters`);
+  }
+  for (const e of errors) problems.push(`demo: ${e}`);
+  await page.screenshot({ path: join(out, "demo-played.png") });
   await page.close();
 }
 

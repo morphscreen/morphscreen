@@ -65,9 +65,12 @@ const typeOf = (s) => {
   return s.type ?? (s.properties ? "object" : "any");
 };
 
+// An image written in our format, in a description, is shown as code, not drawn.
+const literal = (t = "") => t.replace(/!\[[^\]]*\]\([^)]*\)/g, (m) => `\`${m}\``);
+
 // A description for a table cell: its pipes escaped, and ids (deepseek/deepseek-v4.1-flash) kept on one line.
 const clean = (t = "") =>
-  t
+  literal(t)
     .replace(/\|/g, "\\|")
     .replace(/\n/g, " ")
     .replace(/(^|\s)([A-Za-z0-9_.]+[-/][A-Za-z0-9_./-]*[A-Za-z0-9])/g, (_, s, w) => `${s}<span class="nb">${w}</span>`);
@@ -78,7 +81,7 @@ function fields(name, s, seen = new Set()) {
   const out = [];
   if (!s.properties) return out;
   const req = new Set(s.required ?? []);
-  out.push(`### ${name}`, "", s.description ? `${s.description}\n` : "", "| Field | Type | Required | What it is |", "|---|---|---|---|");
+  out.push(`### ${name}`, "", s.description ? `${literal(s.description)}\n` : "", "| Field | Type | Required | What it is |", "|---|---|---|---|");
   const nested = [];
   for (const [k, v] of Object.entries(s.properties)) {
     const r = resolve(v);
@@ -104,7 +107,7 @@ export function referencePages() {
       ? "None."
       : `Your MorphScreen key in \`X-MorphScreen-Key\`: the call counts against your plan.${schemes.has("openRouterKey") ? " Your own OpenRouter key in `Authorization: Bearer sk-or-...` when you want a model other than the one in your plan: it runs on that key, and goes to OpenRouter and nowhere else. Leave it out to use the model in your plan." : ""}`;
     const md = [
-      op.description ?? "",
+      literal(op.description),
       "",
       "## Keys",
       "",

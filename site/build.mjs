@@ -5,7 +5,7 @@
 // for Caddy to serve as they are (N4).
 //
 //   node ui/build.mjs && node sdk/web/build.mjs   (MorphScreenUI; the answers' stylesheet)
-//   node site/build.mjs                           writes site/dist
+//   node site/build.mjs                           writes site/dist.nosync
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -15,12 +15,15 @@ import { packs, plans, repo, scoreboard } from "./data.mjs";
 import { docs } from "./docs.mjs";
 import { benchmarkPage } from "./pages/benchmark.mjs";
 import { compareOpenUI } from "./pages/compare.mjs";
+import { demoPage } from "./pages/demo.mjs";
 import { home } from "./pages/home.mjs";
 import { pricingPage } from "./pages/pricing.mjs";
 import { APP, DEMO, MAIL, ORIGIN, STATUS, esc } from "./pages/shared.mjs";
 
 const here = import.meta.dirname;
-const dist = join(here, "dist");
+// ".nosync": the repository may sit in a folder iCloud syncs, which keeps a
+// conflict copy ("terms 4.html") of a file rewritten quickly and loses the file.
+const dist = join(here, "dist.nosync");
 
 const ui = join(repo, "ui/dist/morphscreenui.css");
 const answers = join(repo, "sdk/web/dist/morphscreen.css");
@@ -52,6 +55,7 @@ const css = {
 };
 const js = hashed("site.js", readFileSync(join(here, "src/site.js")));
 const docsJs = hashed("docs.js", readFileSync(join(here, "src/docs.js")));
+const demoJs = hashed("demo.js", readFileSync(join(here, "src/demo.js")));
 for (const f of readdirSync(join(here, "static"), { recursive: true })) {
   const from = join(here, "static", f);
   if (statSync(from).isDirectory()) continue;
@@ -123,7 +127,7 @@ ${page.noindex ? `<meta name="robots" content="noindex">` : `<link rel="canonica
 <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${css.ui}">
 <link rel="stylesheet" href="${css.site}">
-${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.docs ? `<link rel="stylesheet" href="${css.docs}">\n<script src="${docsJs}" defer></script>\n` : ""}<meta property="og:type" content="website">
+${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.docs ? `<link rel="stylesheet" href="${css.docs}">\n<script src="${docsJs}" defer></script>\n` : ""}${page.demo ? `<script src="${demoJs}" defer></script>\n` : ""}<meta property="og:type" content="website">
 <meta property="og:site_name" content="MorphScreen">
 <meta property="og:title" content="${esc(page.title)}">
 <meta property="og:description" content="${esc(page.description)}">
@@ -191,6 +195,7 @@ const pages = [
   pricingPage({ plans: all }),
   compareOpenUI({ board }),
   benchmarkPage({ board, dist }),
+  await demoPage({ dist, css }),
   ...["terms.html", "privacy.html", "refunds.html", "delivery.html", "contact.html", "subprocessors.html", "security.html", "404.html"].map(textPage),
   ...docs({ dist, board, plans: all }),
 ];
@@ -214,7 +219,7 @@ let raw = 0;
 let br = 0;
 for (const f of readdirSync(dist, { recursive: true })) {
   const p = join(dist, f);
-  if (statSync(p).isDirectory() || !/\.(html|css|js|svg|xml|txt|json|md)$/.test(f)) continue;
+  if (statSync(p).isDirectory() || !/\.(html|css|js|svg|xml|txt|json|md|wasm)$/.test(f)) continue;
   const data = readFileSync(p);
   const b = brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: data.length } });
   writeFileSync(`${p}.br`, b);
@@ -222,4 +227,4 @@ for (const f of readdirSync(dist, { recursive: true })) {
   raw += data.length;
   br += b.length;
 }
-console.log(`site/dist: ${pages.length} pages, ${(raw / 1024).toFixed(0)} KB of text, ${(br / 1024).toFixed(0)} KB brotli; scoreboard of ${board.date}; ${families.reduce((n, f) => n + f.components.length, 0)} components`);
+console.log(`site/dist.nosync: ${pages.length} pages, ${(raw / 1024).toFixed(0)} KB of text, ${(br / 1024).toFixed(0)} KB brotli; scoreboard of ${board.date}; ${families.reduce((n, f) => n + f.components.length, 0)} components`);

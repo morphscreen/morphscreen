@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts site/dist on badal-core as /srv/morphscreen-site (roadmap N4): built
+# Puts site/dist.nosync on badal-core as /srv/morphscreen-site (roadmap N4): built
 # fresh, sent as one archive, then synced into the folder in place, since
 # Caddy's container has that folder bind-mounted (a folder swapped in would
 # be a different one to it). The pages go last, so none points at an asset
@@ -9,8 +9,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node site/build.mjs
+# Nothing goes out with a page missing or a sync conflict's copy in it: the
+# sync below deletes on the server whatever isn't here.
+missing=$(grep -o '<loc>https://morphscreen.com[^<]*' site/dist.nosync/sitemap.xml | sed 's|<loc>https://morphscreen.com||; s|^/$|/index|; s|$|.html|' | while read -r p; do [ -f "site/dist.nosync$p" ] || echo "$p"; done)
+copies=$(find site/dist.nosync -name '* [0-9]*' | head -5)
+if [ -n "$missing$copies" ]; then
+  echo "site/dist.nosync isn't whole; nothing deployed. Missing: ${missing:-none}. Conflict copies: ${copies:-none}" >&2
+  exit 1
+fi
 archive=$(mktemp -t morphscreen-site).tgz
-(cd site/dist && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$archive" .)
+(cd site/dist.nosync && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$archive" .)
 scp -q "$archive" badal-core:/tmp/morphscreen-site.tgz
 ssh badal-core 'set -e
   sudo rm -rf /tmp/morphscreen-site.new && mkdir -p /tmp/morphscreen-site.new

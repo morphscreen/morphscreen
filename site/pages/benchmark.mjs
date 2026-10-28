@@ -52,7 +52,7 @@ const metas = (run) =>
     .split("\n")
     .map((l) => JSON.parse(l));
 
-/** Packs a run's raw answers and verdicts as site/dist/benchmark/<run>.tar.gz; its size. */
+/** Packs a run's raw answers and verdicts as site/dist.nosync/benchmark/<run>.tar.gz; its size. */
 function pack(dist, run) {
   mkdirSync(join(dist, "benchmark"), { recursive: true });
   const out = join(dist, "benchmark", `${run}.tar.gz`);
@@ -102,7 +102,7 @@ export function benchmarkPage({ board, dist }) {
 <header class="page-head">
   <h1 class="title1">The benchmark</h1>
   <p class="lead">How MorphScreen is measured against OpenUI, every answer we scored to download, and the rows where OpenUI is ahead with the reason for each. Of ${measured} rows with numbers for both, MorphScreen is ahead on ${board.tally.ours}, OpenUI on ${board.tally.openui}, and ${board.tally.tie} are even.</p>
-  <p class="small">Scoreboard of ${board.date}, commit ${esc(board.commit)}. <a href="/compare/openui">Every row, with how it was measured</a>.</p>
+  <p class="small">Scoreboard of ${board.date}, commit ${esc(board.commit)}. <a href="/compare/openui">Every row, with how it was measured</a>. <a href="/demo">Both renderers drawing the same answer, live</a>.</p>
 </header>
 
 <section class="section prose" aria-labelledby="method-title">

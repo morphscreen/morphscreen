@@ -102,6 +102,7 @@ export function home({ plans, board, families }) {
   </div>
   <ul class="proof__list">${proof}</ul>
   <p class="more"><a href="/benchmark">How it was measured, every raw answer, and the ${board.tally.openui} rows where OpenUI is ahead</a></p>
+  <p class="more"><a href="/demo">Watch both draw the same answer, live</a></p>
 </section>
 
 <section class="section how" id="how" aria-labelledby="how-title">
