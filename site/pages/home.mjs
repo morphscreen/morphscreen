@@ -74,7 +74,7 @@ export function home({ plans, board, families }) {
       <p class="stage__sub">Cards, charts, photos, quizzes and forms, drawn while the answer streams. Every line is checked against the components your app allows, and fixed by the same model when it breaks one.</p>
       <div class="stage__ctas">
         <a class="btn btn--primary btn--large" href="${APP}/signin">Get a free key</a>
-        <a class="stage__ghost" href="/demo">Watch it live</a>
+        <a class="stage__ghost" href="${DEMO}">Book a 30-minute demo</a>
       </div>
       <div class="install">
         <code class="install__cmd"><span class="install__sign" aria-hidden="true">$</span> npm install @morphscreen/web</code>
