@@ -13,7 +13,7 @@
   const stats = (side, r) => {
     const dl = document.querySelector(`.demo__stats[data-side="${side}"]`);
     dl.textContent = "";
-    const rows = r.error ? [["Stopped", r.error]] : [["First words", fmt(r.first)], ["Layout shift", r.cls.toFixed(3)], ["Drawing and layout", fmt(r.busy)], ["Done in", fmt(r.total)]];
+    const rows = r.error ? [["Stopped", r.error]] : [["First words", fmt(r.first)], ["Layout shift", r.cls === null ? "not measured here" : r.cls.toFixed(3)], ["Drawing and layout", fmt(r.busy)], ["Done in", fmt(r.total)]];
     for (const [k, v] of rows) {
       const dt = document.createElement("dt");
       const dd = document.createElement("dd");
