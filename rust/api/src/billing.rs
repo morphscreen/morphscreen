@@ -825,6 +825,23 @@ fn mail(api: &Api, to: String, subject: &'static str, text: String) {
     }
 }
 
+/// A payment of a subscription of ours, recorded once, with the event the
+/// tracking plan reads: plan_started for the subscription's first, then
+/// plan_renewed; none for a month's extra calls. True when it was new.
+async fn record_payment(t: &deadpool_postgres::Transaction<'_>, sub_id: &str, pid: &str, amount: i64, currency: &str, extra: bool) -> Result<bool, Failure> {
+    let Some(r) = t.query_opt("SELECT account_id, plan, yearly FROM subscriptions WHERE id = $1", &[&sub_id]).await.map_err(db)? else { return Ok(false) };
+    let (account, plan, yearly): (i64, String, bool) = (r.get(0), r.get(1), r.get(2));
+    let first = t.query_one("SELECT NOT EXISTS (SELECT 1 FROM payments WHERE subscription_id = $1)", &[&sub_id]).await.map_err(db)?.get::<_, bool>(0);
+    if t.execute("INSERT INTO payments (id, account_id, subscription_id, amount, currency) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", &[&pid, &account, &sub_id, &amount, &currency]).await.map_err(db)? == 0 {
+        return Ok(false);
+    }
+    if !extra {
+        let props = json!({ "plan": plan, "yearly": yearly, "amount": amount, "currency": currency, "payment": pid, "subscription": sub_id });
+        track(t, if first { Event::PlanStarted } else { Event::PlanRenewed }, About { account: Some(account), ..About::default() }, props).await.map_err(unavailable)?;
+    }
+    Ok(true)
+}
+
 /// POST /v1/billing/dodo: a webhook. Signed, or turned down; once each,
 /// however often Dodo sends it. What it says of a subscription's state goes
 /// through `apply`; what happened (a payment, a refund, a dispute) is recorded
@@ -895,15 +912,8 @@ pub async fn webhook(State(api): State<Arc<Api>>, headers: HeaderMap, body: Byte
                 known = t.query_opt("SELECT account_id, plan, yearly FROM subscriptions WHERE id = $1", &[&sub_id]).await.map_err(db)?;
             }
         }
-        if let Some(r) = known {
-            let (account, plan, yearly): (i64, String, bool) = (r.get(0), r.get(1), r.get(2));
-            let first = t.query_one("SELECT NOT EXISTS (SELECT 1 FROM payments WHERE subscription_id = $1)", &[&sub_id]).await.map_err(db)?.get::<_, bool>(0);
-            if t.execute("INSERT INTO payments (id, account_id, subscription_id, amount, currency) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", &[&pid, &account, &sub_id, &amount, &currency]).await.map_err(db)? == 1
-                && data["metadata"]["kind"].as_str() != Some("extra")
-            {
-                let props = json!({ "plan": plan, "yearly": yearly, "amount": amount, "currency": currency, "payment": pid, "subscription": sub_id });
-                track(&t, if first { Event::PlanStarted } else { Event::PlanRenewed }, About { account: Some(account), ..About::default() }, props).await.map_err(unavailable)?;
-            }
+        if known.is_some() {
+            record_payment(&t, &sub_id, pid, amount, currency, data["metadata"]["kind"].as_str() == Some("extra")).await?;
         }
     } else if event.starts_with("refund.") && data["status"].as_str() == Some("succeeded") {
         let payment = data["payment_id"].as_str().unwrap_or("");
@@ -985,6 +995,32 @@ pub async fn in_step(b: &Billing, mailer: Option<&crate::mail::Mailer>, pool: &d
         if let Some(a) = applied {
             b.follow_up(mailer, pool, &a, &id).await;
         }
+        // Its payments a webhook never brought (a deploy, an outage, a bug):
+        // Dodo's list, oldest first, any we haven't got recorded as the webhook would.
+        if !is_id(&id) {
+            continue;
+        }
+        tokio::time::sleep(b.pace).await;
+        let list = match b.call(reqwest::Method::GET, &format!("/payments?subscription_id={id}&page_size=100"), None).await {
+            Ok(l) => l,
+            Err(e) => {
+                eprintln!("billing: {id}'s payments can't be listed: {e}");
+                continue;
+            }
+        };
+        let mut paid: Vec<&Value> = list["items"].as_array().into_iter().flatten().filter(|p| p["status"] == json!("succeeded") && p["payment_id"].as_str().is_some_and(is_id)).collect();
+        paid.sort_by(|x, y| x["created_at"].as_str().cmp(&y["created_at"].as_str()));
+        let mut c = pool.get().await.map_err(|e| e.to_string())?;
+        let t = c.transaction().await.map_err(crate::db::said)?;
+        for p in paid {
+            let pid = p["payment_id"].as_str().unwrap_or("");
+            let extra = p["metadata"]["kind"].as_str() == Some("extra");
+            if record_payment(&t, &id, pid, p["total_amount"].as_i64().unwrap_or(0), p["currency"].as_str().unwrap_or(""), extra).await.map_err(|f| f.message.clone())? {
+                changed += 1;
+                eprintln!("billing: payment {pid} of {id} came without its webhook: recorded");
+            }
+        }
+        t.commit().await.map_err(crate::db::said)?;
     }
     Ok(changed)
 }

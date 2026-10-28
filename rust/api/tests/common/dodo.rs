@@ -32,6 +32,8 @@ pub struct Books {
     pub charging: bool,
     /// Each payment's product: its one line item, which a part refund must name.
     pub paid_for: HashMap<String, Value>,
+    /// The payments made, as Dodo lists them.
+    pub payments: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -63,7 +65,7 @@ pub fn iso(secs: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
-async fn answer(State(dodo): State<Dodo>, method: Method, Path(path): Path<String>, body: Bytes) -> (StatusCode, Json<Value>) {
+async fn answer(State(dodo): State<Dodo>, method: Method, Path(path): Path<String>, uri: axum::http::Uri, body: Bytes) -> (StatusCode, Json<Value>) {
     let b: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     dodo.calls.lock().unwrap().push((method.to_string(), format!("/{path}"), b.clone()));
     let p: Vec<&str> = path.split('/').collect();
@@ -82,6 +84,11 @@ async fn answer(State(dodo): State<Dodo>, method: Method, Path(path): Path<Strin
             Some(k) => ok(json!({ "id": id, "payment_status": k["payment_status"], "payment_id": k["payment_id"] })),
             None => missing(),
         },
+        // A subscription's payments, as Dodo lists them.
+        ("GET", ["payments"]) => {
+            let sub = uri.query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("subscription_id=")).unwrap_or("");
+            ok(json!({ "items": d.payments.iter().filter(|p| p["subscription_id"] == json!(sub)).cloned().collect::<Vec<_>>() }))
+        }
         // A subscription's payment: no cart, as Dodo keeps the cart for one-time products.
         ("GET", ["payments", id]) => {
             let sub = d.checkouts.values().find(|k| k["payment_id"] == json!(id)).map(|k| k["subscription"].clone());
@@ -174,6 +181,7 @@ impl Dodo {
         let sub = uid("sub");
         d.subs.insert(sub.clone(), subscription(&sub, k["body"]["product_cart"][0]["product_id"].clone(), k["body"]["metadata"].clone(), &format!("cus_{session}")));
         d.paid_for.insert(format!("pay_{sub}1"), k["body"]["product_cart"][0]["product_id"].clone());
+        d.payments.push(json!({ "payment_id": format!("pay_{sub}1"), "subscription_id": sub, "total_amount": 4_900, "currency": "USD", "status": "succeeded", "created_at": iso(now()), "metadata": {} }));
         let k = d.checkouts.get_mut(&session).unwrap();
         k["payment_status"] = json!("succeeded");
         k["payment_id"] = json!(format!("pay_{sub}1"));

@@ -368,6 +368,15 @@ async fn the_hourly_look_puts_a_missed_webhook_right() {
     assert!(in_step(&w.billing, Some(&w.mailer), &w.pool).await.unwrap() >= 2);
     assert_eq!(plan_of(&w, account).await.0, "free", "the plan Dodo ended, ended here");
     assert_eq!(plan_of(&w, other).await.0, "build", "the plan paid in checkout, started here");
+    // Its payment came without a webhook too: recorded from Dodo's list, once.
+    let paid = |a: i64| {
+        let pool = w.pool.clone();
+        async move { pool.get().await.unwrap().query_one("SELECT count(*) FROM payments WHERE account_id = $1", &[&a]).await.unwrap().get::<_, i64>(0) }
+    };
+    assert_eq!(paid(other).await, 1, "the payment Dodo has, recorded here");
+    assert!(events(&w, other).await.contains(&"plan_started".to_string()));
+    in_step(&w.billing, Some(&w.mailer), &w.pool).await.unwrap();
+    assert_eq!((paid(other).await, events(&w, other).await.iter().filter(|e| *e == "plan_started").count()), (1, 1), "and only once");
     let left: i64 = w.pool.get().await.unwrap().query_one("SELECT count(*) FROM checkouts WHERE account_id = $1", &[&gone]).await.unwrap().get(0);
     assert_eq!(left, 0, "a day's unpaid checkout goes");
 }
