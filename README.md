@@ -96,7 +96,7 @@ Each SDK's README has its own start: [web](sdk/web/README.md),
 | SwiftUI (the `MorphScreen` Swift package) | iOS 17+, macOS 14+ | macOS |
 | Compose (`sdk/android`, its `core` and `ui` modules) | Android 7.0+ (API 24), desktop JVM | Desktop JVM; the Android build needs the Android SDK |
 
-The web SDK goes to npm as `@morphscreen/web` (0.1.0 is ready); the SwiftUI and Compose
+The web SDK is on npm as `@morphscreen/web`; the SwiftUI and Compose
 packages are published after it, iOS and Android coming second.
 
 ## Privacy
