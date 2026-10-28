@@ -1,7 +1,7 @@
 # Changelog
 
 Every published version of `@morphscreen/web`, newest first. A release
-publishes only a version written here (sdk/web/release-check.mjs).
+publishes only a version written here.
 
 ## 0.1.0
 

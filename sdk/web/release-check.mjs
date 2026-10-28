@@ -1,6 +1,7 @@
 // Whether @morphscreen/web may be published as VERSION (roadmap H4, H6): a
-// licence chosen and its file in the package, the package no longer marked
-// private, VERSION written in CHANGELOG.md, and the bill of materials built.
+// licence chosen and its file in the package, the third-party notices in
+// dist, the package no longer marked private, VERSION written in
+// CHANGELOG.md, and the bill of materials built.
 // The release workflow runs it before it publishes anything.
 //
 //   node sdk/web/release-check.mjs 0.1.0
@@ -18,6 +19,7 @@ if (!pkg.license || pkg.license === "UNLICENSED") problems.push("no licence chos
 if (!existsSync(join(here, "LICENSE"))) problems.push("sdk/web/LICENSE is missing");
 if (pkg.private) problems.push('package.json still says "private": true');
 if (!changelog.includes(`\n## ${version}\n`)) problems.push(`CHANGELOG.md has no "## ${version}"`);
+if (!existsSync(join(here, "dist/THIRD_PARTY_NOTICES.md"))) problems.push("dist/THIRD_PARTY_NOTICES.md is missing: run node sdk/web/build.mjs");
 if (!existsSync(join(here, "dist/sbom.cdx.json"))) problems.push("dist/sbom.cdx.json is missing: run node tools/sbom.mjs");
 if (problems.length) {
   console.error(`@morphscreen/web ${version} can't be published yet:\n- ${problems.join("\n- ")}`);

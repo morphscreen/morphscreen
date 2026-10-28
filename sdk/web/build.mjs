@@ -54,6 +54,12 @@ for (const [pkg, file, subsets, family, weight, style] of faces) {
   }
 }
 copyFileSync(join(tools, "node_modules/@fontsource-variable/ibm-plex-sans/LICENSE"), join(fonts, "LICENSE"));
+// The notices for what's in the package (tools/sbom.mjs checks every bundled piece has one),
+// out of the repository's THIRD_PARTY_NOTICES.md.
+const shipped = ["Phosphor Icons", "Motion", "libm", "IBM Plex", "AG-UI protocol", "Map data", "Photos"];
+const notices = readFileSync(join(repo, "THIRD_PARTY_NOTICES.md"), "utf8").split(/^(?=## )/m).filter((s) => shipped.includes(s.slice(3, s.indexOf("\n"))));
+if (notices.length !== shipped.length) throw new Error("THIRD_PARTY_NOTICES.md is missing a section the package ships");
+writeFileSync(join(dist, "THIRD_PARTY_NOTICES.md"), `# Third-party notices\n\nThe parts of @morphscreen/web made by others, and their licenses.\n\n${notices.join("").trimEnd()}\n`);
 fontCss += `@font-face { font-family: "IBM Plex Sans Fallback"; src: local("Arial"), local("Liberation Sans"), local("Arimo"), local("Helvetica"); size-adjust: 100.5%; ascent-override: 102%; descent-override: 27.4%; line-gap-override: 0%; }\n`;
 fontCss += `@font-face { font-family: "IBM Plex Mono Fallback"; src: local("Menlo"), local("DejaVu Sans Mono"), local("Courier New"), local("Liberation Mono"); size-adjust: 99.7%; ascent-override: 102.8%; descent-override: 27.6%; line-gap-override: 0%; }\n`;
 // The faces, then the tokens (generated from spec/theme.tokens.json), then the theme.

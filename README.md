@@ -96,7 +96,7 @@ Each SDK's README has its own start: [web](sdk/web/README.md),
 | SwiftUI (the `MorphScreen` Swift package) | iOS 17+, macOS 14+ | macOS |
 | Compose (`sdk/android`, its `core` and `ui` modules) | Android 7.0+ (API 24), desktop JVM | Desktop JVM; the Android build needs the Android SDK |
 
-The web SDK goes to npm at the launch (roadmap H4); the SwiftUI and Compose
+The web SDK goes to npm as `@morphscreen/web` (0.1.0 is ready); the SwiftUI and Compose
 packages are published after it, iOS and Android coming second.
 
 ## Privacy
@@ -116,7 +116,15 @@ cd rust && cargo test --release --workspace         # the core, the API, media
 cargo run --release -p morphscreen-cli -- conformance ../bench/raw/*   # every split, the same tree
 cd .. && node sdk/web/build.mjs && node --test test/*.test.ts   # TS checks, parity with the core
 node sdk/web/test-stream.mjs                          # one of the web SDK's browser tests
+node sdk/web/size.mjs                                 # each web SDK file within its brotli budget
+node tools/sbom.mjs                                   # dist/sbom.cdx.json, every bundled piece's licence checked
+node sdk/web/install/run.mjs                          # the packed SDK in a fresh app per bundler and package manager
 ```
+
+The web SDK is released by hand with `.github/workflows/release-web.yml`
+(or `npm publish` in sdk/web), with a version from sdk/web/CHANGELOG.md;
+`node sdk/web/release-check.mjs VERSION` stops a release until the
+package is ready.
 
 The API's database tests run with `MORPHSCREEN_DATABASE_URL` set
 (postgres://...) and skip without it. .github/workflows has the full list
@@ -124,4 +132,6 @@ CI runs. ROADMAP.md is the plan and what's done.
 
 ## License
 
-Not chosen yet (roadmap H6). The repository stays private until it is.
+The web SDK on npm is proprietary and free to use with a MorphScreen
+account: sdk/web/LICENSE. The rest of this repository is private, all
+rights reserved. Third-party parts are credited in THIRD_PARTY_NOTICES.md.
