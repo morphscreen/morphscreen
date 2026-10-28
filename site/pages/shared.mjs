@@ -68,7 +68,7 @@ export function pricing(plans, { heading = "h2", id = "pricing", title = "Pricin
   <a class="btn${paid ? "" : " btn--primary"}" href="${APP}/signin">${paid ? `Start on ${NAMES[p.name]}` : "Get a free key"}</a>
 </article>`;
   };
-  return `<section class="section pricing" id="${id}" aria-labelledby="${id}-title">
+  return `<section class="section pricing" id="${id}" aria-labelledby="${id}-title" data-reveal>
   <div class="section__head">
     <${heading} id="${id}-title" class="title">${title}</${heading}>
     ${switches}

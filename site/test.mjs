@@ -63,6 +63,14 @@ const browser = await launch(puppeteer);
 
 async function look(page, name, width) {
   await page.evaluate(() => document.fonts.ready.then(() => true));
+  // Every section where it settles once it has arrived: the arrival's motion
+  // turned off, as headless Firefox can leave a transition half way.
+  // Sections far down are drawn only when near (content-visibility), so they're drawn here to be checked.
+  await page.evaluate(() => {
+    for (const s of document.querySelectorAll("[data-reveal]")) s.classList.add("is-in");
+    document.documentElement.classList.remove("motion");
+    for (const s of document.querySelectorAll(".section")) s.style.contentVisibility = "visible";
+  });
   await wait(300);
   const where = `${name} at ${width} px`;
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -215,6 +223,44 @@ for (const width of [390, 760, 1280]) {
   await page.close();
 }
 
+// The landing page's live parts: the answer turns from its text to its
+// drawing and back, the trail opens a hole under the pointer, and the same
+// answer streams into the SDK's frame by itself once in view, then again.
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.setRequestInterception(true);
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : r.abort()));
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => /Content.Security.Policy/i.test(m.text()) && errors.push(m.text().slice(0, 160)));
+  await page.goto(`${base}/`, { waitUntil: "load" });
+  if (!(await page.$eval("#morph", (s) => s.classList.contains("is-live")))) problems.push("landing: the morph section never went live");
+  await page.$eval("#morph", (s) => s.scrollIntoView());
+  const stage = await (await page.$("[data-morph]")).boundingBox();
+  for (let i = 0; i < 24; i++) await page.mouse.move(stage.x + 200 + i * 20, stage.y + 200 + i * 6), await wait(16);
+  const masked = await page.$eval(".morph__layer--ui", (e) => getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage);
+  if (!/^url\("data:image\/png/.test(masked)) problems.push(`landing: the trail drew no mask (${String(masked).slice(0, 40)})`);
+  await page.mouse.move(5, 5);
+  await page.click(".morph__toggle");
+  await wait(1200);
+  if (!(await page.$eval("#morph", (s) => s.classList.contains("is-drawn")))) problems.push("landing: Show it drawn didn't turn the answer over");
+  await page.click(".morph__toggle");
+  await wait(1200);
+  if (await page.$eval("#morph", (s) => s.classList.contains("is-drawn"))) problems.push("landing: Show the text didn't turn it back");
+  await page.$eval("[data-stream]", (f) => f.scrollIntoView());
+  const streamed = await page.waitForFunction(() => /^In your browser/.test(document.getElementById("live-note").textContent), { timeout: 60_000 }).then(() => true, () => false);
+  if (!streamed) problems.push(`landing: the answer didn't stream (${await page.$eval("#live-note", (n) => n.textContent)})`);
+  else {
+    const drawn = await page.frames().find((f) => f.url().includes("/demo/frames/ours"))?.evaluate(() => document.body.innerText.trim().length);
+    if (!(drawn > 500)) problems.push(`landing: the stream drew ${drawn} characters`);
+    await page.click("#live-replay");
+    if (!(await page.waitForFunction(() => /^In your browser/.test(document.getElementById("live-note").textContent), { timeout: 60_000 }).then(() => true, () => false))) problems.push("landing: Stream it again didn't");
+  }
+  for (const e of errors) problems.push(`landing: ${e}`);
+  await page.close();
+}
+
 // The visit is counted, with where it came from; nothing went to Clarity before a yes.
 {
   visits.length = 0;
@@ -264,6 +310,8 @@ for (const width of [390, 760, 1280]) {
   const picked = await lead();
   if (picked !== "₹47,990") problems.push(`rupees by the year show ${picked}, not ₹47,990`);
   await page.goto(`${base}/`, { waitUntil: "networkidle0" });
+  await page.$eval("#pricing", (s) => s.scrollIntoView());
+  await wait(300);
   const kept = await lead();
   if (kept !== "₹47,990") problems.push(`the next page forgets the pick: ${kept}`);
   await page.click("label[for=cur-usd]");

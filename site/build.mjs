@@ -127,7 +127,7 @@ ${page.noindex ? `<meta name="robots" content="noindex">` : `<link rel="canonica
 <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${css.ui}">
 <link rel="stylesheet" href="${css.site}">
-${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.poster ? `<link rel="preload" as="image" href="${page.poster}" fetchpriority="high">\n` : ""}${page.docs ? `<link rel="stylesheet" href="${css.docs}">\n<script src="${docsJs}" defer></script>\n` : ""}${page.demo ? `<script src="${demoJs}" defer></script>\n` : ""}<meta property="og:type" content="website">
+${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.lazyAnswer ? `<noscript><link rel="stylesheet" href="${css.answer}"></noscript>\n` : ""}${page.poster ? `<link rel="preload" as="image" href="${page.poster}" fetchpriority="high">\n` : ""}${page.docs ? `<link rel="stylesheet" href="${css.docs}">\n<script src="${docsJs}" defer></script>\n` : ""}${page.demo ? `<script src="${demoJs}" defer></script>\n` : ""}<meta property="og:type" content="website">
 <meta property="og:site_name" content="MorphScreen">
 <meta property="og:title" content="${esc(page.title)}">
 <meta property="og:description" content="${esc(page.description)}">
@@ -189,7 +189,7 @@ function textPage(file) {
 }
 
 const pages = [
-  home({ plans: all, board, families }),
+  home({ plans: all, board, families, css }),
   pricingPage({ plans: all }),
   compareOpenUI({ board }),
   benchmarkPage({ board, dist }),
@@ -208,6 +208,8 @@ for (const dir of ["media", "docs/media"]) {
 const versioned = (html) => html.replace(/\/(?:docs\/)?media\/[\w.-]+(?=")/g, (m) => (versions[m] ? `${m}?v=${versions[m]}` : m));
 
 for (const page of pages) {
+  // Files a page fetches beside itself (the landing page's whole answer).
+  for (const [f, content] of Object.entries(page.files ?? {})) mkdirSync(dirname(join(dist, f)), { recursive: true }), writeFileSync(join(dist, f), content);
   const out = page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`;
   mkdirSync(dirname(join(dist, out)), { recursive: true });
   writeFileSync(join(dist, out), versioned(layout(page)));
