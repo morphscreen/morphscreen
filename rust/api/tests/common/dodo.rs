@@ -28,6 +28,10 @@ pub type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
 pub struct Books {
     pub subs: HashMap<String, Value>,
     pub checkouts: HashMap<String, Value>,
+    /// A change now waits here for its charge, as Dodo's does, until a test applies it.
+    pub charging: bool,
+    /// Each payment's product: its one line item, which a part refund must name.
+    pub paid_for: HashMap<String, Value>,
 }
 
 #[derive(Clone)]
@@ -64,6 +68,7 @@ async fn answer(State(dodo): State<Dodo>, method: Method, Path(path): Path<Strin
     dodo.calls.lock().unwrap().push((method.to_string(), format!("/{path}"), b.clone()));
     let p: Vec<&str> = path.split('/').collect();
     let mut d = dodo.books.lock().unwrap();
+    let charging = d.charging;
     let ok = |v: Value| (StatusCode::OK, Json(v));
     let missing = || (StatusCode::NOT_FOUND, Json(json!({ "code": "NOT_FOUND", "message": "not found" })));
     match (method.as_str(), p.as_slice()) {
@@ -81,7 +86,7 @@ async fn answer(State(dodo): State<Dodo>, method: Method, Path(path): Path<Strin
         ("GET", ["payments", id]) => {
             let sub = d.checkouts.values().find(|k| k["payment_id"] == json!(id)).map(|k| k["subscription"].clone());
             let sub = sub.or_else(|| d.subs.keys().find(|s| id.starts_with(&format!("pay_{s}"))).map(|s| json!(s))).unwrap_or(Value::Null);
-            ok(json!({ "payment_id": id, "subscription_id": sub, "product_cart": null, "status": "succeeded" }))
+            ok(json!({ "payment_id": id, "subscription_id": sub, "product_cart": null, "status": "succeeded", "currency": "USD" }))
         }
         // Another test's subscription (they share the database): this Dodo doesn't know it.
         ("GET", ["subscriptions", id]) => match d.subs.get(*id) {
@@ -101,10 +106,16 @@ async fn answer(State(dodo): State<Dodo>, method: Method, Path(path): Path<Strin
             }
             None => missing(),
         },
+        // As Dodo answers: a change on the next billing date takes only full_immediately.
+        ("POST", ["subscriptions", _, "change-plan"]) if b["effective_at"] == json!("next_billing_date") && b["proration_billing_mode"] != json!("full_immediately") => {
+            (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "code": "INVALID_REQUEST", "message": "Only full_immediately proration mode is allowed with effective_at: next_billing_date" })))
+        }
         ("POST", ["subscriptions", id, "change-plan"]) => match d.subs.get_mut(*id) {
             Some(s) => {
                 if b["effective_at"] == json!("next_billing_date") {
                     s["scheduled_change"] = json!({ "id": uid("spc"), "product_id": b["product_id"], "quantity": 1, "effective_at": NEXT, "created_at": iso(now()), "addons": [] });
+                } else if charging {
+                    s["charging_for"] = b["product_id"].clone();
                 } else {
                     s["product_id"] = b["product_id"].clone();
                     s["scheduled_change"] = Value::Null;
@@ -121,7 +132,11 @@ async fn answer(State(dodo): State<Dodo>, method: Method, Path(path): Path<Strin
             None => missing(),
         },
         ("POST", ["subscriptions", _, "charge"]) => ok(json!({ "payment_id": uid("pay") })),
-        ("POST", ["refunds"]) => ok(json!({ "refund_id": uid("ref"), "payment_id": b["payment_id"], "status": "succeeded" })),
+        // As Dodo answers: a part refund names the product the payment was for.
+        ("POST", ["refunds"]) => match (b["items"][0]["item_id"].as_str(), d.paid_for.get(b["payment_id"].as_str().unwrap_or(""))) {
+            (Some(item), Some(product)) if json!(item) != *product => (StatusCode::BAD_REQUEST, Json(json!({ "code": "LINE_ITEM_NOT_FOUND", "message": format!("Line item {item} not found in payment") }))),
+            _ => ok(json!({ "refund_id": uid("ref"), "payment_id": b["payment_id"], "status": "succeeded" })),
+        },
         ("POST", ["customers", id, "customer-portal", "session"]) => ok(json!({ "link": format!("https://test.customer.dodopayments.com/{id}") })),
         _ => (StatusCode::BAD_REQUEST, Json(json!({ "code": "NOT_IN_STAND_IN", "message": format!("{method} /{path} isn't in the stand-in") }))),
     }
@@ -140,6 +155,8 @@ impl Dodo {
     pub fn billing(&self) -> Billing {
         let mut b = Billing::new("dodo_test_k", &format!("whsec_{}", base64::engine::general_purpose::STANDARD.encode(KEY)));
         b.base = self.base.clone();
+        b.pace = std::time::Duration::ZERO;
+        b.wait = std::time::Duration::ZERO;
         b
     }
 
@@ -156,6 +173,7 @@ impl Dodo {
         let k = d.checkouts.get(&session).cloned().expect("a checkout the stand-in made");
         let sub = uid("sub");
         d.subs.insert(sub.clone(), subscription(&sub, k["body"]["product_cart"][0]["product_id"].clone(), k["body"]["metadata"].clone(), &format!("cus_{session}")));
+        d.paid_for.insert(format!("pay_{sub}1"), k["body"]["product_cart"][0]["product_id"].clone());
         let k = d.checkouts.get_mut(&session).unwrap();
         k["payment_status"] = json!("succeeded");
         k["payment_id"] = json!(format!("pay_{sub}1"));

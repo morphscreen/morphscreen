@@ -116,7 +116,7 @@ async fn from_the_sign_up_form_to_a_refund() {
     assert_eq!(send("GET", format!("{at}/v1/account"), Some(&session), None).await.1["limits"]["monthly"], json!(25_000), "the quota follows the plan");
 
     // 5. A refund, as the admin makes it, and Dodo's word that it went through.
-    billing.refund(&pay, None).await.unwrap();
+    billing.refund(&pool, &pay, None).await.unwrap();
     assert!(dodo.called("POST", "/refunds").iter().any(|b| b["payment_id"] == json!(pay)));
     let refund = json!({ "payload_type": "Refund", "refund_id": format!("ref_{sub}"), "payment_id": pay, "amount": 499_900, "currency": "INR", "status": "succeeded" });
     hook(&at, &format!("{sub}-rf"), "refund.succeeded", refund).await;

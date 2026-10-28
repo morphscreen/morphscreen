@@ -618,6 +618,19 @@ function BillingTab({ a, reload }: { a: Account; reload: () => void }) {
       const r = await api<Change>("POST", "billing/change", { plan, yearly: toYearly });
       const cycle = toYearly ? "yearly" : "monthly";
       if (r.at === "now") toast({ title: `You're on ${planName(plan)}, ${cycle}`, description: `${count(calls(plan))} calls a month from today. Dodo charged the time left of this period.`, tone: "success" });
+      else if (r.at === "charging") {
+        toast({ title: `${planName(plan)} is on its way`, description: "Dodo is taking the payment for the time left of this period. Your plan changes as soon as it's through, usually within a minute.", tone: "success", duration: 10000 });
+        // Dodo asked again every 3 s for a minute and a half, until the plan has moved.
+        for (let i = 0; i < 30; i++) {
+          await sleep(3000);
+          if (live) await api("POST", "billing/confirm", { subscription: live.id });
+          const v = await api<Billing>("GET", "billing");
+          if (v.subscription?.plan === plan && v.subscription.yearly === toYearly) {
+            toast({ title: `You're on ${planName(plan)}, ${cycle}`, description: `${count(calls(plan))} calls a month from now.`, tone: "success" });
+            break;
+          }
+        }
+      }
       else if (r.at === "kept") toast({ title: `${planName(plan)} goes on`, description: "The change you'd set for your next billing date is off.", tone: "success" });
       else toast({ title: `${planName(plan)} from ${day(r.starts_at)}`, description: `Your plan stays as it is until then. Nothing is charged now.`, tone: "success" });
       load();

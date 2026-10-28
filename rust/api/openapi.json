@@ -2544,6 +2544,7 @@
                       "type": "string",
                       "enum": [
                         "now",
+                        "charging",
                         "next_billing_date",
                         "kept"
                       ]
@@ -2590,7 +2591,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "A higher plan takes effect at once, the difference for the rest of the period charged now and the billing date kept; monthly to yearly takes effect at once, a year starting today less what's left of the month. A lower plan starts at the next billing date, nothing charged now; choosing the plan it's on before then takes that back (`kept`). Yearly to monthly isn't offered (409 yearly_stays_yearly); a plan set to end is kept first (409 ending)."
+        "description": "A higher plan takes effect at once, the difference for the rest of the period charged now and the billing date kept; monthly to yearly takes effect at once, a year starting today less what's left of the month. A lower plan starts at the next billing date, nothing charged now; choosing the plan it's on before then takes that back (`kept`). A change now waits on its charge: `charging` means Dodo hasn't taken it yet, and the plan moves when it does. Yearly to monthly isn't offered (409 yearly_stays_yearly); a plan set to end is kept first (409 ending)."
       }
     },
     "/v1/billing/cancel": {

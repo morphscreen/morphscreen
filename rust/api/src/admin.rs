@@ -623,7 +623,7 @@ async fn refund(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): P
     if c.query_opt("SELECT 1 FROM payments WHERE id = $1 AND account_id = $2", &[&payment, &id]).await.map_err(|e| unavailable(crate::db::said(e)))?.is_none() {
         return Err(Failure::bad("invalid_input", "payment is one of this account's payments (pay_...)"));
     }
-    let r = b.refund(&payment, amount).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("Dodo Payments: {e}")))?;
+    let r = b.refund(pool(&admin)?, &payment, amount).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("Dodo Payments: {e}")))?;
     let mut cancelled = false;
     if cancel {
         let n = b.cancel_now(pool(&admin)?, id).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("refunded, but its subscription couldn't be cancelled: {e}")))?;

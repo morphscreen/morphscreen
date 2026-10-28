@@ -103,9 +103,9 @@ export interface Billing {
   test_mode: boolean;
 }
 
-/** What a change of plan did: at once, from the next billing date, or a change to come taken back. */
+/** What a change of plan did: at once, waiting on its charge, from the next billing date, or a change to come taken back. */
 export interface Change {
-  at: "now" | "next_billing_date" | "kept";
+  at: "now" | "charging" | "next_billing_date" | "kept";
   plan: string;
   yearly: boolean;
   starts_at: string | null;

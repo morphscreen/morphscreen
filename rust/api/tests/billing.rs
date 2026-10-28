@@ -83,7 +83,8 @@ async fn subscribed_in(w: &World, account: i64, session: &str, currency: &str) -
     assert!(url.starts_with("https://test.checkout.dodopayments.com/"), "{url}");
     let made = w.dodo.calls.lock().unwrap().iter().rev().find(|(m, p, b)| m == "POST" && p == "/checkouts" && b["metadata"]["account"] == json!(account.to_string())).cloned().expect("the checkout");
     assert!(made.2["return_url"].as_str().unwrap().ends_with("/billing"), "back to the dashboard: {}", made.2);
-    assert_eq!((&made.2["feature_flags"]["allow_currency_selection"], &made.2["customization"]["theme"]), (&json!(false), &json!("dark")), "the product's currency, in our dark: {}", made.2);
+    assert_eq!((&made.2["billing_currency"], &made.2["feature_flags"]["allow_currency_selection"], &made.2["customization"]["theme"]), (&json!(currency), &json!(false), &json!("dark")), "the currency picked, in our dark: {}", made.2);
+    assert_eq!(made.2["customer"]["name"], Value::Null, "the name is the customer's to give");
     let sub = w.dodo.pay(&url);
     hook(&w.at, &format!("{sub}-act"), "subscription.active", w.dodo.event(&sub, "active")).await;
     let price = if currency == "INR" { 499_900 } else { 4_900 };
@@ -269,7 +270,7 @@ async fn a_change_now_or_from_the_next_billing_date() {
     // Down to Build: from the next billing date, nothing charged now.
     let (s, v) = change("build", false).await;
     assert_eq!((s, &v["at"], &v["starts_at"]), (200, &json!("next_billing_date"), &json!(NEXT)), "{v}");
-    assert_eq!((&last_change()["proration_billing_mode"], &last_change()["effective_at"]), (&json!("do_not_bill"), &json!("next_billing_date")));
+    assert_eq!((&last_change()["proration_billing_mode"], &last_change()["effective_at"]), (&json!("full_immediately"), &json!("next_billing_date")), "the only mode Dodo takes on that date");
     assert_eq!(plan_of(&w, account).await, ("scale".into(), false), "until then, the plan as it is");
     let (_, b) = ask(&w, "GET", "/v1/billing", &session, Value::Null).await;
     assert_eq!(b["subscription"]["next"], json!({ "plan": "build", "yearly": false, "starts_at": NEXT }), "the change to come: {b}");
@@ -294,6 +295,24 @@ async fn a_change_now_or_from_the_next_billing_date() {
     assert_eq!((s, v["error"]["type"].as_str()), (409, Some("yearly_stays_yearly")), "yearly to monthly isn't offered: {v}");
     assert_eq!(change("scale", true).await.0, 409, "on that plan already");
     assert_eq!(ask(&w, "POST", "/v1/billing/change", &customer(&w.pool).await.2, json!({ "plan": "build" })).await.0, 409, "nothing to change without a plan");
+}
+
+/// An upgrade now waits on its charge, as Dodo's does: until the charge is
+/// through, the answer says so and the plan stays; its webhook moves it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upgrade_waits_on_its_charge() {
+    let Some(pool) = pool().await else { return };
+    let w = world(pool).await;
+    let (account, _, session) = customer(&w.pool).await;
+    let sub = subscribed(&w, account, &session).await;
+    w.dodo.books.lock().unwrap().charging = true;
+    let (s, v) = ask(&w, "POST", "/v1/billing/change", &session, json!({ "plan": "scale", "yearly": false })).await;
+    assert_eq!((s, &v["at"]), (200, &json!("charging")), "{v}");
+    assert_eq!(plan_of(&w, account).await.0, "build", "not before the charge is through");
+    // The charge goes through: Dodo moves the subscription and says so.
+    w.dodo.set(&sub, |s| s["product_id"] = s["charging_for"].clone());
+    hook(&w.at, &format!("{sub}-pc"), "subscription.plan_changed", w.dodo.event(&sub, "active")).await;
+    assert_eq!(plan_of(&w, account).await.0, "scale");
 }
 
 /// A webhook that never came (a deploy, an outage, an event not turned on) is
@@ -345,11 +364,15 @@ async fn a_refund_is_recorded_once_and_a_forged_or_old_webhook_does_nothing() {
     let (account, _, session) = customer(&w.pool).await;
     let sub = subscribed(&w, account, &session).await;
     let pay_id = format!("pay_{sub}1");
-    let r = w.billing.refund(&pay_id, Some(1_000)).await.unwrap();
+    let paid_for = w.dodo.sub(&sub)["product_id"].clone();
+    // Up to Scale since: the payment was for Build, which Dodo's refund must name.
+    assert_eq!(ask(&w, "POST", "/v1/billing/change", &session, json!({ "plan": "scale" })).await.0, 200);
+    let r = w.billing.refund(&w.pool, &pay_id, Some(1_000)).await.unwrap();
     assert_eq!(r["status"], json!("succeeded"));
-    let asked = w.dodo.calls.lock().unwrap().iter().rev().find(|(_, p, _)| p == "/refunds").cloned().unwrap().2;
-    assert_eq!((&asked["payment_id"], &asked["items"][0]["amount"], &asked["items"][0]["item_id"]), (&json!(pay_id), &json!(1_000), &w.dodo.sub(&sub)["product_id"]), "a part of it, against its subscription's product: {asked}");
-    assert!(w.billing.refund("not-a-payment", None).await.is_err());
+    let asked: Vec<Value> = w.dodo.called("POST", "/refunds");
+    assert_eq!(asked.last().unwrap()["items"][0], json!({ "item_id": paid_for, "amount": 1_000, "tax_inclusive": true }), "a part of it, against what it paid for: {asked:?}");
+    assert_eq!(asked[0]["items"][0]["item_id"], w.dodo.sub(&sub)["product_id"], "the subscription's product now, tried first");
+    assert!(w.billing.refund(&w.pool, "not-a-payment", None).await.is_err());
     let refund = json!({ "payload_type": "Refund", "refund_id": "ref_1", "payment_id": pay_id, "amount": 1_000, "currency": "USD", "status": "succeeded" });
     hook(&w.at, &format!("{sub}-ref"), "refund.succeeded", refund).await;
     assert_eq!(events(&w, account).await.iter().filter(|e| *e == "refunded").count(), 1);
@@ -362,7 +385,7 @@ async fn a_refund_is_recorded_once_and_a_forged_or_old_webhook_does_nothing() {
     assert_eq!(s, 400, "not Dodo's signature");
     let (s, _) = send(&w.at, signed("msg_replayed", now() - 600, &body), body).await;
     assert_eq!(s, 400, "Dodo's, but ten minutes old: a replay");
-    assert_eq!(plan_of(&w, account).await.0, "build", "and nothing changed");
+    assert_eq!(plan_of(&w, account).await.0, "scale", "and nothing changed");
 }
 
 /// Last month's extra calls: each at the price of the plan it was made on, one
@@ -484,6 +507,7 @@ async fn dodos_test_mode_makes_what_we_ask_for() {
         assert!(url.starts_with("https://test.checkout.dodopayments.com/"), "{url}");
         let (s, again) = ask(&w, "POST", "/v1/billing/subscribe", &session, json!({ "plan": "build", "yearly": yearly, "currency": currency })).await;
         assert_eq!((s, &again["url"]), (200, &v["url"]), "the same checkout again");
+        // Its own checkout read back from Dodo (not the hourly look, which would ask about every test's).
+        assert_eq!(ask(&w, "POST", "/v1/billing/confirm", &session, json!({})).await, (200, json!({ "status": "pending", "plan": "free" })), "unpaid reads back as unpaid");
     }
-    assert_eq!(in_step(&billing, None, &w.pool).await.unwrap(), 0, "unpaid checkouts read back as unpaid");
 }

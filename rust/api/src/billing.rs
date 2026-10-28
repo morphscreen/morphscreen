@@ -68,6 +68,11 @@ pub struct Billing {
     webhook_key: Vec<u8>,
     /// Dodo's API (test or live, by the key), or a test's stand-in.
     pub base: String,
+    /// The pause between the hourly look's calls, so a long list of
+    /// subscriptions never runs into Dodo's rate limit (none in tests).
+    pub pace: std::time::Duration,
+    /// How long between looks while Dodo takes a change's charge (none in tests).
+    pub wait: std::time::Duration,
     http: reqwest::Client,
 }
 
@@ -138,6 +143,8 @@ impl Billing {
             key: key.into(),
             webhook_key: base64::engine::general_purpose::STANDARD.decode(secret).unwrap_or_else(|_| secret.as_bytes().to_vec()),
             base: if key.starts_with("dodo_live_") { LIVE_HOST } else { TEST_HOST }.into(),
+            pace: std::time::Duration::from_millis(150),
+            wait: std::time::Duration::from_secs(1),
             http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build().expect("HTTP client"),
         }
     }
@@ -242,26 +249,37 @@ impl Billing {
     }
 
     /// Refunds a payment, all of it or `amount` of it (the admin's).
-    pub async fn refund(&self, payment: &str, amount: Option<i64>) -> Result<Value, String> {
-        if !payment.starts_with("pay_") || payment.len() > 60 || !payment.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+    pub async fn refund(&self, pool: &deadpool_postgres::Pool, payment: &str, amount: Option<i64>) -> Result<Value, String> {
+        if !payment.starts_with("pay_") || !is_id(payment) {
             return Err("not a Dodo payment id".into());
         }
         let mut body = json!({ "payment_id": payment, "reason": "Refunded by MorphScreen" });
-        if let Some(a) = amount {
-            // A part of a payment is refunded against its product: a
-            // subscription's payment has no cart, so its subscription's.
-            let p = self.call(reqwest::Method::GET, &format!("/payments/{payment}"), None).await?;
-            let item = match p["product_cart"][0]["product_id"].as_str() {
-                Some(item) => item.to_string(),
-                None => {
-                    let sub = p["subscription_id"].as_str().filter(|s| s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')).ok_or("the payment names no product to refund against")?;
-                    let s = self.call(reqwest::Method::GET, &format!("/subscriptions/{sub}"), None).await?;
-                    s["product_id"].as_str().ok_or("its subscription names no product")?.to_string()
-                }
-            };
-            body["items"] = json!([{ "item_id": item, "amount": a, "tax_inclusive": true }]);
+        let Some(a) = amount else { return self.call(reqwest::Method::POST, "/refunds", Some(body)).await };
+        // A part is refunded against the payment's line item: the product it paid
+        // for, which a subscription's payment doesn't name. Tried in turn: its cart,
+        // its subscription's product now, then each of ours in its currency (a
+        // payment made before a change of plan was for another).
+        let p = self.call(reqwest::Method::GET, &format!("/payments/{payment}"), None).await?;
+        let mut items: Vec<String> = p["product_cart"].as_array().into_iter().flatten().filter_map(|i| i["product_id"].as_str().map(str::to_string)).collect();
+        if let Some(sub) = p["subscription_id"].as_str().filter(|s| is_id(s)) {
+            if let Some(now) = self.call(reqwest::Method::GET, &format!("/subscriptions/{sub}"), None).await?["product_id"].as_str() {
+                items.push(now.to_string());
+            }
         }
-        self.call(reqwest::Method::POST, "/refunds", Some(body)).await
+        let c = pool.get().await.map_err(|e| e.to_string())?;
+        for r in c.query("SELECT id FROM dodo_products WHERE currency = $1", &[&p["currency"].as_str().unwrap_or("")]).await.map_err(crate::db::said)? {
+            items.push(r.get(0));
+        }
+        let mut tried = std::collections::HashSet::new();
+        let mut last = "the payment names no product to refund against".to_string();
+        for item in items.into_iter().filter(|i| tried.insert(i.clone())) {
+            body["items"] = json!([{ "item_id": item, "amount": a, "tax_inclusive": true }]);
+            match self.call(reqwest::Method::POST, "/refunds", Some(body.clone())).await {
+                Err(e) if e.contains("not found in payment") => last = e,
+                done => return done,
+            }
+        }
+        Err(last)
     }
 
     /// The subscription a checkout's payment made, as Dodo has it now; None
@@ -572,11 +590,12 @@ pub async fn subscribe(State(api): State<Arc<Api>>, headers: HeaderMap, body: By
     if let Some(r) = open {
         return Ok(Json(json!({ "url": r.get::<_, String>(0) })).into_response());
     }
-    // A returning customer pays as the customer Dodo knows; a new one by email.
+    // A returning customer pays as the customer Dodo knows; a new one by email,
+    // their name left for them to give (Dodo fixes a name sent here on the invoice).
     let known: Option<String> = t.query_opt("SELECT customer_id FROM subscriptions WHERE account_id = $1 AND customer_id IS NOT NULL ORDER BY created_at DESC LIMIT 1", &[&account]).await.map_err(db)?.map(|r| r.get(0));
     let customer = match known {
         Some(id) => json!({ "customer_id": id }),
-        None => json!({ "email": email, "name": email.split('@').next().unwrap_or(&email) }),
+        None => json!({ "email": email }),
     };
     let made = b
         .call(
@@ -587,8 +606,11 @@ pub async fn subscribe(State(api): State<Arc<Api>>, headers: HeaderMap, body: By
                 "customer": customer,
                 "return_url": format!("{}/billing", api.signup.app_url),
                 "metadata": { "account": account.to_string(), "plan": plan.name, "yearly": yearly.to_string() },
-                // The product's own currency and price, in the dashboard's dark;
-                // no phone number or discount code asked for.
+                // The currency picked, whatever country the card is from: with
+                // adaptive pricing on, Dodo would otherwise convert the dollar price
+                // to the payer's own currency. In the dashboard's dark; no phone
+                // number or discount code asked for.
+                "billing_currency": currency,
                 "feature_flags": { "allow_currency_selection": false, "allow_discount_code": false, "allow_phone_number_collection": false },
                 "customization": { "theme": "dark" },
             })),
@@ -695,20 +717,34 @@ pub async fn change(State(api): State<Arc<Api>>, headers: HeaderMap, body: Bytes
         // The billing date stays; the difference for the time left is charged now.
         ("prorated_immediately_keep_cycle", "immediately")
     } else {
-        ("do_not_bill", "next_billing_date")
+        // From the next billing date at the new plan's full price, nothing now:
+        // the only mode Dodo takes for a change on that date.
+        ("full_immediately", "next_billing_date")
     };
     let mut body = json!({ "product_id": product, "quantity": 1, "proration_billing_mode": mode, "effective_at": when });
     if when == "immediately" {
         body["on_payment_failure"] = json!("prevent_change");
     }
     b.call(reqwest::Method::POST, &format!("/subscriptions/{}/change-plan", cur.id), Some(body)).await.map_err(dodo)?;
+    // A change now waits on its charge: Dodo moves the subscription once that's
+    // paid, from a few seconds on (a year's charge took 35 s in test mode).
+    // Looked at for a few seconds, so the answer says where it stands.
+    let mut moved = when != "immediately";
+    for _ in 0..6 {
+        if moved {
+            break;
+        }
+        tokio::time::sleep(b.wait).await;
+        moved = b.call(reqwest::Method::GET, &format!("/subscriptions/{}", cur.id), None).await.map_err(dodo)?["product_id"] == json!(product);
+    }
     let applied = b.refresh(pool, &cur.id).await?;
     if let Some(a) = &applied {
         b.follow_up(api.mailer.as_deref(), pool, a, &cur.id).await;
     }
     let c = pool.get().await.map_err(unavailable)?;
     let now_on = current(&c, account).await?;
-    let at = if when == "immediately" { "now" } else { "next_billing_date" };
+    // "charging": the charge isn't through yet; its webhook moves the plan when it is.
+    let at = if when != "immediately" { "next_billing_date" } else if moved { "now" } else { "charging" };
     let starts = now_on.as_ref().and_then(|s| s.next_at).and_then(chrono_iso);
     Ok(Json(json!({ "at": at, "plan": plan.name, "yearly": yearly, "starts_at": starts, "subscription": now_on.as_ref().map(sub_json) })).into_response())
 }
@@ -878,6 +914,7 @@ pub async fn in_step(b: &Billing, mailer: Option<&crate::mail::Mailer>, pool: &d
     drop(c);
     let mut changed = 0;
     for id in open {
+        tokio::time::sleep(b.pace).await;
         let s = match b.paid_in(&id).await {
             Ok(Some(s)) => s,
             Ok(None) => continue,
@@ -902,6 +939,7 @@ pub async fn in_step(b: &Billing, mailer: Option<&crate::mail::Mailer>, pool: &d
     drop(c);
     for r in rows {
         let (id, was): (String, String) = (r.get(0), r.get(1));
+        tokio::time::sleep(b.pace).await;
         let s = match b.call(reqwest::Method::GET, &format!("/subscriptions/{id}"), None).await {
             Ok(s) => s,
             Err(e) => {
