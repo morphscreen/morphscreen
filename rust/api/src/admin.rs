@@ -14,7 +14,7 @@
 //!   GET    /admin/api/accounts/{id}
 //!   GET    /admin/api/accounts/{id}/export
 //!   POST   /admin/api/accounts/{id}/suspend   {suspended}
-//!   POST   /admin/api/accounts/{id}/plan      {plan, yearly}: the plan, and its Razorpay subscription with it
+//!   POST   /admin/api/accounts/{id}/plan      {plan, yearly}: the plan, and its Dodo subscription with it
 //!   POST   /admin/api/accounts/{id}/bonus     {calls}: calls a month on top of the plan's
 //!   POST   /admin/api/accounts/{id}/resend    a sign-in link to the account's address
 //!   POST   /admin/api/accounts/{id}/notes     {text}
@@ -408,7 +408,7 @@ async fn holdings(c: &deadpool_postgres::Object, id: i64, all_calls: bool) -> Re
         .iter()
         .map(|r| json!({ "id": r.get::<_, String>(0), "amount": r.get::<_, i64>(1), "currency": r.get::<_, String>(2), "refunded": r.get::<_, i64>(3), "at": r.get::<_, String>(4), "subscription": r.get::<_, Option<String>>(5) }))
         .collect();
-    // The newest subscription, so a plan isn't changed without knowing what Razorpay charges.
+    // The newest subscription, so a plan isn't changed without knowing what Dodo charges.
     let subscription = c
         .query_opt("SELECT id, plan, yearly, status, current_end::text FROM subscriptions WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1", &[&id])
         .await
@@ -493,7 +493,7 @@ async fn free(pool: &deadpool_postgres::Pool, id: i64) -> Result<(), Failure> {
 }
 
 /// POST /admin/api/accounts/{id}/plan: the account's plan, and its billing
-/// with it. An account paying through Razorpay has its subscription cancelled
+/// with it. An account paying through Dodo has its subscription cancelled
 /// at once for free, or moved to the plan given (charged as that plan from
 /// now); without one, a plan given here isn't billed (a plan given free).
 /// Before 2026-10-27 only the plan changed, and the subscription kept
@@ -605,7 +605,7 @@ async fn delete_account(State(admin): State<Arc<Admin>>, headers: HeaderMap, Pat
 /// POST /admin/api/accounts/{id}/refund: one of the account's payments
 /// refunded, all of it or `amount` of it, and with `cancel` its plan ended
 /// at once too (a refund on its own leaves the plan running and charging);
-/// Razorpay's webhook records the refund when it's processed.
+/// Dodo's webhook records the refund when it's processed.
 async fn refund(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): Path<String>, body: Bytes) -> Result<Response, Failure> {
     let who = signed_in(&admin, &headers).await?;
     let id = id_of(&id)?;
@@ -618,7 +618,7 @@ async fn refund(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): P
     if c.query_opt("SELECT 1 FROM payments WHERE id = $1 AND account_id = $2", &[&payment, &id]).await.map_err(|e| unavailable(crate::db::said(e)))?.is_none() {
         return Err(Failure::bad("invalid_input", "payment is one of this account's payments (pay_...)"));
     }
-    let r = b.refund(&payment, amount).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("Razorpay: {e}")))?;
+    let r = b.refund(&payment, amount).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("Dodo Payments: {e}")))?;
     let mut cancelled = false;
     if cancel {
         let n = b.cancel_now(pool(&admin)?, id).await.map_err(|e| Failure::new(StatusCode::BAD_GATEWAY, "billing_unavailable", format!("refunded, but its subscription couldn't be cancelled: {e}")))?;
@@ -627,8 +627,8 @@ async fn refund(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): P
             free(pool(&admin)?, id).await?;
         }
     }
-    audit(&admin, &who, "refund", Some(id), json!({ "payment": payment, "amount": amount, "refund": r["id"], "cancelled": cancelled })).await?;
-    Ok(Json(json!({ "refund": r["id"], "status": r["status"], "cancelled": cancelled })).into_response())
+    audit(&admin, &who, "refund", Some(id), json!({ "payment": payment, "amount": amount, "refund": r["refund_id"], "cancelled": cancelled })).await?;
+    Ok(Json(json!({ "refund": r["refund_id"], "status": r["status"], "cancelled": cancelled })).into_response())
 }
 
 async fn audit_log(State(admin): State<Arc<Admin>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Result<Response, Failure> {

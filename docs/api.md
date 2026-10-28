@@ -220,7 +220,7 @@ Body: object.
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
 | 404 | No such model. ([Error](#error)) |
-| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change, cancel or open the portal for; same_plan: it's on that plan already; yearly_stays_yearly: a yearly plan changes only to another yearly one; ending: the plan is set to end (keep it first); already_cancelled: it's set to end already; not_cancelled: there's no cancel to take back. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
 ### POST /v1/account/keys/revoke
@@ -295,7 +295,7 @@ Keys: `dashboardSession`.
 
 ### POST /v1/billing/subscribe
 
-A subscription to Build or Scale, paid in Razorpay's checkout.
+A subscription to Build or Scale, paid in Dodo Payments' checkout.
 
 Keys: `dashboardSession`.
 
@@ -303,16 +303,16 @@ Body: [Subscribe](#subscribe).
 
 | Status | What comes back |
 |---|---|
-| 200 | The subscription to pay. (object) |
+| 200 | The checkout to pay in. (object) |
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
-| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change, cancel or open the portal for; same_plan: it's on that plan already; yearly_stays_yearly: a yearly plan changes only to another yearly one; ending: the plan is set to end (keep it first); already_cancelled: it's set to end already; not_cancelled: there's no cancel to take back. ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
 ### POST /v1/billing/confirm
 
-Checkout's answer for a subscription's first payment, checked.
+Back from checkout: the subscription Dodo made, applied at once.
 
 Keys: `dashboardSession`.
 
@@ -320,7 +320,7 @@ Body: object.
 
 | Status | What comes back |
 |---|---|
-| 200 | Checked: where the subscription stands, and the account's plan now. (object) |
+| 200 | Where the subscription stands, and the account's plan now. (object) |
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
 | 404 | No such model. ([Error](#error)) |
@@ -329,7 +329,7 @@ Body: object.
 
 ### POST /v1/billing/change
 
-Another plan: now, or from the end of the period.
+Another plan on the same subscription: now, or from the next billing date.
 
 Keys: `dashboardSession`.
 
@@ -337,10 +337,10 @@ Body: [ChangePlan](#changeplan).
 
 | Status | What comes back |
 |---|---|
-| 200 | Changed now, or set to change at the end of the period. (object) |
+| 200 | Changed now, or set to change at the next billing date. (object) |
 | 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
-| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change, cancel or open the portal for; same_plan: it's on that plan already; yearly_stays_yearly: a yearly plan changes only to another yearly one; ending: the plan is set to end (keep it first); already_cancelled: it's set to end already; not_cancelled: there's no cancel to take back. ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
@@ -354,27 +354,41 @@ Keys: `dashboardSession`.
 |---|---|
 | 200 | Cancelled. (object) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
-| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change, cancel or open the portal for; same_plan: it's on that plan already; yearly_stays_yearly: a yearly plan changes only to another yearly one; ending: the plan is set to end (keep it first); already_cancelled: it's set to end already; not_cancelled: there's no cancel to take back. ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
 ### POST /v1/billing/keep
 
-The plan kept after a cancel, from the end of the period.
+A cancel taken back: the plan renews as before.
 
 Keys: `dashboardSession`.
 
 | Status | What comes back |
 |---|---|
-| 200 | Set to go on from the end of the period. (object) |
+| 200 | Kept. (object) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
-| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change or cancel. ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change, cancel or open the portal for; same_plan: it's on that plan already; yearly_stays_yearly: a yearly plan changes only to another yearly one; ending: the plan is set to end (keep it first); already_cancelled: it's set to end already; not_cancelled: there's no cancel to take back. ([Error](#error)) |
 | 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
-### POST /v1/billing/razorpay
+### POST /v1/billing/portal
 
-Razorpay's webhooks.
+Dodo's page for the account's invoices and payment method.
+
+Keys: `dashboardSession`.
+
+| Status | What comes back |
+|---|---|
+| 200 | A link to Dodo's customer portal, good for a short while. (object) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 409 | already_subscribed: the account already pays for a plan (change it instead); not_subscribed: there's no plan to change, cancel or open the portal for; same_plan: it's on that plan already; yearly_stays_yearly: a yearly plan changes only to another yearly one; ending: the plan is set to end (keep it first); already_cancelled: it's set to end already; not_cancelled: there's no cancel to take back. ([Error](#error)) |
+| 502 | The model failed or couldn't be reached, after the retries. ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/billing/dodo
+
+Dodo Payments' webhooks.
 
 Body: object.
 
@@ -654,10 +668,11 @@ boolean or object or object or object.
 |---|---|---|---|
 | `plan` | string | yes |  |
 | `yearly` | boolean | yes |  |
-| `subscription` | object or null |  | The subscription paying now, or the newest when none does: id, plan, yearly, currency, status (created, authenticated, active, pending, halted, cancelled, completed, expired), current_end, ends_at (set when it's cancelled to end with its period), starts_at, payment_method (card, upi, emandate). |
-| `prices` | array of object | yes | Each paid plan's calls and its price a month and a year, in paise (INR) and cents (USD), GST included once charged. |
-| `gst_percent` | integer |  |  |
-| `next` | object or null |  | A subscription authorised to start later (a change, or the plan kept after a cancel, from the end of the period), with the same fields. |
+| `subscription` | object or null |  | The subscription paying now, or the newest when none does: id, plan, yearly, currency, status (pending, active, on_hold, paused, cancelled, failed, expired, past_due), current_end (the next billing date), ends_at (set when it's cancelled to end with what's paid), next ({plan, yearly, starts_at}: a change set for the next billing date). |
+| `prices` | array of object | yes | Each paid plan's calls and its price a month and a year, in cents (USD) and paise (INR), tax included. |
+| `tax_included` | boolean | yes | Every price includes its tax: Dodo Payments sells as the merchant of record and works out the tax in checkout. |
+| `portal` | boolean | yes | There's something paid, so /v1/billing/portal opens Dodo's page for invoices and the payment method. |
+| `test_mode` | boolean | yes | Billing runs against Dodo's test mode: no money moves. |
 | `given` | boolean |  | The plan was given by us, not paid for: it stops at its month rather than running on as extra. |
 
 ### Subscribe
@@ -666,7 +681,7 @@ boolean or object or object or object.
 |---|---|---|---|
 | `plan` | `build`, `scale` | yes |  |
 | `yearly` | boolean |  |  |
-| `currency` | `INR`, `USD` |  | Rupees for Indian billing addresses; INR if left out. |
+| `currency` | `USD`, `INR` |  | Dollars unless rupees are picked; USD if left out. |
 
 ### ChangePlan
 

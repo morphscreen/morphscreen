@@ -13,7 +13,7 @@
 //!   POST /v1/account/delete      a link that deletes an account and everything it holds
 //!   GET  /v1/account             the dashboard: the account, its usage, keys and calls (dashboard.rs)
 //!   GET  /v1/billing             the plan, its subscription, the prices (billing.rs)
-//!   POST /v1/billing/subscribe   Razorpay's page to pay on; /change, /cancel; /razorpay its webhooks
+//!   POST /v1/billing/subscribe   Dodo Payments' checkout; /confirm, /change, /cancel, /keep, /portal; /dodo its webhooks
 //!
 //! The admin (admin.rs) is served apart, on the tailnet only (msapi serve --admin-addr).
 //!
@@ -115,7 +115,7 @@ pub struct Api {
     pub mailer: Option<Arc<mail::Mailer>>,
     /// Sign-up's settings and its counts (signup.rs).
     pub signup: Arc<signup::Signup>,
-    /// Razorpay, when billing is set up (billing.rs).
+    /// Dodo Payments, when billing is set up (billing.rs).
     pub billing: Option<Arc<billing::Billing>>,
     /// Signing in with GitHub, when its OAuth app is set (github.rs).
     pub github: Option<Arc<github::GitHub>>,
@@ -233,7 +233,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/billing/change"),
     ("POST", "/v1/billing/cancel"),
     ("POST", "/v1/billing/keep"),
-    ("POST", "/v1/billing/razorpay"),
+    ("POST", "/v1/billing/portal"),
+    ("POST", "/v1/billing/dodo"),
 ];
 
 fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
@@ -262,7 +263,8 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/billing/change" => post(billing::change),
         "/v1/billing/cancel" => post(billing::cancel),
         "/v1/billing/keep" => post(billing::keep),
-        "/v1/billing/razorpay" => post(billing::webhook),
+        "/v1/billing/portal" => post(billing::portal),
+        "/v1/billing/dodo" => post(billing::webhook),
         p => unreachable!("no handler for {p}"),
     }
 }

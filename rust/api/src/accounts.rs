@@ -114,7 +114,7 @@ impl Usage {
 pub const OFFSET: &str = "CASE WHEN a.plan_month = date_trunc('month', now() AT TIME ZONE 'utc')::date THEN a.plan_offset ELSE 0 END";
 
 /// Whether a subscription pays for the account's plan now (SQL over `accounts a`).
-pub const BILLED: &str = "EXISTS (SELECT 1 FROM subscriptions s WHERE s.account_id = a.id AND s.status IN ('active', 'pending') AND (s.starts_at IS NULL OR s.starts_at <= now()))";
+pub const BILLED: &str = "EXISTS (SELECT 1 FROM subscriptions s WHERE s.account_id = a.id AND s.status IN ('active', 'past_due'))";
 
 // ---- What the admin does (msapi admin, until sign-up and the admin pages) ----
 

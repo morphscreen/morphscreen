@@ -235,11 +235,6 @@ pub(crate) fn object(body: Result<Bytes, axum::extract::rejection::BytesRejectio
     }
 }
 
-/// A body's SHA-256 in hex: a webhook's id when Razorpay sends none.
-pub fn hash_hex(b: &[u8]) -> String {
-    hex(&Sha256::digest(b))
-}
-
 /// The account a dashboard session belongs to, and its address (the
 /// ms_session cookie that opening a link sets).
 pub async fn session_account(api: &Api, headers: &axum::http::HeaderMap) -> Result<(i64, String), Failure> {

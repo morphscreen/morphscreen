@@ -36,8 +36,9 @@
 //! MORPHSCREEN_GITHUB_CLIENT_ID and _CLIENT_SECRET (a GitHub OAuth app's,
 //! its callback MORPHSCREEN_APP_URL/v1/signin/github/callback) let people
 //! sign up and in with GitHub (github.rs).
-//! MORPHSCREEN_RAZORPAY_KEY_ID, _KEY_SECRET and _WEBHOOK_SECRET turn billing
-//! on (billing.rs), MORPHSCREEN_GST_PERCENT adding GST once it's charged.
+//! MORPHSCREEN_DODO_API_KEY and _WEBHOOK_SECRET turn billing on with Dodo
+//! Payments (billing.rs): a dodo_test_ key in its test mode, a live one live;
+//! MORPHSCREEN_DODO_URL for another host (a stand-in).
 //! MORPHSCREEN_COUNTRY_DB
 //! is DB-IP's country file (tools/country-db.sh fetches it), to tell where a
 //! sign-up came from; read again when it changes. MORPHSCREEN_MODEL_API=openai
@@ -228,10 +229,10 @@ async fn main() {
             Some(b) => {
                 let b = Arc::new(b);
                 morphscreen_api::billing::keep_billing(b.clone(), api.mailer.clone(), pool.clone());
-                eprintln!("billing: Razorpay on");
+                eprintln!("billing: Dodo Payments on, {} mode", if b.live() { "live" } else { "test" });
                 api.billing = Some(b);
             }
-            None => eprintln!("billing: off until MORPHSCREEN_RAZORPAY_KEY_ID, _KEY_SECRET and _WEBHOOK_SECRET are set"),
+            None => eprintln!("billing: off until MORPHSCREEN_DODO_API_KEY and MORPHSCREEN_DODO_WEBHOOK_SECRET are set"),
         }
         match morphscreen_api::github::GitHub::from_env() {
             Some(g) => {

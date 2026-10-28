@@ -1,32 +1,23 @@
 //! One customer from the sign-up form to a refund (roadmap V1), on a real
 //! database (MORPHSCREEN_DATABASE_URL; skipped without it) with the stand-ins
 //! the other tests use: Cloudflare Turnstile, the mail server, a recorded
-//! model and Razorpay's API. Each step leaves what the tracking plan
+//! model and Dodo Payments' API. Each step leaves what the tracking plan
 //! (docs/tracking.md) reads, and the plan's own numbers count it at the end.
 
 mod common;
 
-use axum::body::Bytes;
-use axum::extract::{Path, State};
-use axum::http::Method;
-use axum::routing::{any, post};
+use axum::routing::post;
 use axum::{Json, Router};
+use common::dodo::{hook, payment, Dodo};
 use common::{mail_server, mails_to, serve};
-use hmac::{Hmac, Mac};
-use morphscreen_api::billing::Billing;
 use morphscreen_api::mail::Mailer;
 use morphscreen_api::meter::Meter;
 use morphscreen_api::replay::{Pace, Recording, Replay};
 use morphscreen_api::signup::Signup;
 use morphscreen_api::{analytics, db, Api};
 use serde_json::{json, Value};
-use sha2::Sha256;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
-
-const WEBHOOK_SECRET: &str = "whsec_journey";
-
-type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 async fn turnstile() -> String {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -34,39 +25,6 @@ async fn turnstile() -> String {
     let router = Router::new().route("/siteverify", post(|body: String| async move { Json(json!({ "success": body.contains("secret=ts") && body.contains("response=pass") })) }));
     tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
     at
-}
-
-/// Razorpay's API, as far as a subscription and a refund use it.
-async fn razorpay() -> (String, Calls) {
-    let calls: Calls = Arc::default();
-    async fn answer(State(calls): State<Calls>, method: Method, Path(path): Path<String>, body: Bytes) -> Json<Value> {
-        static N: AtomicU32 = AtomicU32::new(0);
-        let n = N.fetch_add(1, Ordering::Relaxed);
-        let b: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        calls.lock().unwrap().push((method.to_string(), format!("/{path}"), b.clone()));
-        let p: Vec<&str> = path.split('/').collect();
-        Json(match (method.as_str(), p.as_slice()) {
-            ("POST", ["plans"]) => json!({ "id": format!("plan_j{}{n}", std::process::id()), "item": b["item"] }),
-            ("POST", ["subscriptions"]) => json!({ "id": format!("sub_j{}{n}", std::process::id()), "status": "created", "short_url": "https://rzp.test/pay" }),
-            ("POST", ["payments", id, "refund"]) => json!({ "id": format!("rfnd_j{n}"), "payment_id": id, "status": "processed" }),
-            _ => json!({ "error": { "description": "not in the stand-in" } }),
-        })
-    }
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let at = format!("http://{}/v1", l.local_addr().unwrap());
-    let router = Router::new().route("/v1/{*path}", any(answer)).with_state(calls.clone());
-    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
-    (at, calls)
-}
-
-/// A webhook as Razorpay signs and sends it.
-async fn hook(at: &str, id: &str, event: &str, payload: Value) {
-    let body = json!({ "entity": "event", "event": event, "contains": payload.as_object().unwrap().keys().collect::<Vec<_>>(), "payload": payload, "created_at": 1_790_000_000 }).to_string();
-    let mut mac = Hmac::<Sha256>::new_from_slice(WEBHOOK_SECRET.as_bytes()).unwrap();
-    mac.update(body.as_bytes());
-    let signature: String = mac.finalize().into_bytes().iter().map(|x| format!("{x:02x}")).collect();
-    let res = reqwest::Client::new().post(format!("{at}/v1/billing/razorpay")).header("x-razorpay-signature", signature).header("x-razorpay-event-id", format!("evt_j{}_{id}", std::process::id())).body(body).send().await.unwrap();
-    assert_eq!(res.status().as_u16(), 200, "{event}");
 }
 
 async fn send(method: &str, url: String, session: Option<&str>, body: Option<Value>) -> (u16, Value, reqwest::header::HeaderMap) {
@@ -107,7 +65,7 @@ async fn from_the_sign_up_form_to_a_refund() {
     let pool = db::pool(&url).unwrap();
     db::migrate(&pool).await.unwrap();
     let (smtp, mails) = mail_server(Arc::new(AtomicBool::new(false))).await;
-    let (rzp, rzp_calls) = razorpay().await;
+    let dodo = Dodo::start().await;
     let mut replay = Replay::new(Pace::None);
     replay.add("j/ok", Recording { text: "<Card title=\"Lisbon\">\nTwo days.\n</Card>\n".into(), ms: 0, tokens: 12, prompt_tokens: 20, truncated: false, packs: Vec::new() });
     let mut api = Api::new(Some(replay));
@@ -119,9 +77,7 @@ async fn from_the_sign_up_form_to_a_refund() {
     s.app_url = "https://app.morphscreen.test".into();
     s.takes_mail = Arc::new(|_| Box::pin(async { true }));
     api.signup = Arc::new(s);
-    let mut b = Billing::new("rzp_test_j", "s", WEBHOOK_SECRET);
-    b.base = rzp;
-    let billing = Arc::new(b);
+    let billing = Arc::new(dodo.billing());
     api.billing = Some(billing.clone());
     let at = serve(api).await;
     let source = format!("journey{}", std::process::id());
@@ -148,23 +104,22 @@ async fn from_the_sign_up_form_to_a_refund() {
     let (_, calls, _) = send("GET", format!("{at}/v1/account/calls"), Some(&session), None).await;
     assert_eq!((&calls["calls"][0]["outcome"], &calls["calls"][0]["valid"]), (&json!("done"), &json!(true)));
 
-    // 4. Subscribing: Razorpay's page, then its webhooks start the plan.
+    // 4. Subscribing: Dodo's checkout, paid, then its webhooks start the plan.
     let (st, v, _) = send("POST", format!("{at}/v1/billing/subscribe"), Some(&session), Some(json!({ "plan": "build", "currency": "INR" }))).await;
-    assert_eq!((st, &v["pay_at"]), (200, &json!("https://rzp.test/pay")), "{v}");
-    let sub = v["subscription"].as_str().unwrap().to_string();
-    let plan = rzp_calls.lock().unwrap().iter().find(|(m, p, _)| m == "POST" && p == "/subscriptions").map(|(_, _, b)| b["plan_id"].as_str().unwrap().to_string()).unwrap();
-    let subscription = |status: &str, paid: i64| json!({ "entity": { "id": sub, "entity": "subscription", "plan_id": plan, "status": status, "current_start": 1_790_000_000, "current_end": 1_792_600_000, "paid_count": paid, "notes": {} } });
-    let pay = format!("pay_{sub}");
-    hook(&at, "act", "subscription.activated", json!({ "subscription": subscription("active", 0) })).await;
-    hook(&at, "c1", "subscription.charged", json!({ "subscription": subscription("active", 1), "payment": { "entity": { "id": pay, "entity": "payment", "amount": 399_900, "currency": "INR", "status": "captured" } } })).await;
+    assert_eq!(st, 200, "{v}");
+    let sub = dodo.pay(v["url"].as_str().unwrap());
+    let pay = format!("pay_{sub}1");
+    hook(&at, &format!("{sub}-act"), "subscription.active", dodo.event(&sub, "active")).await;
+    hook(&at, &format!("{sub}-p1"), "payment.succeeded", payment(&sub, &pay, 499_900, "INR")).await;
     let (_, b, _) = send("GET", format!("{at}/v1/billing"), Some(&session), None).await;
     assert_eq!((&b["plan"], &b["subscription"]["status"]), (&json!("build"), &json!("active")), "{b}");
     assert_eq!(send("GET", format!("{at}/v1/account"), Some(&session), None).await.1["limits"]["monthly"], json!(25_000), "the quota follows the plan");
 
-    // 5. A refund, as the admin makes it, and Razorpay's word that it went through.
+    // 5. A refund, as the admin makes it, and Dodo's word that it went through.
     billing.refund(&pay, None).await.unwrap();
-    assert!(rzp_calls.lock().unwrap().iter().any(|(m, p, _)| m == "POST" && *p == format!("/payments/{pay}/refund")));
-    hook(&at, "rf", "refund.processed", json!({ "refund": { "entity": { "id": format!("rfnd_{sub}"), "payment_id": pay, "amount": 399_900, "currency": "INR" } } })).await;
+    assert!(dodo.called("POST", "/refunds").iter().any(|b| b["payment_id"] == json!(pay)));
+    let refund = json!({ "payload_type": "Refund", "refund_id": format!("ref_{sub}"), "payment_id": pay, "amount": 499_900, "currency": "INR", "status": "succeeded" });
+    hook(&at, &format!("{sub}-rf"), "refund.succeeded", refund).await;
 
     // What the tracking plan reads: the events, in order, and its numbers.
     let c = pool.get().await.unwrap();

@@ -25,7 +25,7 @@ pub enum Event {
     DebugLogsChanged,
     /// Billing (G11): a paid plan's first payment, each renewal, a failed
     /// payment, a cancellation, a refund; with the amount, the currency and
-    /// Razorpay's ids.
+    /// Dodo's ids.
     PlanStarted,
     PlanRenewed,
     PaymentFailed,

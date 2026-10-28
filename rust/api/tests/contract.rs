@@ -229,14 +229,15 @@ async fn every_operation_answers_as_described() {
         ("/v1/account/keys/restore", "POST", vec![], Some(json!({ "prefix": "ms_live_0000" }).to_string()), 401),
         ("/v1/account/debug", "POST", vec![], Some(json!({ "on": true }).to_string()), 401),
         ("/v1/signout", "POST", vec![], None, 200),
-        // Billing: signed in or nothing; its webhook closed with no Razorpay set.
+        // Billing: signed in or nothing; its webhook closed with no Dodo key set.
         ("/v1/billing", "GET", vec![], None, 401),
         ("/v1/billing/subscribe", "POST", vec![], Some(json!({ "plan": "build" }).to_string()), 401),
-        ("/v1/billing/confirm", "POST", vec![], Some(json!({ "payment": "pay_x", "subscription": "sub_x", "signature": "00" }).to_string()), 401),
+        ("/v1/billing/confirm", "POST", vec![], Some(json!({ "subscription": "sub_x" }).to_string()), 401),
         ("/v1/billing/change", "POST", vec![], Some(json!({ "plan": "scale" }).to_string()), 401),
         ("/v1/billing/cancel", "POST", vec![], Some("{}".into()), 401),
         ("/v1/billing/keep", "POST", vec![], Some("{}".into()), 401),
-        ("/v1/billing/razorpay", "POST", vec![], Some("{}".into()), 503),
+        ("/v1/billing/portal", "POST", vec![], Some("{}".into()), 401),
+        ("/v1/billing/dodo", "POST", vec![], Some("{}".into()), 503),
     ];
     for (path, method, headers, body, want) in cases {
         let route = path.split('?').next().unwrap();

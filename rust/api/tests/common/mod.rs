@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod dodo;
+
 use morphscreen_api::replay::{Replay, PIECE};
 use morphscreen_api::{app, listen, Api};
 use std::path::PathBuf;

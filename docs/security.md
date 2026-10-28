@@ -141,12 +141,17 @@ every table and column).
 
 ## Payments
 
-Razorpay takes the payment on its own page: card and bank details never
-reach us. We keep each subscription's id, plan and status, and each
-payment's id, amount and currency, so renewals, refunds and the plan
-follow it. Razorpay's webhooks count only with its signature, and each is
-handled once however often it comes. Deleting an account cancels its
-subscription first, so a deleted account is never charged.
+Dodo Payments sells as the merchant of record and takes the payment in its
+own checkout: card and bank details never reach us. We keep each
+subscription's id, plan, status and Dodo's customer id, and each payment's
+id, amount and currency, so renewals, refunds and the plan follow it.
+Dodo's webhooks count only with their signature (Standard Webhooks:
+HMAC-SHA256 over the id, time and body, the time within five minutes, so
+an old one can't be replayed), each is handled once however often it
+comes, and a word older than one already applied changes nothing. The
+checkout's return is checked with Dodo before it counts: a subscription
+id counts only for the account that made it. Deleting an account cancels
+its subscription first, so a deleted account is never charged.
 
 ## The admin
 

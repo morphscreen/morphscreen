@@ -46,18 +46,18 @@ let in (no key, a limit reached) leaves no line; the request log has it.
 | `account_suspended` | An account is suspended | `msapi admin suspend`, then abuse controls (G7) | `by` | Now |
 | `account_restored` | A suspended account is let back in | `msapi admin restore` | `by` | Now |
 | `debug_logs_changed` | A project turns its debug logs on or off | `msapi admin debug`, then the dashboard (H3) | `on`, `by` | Now |
-| `plan_started` | A paid plan's first payment goes through | Billing (G11) | `plan`, `yearly`, `amount`, `currency`, Razorpay's subscription and payment ids | With G11 |
+| `plan_started` | A paid plan's first payment goes through | Billing (G11) | `plan`, `yearly`, `amount`, `currency`, `subscription`, `payment` (Dodo's ids) | With G11 |
 | `plan_renewed` | Each later payment goes through | Billing (G11) | as `plan_started` | With G11 |
-| `payment_failed` | A payment fails | Billing (G11) | `plan`, `amount`, `currency`, `reason`, Razorpay's ids | With G11 |
-| `plan_cancelled` | A paid plan is cancelled; it runs to the end of what was paid (said once, when it's asked for, or when Razorpay ends it without our asking) | Billing (G11) | `plan`, `yearly`, `ends`, `subscription` | With G11 |
-| `refunded` | Money goes back | Billing (G11) | `amount`, `currency`, Razorpay's refund and payment ids | With G11 |
+| `payment_failed` | A renewal's payment fails: the subscription goes past due, or on hold once Dodo stops retrying | Billing (G11) | `plan`, `subscription`, `as` (`subscription.past_due` or `subscription.on_hold`) | With G11 |
+| `plan_cancelled` | A paid plan is cancelled; it runs to the end of what was paid (said once, when it's asked for, or when Dodo ends it without our asking) | Billing (G11) | `plan`, `yearly`, `ends`, `subscription` | With G11 |
+| `refunded` | Money goes back | Billing (G11) | `amount`, `currency`, `refund`, `payment` (Dodo's ids) | With G11 |
 | `credit_low` | Our OpenRouter key's balance falls under its warning, said at most once a day | The server's hourly check (P8) | `left`, `alert` (dollars) | Now |
 | `free_budget_reached` | The free plan's month on our key is spent, so its calls with the model included pause; said each time it's crossed | The server's check each minute (G7) | `spent`, `budget` (dollars), `paying` (the accounts that raised the budget) | Now |
-| `subscription_duplicated` | Two subscriptions charge one account at once (two checkouts both paid); we're mailed, to refund and cancel one | Billing (G11) | `kept`, `other` (Razorpay's subscription ids) | Now |
+| `subscription_duplicated` | Two subscriptions charge one account at once (two checkouts both paid); we're mailed, to refund and cancel one | Billing (G11) | `kept`, `other` (Dodo's subscription ids) | Now |
 
 Each event is written in the same transaction as the change it records, so
 it happens exactly once or not at all. `amount` is in the currency's
-smallest unit (paise, cents), as Razorpay gives it.
+smallest unit (cents, paise), tax included, as Dodo gives it.
 
 Where a sign-up came from travels in the sign-up link, never in the
 visitor's browser: the landing page adds `ref` (the host of the site that
@@ -234,24 +234,26 @@ ORDER BY 1, 2;
 
 ### Money
 
-**Monthly recurring revenue**: each subscription paying now, its price a
-cycle before GST as billing recorded it when it was made or changed (a
-yearly one's over twelve), by currency, in the currency's whole units. No
-price is written here, so a new price or GST can't leave it behind; check it
-against Razorpay's dashboard.
+**Monthly recurring revenue**: each subscription paying now (active, or
+past due while Dodo retries), its price a cycle as billing recorded it from
+its product (a yearly one's over twelve), by currency, in the currency's
+whole units. Prices include their tax, which Dodo works out by the
+customer's country, so this is before Dodo takes tax and its fee out. No
+price is written here, so a new price can't leave it behind; check it
+against Dodo's dashboard.
 
 ```sql
 SELECT s.currency, count(*) AS paying,
        round(sum(s.price / 100.0 / CASE WHEN s.yearly THEN 12 ELSE 1 END), 2) AS monthly_recurring
 FROM subscriptions s
-WHERE s.status IN ('active', 'pending') AND (s.starts_at IS NULL OR s.starts_at <= now())
+WHERE s.status IN ('active', 'past_due')
 GROUP BY 1
 ORDER BY 1;
 ```
 
 **Payments**, by month: new paid plans, renewals, failed payments,
 cancellations and refunds, with their amounts (in the currency's smallest
-unit, paise or cents).
+unit, cents or paise).
 
 ```sql
 SELECT date_trunc('month', at) AS month, name, props->>'currency' AS currency,

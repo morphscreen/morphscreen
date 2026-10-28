@@ -4,6 +4,7 @@
 
 mod common;
 
+use common::dodo::Dodo;
 use common::{mail_server, mails_to, Mails};
 use morphscreen_api::admin::{app, Admin};
 use morphscreen_api::billing::Billing;
@@ -13,7 +14,7 @@ use morphscreen_api::{accounts, db, listen, totp, Api};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 async fn pool() -> Option<deadpool_postgres::Pool> {
     let Ok(url) = std::env::var("MORPHSCREEN_DATABASE_URL") else {
@@ -30,7 +31,7 @@ async fn server(pool: &deadpool_postgres::Pool, allow_loopback: bool) -> (String
     server_with(pool, allow_loopback, None).await
 }
 
-/// The same, with billing on (against a stand-in for Razorpay).
+/// The same, with billing on (against a stand-in for Dodo Payments).
 async fn server_with(pool: &deadpool_postgres::Pool, allow_loopback: bool, billing: Option<Billing>) -> (String, Mails) {
     let (smtp, mails) = mail_server(Arc::new(AtomicBool::new(false))).await;
     let mut api = Api::new(None);
@@ -234,100 +235,72 @@ async fn the_analytics_are_the_tracking_plans_numbers() {
     assert_eq!(audited, 1);
 }
 
-type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
-
-/// Razorpay's API as far as a plan set by the admin uses it, each call kept.
-async fn razorpay() -> (String, Calls) {
-    use axum::extract::{Path, State};
-    use axum::http::Method;
-    let calls: Calls = Arc::default();
-    async fn answer(State(calls): State<Calls>, method: Method, Path(path): Path<String>, body: axum::body::Bytes) -> axum::Json<Value> {
-        let b: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        calls.lock().unwrap().push((method.to_string(), format!("/{path}"), b.clone()));
-        let p: Vec<&str> = path.split('/').collect();
-        axum::Json(match (method.as_str(), p.as_slice()) {
-            ("POST", ["plans"]) => json!({ "id": format!("plan_a{}{}", std::process::id(), calls.lock().unwrap().len()) }),
-            ("PATCH", ["subscriptions", id]) => json!({ "id": id, "status": "active" }),
-            ("POST", ["subscriptions", id, "cancel"]) => json!({ "id": id, "status": "cancelled" }),
-            ("POST", ["payments", id, "refund"]) => json!({ "id": format!("rfnd_{id}"), "payment_id": id, "status": "processed" }),
-            _ => json!({ "error": { "description": "not in the stand-in" } }),
-        })
-    }
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let at = format!("http://{}/v1", l.local_addr().unwrap());
-    let router = axum::Router::new().route("/v1/{*path}", axum::routing::any(answer)).with_state(calls.clone());
-    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
-    (at, calls)
-}
-
-/// A plan set here for an account paying through Razorpay moves what Razorpay
+/// A plan set here for an account paying through Dodo moves what Dodo
 /// charges with it, or cancels it for free; before, only the plan changed, the
 /// subscription kept charging and its next renewal put the plan back.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_plan_set_here_moves_or_cancels_what_razorpay_charges() {
+async fn a_plan_set_here_moves_or_cancels_what_dodo_charges() {
     let Some(pool) = pool().await else { return };
-    let (base, calls) = razorpay().await;
-    let mut b = Billing::new("rzp_test_k", "s", "whsec");
-    b.base = base;
-    let (at, mails) = server_with(&pool, true, Some(b)).await;
+    let dodo = Dodo::start().await;
+    let (at, mails) = server_with(&pool, true, Some(dodo.billing())).await;
     let (_, _, cookie) = signed_in_admin(&pool, &at, &mails).await;
     let post = |path: String, body: Value| ask("POST", format!("{at}{path}"), Some(&cookie), Some(body));
     let c = pool.get().await.unwrap();
 
     let email = unique("payer");
     let id = accounts::create_account(&pool, &email, "build").await.unwrap();
-    let sub = format!("sub_a{}{id}", std::process::id());
+    let sub = format!("sub_a{}x{id}", std::process::id());
     c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'INR', 'active')", &[&sub, &id]).await.unwrap();
+    dodo.insert(&sub, id, "pdt_build_inr_month");
     let (_, v, _) = ask("GET", format!("{at}/admin/api/accounts/{id}"), Some(&cookie), None).await;
-    assert_eq!((&v["subscription"]["plan"], &v["subscription"]["status"]), (&json!("build"), &json!("active")), "the admin sees what Razorpay charges");
+    assert_eq!((&v["subscription"]["plan"], &v["subscription"]["status"]), (&json!("build"), &json!("active")), "the admin sees what Dodo charges");
 
-    // Another paid plan: Razorpay charges that one from now.
+    // Another paid plan: Dodo charges that one from now, nothing for the difference.
     let (s, v, _) = post(format!("/admin/api/accounts/{id}/plan"), json!({ "plan": "scale" })).await;
     assert_eq!((s, &v["subscription"]), (200, &json!("changed")), "{v}");
-    assert!(calls.lock().unwrap().iter().any(|(m, p, b)| m == "PATCH" && *p == format!("/subscriptions/{sub}") && b["schedule_change_at"] == json!("now")));
+    let change = dodo.called("POST", &format!("/subscriptions/{sub}/change-plan")).pop().expect("a change of plan");
+    assert_eq!((&change["proration_billing_mode"], &change["effective_at"]), (&json!("do_not_bill"), &json!("immediately")), "{change}");
     let r = c.query_one("SELECT s.plan, a.plan FROM subscriptions s JOIN accounts a ON a.id = s.account_id WHERE s.id = $1", &[&sub]).await.unwrap();
     assert_eq!((r.get::<_, String>(0), r.get::<_, String>(1)), ("scale".into(), "scale".into()));
 
     // Free: the subscription is cancelled at once, so nothing more is charged.
     let (s, v, _) = post(format!("/admin/api/accounts/{id}/plan"), json!({ "plan": "free", "yearly": true })).await;
     assert_eq!((s, &v["subscription"], &v["yearly"]), (200, &json!("cancelled"), &json!(false)), "{v}");
-    assert!(calls.lock().unwrap().iter().any(|(m, p, b)| m == "POST" && *p == format!("/subscriptions/{sub}/cancel") && b["cancel_at_cycle_end"] == json!(0)));
+    assert!(dodo.called("PATCH", &format!("/subscriptions/{sub}")).iter().any(|b| b["status"] == json!("cancelled")));
     let r = c.query_one("SELECT s.status, a.plan FROM subscriptions s JOIN accounts a ON a.id = s.account_id WHERE s.id = $1", &[&sub]).await.unwrap();
     assert_eq!((r.get::<_, String>(0), r.get::<_, String>(1)), ("cancelled".into(), "free".into()));
 
-    // An account with no subscription: a plan given free, nothing sent to Razorpay.
-    let before = calls.lock().unwrap().len();
+    // An account with no subscription: a plan given free, nothing sent to Dodo.
+    let before = dodo.calls.lock().unwrap().len();
     let other = accounts::create_account(&pool, &unique("gift"), "free").await.unwrap();
     let (s, v, _) = post(format!("/admin/api/accounts/{other}/plan"), json!({ "plan": "build" })).await;
     assert_eq!((s, &v["subscription"]), (200, &json!("none")), "{v}");
-    assert_eq!(calls.lock().unwrap().len(), before);
+    assert_eq!(dodo.calls.lock().unwrap().len(), before);
 }
 
 /// Suspending a paying account cancels its subscription at once: suspended,
-/// it can't open the dashboard to cancel, and Razorpay used to go on
-/// charging it. A refund can end the plan too; on its own it leaves the plan
-/// running (and charging), as the dialog says. The account's page lists its
-/// payments to refund from.
+/// it can't open the dashboard to cancel, and the payment provider used to
+/// go on charging it. A refund can end the plan too; on its own it leaves the
+/// plan running (and charging), as the dialog says. The account's page lists
+/// its payments to refund from.
 #[tokio::test(flavor = "multi_thread")]
 async fn suspending_or_refunding_with_the_plan_ended_stops_the_charges() {
     let Some(pool) = pool().await else { return };
-    let (base, calls) = razorpay().await;
-    let mut b = Billing::new("rzp_test_k", "s", "whsec");
-    b.base = base;
-    let (at, mails) = server_with(&pool, true, Some(b)).await;
+    let dodo = Dodo::start().await;
+    let (at, mails) = server_with(&pool, true, Some(dodo.billing())).await;
     let (_, _, cookie) = signed_in_admin(&pool, &at, &mails).await;
     let post = |path: String, body: Value| ask("POST", format!("{at}{path}"), Some(&cookie), Some(body));
-    let c = pool.get().await.unwrap();
     // A paying account, with a subscription and a payment.
     let paying = |tag: &'static str| {
-        let pool = pool.clone();
+        let (pool, dodo) = (pool.clone(), dodo.clone());
         async move {
             let id = accounts::create_account(&pool, &unique(tag), "build").await.unwrap();
-            let (sub, pay) = (format!("sub_{tag}{}{id}", std::process::id()), format!("pay_{tag}{}{id}", std::process::id()));
+            let (sub, pay) = (format!("sub_{tag}{}x{id}", std::process::id()), format!("pay_{tag}{}x{id}", std::process::id()));
             let c = pool.get().await.unwrap();
             c.execute("UPDATE accounts SET plan_by = 'billing' WHERE id = $1", &[&id]).await.unwrap();
-            c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'INR', 'active')", &[&sub, &id]).await.unwrap();
-            c.execute("INSERT INTO payments (id, account_id, subscription_id, amount, currency) VALUES ($1, $2, $3, 399900, 'INR')", &[&pay, &id, &sub]).await.unwrap();
+            c.execute("INSERT INTO subscriptions (id, account_id, plan, yearly, currency, status) VALUES ($1, $2, 'build', false, 'USD', 'active')", &[&sub, &id]).await.unwrap();
+            c.execute("INSERT INTO payments (id, account_id, subscription_id, amount, currency) VALUES ($1, $2, $3, 4900, 'USD')", &[&pay, &id, &sub]).await.unwrap();
+            dodo.insert(&sub, id, "pdt_build_usd_month");
             (id, sub, pay)
         }
     };
@@ -338,7 +311,8 @@ async fn suspending_or_refunding_with_the_plan_ended_stops_the_charges() {
             (r.get::<_, String>(0), r.get::<_, String>(1))
         }
     };
-    let cancelled_now = |sub: &str| calls.lock().unwrap().iter().any(|(m, p, b)| m == "POST" && *p == format!("/subscriptions/{sub}/cancel") && b["cancel_at_cycle_end"] == json!(0));
+    let cancelled_now = |sub: &str| dodo.called("PATCH", &format!("/subscriptions/{sub}")).iter().any(|b| b["status"] == json!("cancelled"));
+    let refunded = |pay: &str| dodo.called("POST", "/refunds").iter().any(|b| b["payment_id"] == json!(pay));
 
     let (id, sub, pay) = paying("held").await;
     let (_, v, _) = ask("GET", format!("{at}/admin/api/accounts/{id}"), Some(&cookie), None).await;
@@ -350,15 +324,15 @@ async fn suspending_or_refunding_with_the_plan_ended_stops_the_charges() {
 
     let (id, sub, pay) = paying("ended").await;
     let (s, v, _) = post(format!("/admin/api/accounts/{id}/refund"), json!({ "payment": pay, "cancel": true })).await;
-    assert_eq!((s, &v["cancelled"]), (200, &json!(true)), "{v}");
-    assert!(calls.lock().unwrap().iter().any(|(m, p, _)| m == "POST" && *p == format!("/payments/{pay}/refund")));
+    assert_eq!((s, &v["cancelled"], v["refund"].as_str().is_some()), (200, &json!(true), true), "{v}");
+    assert!(refunded(&pay));
     assert!(cancelled_now(&sub));
     assert_eq!(state(id).await, ("free".into(), "cancelled".into()));
 
     let (id, sub, pay) = paying("kept").await;
     let (s, v, _) = post(format!("/admin/api/accounts/{id}/refund"), json!({ "payment": pay })).await;
     assert_eq!((s, &v["cancelled"]), (200, &json!(false)), "{v}");
+    assert!(refunded(&pay));
     assert!(!cancelled_now(&sub), "a refund alone leaves the plan");
     assert_eq!(state(id).await, ("build".into(), "active".into()));
-    let _ = c;
 }
