@@ -200,10 +200,16 @@ const pages = [
   ...docs({ dist, board, plans: all }),
 ];
 
+// The docs' videos and pictures keep their names but are cached for a week, so each address carries its
+// content's version: a new recording reaches everyone at once.
+const media = join(here, "static/docs/media");
+const versions = Object.fromEntries((existsSync(media) ? readdirSync(media) : []).map((f) => [f, createHash("sha256").update(readFileSync(join(media, f))).digest("hex").slice(0, 10)]));
+const versioned = (html) => html.replace(/\/docs\/media\/([\w.-]+)(?=")/g, (m, f) => (versions[f] ? `${m}?v=${versions[f]}` : m));
+
 for (const page of pages) {
   const out = page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`;
   mkdirSync(dirname(join(dist, out)), { recursive: true });
-  writeFileSync(join(dist, out), layout(page));
+  writeFileSync(join(dist, out), versioned(layout(page)));
 }
 
 const listed = pages.filter((p) => !p.noindex);
