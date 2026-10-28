@@ -221,6 +221,21 @@ impl Billing {
         Ok(kept.get(0))
     }
 
+    /// Every plan's product in Dodo, made now where it isn't yet: run before
+    /// going live, so no customer meets a price Dodo turns down. One line each.
+    pub async fn products(&self, pool: &deadpool_postgres::Pool) -> Result<Vec<String>, String> {
+        let mut made = Vec::new();
+        for p in plans::PLANS.iter().filter(|p| p.usd_month > 0) {
+            for yearly in [false, true] {
+                for currency in ["USD", "INR"] {
+                    let id = self.product(pool, p, yearly, currency).await.map_err(|f| f.message.clone())?;
+                    made.push(format!("{} {} {} {}: {id}", p.name, if yearly { "yearly" } else { "monthly" }, currency, Billing::price(p, yearly, currency).unwrap_or(0)));
+                }
+            }
+        }
+        Ok(made)
+    }
+
     /// Ends an account's running subscriptions now (a deletion, a suspension,
     /// the admin putting it on free); how many.
     pub async fn cancel_now(&self, pool: &deadpool_postgres::Pool, account: i64) -> Result<usize, String> {
@@ -868,7 +883,19 @@ pub async fn webhook(State(api): State<Arc<Api>>, headers: HeaderMap, body: Byte
         applied = Some(a);
     } else if event == "payment.succeeded" && !sub_id.is_empty() {
         let (pid, amount, currency) = (data["payment_id"].as_str().unwrap_or(""), data["total_amount"].as_i64().unwrap_or(0), data["currency"].as_str().unwrap_or(""));
-        if let Some(r) = t.query_opt("SELECT account_id, plan, yearly FROM subscriptions WHERE id = $1", &[&sub_id]).await.map_err(db)? {
+        let mut known = t.query_opt("SELECT account_id, plan, yearly FROM subscriptions WHERE id = $1", &[&sub_id]).await.map_err(db)?;
+        // Dodo sends a first payment's webhook with its subscription's, and it
+        // can be handled first (2026-10-28, test mode: the payment was lost).
+        // The subscription is asked for and taken up here; if Dodo can't say,
+        // the webhook fails, nothing is kept, and Dodo sends it again.
+        if known.is_none() && sub_id.starts_with("sub_") && is_id(&sub_id) {
+            let s = b.call(reqwest::Method::GET, &format!("/subscriptions/{sub_id}"), None).await.map_err(dodo)?;
+            if let Some(a) = b.apply(&t, &s, None).await? {
+                applied = Some(a);
+                known = t.query_opt("SELECT account_id, plan, yearly FROM subscriptions WHERE id = $1", &[&sub_id]).await.map_err(db)?;
+            }
+        }
+        if let Some(r) = known {
             let (account, plan, yearly): (i64, String, bool) = (r.get(0), r.get(1), r.get(2));
             let first = t.query_one("SELECT NOT EXISTS (SELECT 1 FROM payments WHERE subscription_id = $1)", &[&sub_id]).await.map_err(db)?.get::<_, bool>(0);
             if t.execute("INSERT INTO payments (id, account_id, subscription_id, amount, currency) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", &[&pid, &account, &sub_id, &amount, &currency]).await.map_err(db)? == 1

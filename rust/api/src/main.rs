@@ -4,7 +4,7 @@
 //!               [--replay DIR]... [--replay-pace recorded|none]
 //!   msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX
 //!         | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off
-//!         | usage EMAIL | role EMAIL on|off | link EMAIL | totp-reset EMAIL | migrate
+//!         | usage EMAIL | role EMAIL on|off | link EMAIL | totp-reset EMAIL | migrate | dodo-products
 //!   msapi repair --model M [--packs a,b] [--provider JSON] [--replies] FILE...
 //!                                                   repair saved answers, one JSON line each
 //!                                                   (the key from OPENROUTER_API_KEY; for bench/repair.mjs)
@@ -116,8 +116,13 @@ async fn admin(args: Vec<String>) {
         }
         ["totp-reset", email] => morphscreen_api::admin::reset_totp(&pool, email).await.map(|n| format!("{n} reset: the next sign-in sets the authenticator up")),
         ["migrate"] => Ok("migrations applied".into()),
+        // Dodo's product for every plan, cycle and currency, made where it isn't yet (before going live).
+        ["dodo-products"] => match morphscreen_api::billing::Billing::from_env() {
+            Some(b) => b.products(&pool).await.map(|lines| lines.join("\n")),
+            None => Err("billing is off: MORPHSCREEN_DODO_API_KEY and MORPHSCREEN_DODO_WEBHOOK_SECRET aren't set".into()),
+        },
         _ => {
-            eprintln!("msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off | usage EMAIL | role EMAIL on|off | link EMAIL | totp-reset EMAIL | migrate");
+            eprintln!("msapi admin account EMAIL [PLAN] | project EMAIL NAME | key EMAIL PROJECT | revoke PREFIX | plan EMAIL PLAN [--yearly] | suspend EMAIL | restore EMAIL | debug EMAIL PROJECT on|off | usage EMAIL | role EMAIL on|off | link EMAIL | totp-reset EMAIL | migrate | dodo-products");
             std::process::exit(2);
         }
     };

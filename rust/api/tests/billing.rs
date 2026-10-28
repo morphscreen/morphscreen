@@ -315,6 +315,39 @@ async fn an_upgrade_waits_on_its_charge() {
     assert_eq!(plan_of(&w, account).await.0, "scale");
 }
 
+/// Before going live, every plan's product is made at once, and made only once.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_plans_product_is_made_once() {
+    let Some(pool) = pool().await else { return };
+    let w = world(pool).await;
+    let lines = w.billing.products(&w.pool).await.unwrap();
+    assert_eq!(lines.len(), 8, "Build and Scale, monthly and yearly, in dollars and rupees: {lines:?}");
+    assert!(lines.contains(&lines.iter().find(|l| l.starts_with("build monthly USD 4900: ")).unwrap().clone()));
+    let before = w.dodo.called("POST", "/products").len();
+    assert_eq!(w.billing.products(&w.pool).await.unwrap(), lines, "the same products again");
+    assert_eq!(w.dodo.called("POST", "/products").len(), before, "nothing made twice");
+}
+
+/// A first payment's webhook handled before its subscription's (they come
+/// together): the subscription is taken up from Dodo and the payment kept,
+/// not dropped as someone else's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payment_before_its_subscription_is_kept() {
+    let Some(pool) = pool().await else { return };
+    let w = world(pool).await;
+    let (account, _, session) = customer(&w.pool).await;
+    let (_, v) = ask(&w, "POST", "/v1/billing/subscribe", &session, json!({ "plan": "build" })).await;
+    let sub = w.dodo.pay(v["url"].as_str().unwrap());
+    hook(&w.at, &format!("{sub}-p1"), "payment.succeeded", payment(&sub, &format!("pay_{sub}1"), 4_900, "USD")).await;
+    let kept: i64 = w.pool.get().await.unwrap().query_one("SELECT count(*) FROM payments WHERE subscription_id = $1", &[&sub]).await.unwrap().get(0);
+    assert_eq!(kept, 1, "the payment is kept");
+    assert_eq!(plan_of(&w, account).await.0, "build", "and the plan started with it");
+    assert!(events(&w, account).await.contains(&"plan_started".to_string()));
+    // Its subscription's webhook, after: nothing twice.
+    hook(&w.at, &format!("{sub}-act"), "subscription.active", w.dodo.event(&sub, "active")).await;
+    assert_eq!(events(&w, account).await.iter().filter(|e| *e == "plan_started").count(), 1);
+}
+
 /// A webhook that never came (a deploy, an outage, an event not turned on) is
 /// caught by the hourly look: a subscription Dodo ended, and one paid in
 /// checkout by a customer who never came back; a checkout a day old goes.
