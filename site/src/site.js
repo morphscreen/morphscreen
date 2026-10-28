@@ -2,7 +2,7 @@
 // - where the visit came from (ref, utm_*, or the site that linked here),
 //   carried onto the sign-up links so the dashboard records it (N3);
 // - the visit, counted by our own API without cookies (N6);
-// - the currency the prices open in, rupees in India's time zone;
+// - the currency and billing period the prices show, kept from the last pick;
 // - Microsoft Clarity, loaded only after a yes and once the page is idle (V5);
 // - the first screen's video, started once the page has loaded on a screen
 //   wider than tall (a phone shows only a strip of it, so it keeps the
@@ -70,10 +70,23 @@
     fetch("/v1/visit", { method: "POST", body: visit, headers: { "content-type": "application/json" }, keepalive: true }).catch(() => {});
   }
 
-  // Prices in rupees for India's time zone, dollars elsewhere.
-  const usd = document.getElementById("cur-usd");
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-  if (usd && !/^Asia\/(Kolkata|Calcutta)$/.test(zone)) usd.checked = true;
+  // Prices in dollars and by the month for everyone, until a switch is moved;
+  // what was picked is kept on this device for the next page.
+  for (const name of ["currency", "cycle"]) {
+    let kept = null;
+    try {
+      kept = localStorage.getItem(`ms-${name}`);
+    } catch {}
+    const radio = kept && document.querySelector(`input[name="${name}"][value="${kept}"]`);
+    if (radio) radio.checked = true;
+    for (const r of document.querySelectorAll(`input[name="${name}"]`)) {
+      r.addEventListener("change", () => {
+        try {
+          localStorage.setItem(`ms-${name}`, r.value);
+        } catch {}
+      });
+    }
+  }
 
   // Clarity, after a yes. Its consent API (v2) hears the choice before anything loads.
   const step = document.body.dataset.step || "";

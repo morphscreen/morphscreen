@@ -99,8 +99,8 @@ function structured(page) {
       description: page.description,
       publisher: { "@id": `${ORIGIN}/#org` },
       offers: all.flatMap((p) => [
-        { "@type": "Offer", name: `${p.name[0].toUpperCase()}${p.name.slice(1)}, monthly`, price: String(p.inr_month), priceCurrency: "INR", url: `${ORIGIN}/pricing` },
         { "@type": "Offer", name: `${p.name[0].toUpperCase()}${p.name.slice(1)}, monthly`, price: String(p.usd_month), priceCurrency: "USD", url: `${ORIGIN}/pricing` },
+        { "@type": "Offer", name: `${p.name[0].toUpperCase()}${p.name.slice(1)}, monthly`, price: String(p.inr_month), priceCurrency: "INR", url: `${ORIGIN}/pricing` },
       ]),
     });
   }
@@ -194,7 +194,7 @@ const pages = [
   compareOpenUI({ board }),
   benchmarkPage({ board, dist }),
   await demoPage({ dist, css }),
-  ...["terms.html", "privacy.html", "refunds.html", "delivery.html", "contact.html", "subprocessors.html", "security.html", "404.html"].map(textPage),
+  ...["terms.html", "privacy.html", "refunds.html", "delivery.html", "contact.html", "subprocessors.html", "security.html", "book.html", "404.html"].map(textPage),
   ...docs({ dist, board, plans: all }),
 ];
 

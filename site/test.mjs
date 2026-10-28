@@ -30,8 +30,8 @@ const checker = readFileSync(join(here, "../bench/quality/check.js"), "utf8");
 const visits = [];
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".xml": "application/xml", ".txt": "text/plain", ".wasm": "application/wasm", ".json": "application/json" };
 const policy = Object.fromEntries([...readFileSync(join(here, "../ops/site/Caddyfile.block"), "utf8").matchAll(/header @(\w+) \{\s*X-Frame-Options (\w+)\s*Content-Security-Policy "([^"]+)"/g)].map(([, name, frame, csp]) => [name, { "x-frame-options": frame, "content-security-policy": csp.replace("; upgrade-insecure-requests", "") }]));
-if (!policy.pages || !policy.frames || !policy.openui) throw new Error("ops/site/Caddyfile.block: the pages', frames' and OpenUI frame's policies weren't all found");
-const headers = (path) => (path === "/demo/frames/openui.html" ? policy.openui : path.startsWith("/demo/frames/") ? policy.frames : policy.pages);
+if (!policy.pages || !policy.frames || !policy.openui || !policy.book) throw new Error("ops/site/Caddyfile.block: the pages', frames', OpenUI frame's and booking page's policies weren't all found");
+const headers = (path) => (path === "/demo/frames/openui.html" ? policy.openui : path.startsWith("/demo/frames/") ? policy.frames : path === "/book" ? policy.book : policy.pages);
 const file = (path) => {
   const f = join(dist, decodeURIComponent(path));
   if (existsSync(f) && extname(f) && statSync(f).isFile()) return f;
@@ -249,14 +249,25 @@ for (const width of [390, 760, 1280]) {
   await page.goto(`${base}/terms`, { waitUntil: "networkidle0" });
   await wait(2500);
   if (outside.some((u) => u.includes("clarity"))) problems.push("Clarity loaded after a no");
-  // Rupees open in India's time zone; dollars elsewhere.
+  // Dollars by the month for everyone, India's time zone too; rupees and yearly a click
+  // away, and kept for the next page.
+  const lead = () => page.$eval(".plan--lead .plan__figure", (e) => e.innerText);
   await page.emulateTimezone("Asia/Kolkata");
   await page.goto(`${base}/pricing`, { waitUntil: "networkidle0" });
-  const inIndia = await page.$eval(".plan--lead .plan__figure", (e) => e.innerText);
+  const inIndia = await lead();
   await page.emulateTimezone("America/New_York");
   await page.goto(`${base}/pricing`, { waitUntil: "networkidle0" });
-  const abroad = await page.$eval(".plan--lead .plan__figure", (e) => e.innerText);
-  if (!inIndia.startsWith("₹") || !abroad.startsWith("$")) problems.push(`prices open as ${inIndia} in India and ${abroad} in New York`);
+  const abroad = await lead();
+  if (inIndia !== "$49" || abroad !== "$49") problems.push(`prices open as ${inIndia} in India and ${abroad} in New York, not $49`);
+  await page.click("label[for=cur-inr]");
+  await page.click("label[for=cyc-year]");
+  const picked = await lead();
+  if (picked !== "₹47,990") problems.push(`rupees by the year show ${picked}, not ₹47,990`);
+  await page.goto(`${base}/`, { waitUntil: "networkidle0" });
+  const kept = await lead();
+  if (kept !== "₹47,990") problems.push(`the next page forgets the pick: ${kept}`);
+  await page.click("label[for=cur-usd]");
+  await page.click("label[for=cyc-month]");
   await context.close();
 }
 

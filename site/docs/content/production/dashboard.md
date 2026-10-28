@@ -23,7 +23,7 @@ Turn on debug logs for a project to keep its prompts and answers for 7 days, to 
 
 ## Billing
 
-Your plan, and every plan to move to. Paying opens Razorpay's checkout on the same page. An upgrade paid by card starts at once; other changes start when the period ends. Cancel whenever you like, and keep the plan with one click until the period ends ([how billing works](/pricing#billing-title)).
+Your plan, and every plan to move to, in dollars or rupees, monthly or yearly. Paying opens Dodo Payments' checkout over the same page. A bigger plan, or a move to yearly, starts at once; a smaller plan starts on your next billing date. Invoices and your card are on Dodo's page, a click away. Cancel whenever you like, and keep the plan with one click until the period ends ([how billing works](/pricing#billing-title)).
 
 ## Account
 

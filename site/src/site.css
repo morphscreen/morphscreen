@@ -407,7 +407,7 @@ main {
     object-position: 76% 0;
   }
   .stage__plate::after {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--msui-ground) 50%, transparent) 0%, color-mix(in srgb, var(--msui-ground) 35%, transparent) 9%, color-mix(in srgb, var(--msui-ground) 85%, transparent) 17%, var(--msui-ground) 24%);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--msui-ground) 62%, transparent) 0%, color-mix(in srgb, var(--msui-ground) 50%, transparent) 8%, color-mix(in srgb, var(--msui-ground) 93%, transparent) 15%, var(--msui-ground) 21%);
   }
   .stage__body {
     align-items: flex-end;
@@ -708,13 +708,22 @@ main {
   outline: 2px solid var(--msui-sky);
   outline-offset: 2px;
 }
-.cur-usd {
+/* Dollars and monthly until a switch says otherwise. */
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cur-inr,
+.cyc-year {
   display: none;
 }
-body:has(#cur-usd:checked) .cur-usd {
+body:has(#cur-inr:checked) .cur-inr,
+body:has(#cyc-year:checked) .cyc-year {
   display: inline;
 }
-body:has(#cur-usd:checked) .cur-inr {
+body:has(#cur-inr:checked) .cur-usd,
+body:has(#cyc-year:checked) .cyc-month {
   display: none;
 }
 .plans {
@@ -787,6 +796,25 @@ body:has(#cur-usd:checked) .cur-inr {
 @media (max-width: 960px) {
   .plans {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Booking a demo: Calendly's scheduler, its own card on our ground, as tall as it needs. */
+.booking {
+  margin-block: 0 16px;
+}
+.booking__frame {
+  display: block;
+  width: 100%;
+  height: 720px;
+  border: 0;
+  /* Calendly's page is light and transparent; a frame whose scheme differs
+     from its page's is painted white, so the frame takes the page's scheme. */
+  color-scheme: light;
+}
+@media (max-width: 760px) {
+  .booking__frame {
+    height: 1080px;
   }
 }
 
