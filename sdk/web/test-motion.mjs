@@ -1,6 +1,7 @@
-// Motion (roadmap Q8): components fade in and sections rise as an answer
-// streams, and with reduced motion nothing animates at all. Nothing the
-// animations write is left behind, and a table waits for its first row.
+// Motion (roadmap Q8): components fade in, sections rise and new words fade
+// in as an answer streams, and with reduced motion nothing animates at all.
+// Nothing the animations write is left behind (no word still in its fade's
+// wrapper once it lands), and a table waits for its first row.
 //   node sdk/web/build.mjs && node sdk/web/test-motion.mjs
 import { createServer } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
@@ -42,8 +43,12 @@ async function streamed(motion) {
       for (const t of document.querySelectorAll("#answer .ms-table:not([hidden])")) if (!t.querySelector("tbody tr")) window.bare++;
     }).observe(document, { subtree: true, childList: true, attributes: true });
     window.seen = new Set();
+    window.words = 0;
+    const fading = () => document.querySelectorAll("#answer ms-word").length;
+    window.fading = fading;
     const watch = () => {
       for (const a of document.getAnimations()) window.seen.add(a);
+      window.words = Math.max(window.words, fading());
       window.watching = requestAnimationFrame(watch);
     };
     watch();
@@ -54,7 +59,7 @@ async function streamed(motion) {
     cancelAnimationFrame(window.watching);
     for (const a of document.getAnimations()) window.seen.add(a);
     const kinds = new Set([...window.seen].map((a) => (a.effect?.target?.className?.baseVal ?? a.effect?.target?.className ?? "").split(" ")[0]));
-    return { count: window.seen.size, kinds: [...kinds], bare: window.bare };
+    return { count: window.seen.size, kinds: [...kinds], bare: window.bare, words: window.words, still: window.fading() };
   });
   // Once it all lands, nothing the animations wrote is left on the page.
   n.left = await page.evaluate(async () => {
@@ -78,13 +83,15 @@ async function streamed(motion) {
 const moving = await streamed("no-preference");
 const still = browserName === "safari" ? { count: 0 } : await streamed("reduce");
 if (!(moving.count > 0 && moving.kinds.includes("ms-card"))) failures.push(`with motion, sections and components animate: ${JSON.stringify(moving)}`);
+if (!(moving.words > 0)) failures.push(`with motion, new words fade in: ${JSON.stringify(moving)}`);
+if (moving.still) failures.push(`${moving.still} words still in their fade's wrapper 400 ms after the answer ended`);
 if (moving.bare) failures.push(`a table was shown with only its header (${moving.bare} times)`);
 if (moving.left.length) failures.push(`styles left after the animations: ${moving.left.slice(0, 3).join(", ")}`);
-if (still.count !== 0) failures.push(`reduced motion animates nothing: ${JSON.stringify(still)}`);
+if (still.count !== 0 || still.words) failures.push(`reduced motion animates nothing: ${JSON.stringify(still)}`);
 await browser.close();
 server.close();
 if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log(`motion: ok (${moving.count} animations as it streams; ${browserName === "safari" ? "reduced motion left to Chrome and Firefox" : "none with reduced motion"})`);
+console.log(`motion: ok (${moving.count} animations as it streams, up to ${moving.words} pieces of text fading in at once; ${browserName === "safari" ? "reduced motion left to Chrome and Firefox" : "none with reduced motion"})`);

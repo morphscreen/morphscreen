@@ -12,6 +12,7 @@ import { chartOutline, growChart } from "./chartmorph";
 import { arrive, details, enhanceControls, stepDone, tabs } from "./controls";
 import { keepIds, withPair } from "./text";
 import { fadeIn, rise } from "./motion";
+import { wordsAfter, wordsBefore } from "./words";
 import type { Attrs, Op, Session, Span } from "./core";
 import { enhance } from "./device";
 import { enhanceInteractive } from "./interactive";
@@ -540,7 +541,11 @@ export class Renderer {
   /** A block's spans drawn by the SDK (inside a component drawn whole, or where the core has no drawing of the block alone). */
   private drawSpans(e: Entry, list: Span[] | string) {
     const target = e.type === "code" ? (e.own!.firstElementChild as HTMLElement) : e.own!;
-    if (target) spans(target, list, this.opts);
+    if (target) {
+      const before = wordsBefore(target);
+      spans(target, list, this.opts);
+      wordsAfter(target, before);
+    }
     // A body cell takes its size classes as its text arrives (the core's cell_class),
     // so nothing re-flows when the cell or its table closes.
     if (e.type === "cell" && target?.tagName === "TD") {
@@ -609,7 +614,9 @@ export class Renderer {
       return;
     }
     guardImages(next, this.opts);
+    const before = wordsBefore(e.own);
     const added = patch(e.own, next);
+    wordsAfter(e.own, before);
     fallbackImages(e.own);
     // A photo that arrives inside a sentence fades in.
     appear(added.filter((a) => a.tagName === "IMG" || a.classList.contains("ms-pic")));
@@ -638,7 +645,13 @@ export class Renderer {
       e.own.replaceWith(next);
       e.own = next;
       fadeIn(next);
-    } else appear(patch(e.own, next));
+    } else {
+      const before = wordsBefore(e.own);
+      const added = patch(e.own, next);
+      appear(added);
+      // New items fade in whole; words added to what was already there fade in one by one.
+      wordsAfter(e.own, before, added);
+    }
     fallbackImages(e.own);
   }
 
@@ -715,7 +728,9 @@ export class Renderer {
     const num = e.type === "cell" && e.own.classList.contains("ms-num");
     guardImages(el, this.opts);
     if (shown && el.tagName === e.own.tagName) {
+      const before = wordsBefore(e.own);
       patch(e.own, el);
+      wordsAfter(e.own, before);
       e.own.removeAttribute("inert");
       e.own.removeAttribute("data-ms-streaming");
       el = e.own;
