@@ -3,7 +3,10 @@
 //   carried onto the sign-up links so the dashboard records it (N3);
 // - the visit, counted by our own API without cookies (N6);
 // - the currency the prices open in, rupees in India's time zone;
-// - Microsoft Clarity, loaded only after a yes and once the page is idle (V5).
+// - Microsoft Clarity, loaded only after a yes and once the page is idle (V5);
+// - the first screen's video, started once the page has loaded (never under
+//   reduced motion or Save-Data) and paused while it's out of view;
+// - copy buttons (data-copy-text).
 
 (() => {
   const APP = "https://app.morphscreen.com";
@@ -109,4 +112,30 @@
   document.getElementById("consent-yes")?.addEventListener("click", () => answer(true));
   document.getElementById("consent-no")?.addEventListener("click", () => answer(false));
   document.getElementById("recording-choices")?.addEventListener("click", ask);
+
+  // The video behind the first screen: its poster is the page's picture until then.
+  const video = document.querySelector("video[data-src]");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.connection?.saveData;
+  if (video && !still) {
+    const start = () => {
+      video.src = video.dataset.src;
+      video.play().catch(() => {});
+      if ("IntersectionObserver" in window)
+        new IntersectionObserver(([e]) => (e.isIntersecting ? video.play().catch(() => {}) : video.pause())).observe(video);
+    };
+    if (document.readyState === "complete") start();
+    else addEventListener("load", start, { once: true });
+  }
+
+  for (const b of document.querySelectorAll("[data-copy-text]"))
+    b.addEventListener("click", async () => {
+      const was = b.textContent;
+      try {
+        await navigator.clipboard.writeText(b.dataset.copyText);
+        b.textContent = "Copied";
+      } catch {
+        b.textContent = "Select it to copy";
+      }
+      setTimeout(() => (b.textContent = was), 1600);
+    });
 })();

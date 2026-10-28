@@ -127,7 +127,7 @@ ${page.noindex ? `<meta name="robots" content="noindex">` : `<link rel="canonica
 <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${css.ui}">
 <link rel="stylesheet" href="${css.site}">
-${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.docs ? `<link rel="stylesheet" href="${css.docs}">\n<script src="${docsJs}" defer></script>\n` : ""}${page.demo ? `<script src="${demoJs}" defer></script>\n` : ""}<meta property="og:type" content="website">
+${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.poster ? `<link rel="preload" as="image" href="${page.poster}" fetchpriority="high">\n` : ""}${page.docs ? `<link rel="stylesheet" href="${css.docs}">\n<script src="${docsJs}" defer></script>\n` : ""}${page.demo ? `<script src="${demoJs}" defer></script>\n` : ""}<meta property="og:type" content="website">
 <meta property="og:site_name" content="MorphScreen">
 <meta property="og:title" content="${esc(page.title)}">
 <meta property="og:description" content="${esc(page.description)}">
@@ -152,9 +152,7 @@ ${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.doc
     </nav>
   </div>
 </header>
-<main id="main" class="wrap">
-${page.body}
-</main>
+${page.stage ? `<main id="main">\n${page.stage}\n<div class="wrap">\n${page.body}\n</div>\n</main>` : `<main id="main" class="wrap">\n${page.body}\n</main>`}
 <footer class="foot">
   <div class="wrap foot__cols">
     <div class="foot__who">
@@ -200,11 +198,14 @@ const pages = [
   ...docs({ dist, board, plans: all }),
 ];
 
-// The docs' videos and pictures keep their names but are cached for a week, so each address carries its
-// content's version: a new recording reaches everyone at once.
-const media = join(here, "static/docs/media");
-const versions = Object.fromEntries((existsSync(media) ? readdirSync(media) : []).map((f) => [f, createHash("sha256").update(readFileSync(join(media, f))).digest("hex").slice(0, 10)]));
-const versioned = (html) => html.replace(/\/docs\/media\/([\w.-]+)(?=")/g, (m, f) => (versions[f] ? `${m}?v=${versions[f]}` : m));
+// The videos and pictures (/media, /docs/media) keep their names but are cached for a week, so each address
+// carries its content's version: a new recording reaches everyone at once.
+const versions = {};
+for (const dir of ["media", "docs/media"]) {
+  const at = join(here, "static", dir);
+  for (const f of existsSync(at) ? readdirSync(at) : []) versions[`/${dir}/${f}`] = createHash("sha256").update(readFileSync(join(at, f))).digest("hex").slice(0, 10);
+}
+const versioned = (html) => html.replace(/\/(?:docs\/)?media\/[\w.-]+(?=")/g, (m) => (versions[m] ? `${m}?v=${versions[m]}` : m));
 
 for (const page of pages) {
   const out = page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`;

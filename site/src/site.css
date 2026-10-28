@@ -223,83 +223,233 @@ main {
   display: block;
 }
 
-/* ---- the hero: the promise, and a real answer beside it ------------------ */
+/* ---- the first screen: the promise over a real answer streaming --------- */
 
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  gap: 56px;
-  align-items: start;
-  padding-block: 72px 40px;
-}
-.hero__copy {
+/* The stage runs under the floating header, edge to edge, a screen tall; the
+ * video of the answer sits on its right, darkened toward the words on the left
+ * and toward the facts along the bottom. */
+.stage {
+  --head: calc(max(12px, env(safe-area-inset-top, 0px)) + 52px);
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding-top: 24px;
+  min-height: max(640px, 100svh);
+  margin-top: calc(-1 * var(--head));
+  padding-top: var(--head);
+  overflow: hidden;
+}
+.stage__plate {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--msui-ground);
+}
+.stage__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 74% 0;
+}
+.stage__plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, var(--msui-ground) 0%, color-mix(in srgb, var(--msui-ground) 92%, transparent) 30%, color-mix(in srgb, var(--msui-ground) 55%, transparent) 50%, color-mix(in srgb, var(--msui-ground) 12%, transparent) 70%, transparent 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--msui-ground) 70%, transparent) 0%, transparent 15%, transparent 62%, color-mix(in srgb, var(--msui-ground) 88%, transparent) 84%, var(--msui-ground) 100%);
+}
+.stage__body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding-block: 40px 28px;
+}
+.stage__copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 22px;
+  max-width: 680px;
   min-width: 0;
 }
-.lead {
-  color: var(--msui-text-2);
+.stage__title {
+  font-size: clamp(40px, 1.1vw + 3.6vh, 72px);
+  line-height: 1.03;
+  font-weight: var(--msui-display-weight);
+  letter-spacing: var(--msui-display-tracking);
+  font-stretch: 112%;
 }
-.ctas {
+.stage__title span {
+  display: block;
+  white-space: nowrap;
+}
+.stage__sub {
+  max-width: 48ch;
+  color: var(--msui-text-2);
+  font-size: clamp(17px, 0.4vw + 1vh + 8px, 20px);
+  line-height: 1.55;
+}
+.stage__ctas {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  gap: 6px 22px;
 }
-.doubts {
-  max-width: 46ch;
-  color: var(--msui-text-3);
+.btn--large {
+  min-height: 52px;
+  padding: 0 28px;
+  font-size: 16px;
 }
-.hero__answer {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  min-width: 0;
-}
-.ask {
-  align-self: flex-end;
-  max-width: 90%;
-  padding: 10px 16px;
-  border-radius: 18px 18px 6px 18px;
-  background-color: var(--msui-raised);
+.stage__ghost {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--msui-text);
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
 }
-.ask__who {
-  margin-right: 8px;
-  color: var(--msui-text-3);
-  font-size: 13px;
+.stage__ghost:hover {
+  text-decoration: underline;
 }
-.answer-frame {
-  height: 560px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border-radius: var(--msui-r-panel);
-  background-color: var(--ms-page, var(--msui-base));
+/* The install line: the command, and a button that copies it. */
+.install {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 6px 6px 6px 16px;
+  border-radius: var(--msui-r-control);
+  background-color: color-mix(in srgb, var(--msui-raised) 90%, transparent);
   box-shadow: inset 0 0 0 1px var(--msui-hairline);
 }
-.answer-frame > .ms-answer {
-  padding: 24px;
-  /* The answer's own theme decides its type; the frame only gives it room. */
+.install__cmd {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--msui-text);
+  font-size: 14.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-@media (max-width: 960px) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
-    padding-block: 40px 24px;
+.install__sign {
+  color: var(--msui-text-3);
+}
+.install__copy {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--msui-control);
+  color: var(--msui-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.install__copy:hover {
+  background-color: var(--msui-pressed);
+}
+.stage__note {
+  max-width: 54ch;
+  color: var(--msui-text-3);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.stage__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 28px;
+}
+.strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px 32px;
+  margin: 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--msui-rule);
+  list-style: none;
+}
+.strip a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--msui-text-3);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-decoration: none;
+}
+.strip a:hover span {
+  color: var(--msui-text-2);
+}
+.strip strong {
+  color: var(--msui-text);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.stage__behind {
+  color: var(--msui-text-3);
+  font-size: 12.5px;
+}
+@media (max-width: 860px) {
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .hero__copy {
-    padding-top: 0;
+}
+/* Taller than wide: the words over the answer's darkened side, read top to bottom. */
+@media (max-aspect-ratio: 11/10) {
+  /* The answer shows across the top; behind the words it's all but solid. */
+  .stage__video {
+    object-position: 76% 0;
   }
-  .answer-frame {
-    height: 480px;
+  .stage__plate::after {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--msui-ground) 50%, transparent) 0%, color-mix(in srgb, var(--msui-ground) 35%, transparent) 9%, color-mix(in srgb, var(--msui-ground) 85%, transparent) 17%, var(--msui-ground) 24%);
+  }
+  .stage__body {
+    align-items: flex-end;
+    padding-block: 96px 24px;
   }
 }
 @media (max-width: 520px) {
-  .answer-frame > .ms-answer {
-    padding: 16px;
+  .stage__title span {
+    display: inline;
+    white-space: normal;
+  }
+  .stage__ctas .btn--large {
+    flex: 1 1 auto;
+  }
+}
+/* On arrival the words rise into place, in reading order, and the facts fade in. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage__copy > * {
+    animation: stage-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .stage__copy > :nth-child(2) {
+    animation-delay: 0.08s;
+  }
+  .stage__copy > :nth-child(3) {
+    animation-delay: 0.16s;
+  }
+  .stage__copy > :nth-child(n + 4) {
+    animation-delay: 0.24s;
+  }
+  .stage__foot {
+    animation: stage-fade 1.1s ease 0.34s both;
+  }
+}
+@keyframes stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes stage-fade {
+  from {
+    opacity: 0;
   }
 }
 

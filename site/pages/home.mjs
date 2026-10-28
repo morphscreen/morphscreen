@@ -1,14 +1,18 @@
-// The landing page (roadmap N1), in the order agreed on 2026-10-27: the
-// promise with a real answer beside it, the measured proof, three steps,
-// the component families, pricing, questions.
+// The landing page (roadmap N1): the first screen is the promise over a
+// real answer streaming through the web SDK (2026-10-28, after the
+// composition the user sent: one headline, one line under it, two ways in,
+// the install line, measured facts along the bottom), then the measured
+// proof, three steps, the component families, pricing, questions.
 
-import { answerHtml, answerMeta } from "../data.mjs";
 import { API, APP, DEMO, MAIL, count, esc, pricing } from "./shared.mjs";
 
-// The answer beside the promise: DeepSeek V4 Flash's, to the everyday brief
-// "Make me a sales dashboard for my shop for this year", unedited.
-const ANSWER = "bench/raw/deepseek-everyday-final/ours__ev10-sales__r2.txt";
-const ASKED = "Make me a sales dashboard for my shop for this year.";
+// Along the bottom of the first screen: four facts from the scoreboard,
+// none repeating the proof section, each linking to where it's shown.
+const STRIP = [
+  ["Valid after repair, DeepSeek V4 Flash, reasoning off, 46 briefs x 4", (r) => figure(r.ours)[0].replace(/\.0%$/, "%"), "valid after repair, DeepSeek V4 Flash", "/benchmark"],
+  ["System prompt, tokens", (r) => r.ours, (r) => `prompt tokens; OpenUI's chat library ${r.openui.split(" ")[0]}`, "/docs/format/system-prompt"],
+  ["Accessibility (axe violations)", (r) => r.ours, (r) => `accessibility violations; OpenUI ${r.openui}`, "/compare/openui"],
+];
 
 // The families in the board's colour order; core is white.
 const FAMILY = [
@@ -45,12 +49,45 @@ const CURL = `curl ${API}/v1/chat/completions \\
                      "content": "Plan a weekend in Lisbon"}]}'`;
 
 export function home({ plans, board, families }) {
-  const meta = answerMeta(ANSWER);
   const free = plans.find((p) => p.name === "free");
   const total = families.reduce((n, f) => n + f.components.length, 0);
   const measured = board.tally.ours + board.tally.openui + board.tally.tie;
   const byName = new Map(families.map((f) => [f.name, f]));
   if (FAMILY.length !== families.length || families.some((f) => !FAMILY.find(([n]) => n === f.name))) throw new Error("a pack without its place on the page: update FAMILY");
+
+  const strip = [
+    `<li><a href="/benchmark"><strong class="msui-num">${board.tally.ours} of ${measured}</strong><span>measures ahead of OpenUI</span></a></li>`,
+    ...STRIP.map(([axis, value, label, href]) => {
+      const r = board.row(axis);
+      if (r.winner !== "ours") throw new Error(`"${axis}" no longer has us ahead: pick another for the first screen`);
+      return `<li><a href="${href}"><strong class="msui-num">${esc(value(r))}</strong><span>${esc(typeof label === "function" ? label(r) : label)}</span></a></li>`;
+    }),
+  ].join("");
+  const stage = `
+<section class="stage" aria-labelledby="hero-title">
+  <div class="stage__plate" aria-hidden="true">
+    <video class="stage__video" muted loop playsinline preload="none" poster="/media/hero.jpg" data-src="/media/hero.mp4"></video>
+  </div>
+  <div class="wrap stage__body">
+    <div class="stage__copy">
+      <h1 id="hero-title" class="stage__title"><span>Let your model answer</span> <span>with real UI.</span></h1>
+      <p class="stage__sub">Cards, charts, photos, quizzes and forms, drawn while the answer streams. Every line is checked against the components your app allows, and fixed by the same model when it breaks one.</p>
+      <div class="stage__ctas">
+        <a class="btn btn--primary btn--large" href="${APP}/signin">Get a free key</a>
+        <a class="stage__ghost" href="/demo">Watch it live</a>
+      </div>
+      <div class="install">
+        <code class="install__cmd"><span class="install__sign" aria-hidden="true">$</span> npm install @morphscreen/web</code>
+        <button type="button" class="install__copy" data-copy-text="npm install @morphscreen/web" aria-label="Copy the install command">Copy</button>
+      </div>
+      <p class="stage__note">On npm with the public launch. Today it's <a href="/docs/quickstart#try-a-call">one call to the API</a>. Free: ${count(free.included)} calls on our model with no model key, then up to ${count(free.monthly)} a month on your own OpenRouter key. No card.</p>
+    </div>
+  </div>
+  <div class="wrap stage__foot">
+    <ul class="strip" aria-label="Measured against OpenUI">${strip}</ul>
+    <p class="stage__behind">Behind this: DeepSeek V4 Flash's own answer, drawn by the web SDK as it streamed. Its photos are NASA's.</p>
+  </div>
+</section>`;
 
   const proof = PROOF.map(([axis, label, how]) => {
     const r = board.row(axis);
@@ -76,25 +113,6 @@ export function home({ plans, board, families }) {
   }).join("");
 
   const body = `
-<section class="hero" aria-labelledby="hero-title">
-  <div class="hero__copy">
-    <h1 id="hero-title" class="display">Let your model answer with real UI.</h1>
-    <p class="lead">MorphScreen turns a model's reply into cards, charts, tables, forms and quizzes while it streams. Every line is checked against the components your app allows, and lines that break a rule go back to the same model to be fixed.</p>
-    <div class="ctas">
-      <a class="btn btn--primary" href="${APP}/signin">Get a free key</a>
-      <a class="btn" href="${DEMO}">Book a 30-minute demo</a>
-    </div>
-    <p class="small doubts">Free: ${count(free.included)} calls on our model with no model key needed, then up to ${count(free.monthly)} a month on your own OpenRouter key. No card.</p>
-  </div>
-  <figure class="hero__answer">
-    <p class="ask"><span class="ask__who">Asked</span> ${esc(ASKED)}</p>
-    <div class="answer-frame" tabindex="0" role="region" aria-label="The answer, as the core drew it">
-      <div class="ms-answer">${answerHtml(ANSWER)}</div>
-    </div>
-    <figcaption class="caption">DeepSeek V4 Flash wrote this in ${(meta.ms / 1000).toFixed(1)} s (${count(meta.outputTokens)} tokens, $${meta.cost.toFixed(4)}). The core checked it, no errors, and drew it as HTML with no JavaScript. Not edited.</figcaption>
-  </figure>
-</section>
-
 <section class="section proof" id="proof" aria-labelledby="proof-title">
   <div class="section__head">
     <h2 id="proof-title" class="title">Measured against OpenUI</h2>
@@ -155,7 +173,8 @@ ${pricing(plans)}
     title: "MorphScreen: let your model answer with real UI",
     description: `Turn a model's reply into cards, charts, forms and quizzes while it streams, checked line by line against your app's components. ${total} components; free plan, no card.`,
     step: "landing",
-    answer: true,
+    poster: "/media/hero.jpg",
+    stage,
     body,
   };
 }
