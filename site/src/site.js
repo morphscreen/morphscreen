@@ -4,8 +4,9 @@
 // - the visit, counted by our own API without cookies (N6);
 // - the currency the prices open in, rupees in India's time zone;
 // - Microsoft Clarity, loaded only after a yes and once the page is idle (V5);
-// - the first screen's video, started once the page has loaded (never under
-//   reduced motion or Save-Data) and paused while it's out of view;
+// - the first screen's video, started once the page has loaded on a screen
+//   wider than tall (a phone shows only a strip of it, so it keeps the
+//   still), never under reduced motion or Save-Data, paused out of view;
 // - copy buttons (data-copy-text).
 
 (() => {
@@ -115,7 +116,7 @@
 
   // The video behind the first screen: its poster is the page's picture until then.
   const video = document.querySelector("video[data-src]");
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.connection?.saveData;
+  const still = matchMedia("(prefers-reduced-motion: reduce), (max-aspect-ratio: 11/10)").matches || navigator.connection?.saveData;
   if (video && !still) {
     const start = () => {
       video.src = video.dataset.src;
