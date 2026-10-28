@@ -22,7 +22,15 @@ import { appear, glide, patch } from "./patch";
 import type { MapTiles } from "./maps";
 
 /** Mounts an app's own component into `el`; may return a cleanup. */
-export type Mount = (el: HTMLElement, props: { attrs: Attrs; html: string; text: string }) => void | (() => void);
+/**
+ * Draws one of the app's own components into `el`. It's called when the
+ * component opens, with its attributes and `streaming: true`, so something
+ * shows while the rest arrives, then again when it's complete, into the same
+ * element emptied, after the cleanup it returned (if any) has run. `html` is
+ * its content as the core draws it (its own text, then its buttons, which ask
+ * when clicked), `text` its own words.
+ */
+export type Mount = (el: HTMLElement, props: { attrs: Attrs; html: string; text: string; streaming: boolean }) => void | (() => void);
 
 export interface RenderOptions extends MediaOptions {
   /** Called when the user asks (a Button, a follow-up) or submits a form. */
@@ -66,6 +74,8 @@ interface Entry {
   text?: Span[] | string;
   /** A row of columns streaming: how many slots it has, fixed once a second cell shows. */
   slots?: number;
+  /** An app's own component: what its last drawing returned to undo itself. */
+  off?: () => void;
 }
 
 const CONTAINERS = new Set(["root", "Card", "Columns", "Tabs", "Tab", "Details", "Steps", "Step", "Callout", "Form", "group"]);
@@ -491,7 +501,7 @@ export class Renderer {
       default: {
         // A component drawn whole when it closes: a placeholder until then;
         // its children (if any) are built off-page.
-        const ph = h(type === "Chart" || type === "Map" ? "figure" : "div", "pending");
+        const ph = h(type === "Chart" || type === "Map" ? "figure" : "div", "ms-pending");
         ph.dataset.type = type;
         // A chart's placeholder shows its title and axis at once, as the chart
         // will, and outlines its kind under them until its first rows arrive.
@@ -513,6 +523,8 @@ export class Renderer {
         e.leaf = true;
         place(ph);
         this.entries.set(id, e);
+        // An app's own component is drawn at once from its attributes, and again when it's complete.
+        if (this.opts.components?.[type] && !BLOCK_LEAVES.has(type)) this.drawCustom(e, true);
         return;
       }
     }
@@ -705,18 +717,48 @@ export class Renderer {
     if (el) chart.own = el;
   }
 
+  /**
+   * An app's own component, drawn by the app into a <div class="ms-custom">:
+   * while it streams from its attributes, and once complete with its content
+   * as the core draws it (not the half-built tree the SDK keeps while it
+   * streams, where its buttons are still placeholders).
+   */
+  private drawCustom(e: Entry, streaming: boolean) {
+    const mount = this.opts.components![e.type];
+    e.off?.();
+    e.off = undefined;
+    let el = e.own;
+    if (!el?.classList.contains("ms-custom")) {
+      el = h("div", "ms-custom");
+      el.dataset.type = e.type;
+      el.dataset.msId = e.id;
+      if (e.own) e.own.replaceWith(el);
+      e.own = el;
+      this.cleanups.push(() => e.off?.());
+    } else el.textContent = "";
+    let html = "";
+    let text = "";
+    if (!streaming) {
+      const drawn = fromHtml(`<div>${this.session.nodeHtml(e.id)}</div>`);
+      if (drawn) {
+        guardImages(drawn, this.opts);
+        // With no renderer the core lists the attributes first; the app has them as attrs.
+        const group = drawn.firstElementChild;
+        const content = group?.matches("section.ms-group") && group.firstElementChild?.matches("dl.ms-facts") && drawn.children.length === 1 ? group : drawn;
+        content.querySelector(":scope > dl.ms-facts")?.remove();
+        html = content.innerHTML;
+        const words = content.cloneNode(true) as HTMLElement;
+        words.querySelectorAll(".ms-actions").forEach((a) => a.remove());
+        text = (words.textContent ?? "").trim();
+      }
+    }
+    const off = mount(el, { attrs: e.attrs, html, text, streaming });
+    if (typeof off === "function") e.off = off;
+  }
+
   /** Replaces a finished leaf with the core's HTML for it. */
   private swap(e: Entry, data: any) {
-    const custom = this.opts.components?.[e.type];
-    if (custom && !BLOCK_LEAVES.has(e.type)) {
-      const el = h("div", "ms-custom");
-      el.dataset.type = e.type;
-      e.own!.replaceWith(el);
-      e.own = el;
-      const off = custom(el, { attrs: e.attrs, html: e.el.innerHTML, text: e.el.textContent ?? "" });
-      if (typeof off === "function") this.cleanups.push(off);
-      return;
-    }
+    if (this.opts.components?.[e.type] && !BLOCK_LEAVES.has(e.type)) return this.drawCustom(e, false);
     const html = this.session.nodeHtml(e.id);
     // What's already shown (a block's text, a component drawn while it
     // streamed) is patched to the final drawing in place, so nothing on it

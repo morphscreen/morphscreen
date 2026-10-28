@@ -1053,8 +1053,10 @@ impl R<'_> {
             }
             t if packs::PACK.contains(&t) => self.pack(n, kids, depth).unwrap_or_default(),
             _ => {
-                // No renderer here: the attributes as a list, then the content.
+                // No renderer here: the attributes as a list, then the content: a text
+                // component's own words, then what's inside it (its buttons).
                 let listed: Vec<(String, String)> = n.attrs.iter().filter_map(|(k, v)| v.as_ref().filter(|v| !v.trim().is_empty()).map(|v| (k.clone(), v.clone()))).collect();
+                let own = if n.spans.is_empty() { String::new() } else { format!("<p>{}</p>", self.spans(&n.spans)) };
                 if self.cat.component(&n.ty).is_some() && !n.unknown && !listed.is_empty() {
                     let mut facts = String::from("<dl class=\"facts\">");
                     for (k, v) in &listed {
@@ -1062,9 +1064,9 @@ impl R<'_> {
                     }
                     facts.push_str("</dl>");
                     let inner = self.list_of(kids, depth + 1);
-                    format!("<section class=\"group\">{facts}{inner}</section>")
+                    format!("<section class=\"group\">{facts}{own}{inner}</section>")
                 } else {
-                    self.list_of(kids, depth)
+                    format!("{own}{}", self.list_of(kids, depth))
                 }
             }
         }

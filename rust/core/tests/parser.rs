@@ -146,8 +146,29 @@ fn math_as_unicode() {
     assert_eq!(to_unicode("x^{2n+1}"), "x²ⁿ⁺¹");
     assert_eq!(to_unicode("\\mathbb{R}^n \\to \\mathbb{R}"), "ℝⁿ → ℝ");
     assert_eq!(to_unicode("\\bar{x}"), "x\u{304}");
-    // Unknown commands keep their name rather than vanish.
-    assert_eq!(to_unicode("\\foo{x}"), "foox");
+    // Unknown commands stay readable as TeX rather than vanish (validation asks for them to be rewritten).
+    assert_eq!(to_unicode("\\foo{x}"), "\\foox");
+    // Marks over symbols, and the symbols models reach for when checking work.
+    assert_eq!(to_unicode("2 \\stackrel{?}{=} 2(4) - 3"), "2 ≟ 2(4) - 3");
+    assert_eq!(to_unicode("3 = 3 \\checkmark \\therefore x = 3"), "3 = 3 ✓ ∴ x = 3");
+    assert_eq!(to_unicode("\\overset{2}{\\to}"), "→²");
+}
+
+#[test]
+fn tex_that_isnt_drawn_goes_back_to_be_rewritten() {
+    use morphscreen_core::math::{to_mathml, unsupported};
+    // The demo's answer: \stackrel and \checkmark are drawn, so nothing to rewrite.
+    let demo = "y = 2x - 3 \\Rightarrow 2 \\stackrel{?}{=} 2(4) - 3 = 5 \\qquad 3 = 3 \\checkmark";
+    assert!(unsupported(demo).is_empty(), "{:?}", unsupported(demo));
+    let ml = to_mathml(demo);
+    assert!(ml.contains("<mover><mrow><mo>=</mo></mrow><mrow><mo>?</mo></mrow></mover>") && ml.contains("✓"), "{ml}");
+    // One that isn't: named once, drawn as its TeX, and an error in the verdict.
+    assert_eq!(unsupported("\\cancel{x} + \\cancel{y}"), vec!["cancel".to_string()]);
+    assert!(to_mathml("\\cancel{x}").contains("<mtext>\\cancel</mtext>"));
+    let docs = |t: &str| parse(t, usize::MAX, &["docs"]).1.errs.into_iter().map(|(c, d)| format!("{c}:{d}")).collect::<Vec<_>>();
+    let e = docs("<Math tex=\"\\cancel{x} = 0\" />\n");
+    assert!(e.iter().any(|x| x.contains("\\cancel isn't supported")), "{e:?}");
+    assert!(docs("<Math tex=\"2 \\stackrel{?}{=} 2\" />\n").is_empty());
 }
 
 #[test]

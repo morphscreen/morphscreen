@@ -5,7 +5,8 @@ import { useEffect, useRef, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { createAnswer, type Action, type Answer as Handle, type Attrs, type Core, type MapTiles, type Mount, type Pack } from "./index.js";
 
-export type CustomProps = { attrs: Attrs; html: string; text: string };
+/** An app's own component: rendered when it opens (`streaming`, attributes only) and again when it's complete. */
+export type CustomProps = { attrs: Attrs; html: string; text: string; streaming: boolean };
 
 export interface AnswerProps {
   core: Core;

@@ -46,7 +46,7 @@ run.forwardedProps = { ...run.forwardedProps, model: MODEL, components: [shop] }
 
 ## Draw it
 
-Give the page the same pack, and a function that draws the component into an element. It gets the component's attributes, and its content as HTML and as text; it may return a cleanup.
+Give the page the same pack, and a function that draws the component into an element. It's called as soon as the component opens, with its attributes and `streaming: true`, so the reader sees it while the rest arrives, then again when it's complete, into the same element emptied. The second time it also gets its content: `html` is the component's own words then its buttons, which ask when clicked, as for any other button, and `text` is its words alone. It may return a cleanup, which runs before the next drawing.
 
 ```ts title="main.ts"
 import { createAnswer } from "@morphscreen/web";

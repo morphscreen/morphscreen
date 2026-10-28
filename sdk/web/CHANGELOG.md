@@ -10,6 +10,11 @@ The first public beta.
 - The WASM core reads an answer as it streams, checks every line against
   the components the app allows, and draws it with plain DOM or React 18+.
 - 75 components in nine packs; an app's own components as custom packs.
+  The app's function draws one as soon as it opens, from its attributes
+  (`streaming: true`), then again when it's complete, with its content as
+  HTML (its own words, then buttons that ask) and its words as text.
+- New words fade in as an answer streams; nothing moves under reduced
+  motion.
 - `connectAgent` for agents that speak AG-UI 1.0, with the agent build of
   the core.
 - Themes from a W3C Design Tokens file (`@morphscreen/web/theme`).

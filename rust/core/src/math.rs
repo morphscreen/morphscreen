@@ -20,6 +20,11 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("angle", "∠"), ("perp", "⊥"), ("parallel", "∥"), ("neg", "¬"), ("land", "∧"), ("lor", "∨"), ("oplus", "⊕"), ("otimes", "⊗"),
     ("langle", "⟨"), ("rangle", "⟩"), ("lfloor", "⌊"), ("rfloor", "⌋"), ("lceil", "⌈"), ("rceil", "⌉"), ("prime", "′"), ("log", "log"),
     ("ln", "ln"), ("sin", "sin"), ("cos", "cos"), ("tan", "tan"), ("exp", "exp"), ("lim", "lim"), ("max", "max"), ("min", "min"), ("det", "det"),
+    ("checkmark", "✓"), ("therefore", "∴"), ("because", "∵"), ("implies", "⟹"), ("iff", "⟺"), ("gets", "←"), ("lt", "<"), ("gt", ">"),
+    ("ast", "∗"), ("star", "⋆"), ("bullet", "•"), ("triangle", "△"), ("square", "□"), ("dagger", "†"), ("mid", "∣"), ("nmid", "∤"),
+    ("cong", "≅"), ("simeq", "≃"), ("ll", "≪"), ("gg", "≫"), ("uparrow", "↑"), ("downarrow", "↓"), ("longrightarrow", "⟶"),
+    ("Longrightarrow", "⟹"), ("longleftarrow", "⟵"), ("setminus", "∖"), ("vee", "∨"), ("wedge", "∧"), ("aleph", "ℵ"), ("top", "⊤"),
+    ("bot", "⊥"), ("supseteq", "⊇"), ("ni", "∋"), ("nexists", "∄"), ("colon", ":"),
     ("quad", "  "), ("qquad", "    "), ("{", "{"), ("}", "}"), ("%", "%"), ("$", "$"), ("&", "&"), ("_", "_"), ("#", "#"), ("|", "‖"),
 ];
 
@@ -188,10 +193,27 @@ impl P<'_> {
                     }
                 }
             }
+            "stackrel" | "overset" | "underset" => {
+                let (mark, base) = (self.arg(), self.arg());
+                match (mark.trim(), base.trim()) {
+                    ("?", "=") => o.push('≟'),
+                    ("def", "=") => o.push('≝'),
+                    (m, b) => {
+                        o.push_str(&group(b));
+                        let over = name != "underset";
+                        let scripted: Option<String> = m.chars().map(|c| script(c, over)).collect();
+                        o.push_str(&scripted.unwrap_or_else(|| alloc::format!("({m})")));
+                    }
+                }
+            }
             "left" | "right" | "big" | "Big" | "bigg" | "Bigg" | "displaystyle" | "limits" => {}
             _ => match SYMBOLS.iter().find(|(k, _)| *k == name) {
                 Some((_, v)) => o.push_str(v),
-                None => o.push_str(&name),
+                // A command we don't draw stays readable as TeX (validation asks for it to be rewritten).
+                None => {
+                    o.push('\\');
+                    o.push_str(&name);
+                }
             },
         }
     }
@@ -324,6 +346,8 @@ struct M<'a> {
     s: &'a [char],
     i: usize,
     depth: usize,
+    /// Commands it met and doesn't draw, for validation.
+    unknown: Vec<String>,
 }
 
 impl M<'_> {
@@ -621,6 +645,11 @@ impl M<'_> {
             "big" | "Big" | "bigg" | "Bigg" | "bigl" | "bigr" | "Bigl" | "Bigr" | "displaystyle" | "textstyle" | "limits" | "nolimits" | "middle" => (String::new(), false),
             "quad" => (String::from("<mspace width=\"1em\"></mspace>"), false),
             "qquad" => (String::from("<mspace width=\"2em\"></mspace>"), false),
+            // A mark over or under a symbol: \stackrel{?}{=}, \overset{def}{=}, \underset{x \to 0}{\lim}.
+            "stackrel" | "overset" | "underset" => {
+                let (mark, base) = (self.arg(), self.arg());
+                (tag(if n == "underset" { "munder" } else { "mover" }, &[base, mark].concat()), false)
+            }
             _ if FUNCS.contains(&n) => (tag("mi", n), UNDER.contains(&n)),
             _ => match SYMBOLS.iter().find(|(k, _)| *k == n) {
                 Some((_, v)) => {
@@ -637,7 +666,11 @@ impl M<'_> {
                         (tag("mo", &esc_ml(v)), under)
                     }
                 }
-                None => (tag("mi", &esc_ml(n)), false),
+                // Drawn as the TeX it is, and noted: validation asks for it to be rewritten.
+                None => {
+                    self.unknown.push(String::from(n));
+                    (tag("mtext", &esc_ml(&format!("\\{n}"))), false)
+                }
             },
         }
     }
@@ -676,10 +709,32 @@ impl M<'_> {
     }
 }
 
+/// The commands in `tex` that aren't drawn, each once: what a model has to
+/// rewrite (`\stackrel` is drawn, `\cancel` isn't).
+pub fn unsupported(tex: &str) -> Vec<String> {
+    let chars: Vec<char> = tex.trim().trim_matches('$').chars().collect();
+    let mut m = M { s: &chars, i: 0, depth: 0, unknown: Vec::new() };
+    loop {
+        m.row(None);
+        if m.peek().is_none() {
+            break;
+        }
+        m.i += 1 + "right".len();
+        m.delimiter();
+    }
+    let mut out: Vec<String> = Vec::new();
+    for n in m.unknown {
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    out
+}
+
 /// `\frac{1}{2} m v^2` as a displayed MathML formula.
 pub fn to_mathml(tex: &str) -> String {
     let chars: Vec<char> = tex.trim().trim_matches('$').chars().collect();
-    let mut m = M { s: &chars, i: 0, depth: 0 };
+    let mut m = M { s: &chars, i: 0, depth: 0, unknown: Vec::new() };
     let mut nodes = Vec::new();
     // A stray \right at the top level is skipped rather than ending the formula.
     loop {

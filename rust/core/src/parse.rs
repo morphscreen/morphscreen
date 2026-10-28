@@ -733,6 +733,12 @@ impl Parser {
                     // Worked out once here, so no renderer needs TeX or a QR encoder.
                     "Math" => {
                         let tex = self.nodes[n].attr("tex").unwrap_or("").to_string();
+                        // A command the renderers don't draw would show as its name: the line goes back to be rewritten.
+                        let unknown = crate::math::unsupported(&tex);
+                        if !unknown.is_empty() {
+                            let names: Vec<String> = unknown.iter().map(|c| alloc::format!("\\{c}")).collect();
+                            self.diag(Diag::error(self.nodes[n].line, "signature-mismatch", alloc::format!("Math.tex: {} isn't supported; write it with plain symbols or \\text{{}}", names.join(", "))));
+                        }
                         self.nodes[n].data = Some(Data::Lines(alloc::vec![crate::math::to_unicode(&tex)]));
                     }
                     "Result" => {
