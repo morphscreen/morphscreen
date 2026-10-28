@@ -73,6 +73,9 @@ function App() {
       <header className="ms-bar">
         <span className="ms-brand">MorphScreen</span>
         <span className="ms-spacer" />
+        <a className="ms-bar__docs" href="https://morphscreen.com/docs" target="_blank" rel="noopener">
+          Docs
+        </a>
         <span className="msui-small ms-me">{account.email}</span>
         <Button variant="ghost" size="sm" onClick={signOut}>
           Sign out

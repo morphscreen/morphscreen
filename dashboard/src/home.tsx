@@ -45,6 +45,59 @@ const FIRST_CALL = `curl https://api.morphscreen.com/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -d '{"model": "deepseek/deepseek-v4.1-flash", "messages": [{"role": "user", "content": "Plan a weekend in Lisbon"}]}'`;
 
+/** The docs a builder reaches for first, on morphscreen.com. */
+const DOCS = [
+  ["Quickstart", "https://morphscreen.com/docs/quickstart"],
+  ["API reference", "https://morphscreen.com/docs/reference/api"],
+  ["Web SDK", "https://morphscreen.com/docs/reference/web"],
+  ["Components", "https://morphscreen.com/docs/components"],
+  ["All the docs", "https://morphscreen.com/docs"],
+];
+const INSTALL = "npm install @morphscreen/web";
+
+/** Where to start: the web SDK's install line to copy, and the docs. */
+function StartBuilding() {
+  const [copied, setCopied] = useState("");
+  const copy = () =>
+    navigator.clipboard?.writeText(INSTALL).then(
+      () => setCopied("Copied"),
+      () => setCopied("Select it to copy"),
+    ) ?? setCopied("Select it to copy");
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(""), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <section className="msui-panel ms-start" aria-labelledby="start-head">
+      <div className="ms-start__text">
+        <h2 id="start-head" className="msui-headline">
+          Start building
+        </h2>
+        <p className="msui-small">The web SDK draws answers as they stream. It's on npm with the public launch; until then, the quickstart's one call to the API does the same job.</p>
+      </div>
+      <div className="ms-install">
+        <code className="ms-install__cmd">
+          <span className="ms-install__sign" aria-hidden="true">
+            ${" "}
+          </span>
+          {INSTALL}
+        </code>
+        <Button size="sm" onClick={copy} aria-label="Copy the install command">
+          {copied || "Copy"}
+        </Button>
+      </div>
+      <nav className="ms-start__docs" aria-label="Docs">
+        {DOCS.map(([label, href]) => (
+          <a key={href} href={href} target="_blank" rel="noopener">
+            {label}
+          </a>
+        ))}
+      </nav>
+    </section>
+  );
+}
+
 /** The countdown a toast carries while something can still be undone. */
 function Ring() {
   return (
@@ -230,6 +283,8 @@ function Overview({ a, keys, failed, go }: { a: Account; keys: KeyActions; faile
           )}
         </div>
       </div>
+
+      <StartBuilding />
 
       <div className="ms-grid">
         <Meters a={a} />
