@@ -28,6 +28,8 @@ const pack = {
       content: "text",
       actions: true,
     },
+    // A list component (what a docs demo found: its links arrived empty unless it was "any").
+    Sources: { about: "where the answer comes from", attrs: {}, content: "list" },
   },
 };
 const answer = `Here's where you stand.
@@ -39,6 +41,11 @@ You can solve a system when one equation is already solved for y. Next: mixed se
 </SkillCard>
 
 Keep going.
+
+<Sources>
+1. [Install guide](https://docs.example.com/install)
+2. [API keys](https://docs.example.com/keys)
+</Sources>
 `;
 
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Custom</title><link rel="stylesheet" href="/morphscreen.css"></head><body><main id="answer"></main>
@@ -49,6 +56,7 @@ window.calls = [];
 window.cleaned = 0;
 window.actions = [];
 window.errors = [];
+window.sources = [];
 addEventListener("error", (e) => window.errors.push(e.message));
 const handle = createAnswer(document.getElementById("answer"), {
   core,
@@ -63,6 +71,10 @@ const handle = createAnswer(document.getElementById("answer"), {
       h.firstChild.textContent = props.attrs.skill + (props.streaming ? " (arriving)" : "");
       el.appendChild(h);
       return () => window.cleaned++;
+    },
+    Sources: (el, props) => {
+      window.sources.push(props);
+      el.innerHTML = props.html;
     },
   },
 });
@@ -99,9 +111,9 @@ const r = await tab.evaluate(() => ({
   calls: window.calls,
   cleaned: window.cleaned,
   errors: window.errors,
-  shown: document.querySelectorAll("#answer .ms-custom").length,
+  shown: document.querySelectorAll('#answer .ms-custom[data-type="SkillCard"]').length,
   words: document.querySelectorAll("#answer .ms-custom ms-word").length,
-  card: document.querySelector("#answer .ms-custom")?.textContent ?? "",
+  card: document.querySelector('#answer .ms-custom[data-type="SkillCard"]')?.textContent ?? "",
 }));
 const opened = answer.indexOf("<SkillCard");
 const closed = answer.indexOf("</SkillCard>");
@@ -122,6 +134,8 @@ if (button) await button.click();
 else problems.push("no button in the app's drawing to click");
 const asked = await tab.evaluate(() => window.actions);
 if (button && asked.length !== 1 || asked[0].type !== "ask" || asked[0].text !== "Give me 5 practice problems" || asked[0].node !== "1") problems.push(`clicking its button asked ${JSON.stringify(asked)}`);
+const sources = (await tab.evaluate(() => window.sources)).at(-1);
+if (!sources || sources.streaming || !/<ol>[\s\S]*<a href="https:\/\/docs\.example\.com\/install"[^>]*>Install guide<\/a>[\s\S]*API keys/.test(sources.html) || !sources.text.includes("Install guide")) problems.push(`a list component got html ${JSON.stringify(sources?.html)} and text ${JSON.stringify(sources?.text)}`);
 for (const e of r.errors) problems.push(`error: ${e}`);
 await browser.close();
 server.close();

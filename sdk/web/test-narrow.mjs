@@ -4,7 +4,8 @@
 // more to see and keeps its feature names in place; a time slot's label keeps
 // to one line; primary buttons and the chosen slot take --ms-primary; and the
 // buttons inside an app's own component look like buttons, come with their
-// asks as data (actions), and ask when tapped.
+// asks as data (actions), and ask when tapped. And a code block's empty line
+// keeps its height, so no line number sits on another's.
 //
 //   node sdk/web/build.mjs && node sdk/web/test-narrow.mjs     (BROWSER=firefox for Firefox)
 
@@ -48,6 +49,7 @@ Someone from sales can pick this up.
 <Button variant="secondary" ask="Keep chatting">Not now</Button>
 </Handoff>
 `;
+const code = "<Code file=\"verify.py\">\n```python\nimport hmac\n\ndef verify(sig, body):\n    return hmac.compare_digest(sig, body)\n```\n</Code>\n";
 const pack = { name: "demo", version: "1.0.0", components: { Handoff: { about: "a handoff to a person", attrs: { team: { type: "string", required: true } }, content: "text", actions: true } } };
 
 const page = `<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8">
@@ -59,6 +61,7 @@ const page = `<!doctype html><html lang="en" data-theme="light"><head><meta char
 <div class="box"><div id="slots" class="ms-answer brand"></div></div>
 <div class="box"><div id="plain" class="ms-answer"></div></div>
 <div class="box"><div id="handoff" class="ms-answer brand"></div></div>
+<div class="box"><div id="code" class="ms-answer"></div></div>
 <script type="module">
 import { loadCore, createAnswer } from "/index.js";
 const core = await loadCore("/morphscreen.wasm");
@@ -73,6 +76,7 @@ draw("plans", ${JSON.stringify(plans)});
 draw("six", ${JSON.stringify(six)});
 draw("slots", ${JSON.stringify(slots)});
 draw("plain", ${JSON.stringify(slots)});
+draw("code", ${JSON.stringify(code)}, { packs: ["docs"] });
 draw("handoff", ${JSON.stringify(handoff)}, {
   custom: [${JSON.stringify(pack)}],
   components: { Handoff: (el, props) => { if (!props.streaming) window.props = props; el.innerHTML = "<strong>" + props.attrs.team + "</strong>" + props.html; } },
@@ -119,6 +123,7 @@ const r = await tab.evaluate(async () => {
     plain: css("#plain .ms-btn", "backgroundColor"),
     own: own && { bg: getComputedStyle(own).backgroundColor, height: own.getBoundingClientRect().height, underline: getComputedStyle(own).textDecorationLine },
     actions: window.props?.actions,
+    lines: [...document.querySelectorAll("#code code > span")].map((l) => Math.round(l.getBoundingClientRect().height)),
   };
 });
 const brand = "rgb(108, 63, 209)";
@@ -132,6 +137,7 @@ if (r.plain === brand || !r.plain) problems.push(`without --ms-primary the butto
 if (!r.own || r.own.bg !== brand || Math.round(r.own.height) !== 36 || r.own.underline !== "none") problems.push(`the app's component's button isn't drawn as a button: ${JSON.stringify(r.own)}`);
 const want = [{ label: "Connect me", ask: "Connect me to sales", variant: "primary" }, { label: "Not now", ask: "Keep chatting", variant: "secondary" }];
 if (JSON.stringify(r.actions) !== JSON.stringify(want)) problems.push(`the app's component got actions ${JSON.stringify(r.actions)}`);
+if (r.lines.length !== 4 || Math.min(...r.lines) < Math.max(...r.lines)) problems.push(`a code block's empty line has no height, so its number sits on the next: heights ${r.lines.join(", ")}`);
 await tab.click("#handoff .ms-custom a.ms-btn");
 const asked = await tab.evaluate(() => window.actions);
 if (asked.length !== 1 || asked[0].type !== "ask" || asked[0].text !== "Connect me to sales") problems.push(`tapping its button asked ${JSON.stringify(asked)}`);
@@ -141,4 +147,4 @@ if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`narrow: ok in ${browserName} (four plans fit 404 px; six fade out where there's more, feature names held; a slot keeps to one line; --ms-primary on buttons and the chosen slot; an app's component's buttons drawn, as data and asking)`);
+console.log(`narrow: ok in ${browserName} (four plans fit 404 px; six fade out where there's more, feature names held; a slot keeps to one line; --ms-primary on buttons and the chosen slot; an app's component's buttons drawn, as data and asking; an empty code line keeps its place)`);

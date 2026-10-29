@@ -35,6 +35,10 @@ demos in a chat widget's width.
 - A time slot keeps its label on one line; longer labels get wider columns.
 - Buttons inside an app's own component look like buttons, and come to it as
   `actions` too (`{ label, ask, variant }`) for an app that draws its own.
+- An app's own component whose content is a list, a table, pictures or code
+  gets it in `html` and `text`; before, only `any` content arrived.
+- An empty line in a code block keeps its height, so the line numbers no
+  longer sit on each other.
 
 ## 0.1.0
 

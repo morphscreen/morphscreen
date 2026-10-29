@@ -10,7 +10,7 @@
 //! never reaches an answer and ours never reach the app: [`prefix_classes`]
 //! does it once, on the way out of [`render`] and [`render_node`].
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, Content};
 use crate::images::ImagePolicy;
 use crate::inline::Span;
 use crate::jsnum::{encode_uri_component, fixed_num, num_str, number, round, to_fixed};
@@ -1054,9 +1054,18 @@ impl R<'_> {
             t if packs::PACK.contains(&t) => self.pack(n, kids, depth).unwrap_or_default(),
             _ => {
                 // No renderer here: the attributes as a list, then the content: a text
-                // component's own words, then what's inside it (its buttons).
+                // component's own words, a list's, table's or pictures' Markdown (kept
+                // as written, not as nodes) or its code, then what's inside it (its buttons).
                 let listed: Vec<(String, String)> = n.attrs.iter().filter_map(|(k, v)| v.as_ref().filter(|v| !v.trim().is_empty()).map(|v| (k.clone(), v.clone()))).collect();
-                let own = if n.spans.is_empty() { String::new() } else { format!("<p>{}</p>", self.spans(&n.spans)) };
+                let mut own = if n.spans.is_empty() { String::new() } else { format!("<p>{}</p>", self.spans(&n.spans)) };
+                match self.cat.component(&n.ty).map(|c| &c.content) {
+                    Some(Content::List | Content::Table | Content::Images) if !n.raw.trim().is_empty() => {
+                        let raw = n.raw.clone();
+                        own.push_str(&self.markdown(&raw, depth + 1));
+                    }
+                    Some(Content::Code) if !n.raw.trim().is_empty() => own.push_str(&format!("<pre><code>{}</code></pre>", esc(n.raw.trim_end_matches('\n')))),
+                    _ => {}
+                }
                 if self.cat.component(&n.ty).is_some() && !n.unknown && !listed.is_empty() {
                     let mut facts = String::from("<dl class=\"facts\">");
                     for (k, v) in &listed {

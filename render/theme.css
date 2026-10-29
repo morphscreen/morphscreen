@@ -893,7 +893,8 @@
 .ms-answer .ms-codefile figcaption:not(.ms-custom *), .ms-answer .ms-diff figcaption:not(.ms-custom *) { position: relative; display: block; font: var(--ms-t-caption)/20px var(--ms-mono); color: var(--ms-ink-2); padding: 6px 44px 6px var(--ms-s4); margin: 0; background: var(--ms-surface); border: 1px solid var(--ms-line); border-radius: var(--ms-r) var(--ms-r) 0 0; overflow-wrap: anywhere; }
 .ms-answer .ms-codefile pre:not(.ms-custom *), .ms-answer .ms-diff pre:not(.ms-custom *) { counter-reset: ln; padding-left: 0; padding-right: 0; }
 .ms-answer .ms-codefile figcaption + pre:not(.ms-custom *), .ms-answer .ms-diff figcaption + pre:not(.ms-custom *) { border-top: 0; border-radius: 0 0 var(--ms-r) var(--ms-r); }
-.ms-answer .ms-codefile code > span:not(.ms-custom *), .ms-answer .ms-diff code > span:not(.ms-custom *) { display: inline-block; width: 100%; padding: 0 var(--ms-s4) 0 3.4em; position: relative; }
+/* Each line a box of its own, at least a line tall: an empty line keeps its place and its number. */
+.ms-answer .ms-codefile code > span:not(.ms-custom *), .ms-answer .ms-diff code > span:not(.ms-custom *) { display: inline-block; width: 100%; padding: 0 var(--ms-s4) 0 3.4em; min-height: 1lh; position: relative; }
 .ms-answer .ms-codefile code > span:not(.ms-custom *)::before { counter-increment: ln; content: counter(ln); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--ms-ink-3); opacity: .75; }
 .ms-answer .ms-codefile code > span.ms-hl:not(.ms-custom *) { background: var(--ms-accent-bg); }
 .ms-answer .ms-diff code > span:not(.ms-custom *) { padding-left: var(--ms-s4); }
