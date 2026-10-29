@@ -130,8 +130,30 @@ The API's database tests run with `MORPHSCREEN_DATABASE_URL` set
 (postgres://...) and skip without it. .github/workflows has the full list
 CI runs. ROADMAP.md is the plan and what's done.
 
+## Public and private
+
+This repository (github.com/morphscreen/plans, private) is where MorphScreen
+is built, planned and run from. Its open core goes out to the public one,
+github.com/morphscreen/morphscreen, as an export: the format, the core, the
+SDKs, the benchmark, the website and the public docs, with oss/ laid over
+them (the public README, LICENSE, NOTICE, CONTRIBUTING, issue forms, a CI
+and a Rust workspace without the server).
+
+```sh
+node tools/export-oss.mjs ../morphscreen-public   # refuses if anything private shows up
+cd ../morphscreen-public && git add -A && git commit -m "..." && git push
+```
+
+Commit here first: the export takes HEAD, never a work in progress. A pull
+request merged on the public repository comes back here as a commit, then
+goes out with the next export. Public issues are bugs and ideas from
+anyone; the plan stays in this repository's issues and ROADMAP.md, and the
+"MorphScreen" project board on the org shows both.
+
 ## License
 
-The web SDK on npm is proprietary and free to use with a MorphScreen
-account: sdk/web/LICENSE. The rest of this repository is private, all
-rights reserved. Third-party parts are credited in THIRD_PARTY_NOTICES.md.
+The open core is under the Apache License 2.0 (sdk/web/LICENSE, oss/LICENSE),
+public at github.com/morphscreen/morphscreen. The rest of this repository
+(the API server, photos, billing, the dashboard and admin, ops, the plan)
+is private, all rights reserved. Third-party parts are credited in
+THIRD_PARTY_NOTICES.md.

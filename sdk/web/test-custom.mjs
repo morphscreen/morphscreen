@@ -1,4 +1,4 @@
-// An app's own components (roadmap H1, and what the Miyagi demo found): a
+// An app's own components (roadmap H1, and what a prospect demo found): a
 // text component with buttons is drawn by the app as soon as it opens, from
 // its attributes, then again when it's complete with its own words and real
 // buttons that ask when clicked; the first drawing's cleanup runs before the

@@ -106,9 +106,10 @@ Mail support@morphscreen.com. The docs are at https://morphscreen.com/docs.
 
 ## License
 
-Proprietary, and free: install it and ship it in your own apps while you
-have a MorphScreen account, under LICENSE and the terms at
-https://morphscreen.com/terms. You can't copy it into other software or
-publish it on its own. The third-party parts inside it (Motion, libm, IBM
-Plex, Phosphor's icons) keep their own licenses, in
+Apache License 2.0 (LICENSE and NOTICE). The source is at
+https://github.com/morphscreen/morphscreen, with the Rust core, the SwiftUI
+and Compose SDKs, the format and the benchmark; issues and pull requests
+are welcome there. The hosted API it talks to is a paid service under the
+terms at https://morphscreen.com/terms. The third-party parts inside it
+(Motion, libm, IBM Plex, Phosphor's icons) keep their own licenses, in
 dist/THIRD_PARTY_NOTICES.md.

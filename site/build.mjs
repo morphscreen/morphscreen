@@ -170,7 +170,7 @@ ${page.stage ? `<main id="main">\n${page.stage}\n<div class="wrap">\n${page.body
       <p>&copy; 2026 Nandishwar Singh, trading as MorphScreen. Hiranagar, Jammu and Kashmir, India.</p>
     </div>
     <nav aria-labelledby="foot-product"><h2 id="foot-product">Product</h2><ul>
-      <li><a href="/docs">Docs</a></li><li><a href="/#how">How it works</a></li><li><a href="/docs/components">Components</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/benchmark">Benchmark</a></li><li><a href="/compare/openui">Against OpenUI</a></li><li><a href="${STATUS}">Status</a></li>
+      <li><a href="/docs">Docs</a></li><li><a href="/#how">How it works</a></li><li><a href="/docs/components">Components</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/benchmark">Benchmark</a></li><li><a href="/compare/openui">Against OpenUI</a></li><li><a href="https://github.com/morphscreen/morphscreen">GitHub</a></li><li><a href="${STATUS}">Status</a></li>
     </ul></nav>
     <nav aria-labelledby="foot-account"><h2 id="foot-account">Account</h2><ul>
       <li><a href="${APP}/signin">Get a free key</a></li><li><a href="${APP}/signin">Sign in</a></li><li><a href="${DEMO}">Book a demo</a></li><li><a href="/contact">Contact</a></li>

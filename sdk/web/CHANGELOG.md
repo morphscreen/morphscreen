@@ -5,8 +5,9 @@ publishes only a version written here.
 
 ## 0.1.1
 
-Fixes from building an app with nothing but the public docs, and from two
-demos in a chat widget's width.
+Open source under the Apache License 2.0, at
+https://github.com/morphscreen/morphscreen. Fixes from building an app with
+nothing but the public docs, and from two demos in a chat widget's width.
 
 - `destroy()` empties the element it drew into, as the docs say, so an
   answer drawn there again (a repaired one) no longer stacks under the old.

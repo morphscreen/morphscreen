@@ -85,7 +85,7 @@ const bom = {
   specVersion: "1.6",
   version: 1,
   metadata: {
-    component: { type: "library", name: sdk.name, version: sdk.version, purl: `pkg:npm/%40morphscreen/web@${sdk.version}`, licenses: [{ license: { name: "MorphScreen SDK License (LICENSE in the package)" } }], hashes: ["index.js", "morphscreen.wasm", "morphscreen-agent.wasm", "morphscreen.css"].map((f) => ({ alg: "SHA-256", content: sha(f), name: f })).map(({ alg, content }) => ({ alg, content })) },
+    component: { type: "library", name: sdk.name, version: sdk.version, purl: `pkg:npm/%40morphscreen/web@${sdk.version}`, licenses: [{ expression: "Apache-2.0" }], hashes: ["index.js", "morphscreen.wasm", "morphscreen-agent.wasm", "morphscreen.css"].map((f) => ({ alg: "SHA-256", content: sha(f), name: f })).map(({ alg, content }) => ({ alg, content })) },
     tools: { components: [{ type: "application", name: "tools/sbom.mjs" }] },
   },
   components: components.map((c) => ({ type: c.type, name: c.name, version: c.version, purl: c.purl, licenses: [{ expression: c.license }], properties: [{ name: "morphscreen:part", value: c.part }] })),
