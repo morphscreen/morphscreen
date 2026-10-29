@@ -1,7 +1,8 @@
 // The public repository (github.com/morphscreen/morphscreen) from this one:
 // the open core as committed at HEAD, with oss/ laid over it (its README,
 // licence, contributing guide, issue forms, CI and a Rust workspace without
-// the server). Everything in OUT but its .git is replaced, so a file dropped
+// the server, with that workspace's own Cargo.lock: refresh it in the public
+// checkout with `cargo update -w` when the core's dependencies change). Everything in OUT but its .git is replaced, so a file dropped
 // here is dropped there too. Nothing is written if a private name, a server
 // detail or anything like a secret turns up in what would go out.
 //
