@@ -74,7 +74,7 @@ function StartBuilding() {
         <h2 id="start-head" className="msui-headline">
           Start building
         </h2>
-        <p className="msui-small">The web SDK draws answers as they stream. It's on npm with the public launch; until then, the quickstart's one call to the API does the same job.</p>
+        <p className="msui-small">The web SDK draws answers as they stream. Install it, then follow the quickstart from your key to an answer in your page.</p>
       </div>
       <div className="ms-install">
         <code className="ms-install__cmd">

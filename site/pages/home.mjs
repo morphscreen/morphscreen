@@ -119,7 +119,7 @@ export function home({ plans, board, families, css }) {
         <code class="install__cmd"><span class="install__sign" aria-hidden="true">$</span> npm install @morphscreen/web</code>
         <button type="button" class="install__copy" data-copy-text="npm install @morphscreen/web" aria-label="Copy the install command">Copy</button>
       </div>
-      <p class="stage__note">On npm with the public launch. Today it's <a href="/docs/quickstart#try-a-call">one call to the API</a>. Free: ${count(free.included)} calls on our model with no model key, then up to ${count(free.monthly)} a month on your own OpenRouter key. No card.</p>
+      <p class="stage__note">The web SDK, on npm now: <a href="/docs/quickstart">from a key to an answer in your page</a> in about ten minutes. Free: ${count(free.included)} calls on our model with no model key, then up to ${count(free.monthly)} a month on your own OpenRouter key. No card.</p>
     </div>
   </div>
   <div class="wrap stage__foot">
