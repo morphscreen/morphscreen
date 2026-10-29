@@ -9,8 +9,8 @@ validator and the renderers all read it, so they always agree.
 
 ## Catalog: packs and custom components
 
-A catalog is built from packs (`spec/packs/<name>.json`) and an app's own
-components, in that order:
+A catalog is built from packs (sets of components, each a JSON file) and an
+app's own components, in that order:
 
 - `core` is always included: layout, text blocks, numbers, charts, forms and
   buttons. The API and the SDKs add every other pack unless an app names the
@@ -141,7 +141,7 @@ the prompt asks for none.
 
 ## Device pack
 
-`spec/packs/device.json` reaches the device's own hardware and apps. Each
+The device pack reaches the device's own hardware and apps. Each
 component is native on every platform, and a web page without JavaScript gets
 a fallback that still works:
 
@@ -297,15 +297,17 @@ and the API turns it into the model's next turn.
 | Taps a Button with `ask`, or one with no `href` outside a Form | `{"type": "ask", "text": ask or the label, "node": id}` | a user message with that text |
 | Taps a FollowUps item | `{"type": "ask", "text": the item, "node": id}` | a user message with that text |
 | Taps a Button with `href` | nothing is sent; the link opens | none |
-| Submits a Form (any Button inside it) | `{"type": "submit", "node": form id, "form": its name, "button": the label, "fields": {...}}` | a user message listing each field's label and value, with photos and files attached |
+| Submits a Form (any Button inside it) | `{"type": "submit", "node": form id, "form": its name, "button": the label, "fields": {...}, "labels": {...}}` | a user message listing each field's label and value, with photos and files attached |
 | Switches a Tab, opens Details | nothing; local state | none |
-| Answers the last question of a Quiz | `{"type": "quiz", "node": id, "score": n, "total": n, "answers": [{"question", "choice", "right": true, false or null}]}` | a user message with the score and each answer |
-| Votes in a Poll | `{"type": "vote", "node": id, "name": its name, "choice": the option}` | a user message with the vote |
+| Answers the last question of a Quiz | `{"type": "quiz", "node": id, "title": its title, "score": n, "total": n, "answers": [{"question", "choice", "right": true, false or null}]}` | a user message with the score and each answer |
+| Votes in a Poll | `{"type": "vote", "node": id, "name": its name, "question": its label, "choice": the option}` | a user message with the vote and the poll's question |
 | Ticks a Checklist item, marks a Flashcard known | `{"type": "state", "node": id, "name": the Checklist's name or "known", "value": what's ticked or known}` | none: it's component state (below) |
 | Moves a What-if Slider | nothing; the Results are worked out on the device | none |
 
 `fields` is keyed by each field's `name` (or its label as a slug when it has
-none):
+none), and `labels` gives the label the reader saw for each, by the same key
+(the message uses it in place of the name). `title` and `question` are left
+out when the component has none:
 
 | Field | Value |
 |---|---|
@@ -339,9 +341,9 @@ an agent that sets it sets the components, and that sends no action.
 | WhatIf | `{"values": {slider name: number}}` |
 | Form | `{"fields": {name: value}}`, typed as above; uploads and locations stay on the device |
 
-The words of an action's user message come from the core
-(`morphscreen_core::action::message`), so every SDK and the API send the
-same turn. docs/agui.md has the rest.
+The words of an action's user message come from the core, so every SDK and
+the API send the same turn; in the web SDK, `core.actionMessage(action)`
+gives them.
 
 ## Versioning
 

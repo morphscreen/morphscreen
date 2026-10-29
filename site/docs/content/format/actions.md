@@ -10,9 +10,9 @@ Nothing in an answer runs code. When the reader acts, the SDK hands your app an 
 | The reader | The action |
 |---|---|
 | Taps a `Button` with `ask`, a button outside a form, or a follow-up question | `{ type: "ask", text, node }` |
-| Submits a `Form` | `{ type: "submit", node, form, button, fields }` |
-| Finishes a `Quiz` | `{ type: "quiz", node, score, total, answers }` |
-| Votes in a `Poll` | `{ type: "vote", node, name, choice }` |
+| Submits a `Form` | `{ type: "submit", node, form, button, fields, labels }` |
+| Finishes a `Quiz` | `{ type: "quiz", node, title, score, total, answers }` |
+| Votes in a `Poll` | `{ type: "vote", node, name, question, choice }` |
 | Ticks a `Checklist` item, marks a flashcard known | `{ type: "state", node, name, value }` |
 | Taps a `Button` with `href` | nothing: the link opens |
 | Switches a tab, opens details, moves a what-if slider | nothing: it all happens on the page |
@@ -27,7 +27,9 @@ createAnswer(el, {
 });
 ```
 
-With `connectAgent`, actions become the next user message by themselves (`sendActions: false` stops that), in words the core writes the same way everywhere:
+`title` is the quiz's title and `question` the poll's, left out when there's none, so your app can say "1 of 2 right on Check your reading" without looking the answer up.
+
+With `connectAgent`, actions become the next user message by themselves (`sendActions: false` stops that), in words the core writes the same way everywhere. With your own chat, `core.actionMessage(action)` gives the same words:
 
 ```text
 I finished the quiz: 1 of 2 right.
@@ -35,9 +37,19 @@ I finished the quiz: 1 of 2 right.
 2. Which gas do plants take in? I answered "Oxygen" (wrong).
 ```
 
+```text
+I voted for "Bright and breezy" in the poll "Which mood do you want above your desk?".
+```
+
+```text
+I filled in the form "route" and pressed "Plan my visit":
+- Choose your focus: The Night Watch and Rembrandt
+- Would you also like to see?: The library, The gardens
+```
+
 ## Form fields
 
-`fields` is keyed by each field's `name`, or its label as one word when it has none:
+`fields` is keyed by each field's `name`, or its label as one word when it has none, and `labels` holds the label the reader saw for each, by the same key (the message above uses them):
 
 | Field | Value |
 |---|---|
@@ -64,4 +76,4 @@ What the reader has done is also kept as plain JSON for each component, so it ca
 | WhatIf | `{ "values": { slider name: number } }` |
 | Form | `{ "fields": { name: value } }` |
 
-`onComponentState(node, state)` tells you when it changes, and `answer.applyState({ [node]: state })` sets it, say from a saved session. With AG-UI the state rides in the shared state's `morphscreen` key, so an agent can read what the reader did and set it too ([AG-UI agents](/docs/agents/ag-ui)).
+`onComponentState(node, state)` tells you when it changes, and `answer.applyState({ [node]: state })` sets it, say from a saved session. In React, the `<Answer>` component takes the same as `onComponentState` and `state` ([its reference](/docs/reference/react#saving-what-the-reader-did)). With AG-UI the state rides in the shared state's `morphscreen` key, so an agent can read what the reader did and set it too ([AG-UI agents](/docs/agents/ag-ui)).

@@ -21,4 +21,6 @@ npm install @morphscreen/web
 ```ts file="sdk/web/install/templates/angular/src/app/app.ts" title="src/app/app.ts"
 ```
 
+`SAMPLE`, imported from `./sample`, is a saved answer standing in for your server's stream: [what's in it](/docs/integrations#the-sample).
+
 Angular CLI 22 needs Node.js 22.22.3 or later, or 24.15 or later.

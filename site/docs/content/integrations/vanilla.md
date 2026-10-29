@@ -10,6 +10,8 @@ npm install @morphscreen/web
 ```ts file="sdk/web/install/templates/vite/src/main.ts" title="src/main.ts"
 ```
 
+`SAMPLE`, imported from `./sample`, is a saved answer standing in for your server's stream: [what's in it](/docs/integrations#the-sample).
+
 ```html file="sdk/web/install/templates/vite/index.html" title="index.html"
 ```
 

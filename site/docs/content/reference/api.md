@@ -1,6 +1,6 @@
 ---
 title: The HTTP API
-description: The base address, the two keys, the four endpoints you call, and where the API's machine-readable description lives.
+description: The base address, the two keys, the endpoints you call, and where the API's machine-readable description lives.
 ---
 
 ```text
@@ -21,6 +21,7 @@ https://api.morphscreen.com/v1
 | [`POST /v1/chat/completions`](/docs/reference/api/chat-completions) | OpenAI's chat completion, answered in our format, checked and repaired; streamed or whole |
 | [`POST /v1/ui`](/docs/reference/api/ui) | An AG-UI run, what the web SDK's `connectAgent` reads |
 | [`POST /v1/render`](/docs/reference/api/render) | An answer you already have, drawn as HTML (or ops, or the tree) with no model called |
+| [`POST /v1/prompt`](/docs/reference/api/prompt) | The system prompt for some packs, for an agent that runs its own model; not counted |
 | [`GET /v1/health`](/docs/reference/api/health) | Whether the API is up |
 
 ## Options

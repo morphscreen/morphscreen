@@ -8,7 +8,7 @@ A LangGraph graph answers in our format when its model gets MorphScreen's system
 ## The agent
 
 ```python title="agent.py"
-import json, os, subprocess
+import json, os, urllib.request
 from typing import Any, Optional, TypedDict
 
 from ag_ui_langgraph import LangGraphAgent, add_langgraph_fastapi_endpoint
@@ -18,9 +18,14 @@ from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 
-PACKS = "interactive,inputs,data"
-# MorphScreen's system prompt for those packs, built by the core once at start.
-PROMPT = subprocess.run(["mscore", "prompt", "--packs", PACKS], check=True, capture_output=True, text=True).stdout
+PACKS = ["interactive", "inputs", "data"]
+# MorphScreen's system prompt for those packs, fetched once at start (not counted as a call).
+_ask = urllib.request.Request(
+    "https://api.morphscreen.com/v1/prompt",
+    data=json.dumps({"packs": PACKS}).encode(),
+    headers={"X-MorphScreen-Key": os.environ["MORPHSCREEN_KEY"], "Content-Type": "application/json"},
+)
+PROMPT = json.load(urllib.request.urlopen(_ask))["prompt"]
 
 
 class State(MessagesState):

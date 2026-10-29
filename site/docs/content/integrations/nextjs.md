@@ -30,6 +30,8 @@ Copy `morphscreen.wasm` into `public/` before each build, so it's served at `/mo
 ```tsx file="sdk/web/install/templates/next/app/answer.tsx" title="app/answer.tsx"
 ```
 
+`SAMPLE`, imported from `./sample`, is a saved answer standing in for your server's stream: [what's in it](/docs/integrations#the-sample).
+
 ```tsx file="sdk/web/install/templates/next/app/page.tsx" title="app/page.tsx"
 ```
 

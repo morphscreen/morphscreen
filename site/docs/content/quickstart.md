@@ -48,9 +48,7 @@ The same route in Python, with only the standard library:
 npm install @morphscreen/web
 ```
 
-:::note Before the launch
-The package goes to npm with the public launch. Until then, `/v1/render` draws answers as HTML on your server ([HTML without JavaScript](/docs/integrations/html)), and everything on this page works the same once it's published.
-:::
+It ships two builds of the core. `morphscreen-agent.wasm` (used below) holds a whole conversation with `connectAgent`. `morphscreen.wasm` is about 34 KB smaller compressed (111 KB raw) and draws answers you stream yourself with `createAnswer`, for a chat UI of your own: [which to use](/docs/integrations#which-core).
 
 ### Draw the conversation
 

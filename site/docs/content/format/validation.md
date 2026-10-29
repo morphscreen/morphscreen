@@ -22,6 +22,7 @@ Each problem is a diagnostic on its line, with a class:
 | `signature-mismatch` | an attribute the component doesn't have, or of the wrong kind |
 | `required-field` | a required attribute left out |
 | `enum-mismatch` | a value outside an attribute's list, with no default to fall back on |
+| `placement` | content where its parent doesn't take it: text directly inside a `Quiz`, a `Question` outside one |
 | `malformed-syntax` | a tag that doesn't close, or closes the wrong thing |
 | `unreadable-tag` | a line that opens like a component but isn't a tag the core can read |
 | `unsafe-url` | an address that could run code, like `javascript:` |
@@ -35,13 +36,21 @@ When an answer has errors, the API sends the model the broken lines with what's 
 - It's on by default. `"repair": false` in the options turns it off.
 - A blank answer gets one fresh try.
 - A repair runs on the same model and key as the answer, and counts as part of the same call.
-- It stops after 30 seconds and keeps what it has.
+- It can take a few rounds: each asks again for the lines still broken. It stops after 30 seconds and keeps the best version it has.
+
+A repair takes a second or two for a line or two, and up to that limit for an answer with many errors; on `/v1/chat/completions` a chunk tells you when one starts, so the page can say a fix is on its way.
 
 ## What you see
 
-**Through `/v1/ui`** (what `connectAgent` reads), a repaired answer replaces the one that streamed, and a `morphscreen.repair` event says what changed. You don't need to do anything.
+**Through `/v1/ui`** (what `connectAgent` reads), a `morphscreen.repairing` event says a repair has started, then the repaired answer replaces the one that streamed and a `morphscreen.repair` event says what changed. You don't need to do anything.
 
-**Through `/v1/chat/completions`**, the last chunk's `morphscreen` field carries the core's verdict, and when a repair was needed, the repaired text:
+**Through `/v1/chat/completions`**, when the answer has errors, a chunk comes right after its text:
+
+```json
+{ "choices": [{ "index": 0, "delta": {}, "finish_reason": null }], "morphscreen": { "repairing": { "errors": 2 } } }
+```
+
+Then the last chunk's `morphscreen` field carries the core's verdict on the answer to draw, and when a repair kept one, the repaired text:
 
 ```json
 {
@@ -55,7 +64,9 @@ When an answer has errors, the API sends the model the broken lines with what's 
 }
 ```
 
-Draw `repair.text` in place of what streamed. Without streaming, the answer you get is already the repaired one.
+Draw `repair.text` in place of what streamed (with the web SDK, `destroy()` the answer and draw a new one in the same element). `valid` is about that text: the repaired one when there is one, otherwise what streamed; `repair.errors_before` counts what the streamed one had. A repair that couldn't fix everything says `errors_left` and `why`, and its text is still the best version. Without streaming, the answer you get is already the repaired one.
+
+In the op stream (`/v1/ui` with `output: "ops"`), a diagnostic's class is the `cls` field; everywhere else it's `class`.
 
 ## On the dashboard
 

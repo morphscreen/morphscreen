@@ -12,5 +12,7 @@ npm install @morphscreen/web
 ```svelte file="sdk/web/install/templates/sveltekit/src/routes/+page.svelte" title="src/routes/+page.svelte"
 ```
 
+`SAMPLE`, imported from `./sample`, is a saved answer standing in for your server's stream: [what's in it](/docs/integrations#the-sample).
+
 ```ts file="sdk/web/install/templates/sveltekit/vite.config.ts" title="vite.config.ts"
 ```

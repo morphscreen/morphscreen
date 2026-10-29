@@ -32,11 +32,16 @@ In the browser or Node, with the web SDK:
 const prompt = core.prompt(["data"], [shop]); // packs, then your own packs
 ```
 
-On the command line:
+From any server (Python, Go, anything that speaks HTTP), ask the API for it once at start. It isn't counted as a call:
 
 ```bash title="Terminal"
-mscore prompt --packs data
+curl https://api.morphscreen.com/v1/prompt \
+  -H "X-MorphScreen-Key: $MORPHSCREEN_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"packs": ["data"]}'
 ```
+
+It answers `{"prompt": "..."}`, the same text `core.prompt` gives. Leave `packs` out for every pack; your own packs go in `components`.
 
 Then check what comes back with the core yourself: a `Session` from `core.session(packs, custom)` reads the text as it streams and gives you the verdict ([the web SDK reference](/docs/reference/web)). The API does that, and the repair, for you.
 

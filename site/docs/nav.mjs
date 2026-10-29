@@ -96,6 +96,7 @@ export const NAV = [
           { path: "/docs/reference/api/chat-completions", title: "POST /v1/chat/completions" },
           { path: "/docs/reference/api/ui", title: "POST /v1/ui" },
           { path: "/docs/reference/api/render", title: "POST /v1/render" },
+          { path: "/docs/reference/api/prompt", title: "POST /v1/prompt" },
           { path: "/docs/reference/api/health", title: "GET /v1/health" },
         ],
       },

@@ -12,6 +12,8 @@ npm install @morphscreen/web
 ```tsx file="sdk/web/install/templates/vite-react/src/main.tsx" title="src/main.tsx"
 ```
 
+`SAMPLE`, imported from `./sample`, is a saved answer standing in for your server's stream: [what's in it](/docs/integrations#the-sample).
+
 With Vite, `?url` turns the package's `morphscreen.wasm` into an address it serves with your app.
 
 ## Its props

@@ -185,8 +185,7 @@ function plainMarkdown(title, description, md) {
     .replace(/^:::(note|tip|warning)\s*(.*)\n([\s\S]*?)^:::\s*$/gm, (_, k, t, a) => a.trim().split("\n").map((l, i) => (i === 0 ? `> **${t || { note: "Note", tip: "Tip", warning: "Careful" }[k]}:** ${l}` : `> ${l}`)).join("\n"))
     .replace(/^:::(cards|steps)\s*\n?/gm, "")
     .replace(/^:::\s*$/gm, "")
-    .replace(/^```(\w+)[^\n]*$/gm, "```$1")
-    .replace(/<Video[^>]*\/>/g, "");
+    .replace(/^```(\w+)[^\n]*$/gm, "```$1");
   return `# ${title}\n\n> ${description}\n\n${body.trim()}\n`;
 }
 

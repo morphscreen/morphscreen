@@ -14,3 +14,5 @@ An `asset/resource` rule turns the imported `.wasm` into the address of a file w
 
 ```js file="sdk/web/install/templates/webpack/src/main.js" title="src/main.js"
 ```
+
+`SAMPLE`, imported from `./sample`, is a saved answer standing in for your server's stream: [what's in it](/docs/integrations#the-sample).

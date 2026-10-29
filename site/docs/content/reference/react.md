@@ -21,6 +21,9 @@ import { Answer, type CustomProps } from "@morphscreen/web/react";
 | `custom` | `Pack[]` | your own packs |
 | `components` | `Record<string, ComponentType<CustomProps>>` | React components for your own components, by name |
 | `onAction` | `(action: Action) => void` | what the reader did |
+| `onComponentState` | `(node: string, state: unknown) => void` | an interactive component's state changed because the reader acted (a quiz answered, a card known); save it to restore the answer later |
+| `state` | `Record<string, unknown>` | components' state by node id, what `onComponentState` gave: applied as the answer draws, and again when it changes |
+| `onOps` | `(ops: Op[]) => void` | every op the core makes, for logging |
 | `imageHosts` | `string[]` | hosts pictures may load from |
 | `maps` | `MapTiles` | your map provider and key |
 | `maplibre` | module | MapLibre GL, for live maps |
@@ -29,7 +32,27 @@ import { Answer, type CustomProps } from "@morphscreen/web/react";
 ## CustomProps
 
 ```ts
-type CustomProps = { attrs: Attrs; html: string; text: string };
+type CustomProps = { attrs: Attrs; html: string; text: string; streaming: boolean };
 ```
 
-`attrs` are the component's attributes as the model wrote them, and `html` and `text` its content. [React](/docs/integrations/react) has a whole example.
+`attrs` are the component's attributes as the model wrote them, and `html` and `text` its content. Your component is drawn as soon as it opens, with `streaming: true` and its attributes only, then again when it's complete. [React](/docs/integrations/react) has a whole example.
+
+## Saving what the reader did
+
+```tsx
+const [state, setState] = useState<Record<string, unknown>>(() => JSON.parse(localStorage.getItem("answer-1") ?? "{}"));
+
+<Answer
+  core={core}
+  text={text}
+  done={done}
+  state={state}
+  onComponentState={(node, s) => {
+    const next = { ...state, [node]: s };
+    setState(next);
+    localStorage.setItem("answer-1", JSON.stringify(next));
+  }}
+/>;
+```
+
+A quiz answered before a reload comes back answered, with its marks ([Actions and state](/docs/format/actions)).

@@ -45,7 +45,7 @@ Draws an answer into `el`, which gets the class `ms-answer`.
 | `end(truncated?)` | the answer is over; `true` if it hit the token limit |
 | `html()` | the finished answer as HTML, what a server would send |
 | `applyState(states)` | sets interactive components' state, by node id |
-| `destroy()` | stops and clears it |
+| `destroy()` | stops it and empties its element, so a new answer can draw there |
 
 ## Action
 
@@ -68,7 +68,7 @@ type FieldValue = string | number | boolean | string[] | File[] | { lat: number;
 |---|---|
 | `prompt(packs?, custom?)` | the system prompt for that catalog |
 | `session(packs?, custom?)` | a `Session` that reads one answer |
-| `actionMessage(action)` | the user message an action starts, worded as the API words it |
+| `actionMessage(action)` | the user message an action starts, worded as the API words it; in both builds of the core |
 
 ## Session
 

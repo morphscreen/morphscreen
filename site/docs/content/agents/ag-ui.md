@@ -21,11 +21,11 @@ const chat = connectAgent(document.querySelector<HTMLElement>("#chat")!, {
 await chat.send("Quiz me on photosynthesis");
 ```
 
-The AG-UI client adds about 36 KB to the core, so it's a build of its own: `morphscreen-agent.wasm` instead of `morphscreen.wasm`. Pages that only show answers keep the smaller one.
+The AG-UI client adds about 34 KB to the core compressed (111 KB raw), so it's a build of its own: `morphscreen-agent.wasm` instead of `morphscreen.wasm`. Pages that only show answers keep the smaller one ([which core](/docs/integrations#which-core)).
 
 ## Your agent answers in our format
 
-An agent of your own needs MorphScreen's system prompt for the components the page will draw: `core.prompt(packs)` in Node or the browser, or `mscore prompt --packs ...` on the command line ([The system prompt](/docs/format/system-prompt)). Give the page the same `packs`.
+An agent of your own needs MorphScreen's system prompt for the components the page will draw: `core.prompt(packs)` in Node or the browser, or `POST /v1/prompt` from any server ([The system prompt](/docs/format/system-prompt)). Give the page the same `packs`.
 
 ## Saving the conversation
 

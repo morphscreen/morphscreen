@@ -26,6 +26,8 @@ Copy `morphscreen.wasm` into `public/` before each build:
 ```vue file="sdk/web/install/templates/nuxt/app/components/MorphAnswer.client.vue" title="app/components/MorphAnswer.client.vue"
 ```
 
+`SAMPLE`, imported from `./sample`, is a saved answer standing in for your server's stream: [what's in it](/docs/integrations#the-sample).
+
 ```vue file="sdk/web/install/templates/nuxt/app/app.vue" title="app/app.vue"
 ```
 
