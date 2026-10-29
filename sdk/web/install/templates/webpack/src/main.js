@@ -12,4 +12,3 @@ for (let i = 0; i < SAMPLE.length; i += 24) {
   await new Promise((r) => setTimeout(r, 10));
 }
 answer.end();
-document.body.dataset.done = "yes";

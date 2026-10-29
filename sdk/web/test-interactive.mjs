@@ -56,6 +56,7 @@ want(quiz.score === "1 of 2 right", `score ${quiz.score}`);
 want(quiz.disabled, "answers can't change");
 const qa = (await actions()).find((a) => a.type === "quiz");
 want(qa?.score === 1 && qa.total === 2 && qa.answers[0].right === false && qa.answers[1].choice === "Carbon dioxide", `quiz action ${JSON.stringify(qa)}`);
+want(qa?.title === "Quick check", `the quiz action names its quiz: ${qa?.title}`);
 
 // Flashcards: turn the first over, mark it known.
 await page.click(".ms-card summary");
@@ -66,7 +67,14 @@ want((await actions()).some((a) => a.type === "state" && a.name === "known" && a
 
 // Poll and checklist.
 await page.click(".ms-poll label:nth-of-type(2) input");
-want((await actions()).some((a) => a.type === "vote" && a.name === "next" && a.choice === "Transpiration"), "vote reported");
+want((await actions()).some((a) => a.type === "vote" && a.name === "next" && a.choice === "Transpiration" && a.question === "Which topic next?"), "vote reported, with its poll's question");
+// The standard core words an action too (it was only in the agent build).
+const voted = await page.evaluate(async () => {
+  const { loadCore } = await import("/sdk/web/dist/index.js");
+  const core = await loadCore("/sdk/web/dist/morphscreen.wasm");
+  return core.actionMessage(window.actions.find((a) => a.type === "vote"));
+});
+want(voted === 'I voted for "Transpiration" in the poll "Which topic next?".', `vote message ${voted}`);
 await page.click(".ms-checklist li:nth-child(2) input");
 const check = await page.evaluate(() => document.querySelector(".ms-checklist .ms-progress-line span")?.textContent);
 want(check === "2 of 3 done", `checklist ${check}`);
@@ -119,10 +127,17 @@ await page.addScriptTag({ content: axeSource });
 const axe = await page.evaluate(async () => (await window.axe.run(document.querySelector("#answer"))).violations.map((v) => `${v.id}: ${v.nodes.length}`));
 want(axe.length === 0, `axe: ${axe.join(", ")}`);
 
+// destroy() empties the element, so a new answer drawn there stands alone.
+const left = await page.evaluate(() => {
+  window.last.destroy();
+  return document.getElementById("answer").childNodes.length;
+});
+want(left === 0, `destroy left ${left} nodes in the element`);
+
 await browser.close();
 server.close();
 if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log("interactive: ok (quiz, flashcards, poll, checklist, what-if; actions; axe)");
+console.log("interactive: ok (quiz, flashcards, poll, checklist, what-if; actions and their words; axe; destroy)");

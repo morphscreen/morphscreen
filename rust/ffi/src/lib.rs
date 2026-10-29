@@ -544,7 +544,6 @@ mod wasm {
     }
 
     #[no_mangle]
-    #[cfg(feature = "agent")]
     pub extern "C" fn ms_action_message(ptr: *const u8, len: usize) -> *const u8 {
         match action_message(&arg(ptr, len)) {
             Ok(s) => out(s),

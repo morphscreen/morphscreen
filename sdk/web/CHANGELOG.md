@@ -3,6 +3,27 @@
 Every published version of `@morphscreen/web`, newest first. A release
 publishes only a version written here.
 
+## 0.1.1
+
+Fixes from building an app with nothing but the public docs.
+
+- `destroy()` empties the element it drew into, as the docs say, so an
+  answer drawn there again (a repaired one) no longer stacks under the old.
+- `core.actionMessage()` works with `morphscreen.wasm` too, not only the
+  agent build.
+- A vote's action carries the poll's `question` and its message names it; a
+  quiz's carries its `title`; a form's carries each field's label in
+  `labels`, and its message lists the fields by label.
+- `<Answer>` in React takes `onComponentState`, `state` and `onOps`, so an
+  answer can be saved and drawn again as the reader left it.
+- An app's own `:root { --ms-... }` after the stylesheet wins in dark mode
+  too, and `--ms-numeric: normal` turns the tabular figures off.
+- A quoted value reads `&quot;`, `&apos;`, `&lt;`, `&gt;` and `&amp;` the way
+  HTML does.
+- `morphscreen-page.css` is exported; the package ships types only for what
+  it exports, and its stylesheet without our own notes (17.4 KB brotli, from
+  23.7).
+
 ## 0.1.0
 
 The first public beta.

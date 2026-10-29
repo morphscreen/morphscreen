@@ -57,7 +57,7 @@
   --ms-scheme: normal;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="mono"]) {
+  :root:where(:not([data-theme="light"]):not([data-theme="mono"])) {
     --ms-page: #0b0c0f;
     --ms-surface: #121418;
     --ms-tile: #181a1f;
@@ -93,7 +93,7 @@
     --ms-scheme: dark;
   }
 }
-:root[data-theme="dark"] {
+:root:where([data-theme="dark"]) {
   --ms-page: #0b0c0f;
   --ms-surface: #121418;
   --ms-tile: #181a1f;
@@ -128,7 +128,7 @@
   --ms-shadow-2: 0 12px 28px -12px rgba(0, 0, 0, .7), 0 2px 4px rgba(0, 0, 0, .4);
   --ms-scheme: dark;
 }
-:root[data-theme="mono"] {
+:root:where([data-theme="mono"]) {
   --ms-page: #fafafa;
   --ms-surface: #ffffff;
   --ms-tile: #f3f3f3;

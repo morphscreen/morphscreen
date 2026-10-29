@@ -38,7 +38,7 @@ export interface Live {
 
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
-/** A What-if formula's value (the core's postfix tokens, crate::formula). */
+/** A What-if formula's value, from the core's postfix tokens. */
 export function evaluate(rpn: string[], value: (name: string) => number | undefined): number | undefined {
   const st: number[] = [];
   for (const t of rpn) {
@@ -62,7 +62,7 @@ export function evaluate(rpn: string[], value: (name: string) => number | undefi
   return st.length === 0 && v !== undefined && Number.isFinite(v) ? v : undefined;
 }
 
-/** A Result's number as the core writes it (html/packs.rs, result_text). */
+/** A Result's number as the core writes it. */
 export function resultText(v: number | undefined, unit: string, decimals?: number): string {
   if (v === undefined) return "—";
   const d = Math.min(decimals ?? (Math.floor(v) === v ? 0 : 2), 6);
@@ -75,8 +75,8 @@ export function resultText(v: number | undefined, unit: string, decimals?: numbe
   return u === "%" ? `${sign}${num}%` : `${sign}${num} ${u}`;
 }
 
-/** A slider's value as its label shows it: with its unit as a Result shows one
- * (html.rs, Slider; packs.rs, slider_text), or as it is without one. */
+/** A slider's value as its label shows it: with its unit as a Result shows
+ * one, or as it is without one. */
 export function sliderText(i: HTMLInputElement): string {
   const unit = i.dataset.unit;
   if (unit === undefined) return i.value;
@@ -184,7 +184,7 @@ function quiz(el: HTMLElement, report: Report, out: StateOut): Live {
       if (input.type !== "radio" || q.dataset.answered) return;
       mark(q, k, input);
       out({ answers: [...picked] });
-      if (tally()) report({ type: "quiz", node: el.dataset.msId ?? "", score: answers.filter((a) => a?.right).length, total: qs.length, answers: answers as { question: string; choice: string; right: boolean | null }[] });
+      if (tally()) report({ type: "quiz", node: el.dataset.msId ?? "", title: el.querySelector(":scope > .ms-caption")?.textContent?.trim() || undefined, score: answers.filter((a) => a?.right).length, total: qs.length, answers: answers as { question: string; choice: string; right: boolean | null }[] });
     };
     set?.addEventListener("change", onChange);
     offs.push(() => set?.removeEventListener("change", onChange));
@@ -337,7 +337,7 @@ function poll(el: HTMLElement, report: Report, out: StateOut): Live {
     if (i.type !== "radio") return;
     voted(i);
     out({ vote: i.value });
-    report({ type: "vote", node: el.dataset.msId ?? "", name, choice: i.value });
+    report({ type: "vote", node: el.dataset.msId ?? "", name, question: el.querySelector("legend")?.textContent?.trim() || undefined, choice: i.value });
   };
   const onAgain = () => {
     open();

@@ -29,7 +29,7 @@ export interface TileSource {
 const OSM = '<a href="https://www.openstreetmap.org/copyright" rel="noopener">© OpenStreetMap contributors</a>';
 const q = encodeURIComponent;
 
-/** Whether the page shows the dark palette (theme.css's rule: data-theme, else the system's). */
+/** Whether the page shows the dark palette: its data-theme, else the system's. */
 export function darkPage(doc: Document = document): boolean {
   const t = doc.documentElement.dataset.theme;
   if (t === "dark") return true;

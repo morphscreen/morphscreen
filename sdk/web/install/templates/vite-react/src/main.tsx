@@ -24,9 +24,6 @@ function App() {
     return () => clearInterval(t);
   }, [core]);
   const done = text.length >= SAMPLE.length;
-  useEffect(() => {
-    if (done) document.body.dataset.done = "yes";
-  }, [done]);
   return core ? <Answer core={core} text={text} done={done} /> : null;
 }
 

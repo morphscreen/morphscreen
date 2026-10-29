@@ -40,14 +40,14 @@ export interface RenderOptions extends MediaOptions {
   /** MapLibre GL (the module, or a function that loads it) for live maps; they need `maps` too. */
   maplibre?: unknown;
   /**
-   * The app's own map provider and key (roadmap Q15): tiles under a Map's
-   * pins load from it, with its credit. Without one a map is its pins on a
-   * plain ground.
+   * The app's own map provider and key: tiles under a Map's pins load from
+   * it, with its credit. Without one a map is its pins on a plain ground.
    */
   maps?: MapTiles;
   /**
-   * An interactive component's state changed because the reader acted
-   * (interactive.ts and fill() list the shapes), keyed by its node id.
+   * An interactive component's state changed because the reader acted,
+   * keyed by its node id. Give it back to `applyState` to restore the answer
+   * as the reader left it.
    */
   onComponentState?: (node: string, state: unknown) => void;
 }
@@ -290,6 +290,7 @@ export class Renderer {
     this.root.removeEventListener("submit", this.onSubmit, true);
     this.cleanups.forEach((c) => c());
     this.cleanups = [];
+    this.root.replaceChildren();
   }
 
   private open(id: string, parentId: string, type: string, attrs: Attrs, icon?: string) {

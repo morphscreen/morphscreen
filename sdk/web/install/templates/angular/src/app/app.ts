@@ -18,6 +18,5 @@ export class App implements AfterViewInit {
       await new Promise((r) => setTimeout(r, 10));
     }
     answer.end();
-    document.body.dataset["done"] = "yes";
   }
 }

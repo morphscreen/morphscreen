@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
-import { createAnswer, type Action, type Answer as Handle, type Attrs, type Core, type MapTiles, type Mount, type Pack } from "./index.js";
+import { createAnswer, type Action, type Answer as Handle, type Attrs, type Core, type MapTiles, type Mount, type Op, type Pack } from "./index.js";
 
 /** An app's own component: rendered when it opens (`streaming`, attributes only) and again when it's complete. */
 export type CustomProps = { attrs: Attrs; html: string; text: string; streaming: boolean };
@@ -21,6 +21,12 @@ export interface AnswerProps {
   /** React components for the app's own components, by name. */
   components?: Record<string, ComponentType<CustomProps>>;
   onAction?: (a: Action) => void;
+  /** An interactive component's state changed because the reader acted, by node id: save it to restore the answer later. */
+  onComponentState?: (node: string, state: unknown) => void;
+  /** Interactive components' state by node id (what onComponentState gave), applied as the answer draws and whenever it changes. */
+  state?: Record<string, unknown>;
+  /** Every op, for logging. */
+  onOps?: (ops: Op[]) => void;
   /** MapLibre GL for live maps; they need `maps` too. */
   maplibre?: unknown;
   /** The app's own map provider and key: a Map's tiles load from it, with its credit. */
@@ -37,6 +43,12 @@ export function Answer(props: AnswerProps) {
   const fed = useRef("");
   const onAction = useRef(props.onAction);
   onAction.current = props.onAction;
+  const onComponentState = useRef(props.onComponentState);
+  onComponentState.current = props.onComponentState;
+  const onOps = useRef(props.onOps);
+  onOps.current = props.onOps;
+  const state = useRef(props.state);
+  state.current = props.state;
   const key = `${(props.packs ?? ["all"]).join(",")}|${JSON.stringify(props.custom ?? [])}`;
 
   useEffect(() => {
@@ -59,7 +71,10 @@ export function Answer(props: AnswerProps) {
       maps: props.maps,
       imageHosts: props.imageHosts,
       onAction: (a) => onAction.current?.(a),
+      onComponentState: (node, s) => onComponentState.current?.(node, s),
+      onOps: (ops) => onOps.current?.(ops),
     });
+    if (state.current) handle.current.applyState(state.current);
     return () => {
       handle.current?.destroy();
       handle.current = null;
@@ -75,6 +90,11 @@ export function Answer(props: AnswerProps) {
     fed.current = props.text;
     if (props.done) h.end();
   }, [props.text, props.done, key]);
+
+  const stateKey = props.state ? JSON.stringify(props.state) : "";
+  useEffect(() => {
+    if (props.state) handle.current?.applyState(props.state);
+  }, [stateKey, key]);
 
   useEffect(() => {
     const h = handle.current;

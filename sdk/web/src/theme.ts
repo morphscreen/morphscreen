@@ -232,7 +232,10 @@ function paletteVars(p: Palette): string[] {
  */
 export function themeCss(t: Theme, root = ":root"): string {
   const block = (sel: string, lines: string[], indent = "") => `${indent}${sel} {\n${lines.map((l) => `${indent}  ${l}`).join("\n")}\n${indent}}\n`;
-  const at = (attr: string) => (root === ":root" ? `:root${attr}` : `:root${attr} ${root}, ${root}${attr}`);
+  // On :root every palette weighs what :root alone does (:where adds nothing),
+  // so an app's own `:root { --ms-accent: ... }` after this stylesheet wins in
+  // light and dark alike.
+  const at = (attr: string) => (root === ":root" ? `:root:where(${attr})` : `:root${attr} ${root}, ${root}${attr}`);
   // The scheme is a variable: an answer takes it (theme.css), our own pages too
   // (page.css), and a host page's own colours are left alone.
   const dark = [...paletteVars(t.modes.dark), "--ms-scheme: dark;"];
@@ -248,7 +251,7 @@ export function themeCss(t: Theme, root = ":root"): string {
     ...paletteVars(t.modes.light),
     "--ms-scheme: normal;",
   ];
-  const notPinned = root === ":root" ? ':root:not([data-theme="light"]):not([data-theme="mono"])' : `:root:not([data-theme="light"]):not([data-theme="mono"]) ${root}:not([data-theme="light"]):not([data-theme="mono"])`;
+  const notPinned = root === ":root" ? ':root:where(:not([data-theme="light"]):not([data-theme="mono"]))' : `:root:not([data-theme="light"]):not([data-theme="mono"]) ${root}:not([data-theme="light"]):not([data-theme="mono"])`;
   return (
     block(root, base) +
     `@media (prefers-color-scheme: dark) {\n${block(notPinned, dark, "  ")}}\n` +

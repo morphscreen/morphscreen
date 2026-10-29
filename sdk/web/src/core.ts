@@ -22,7 +22,7 @@ export type Op =
   | { op: "diag"; line: number; cls: string; detail: string; severity: "error" | "note" }
   | { op: "end"; complete: boolean; truncated: boolean };
 
-/** A pack of the app's own components (the same JSON as spec/packs). */
+/** A pack of the app's own components (the JSON the custom components docs describe). */
 export type Pack = { name: string; version: string; components: Record<string, unknown>; aliases?: Record<string, unknown> };
 
 interface Exports {
@@ -50,7 +50,7 @@ interface Exports {
   ms_action_message(p: number, l: number): number;
 }
 
-/** What a conversation with an AG-UI agent reports (rust/core/src/agui.rs). */
+/** What a conversation with an AG-UI agent reports. */
 export type Update =
   | { t: "run"; threadId: string; runId: string }
   | { t: "message"; id: string; role: string; index: number }
@@ -134,7 +134,7 @@ export class Core {
     return new AgentCore(this, this.x.ms_agent_new());
   }
 
-  /** The user message an action starts, or "" when it starts none (spec/format.md, "Actions"). */
+  /** The user message an action starts, or "" when it starts none (a Checklist tick, a card marked known). */
   actionMessage(action: unknown): string {
     const p = this.call([JSON.stringify(action)], (ap, al) => this.x.ms_action_message(ap, al));
     if (!p) throw new Error(this.error());

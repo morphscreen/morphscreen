@@ -81,10 +81,31 @@ const err = await page.evaluate(async (t) => {
 }, broken);
 want(/color\.dark\.accentBg/.test(err), `a missing token: ${err}`);
 
+// An app's plain :root colours, after the stylesheet, win in dark too (the
+// SDK's palettes weigh no more than :root), and --ms-numeric sets the figures.
+const own = await browser.newPage();
+own.on("pageerror", (e) => failures.push(`page error: ${e.message}`));
+await own.goto(`http://127.0.0.1:${server.address().port}/bench/web/ours.html`);
+await own.waitForFunction("window.ready === true");
+const plain = await own.evaluate(async () => {
+  document.documentElement.dataset.theme = "dark";
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const before = { page: css("--ms-page"), accent: css("--ms-accent") };
+  const style = document.createElement("style");
+  style.textContent = ":root { --ms-accent: #010203; --ms-numeric: normal; }";
+  document.head.append(style);
+  await window.run('<Stat label="Painted" value="c. 1831" />\n', { chunk: 400 });
+  return { before, accent: css("--ms-accent"), page: css("--ms-page"), figures: getComputedStyle(document.querySelector(".ms-stat .ms-value")).fontVariantNumeric };
+});
+want(plain.before.page === "#0b0c0f" && plain.before.accent !== "#010203", `dark palette first: ${JSON.stringify(plain.before)}`);
+want(plain.accent === "#010203" && plain.page === "#0b0c0f", `an app's :root accent in dark: ${JSON.stringify(plain)}`);
+want(plain.figures === "normal", `--ms-numeric: normal sets a stat's figures: ${plain.figures}`);
+await own.close();
+
 await browser.close();
 server.close();
 if (failures.length) {
   console.error(`theme: ${failures.length} problems\n  ${failures.join("\n  ")}`);
   process.exit(1);
 }
-console.log("theme: ok (an app's DTCG theme takes faces, corners and colours in light and dark; scoped; replaced; a broken file named)");
+console.log("theme: ok (an app's DTCG theme takes faces, corners and colours in light and dark; scoped; replaced; a broken file named; a plain :root override wins in dark; --ms-numeric)");

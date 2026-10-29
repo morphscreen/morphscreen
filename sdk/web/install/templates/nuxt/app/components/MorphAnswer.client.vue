@@ -14,7 +14,6 @@ onMounted(async () => {
     await new Promise((r) => setTimeout(r, 10));
   }
   answer.end();
-  document.body.dataset.done = "yes";
 });
 </script>
 

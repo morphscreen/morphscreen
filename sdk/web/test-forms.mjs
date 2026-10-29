@@ -72,6 +72,16 @@ await new Promise((r) => setTimeout(r, 200));
 const sent = await page.evaluate(() => window.actions.filter((a) => a.type === "submit").pop()?.fields);
 const expect = { slot: "10:00", days: ["Wed", "Thu"], level: "Hard", stars: "2", airport: "OPO Porto" };
 for (const [k, v] of Object.entries(expect)) want(JSON.stringify(sent?.[k]) === JSON.stringify(v), `${k}: sent ${JSON.stringify(sent?.[k])}, picked ${JSON.stringify(v)}`);
+// Each field's label as the reader saw it (the required mark left off), and the message worded with them.
+const labels = await page.evaluate(() => window.actions.filter((a) => a.type === "submit").pop()?.labels);
+const seen = { slot: "Time", days: "Days", level: "Level", stars: "How was it?", airport: "Airport" };
+for (const [k, v] of Object.entries(seen)) want(labels?.[k] === v, `${k}'s label: sent ${JSON.stringify(labels?.[k])}, shown ${JSON.stringify(v)}`);
+const said = await page.evaluate(async () => {
+  const { loadCore } = await import("/sdk/web/dist/index.js");
+  const core = await loadCore("/sdk/web/dist/morphscreen.wasm");
+  return core.actionMessage(window.actions.filter((a) => a.type === "submit").pop());
+});
+want(said.includes("\n- Time: 10:00\n") && said.includes("\n- How was it?: 2"), `the message names the labels: ${JSON.stringify(said)}`);
 
 await browser.close();
 server.close();
@@ -79,4 +89,4 @@ if (failures.length) {
   console.error(`forms: ${failures.length} problems\n  ${failures.join("\n  ")}`);
   process.exit(1);
 }
-console.log("forms: ok (time slot, toggles, level, stars and combobox send what was picked)");
+console.log("forms: ok (time slot, toggles, level, stars and combobox send what was picked, with their labels)");

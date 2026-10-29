@@ -140,7 +140,9 @@ for (const [template, pm] of cases) {
     page.on("response", (r) => r.status() >= 400 && !r.url().endsWith("/favicon.ico") && errors.push(`${r.status()} ${r.url()}`));
     try {
       await page.goto(url, { waitUntil: "load" });
-      await page.waitForSelector("body[data-done=yes]", { timeout: 20_000 });
+      // The answer is in once its heading, both stats and the chart are drawn
+      // (the templates are the docs' snippets, so they carry no test hooks).
+      await page.waitForFunction(() => document.querySelector(".ms-answer h2")?.textContent === "Weekend in Lisbon" && document.querySelectorAll(".ms-answer .ms-stat").length === 2 && !!document.querySelector(".ms-answer .ms-chart svg"), { timeout: 20_000 });
       const drawn = await page.evaluate(() => ({
         heading: document.querySelector(".ms-answer h2")?.textContent ?? "",
         stats: document.querySelectorAll(".ms-answer .ms-stat").length,
