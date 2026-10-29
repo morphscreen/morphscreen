@@ -15,7 +15,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { film, open, recorded, tap, wait } from "./capture.mjs";
+import { film, open, recorded } from "./capture.mjs";
 
 const out = process.argv[2] ?? join(process.env.HOME, "Desktop/Projects/good-projects/morphscreen-docs-intro/assets");
 mkdirSync(out, { recursive: true });
@@ -40,24 +40,25 @@ const take = join(out, "take.mp4");
 const { length, marks } = await film(
   tab,
   take,
-  async (mark) => {
+  async ({ mark, wait, stream, settle, tap }) => {
     await wait(600);
     mark("stream");
-    await tab.evaluate((t, s, e) => window.go(t, s, e), text, CHUNK, every);
+    await stream(text, CHUNK, every);
     mark("streamed");
-    await tab.evaluate(() => window.settle());
+    await settle();
     await wait(500);
     const questions = await tab.$$(".ms-quiz li.ms-question");
     // The first question answered right, the second wrong: both states, each with its explanation.
     for (const [k, q] of questions.slice(0, 2).entries()) {
       const value = await q.evaluate((el, right) => (right ? el.dataset.answer : [...el.querySelectorAll("input")].find((i) => i.value !== el.dataset.answer)?.value), k === 0);
       const label = await q.$(`input[value="${value}"]`).then((i) => i.evaluateHandle((x) => x.closest("label")));
-      await tap(tab, label, 1400, mark, k === 0 ? "right" : "wrong");
+      // Long enough to read the explanation that opens under it.
+      await tap(label, 1650, k === 0 ? "right" : "wrong");
     }
     const card = await tab.$(".ms-flashcards details.ms-card summary");
-    await tap(tab, card, 1200, mark, "flip");
+    await tap(card, 1200, "flip");
     const known = await tab.evaluateHandle(() => [...document.querySelectorAll(".ms-flashcards button")].find((b) => b.textContent.trim() === "Got it" && b.checkVisibility()));
-    await tap(tab, known.asElement(), 1000, mark, "known");
+    await tap(known.asElement(), 1000, "known");
     await tab.evaluate(() => (document.querySelector(".cursor").style.opacity = "0"));
     await wait(300);
     mark("end");

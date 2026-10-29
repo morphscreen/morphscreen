@@ -10,7 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { film, open, recorded, repo, wait } from "./capture.mjs";
+import { film, open, recorded, repo } from "./capture.mjs";
 
 const out = join(repo, "site/static/media");
 mkdirSync(out, { recursive: true });
@@ -32,10 +32,10 @@ await tab.evaluate((urls) => window.decodePhotos(urls), photos);
 const { length } = await film(
   tab,
   join(out, "hero.mp4"),
-  async () => {
+  async ({ wait, stream, settle }) => {
     await wait(500);
-    await tab.evaluate((t, s, e) => window.go(t, s, e), text, CHUNK, every);
-    await tab.evaluate(() => window.settle());
+    await stream(text, CHUNK, every);
+    await settle();
     await wait(1400);
   },
   { crf: 31, fadeIn: 0.5, fadeOut: 0.9 },
