@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const REPO = "morphscreen/morphscreen";
+const REPO = "morphscreen/plans";
 const apply = process.argv.includes("--apply");
 const roadmap = readFileSync(new URL("../ROADMAP.md", import.meta.url), "utf8").split("\n");
 
