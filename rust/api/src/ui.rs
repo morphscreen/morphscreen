@@ -114,6 +114,10 @@ impl Encoder for Agui {
         self.events.text(&self.message, text)
     }
 
+    fn repairing(&mut self, errors: usize, _up: Option<&Upstream>) -> String {
+        format!("data: {}\n\n", json!({ "type": "CUSTOM", "name": "morphscreen.repairing", "value": { "errors": errors } }))
+    }
+
     fn end(&mut self, core: &Parser, end: &End, _ops: &str, _up: Option<&Upstream>) -> String {
         let mut out = self.events.close();
         let fixed = end.repair.as_ref().and_then(|r| r.fixed.as_ref());

@@ -5,6 +5,7 @@
 //!   POST /v1/chat/completions    OpenAI's chat completions, answering in our format (chat.rs)
 //!   POST /v1/ui                  an AG-UI run (protocol 1.0), what the SDKs read (ui.rs)
 //!   POST /v1/render              an answer the app already has, drawn again with no model (render.rs)
+//!   POST /v1/prompt              the system prompt for some packs, for an agent's own model (render.rs)
 //!   GET  /v1/health              "ok"
 //!   GET  /v1/openapi.json        this API described in OpenAPI 3.1 (openapi.json, its contract)
 //!   POST /v1/signup              a magic link to sign up or in (signup.rs)
@@ -212,6 +213,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/chat/completions"),
     ("POST", "/v1/ui"),
     ("POST", "/v1/render"),
+    ("POST", "/v1/prompt"),
     ("GET", "/v1/health"),
     ("GET", "/v1/openapi.json"),
     ("POST", "/v1/visit"),
@@ -242,6 +244,7 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/chat/completions" => post(chat::completions),
         "/v1/ui" => post(ui::ui),
         "/v1/render" => post(render::render),
+        "/v1/prompt" => post(render::prompt),
         "/v1/health" => get(|| async { ([(header::CACHE_CONTROL, "no-store")], "ok") }),
         "/v1/openapi.json" => get(|| async { ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], OPENAPI) }),
         "/v1/visit" => post(visits::visit),

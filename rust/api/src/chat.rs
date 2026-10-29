@@ -237,15 +237,23 @@ impl Encoder for Chunks {
         out
     }
 
+    fn repairing(&mut self, errors: usize, up: Option<&Upstream>) -> String {
+        let mut out = self.begin(up);
+        out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": {}, "finish_reason": null }]), Some(("morphscreen", json!({ "repairing": { "errors": errors } })))));
+        out
+    }
+
     fn end(&mut self, core: &Parser, end: &End, _ops: &str, up: Option<&Upstream>) -> String {
         let mut out = self.begin(up);
-        // The verdict on the answer as streamed; a repair's fixed answer rides beside it.
-        let mut ours = pipeline::verdict(core, end.truncated);
+        // The verdict on the answer to draw, as a whole response and /v1/ui
+        // give it: the repaired one when a repair kept one, its text beside it.
+        let fixed = end.repair.as_ref().and_then(|r| r.fixed.as_ref());
+        let mut ours = pipeline::verdict(fixed.map_or(core, |f| &f.core), end.truncated);
         if let Some(r) = &end.repair {
             let mut rj = r.json();
-            if let Some(f) = &r.fixed {
+            if let Some(f) = fixed {
                 rj["text"] = json!(f.text);
-                rj["valid"] = pipeline::verdict(&f.core, false)["valid"].clone();
+                rj["valid"] = ours["valid"].clone();
             }
             ours["repair"] = rj;
         }

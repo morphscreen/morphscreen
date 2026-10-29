@@ -187,7 +187,8 @@
             "type": "integer"
           },
           "class": {
-            "type": "string"
+            "type": "string",
+            "description": "What kind of problem: hallucinated-component, signature-mismatch, required-field, enum-mismatch, placement (content where its parent doesn't take it, like text directly inside a Quiz), malformed-syntax, unreadable-tag or unsafe-url. The op stream's `diag` op names the same field `cls`."
           },
           "detail": {
             "type": "string"
@@ -274,7 +275,7 @@
       },
       "Verdict": {
         "type": "object",
-        "description": "The core's word on the answer.",
+        "description": "The core's word on the answer to draw: the repaired one when a repair kept one (its `repair.text` in a stream), else the answer as written. `repair.errors_before` counts what the written one had.",
         "required": [
           "valid",
           "truncated",
@@ -471,7 +472,14 @@
             "$ref": "#/components/schemas/Usage"
           },
           "morphscreen": {
-            "$ref": "#/components/schemas/Verdict"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "$ref": "#/components/schemas/Repairing"
+              }
+            ]
           },
           "error": {
             "$ref": "#/components/schemas/ErrorBody"
@@ -667,10 +675,12 @@
             "maxItems": 200,
             "items": {
               "$ref": "#/components/schemas/AppImage"
-            }
+            },
+            "description": "Pictures the kept answer shows: their hosts are allowed in the HTML. The answer already has their addresses (img: ids were put in when it was made)."
           },
           "photos": {
-            "$ref": "#/components/schemas/PhotoKey"
+            "$ref": "#/components/schemas/PhotoKey",
+            "description": "Its provider's image hosts are allowed in the HTML; nothing is searched, as no model writes this answer."
           },
           "output": {
             "type": "string",
@@ -703,6 +713,35 @@
           },
           "morphscreen": {
             "$ref": "#/components/schemas/Verdict"
+          }
+        }
+      },
+      "PromptRequest": {
+        "type": "object",
+        "description": "The packs the answers may use (every pack when left out) and the app's own components.",
+        "properties": {
+          "packs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "PromptResponse": {
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "properties": {
+          "prompt": {
+            "type": "string"
           }
         }
       },
@@ -785,10 +824,11 @@
         }
       },
       "PhotoKey": {
-        "description": "The app's own photo key, for one provider: with it the model may ask for photos, searched there on the app's quota, each loading from the provider's own address with its credit. Without one (or false) the model isn't asked for photos.",
+        "description": "The app's own photo key, for one provider: with it the model may ask for photos, searched there on the app's quota, each loading from the provider's own address with its credit. Without one (or with false) the model isn't asked for photos.",
         "oneOf": [
           {
-            "type": "boolean"
+            "const": false,
+            "description": "The same as leaving it out."
           },
           {
             "type": "object",
@@ -1357,6 +1397,26 @@
             "description": "Where the visit came from: the UTM source, or the referring host; empty for none."
           }
         }
+      },
+      "Repairing": {
+        "type": "object",
+        "description": "In a stream, after the answer's text: it had `errors` and a repair has started. The repaired answer, if one is kept, comes in the last chunk.",
+        "required": [
+          "repairing"
+        ],
+        "properties": {
+          "repairing": {
+            "type": "object",
+            "required": [
+              "errors"
+            ],
+            "properties": {
+              "errors": {
+                "type": "integer"
+              }
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -1666,19 +1726,127 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "The request can't be run as written: invalid_json, invalid_input, invalid_options or invalid_catalog, or text_required: no `text`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "The account is suspended (account_suspended).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "413": {
-            "$ref": "#/components/responses/TooLarge"
+            "description": "The body is over 1 MB (payload_too_large).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "$ref": "#/components/responses/TooMany"
+            "description": "A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), or renders this month (render_limit_reached).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/prompt": {
+      "post": {
+        "operationId": "prompt",
+        "summary": "The system prompt for some packs, for an agent that runs its own model",
+        "description": "The same text the web SDK's core.prompt(packs) gives. Not counted.",
+        "security": [
+          {
+            "morphscreenKey": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request can't be run as written: invalid_json, invalid_input, invalid_options or invalid_catalog.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The account is suspended (account_suspended).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over 1 MB (payload_too_large).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"

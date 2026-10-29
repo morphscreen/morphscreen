@@ -7,6 +7,13 @@
 //! output "html" (the default): {"html": "..."}; "ops": {"ops": [...]}, the
 //! op stream as a list; "tree": {"tree": {...}}, the finished document.
 //! Each comes with `morphscreen`, the core's word on the answer.
+//!
+//! POST /v1/prompt: the system prompt for these packs and the app's own
+//! components, for an agent that runs its own model (LangGraph, Mastra, a
+//! Python server) and streams the answer to an SDK: the text the web SDK's
+//! `core.prompt(packs)` gives. A key lets it in; it isn't counted.
+//!
+//!   {"packs": ["data"], "components": [...]}  ->  {"prompt": "..."}
 
 use crate::meter::{Kind, Outcome};
 use crate::options::Options;
@@ -18,6 +25,16 @@ use morphscreen_core::{html, Parser};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Instant;
+
+pub async fn prompt(State(api): State<Arc<Api>>, headers: axum::http::HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Json<Value>, Failure> {
+    let raw = crate::body(body)?;
+    let input: Value = if raw.iter().all(u8::is_ascii_whitespace) { json!({}) } else { serde_json::from_slice(&raw).map_err(|e| Failure::bad("invalid_json", format!("the body is not JSON: {e}")))? };
+    let Value::Object(o) = input else { return Err(Failure::bad("invalid_input", "the body is a JSON object")) };
+    let opts = Options::read(Some(&o), "", &["text"])?;
+    let kit = api.kit(&opts)?;
+    api.admit(&headers, Kind::Render).await?;
+    Ok(Json(json!({ "prompt": kit.prompt })))
+}
 
 pub async fn render(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extension<RequestId>, headers: axum::http::HeaderMap, body: Result<Bytes, axum::extract::rejection::BytesRejection>) -> Result<Json<Value>, Failure> {
     let raw = crate::body(body)?;

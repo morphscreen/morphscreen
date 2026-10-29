@@ -537,15 +537,21 @@ async fn an_answer_with_errors_comes_back_repaired() {
     assert_eq!(asked["temperature"].as_f64(), Some(0.0), "a steady first round");
     assert_eq!((&asked["max_tokens"], &asked["models"], &asked["provider"]), (&json!(4000), &json!(["a/one", "b/two"]), &json!({ "order": ["x"] })), "a steady, short reply, the app's routing kept");
     assert_eq!(asked["messages"][0]["role"], "system", "our prompt first, so the model knows the format");
+    assert!(asked["messages"][0]["content"].as_str().unwrap().contains("This app has no pictures to show"), "the call's own system message, what it may show for pictures included");
     assert!(asked["messages"][1]["content"].as_str().unwrap().contains("- line 3 (the Button): Button has no attribute `style`: remove it"));
-    // Streamed: the answer as written, the repaired one beside the verdict at the end.
+    // Streamed: the answer as written, a chunk when the repair starts, then the
+    // repaired one and its verdict at the end (the verdict on what to draw, as
+    // a whole response gives it).
     let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/fixable", true)).await;
     let ev = events(&out);
     let chunks: Vec<Value> = ev[..ev.len() - 1].iter().map(|e| serde_json::from_str(&e.1).unwrap()).collect();
     let text: String = chunks.iter().filter_map(|c| c["choices"][0]["delta"]["content"].as_str()).collect();
     let last = chunks.iter().rev().find(|c| c.get("morphscreen").is_some()).unwrap();
     assert_eq!(text, FIXABLE, "what was streamed stays as it was");
-    assert_eq!((&last["morphscreen"]["valid"], &last["morphscreen"]["repair"]["text"], &last["morphscreen"]["repair"]["valid"]), (&json!(false), &json!(FIXED), &json!(true)));
+    assert_eq!((&last["morphscreen"]["valid"], &last["morphscreen"]["repair"]["text"], &last["morphscreen"]["repair"]["valid"]), (&json!(true), &json!(FIXED), &json!(true)));
+    let started = chunks.iter().position(|c| c["morphscreen"]["repairing"].is_object()).expect("a chunk saying the repair started");
+    assert_eq!((&chunks[started]["morphscreen"]["repairing"]["errors"], &chunks[started]["choices"][0]["delta"]), (&json!(1), &json!({})));
+    assert!(chunks[..started].iter().all(|c| c.get("morphscreen").is_none()) && started < chunks.len() - 1, "after the text, before the end");
     // AG-UI: a snapshot puts the repaired answer in place, and the client reads it so.
     let run = json!({ "threadId": "t", "runId": "r", "messages": [{ "id": "u1", "role": "user", "content": "Invoice" }], "forwardedProps": { "model": "mock/fixable" } });
     let (_, _, out) = call(&at, "/v1/ui", Some(GOOD), run).await;
@@ -553,6 +559,7 @@ async fn an_answer_with_errors_comes_back_repaired() {
     let names: Vec<String> = types.iter().map(|t| format!("{}{}", t["type"].as_str().unwrap(), t["name"].as_str().map(|n| format!(":{n}")).unwrap_or_default())).collect();
     let tail: Vec<&str> = names[names.len() - 5..].iter().map(String::as_str).collect();
     assert_eq!(tail, ["TEXT_MESSAGE_END", "MESSAGES_SNAPSHOT", "CUSTOM:morphscreen.verdict", "CUSTOM:morphscreen.repair", "RUN_FINISHED"]);
+    assert_eq!(names[names.len() - 6], "CUSTOM:morphscreen.repairing", "the repair's start, just before the message closes");
     let mut c = Client::new();
     c.feed(out.as_bytes());
     c.close();

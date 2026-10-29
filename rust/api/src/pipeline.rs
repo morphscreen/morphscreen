@@ -112,6 +112,11 @@ pub trait Encoder: Send + 'static {
     fn reasoning(&mut self, _text: &str, _up: Option<&Upstream>) -> String {
         String::new()
     }
+    /// The answer streamed with `errors` and a repair starts: the app can say
+    /// so while it runs (it can take a few rounds, up to the repair's limit).
+    fn repairing(&mut self, _errors: usize, _up: Option<&Upstream>) -> String {
+        String::new()
+    }
     /// The source finished; `ops` close what was open.
     fn end(&mut self, core: &Parser, end: &End, ops: &str, up: Option<&Upstream>) -> String;
     /// The source failed.
@@ -205,10 +210,16 @@ async fn pump(run: Run, mut core: Parser, mut source: Source, mut photos: Option
                 let ops = core.take_ops();
                 // A cut answer is left as it is: finishing it is more than a repair.
                 let report = match (&repair, cut) {
-                    (Some(r), false) => match held(r.run(&text, &core), &tx).await {
-                        Some(report) => report,
-                        None => break "gone",
-                    },
+                    (Some(r), false) => {
+                        let errors = crate::repair::errors(&core).len();
+                        if errors > 0 && core.had_text {
+                            let _ = tx.send(enc.repairing(errors, source.upstream()).into()).await;
+                        }
+                        match held(r.run(&text, &core), &tx).await {
+                            Some(report) => report,
+                            None => break "gone",
+                        }
+                    }
                     _ => None,
                 };
                 let end = End { truncated: cut, usage: source.usage(), repair: report };

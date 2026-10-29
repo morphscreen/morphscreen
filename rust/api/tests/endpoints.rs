@@ -252,6 +252,23 @@ async fn render_draws_a_kept_answer_again() {
     assert!(failures.is_empty(), "{} of {}:\n{}", failures.len(), all.len(), failures.join("\n"));
 }
 
+/// For an agent with its own model: the prompt the web SDK's core.prompt gives.
+#[tokio::test]
+async fn the_prompt_for_some_packs_is_the_cores() {
+    let at = start(None).await;
+    let http = reqwest::Client::new();
+    let logs = json!({ "name": "logs", "version": "1.0.0", "components": { "Log": { "about": "a log line", "attrs": { "level": ["debug", "info", "error"] }, "content": "text" } } });
+    let (status, out) = post(&http, format!("{at}/v1/prompt"), json!({ "packs": ["data"], "components": [logs] })).await;
+    let prompt = serde_json::from_str::<Value>(&out).unwrap()["prompt"].as_str().unwrap().to_string();
+    let cat = Catalog::build(&["data"], &[logs.to_string().as_str()]).unwrap();
+    assert_eq!((status, prompt), (200, morphscreen_core::prompt::system_prompt(&cat)));
+    let (status, all) = post(&http, format!("{at}/v1/prompt"), json!({})).await;
+    assert_eq!(status, 200);
+    assert!(all.contains("Gallery") && all.contains("Quiz"), "no packs named: every pack");
+    let (status, bad) = post(&http, format!("{at}/v1/prompt"), json!({ "packs": ["nope"] })).await;
+    assert_eq!((status, serde_json::from_str::<Value>(&bad).unwrap()["error"]["type"].clone()), (400, json!("invalid_catalog")), "{bad}");
+}
+
 #[tokio::test]
 async fn the_apps_own_components_join_the_catalog() {
     let at = start(None).await;

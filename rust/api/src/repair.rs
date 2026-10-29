@@ -540,9 +540,14 @@ impl Repairer {
         if self.api.openrouter.as_ref().is_some_and(|o| o.openrouter_fields) {
             params.insert("reasoning".into(), json!({ "effort": "none" }));
         }
+        // The call's own system message (our prompt with the date and what it
+        // may show for pictures, the app's img: ids among it): told only the
+        // format, a repair round can't swap a made-up picture address for one
+        // the app offered.
+        let system = self.call.messages.first().filter(|m| m["role"] == "system").map_or_else(|| json!(self.kit.prompt), |m| m["content"].clone());
         let call = Call {
             model: self.call.model.clone(),
-            messages: vec![json!({ "role": "system", "content": self.kit.prompt }), json!({ "role": "user", "content": question })],
+            messages: vec![json!({ "role": "system", "content": system }), json!({ "role": "user", "content": question })],
             params,
             blank_retry: false,
             // On our key a repair follows the call's own routes.
