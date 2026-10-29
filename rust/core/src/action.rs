@@ -1,6 +1,8 @@
 //! What the reader did, as the user message that starts the model's next
 //! turn (spec/format.md, "Actions"), worded once here so every SDK and the
-//! API send the same thing.
+//! API send the same thing. A vote names the poll's question and a form its
+//! fields' labels when the SDK sends them, so the model needn't guess from
+//! history that may have been trimmed.
 
 use crate::json::Value;
 use alloc::format;
@@ -79,7 +81,10 @@ pub fn message(a: &Value) -> Option<String> {
         "ask" => Some(a.str("text")?.into()),
         "vote" => {
             let choice = a.str("choice")?;
-            Some(format!("I voted for {}.", quoted(choice)))
+            match a.str("question").filter(|q| !q.trim().is_empty()) {
+                Some(q) => Some(format!("I voted for {} in the poll {}.", quoted(choice), quoted(q))),
+                None => Some(format!("I voted for {}.", quoted(choice))),
+            }
         }
         "quiz" => {
             let n = |k: &str| match a.get(k) {
@@ -112,7 +117,8 @@ pub fn message(a: &Value) -> Option<String> {
             out.push(':');
             if let Some(Value::Obj(fields)) = a.get("fields") {
                 for (k, v) in fields {
-                    out.push_str(&format!("\n- {k}: {}", words(v)));
+                    let label = a.get("labels").and_then(|l| l.str(k)).map(str::trim).filter(|l| !l.is_empty()).unwrap_or(k);
+                    out.push_str(&format!("\n- {label}: {}", words(v)));
                 }
             }
             Some(out)
@@ -143,5 +149,17 @@ mod tests {
             "I filled in the form \"booking\" and pressed \"Book\":\n- name: Ana\n- guests: 3\n- vegan: yes\n- diet: nuts, soy\n- photo: id.jpg (image/jpeg)\n- where: 12.97, 77.59 (within 20 m)"
         );
         assert_eq!(say(r#"{"type":"state","node":"1","name":"packing","value":["Passport"]}"#), None);
+    }
+
+    #[test]
+    fn a_vote_names_its_question_and_a_form_its_labels() {
+        assert_eq!(
+            say(r#"{"type":"vote","node":"1","name":"mood","question":"Which mood above your desk?","choice":"Bright and breezy"}"#).unwrap(),
+            "I voted for \"Bright and breezy\" in the poll \"Which mood above your desk?\"."
+        );
+        assert_eq!(
+            say(r#"{"type":"submit","node":"1","form":"route","button":"Plan it","fields":{"focus":"The Night Watch","extras":["The library"],"time":2},"labels":{"focus":"Choose your focus","extras":" "}}"#).unwrap(),
+            "I filled in the form \"route\" and pressed \"Plan it\":\n- Choose your focus: The Night Watch\n- extras: The library\n- time: 2"
+        );
     }
 }

@@ -113,7 +113,7 @@ pub fn read_open_tag(src: &str, start: usize) -> TagRead {
             }
             let raw = &src[i + 1..j];
             let v = if q == b'"' { raw.replace("\\\"", "\"") } else { raw.replace("\\'", "'") };
-            set(&mut attrs, &key, Some(v));
+            set(&mut attrs, &key, Some(entities(&v)));
             i = j + 1;
         } else if q == b'{' {
             match src[i + 1..].find('}') {
@@ -140,6 +140,16 @@ pub fn read_open_tag(src: &str, start: usize) -> TagRead {
             set(&mut attrs, &key, Some(src[vs..i].to_string()));
         }
     }
+}
+
+/// HTML's escapes in a quoted value, as HTML and JSX read them: a model (or a
+/// repair round) writes `&quot;` for a quote inside a value as often as `\"`.
+/// `&amp;` goes last, so `&amp;quot;` stays the text `&quot;`.
+fn entities(v: &str) -> String {
+    if !v.contains('&') {
+        return v.into();
+    }
+    v.replace("&quot;", "\"").replace("&#34;", "\"").replace("&apos;", "'").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 }
 
 const FORMAT: [(&str, &str); 13] = [

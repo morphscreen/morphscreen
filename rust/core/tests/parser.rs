@@ -361,6 +361,14 @@ fn a_quote_escaped_json_style_belongs_to_the_value() {
 }
 
 #[test]
+fn html_escapes_in_a_value_read_as_html_reads_them() {
+    // What a repair round wrote for a model's unescaped quotes (Docent, 2026-10-29).
+    let (tree, v) = parse("<Poll label=\"In &quot;The Geographer&quot;, what&#39;s he holding? Q&amp;A &lt;1&gt; &amp;quot;\" options=\"A | B\" />\n", usize::MAX, &["interactive"]);
+    assert!(v.complete, "{:?}", v.errs);
+    assert!(tree.contains(r#""label":"In \"The Geographer\", what's he holding? Q&A <1> &quot;""#), "{tree}");
+}
+
+#[test]
 fn a_link_or_photo_still_arriving_never_shows_as_markdown() {
     let text = "We start at ![Belem Tower](https://media.example/v1/media/images/abc \"[Dale Cruse](https://flickr.com/x), CC BY 2.0\") and take [the tram](https://example.com/tram) back, then see [1] and a[0] too.\n\nNext line.\n";
     let mut p = Parser::new(Catalog::build(&[], &[]).unwrap());
