@@ -178,6 +178,19 @@ def main():
 <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/morphscreenui.css">
 <meta name="theme-color" content="#050506">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MorphScreen">
+<meta property="og:title" content="MorphScreen status">
+<meta property="og:description" content="Whether the MorphScreen API is answering, its uptime and how fast its answers come.">
+<meta property="og:url" content="https://status.morphscreen.com/">
+<meta property="og:image" content="https://morphscreen.com/og/status.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="MorphScreen status: whether the API is answering, its uptime and speed">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://morphscreen.com/og/status.png">
+<meta name="twitter:image:alt" content="MorphScreen status: whether the API is answering, its uptime and speed">
 <style>
 main {{ max-width: 720px; margin: 0 auto; padding-block: 40px 56px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px }}
 h1, h2, p {{ margin: 0 }}

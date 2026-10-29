@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
-import { packs, plans, repo, scoreboard } from "./data.mjs";
+import { coreHtml, packs, plans, repo, scoreboard } from "./data.mjs";
 import { docs } from "./docs.mjs";
 import { benchmarkPage } from "./pages/benchmark.mjs";
 import { compareOpenUI } from "./pages/compare.mjs";
@@ -89,6 +89,10 @@ function structured(page) {
     address: { "@type": "PostalAddress", streetAddress: "Ward number 5", addressLocality: "Hiranagar", addressRegion: "Jammu and Kashmir", postalCode: "184142", addressCountry: "IN" },
   };
   const graph = [org, { "@type": "WebSite", "@id": `${ORIGIN}/#site`, name: "MorphScreen", url: ORIGIN, publisher: { "@id": `${ORIGIN}/#org` } }];
+  if (page.og) {
+    const url = `${ORIGIN}${page.path}`;
+    graph.push({ "@type": page.docs ? "TechArticle" : "WebPage", "@id": url, url, name: page.og.title, description: page.description, isPartOf: { "@id": `${ORIGIN}/#site` }, primaryImageOfPage: { "@type": "ImageObject", url: page.og.url, width: 1200, height: 630 } });
+  }
   if (page.path === "/" || page.path === "/pricing") {
     graph.push({
       "@type": "SoftwareApplication",
@@ -132,11 +136,16 @@ ${page.answer ? `<link rel="stylesheet" href="${css.answer}">\n` : ""}${page.laz
 <meta property="og:title" content="${esc(page.title)}">
 <meta property="og:description" content="${esc(page.description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${ORIGIN}/og.png">
+<meta property="og:image" content="${page.og?.url ?? `${ORIGIN}/og.png`}">
+<meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="MorphScreen: let your model answer with real UI">
+<meta property="og:image:alt" content="${esc(page.og?.alt ?? "MorphScreen: let your model answer with real UI")}">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(page.title)}">
+<meta name="twitter:description" content="${esc(page.description)}">
+<meta name="twitter:image" content="${page.og?.url ?? `${ORIGIN}/og.png`}">
+<meta name="twitter:image:alt" content="${esc(page.og?.alt ?? "MorphScreen: let your model answer with real UI")}">
 <script type="application/ld+json">${structured(page)}</script>
 <script src="${js}" defer></script>
 </head>
@@ -207,7 +216,48 @@ for (const dir of ["media", "docs/media"]) {
 }
 const versioned = (html) => html.replace(/\/(?:docs\/)?media\/[\w.-]+(?=")/g, (m) => (versions[m] ? `${m}?v=${versions[m]}` : m));
 
+// Each page's share card, drawn by site/cards.mjs: the page's title and
+// description, and beside them real UI (an answer the core draws, a code
+// sample, a frame of a page's video). A card's file is named by its hash, so
+// a changed card is a new address every platform fetches again.
+const CARD = 4;
+const cards = [];
+const answerCard = (md, packs = "all") => ({ type: "answer", html: coreHtml(md, packs) });
+const num = (s) => String(s).match(/[\d,.]+/)?.[0] ?? String(s);
+function siteVisual(page) {
+  if (page.path === "/") return answerCard(readFileSync(join(repo, "bench/raw/deepseek-everyday-final/ours__ev10-sales__r1.txt"), "utf8"));
+  if (page.path === "/demo") return answerCard(readFileSync(join(repo, "sdk/web/install/sample.md"), "utf8"));
+  if (page.path === "/pricing") {
+    const name = (p) => `${p.name[0].toUpperCase()}${p.name.slice(1)}`;
+    const calls = (n) => n.toLocaleString("en-US");
+    const stat = (p) => `<Stat label="${name(p)}" value="$${p.usd_month}" note="${p.usd_month ? "a month" : "to start"}" />`;
+    const table = `| | ${all.map(name).join(" | ")} |\n|---|${all.map(() => "---").join("|")}|\n| Calls a month | ${all.map((p) => calls(p.monthly)).join(" | ")} |\n| On our model | ${all.map((p) => (p.included ? `${p.included} to try` : "every call")).join(" | ")} |\n| A year | ${all.map((p) => (p.usd_year ? `$${calls(p.usd_year)}` : "free")).join(" | ")} |`;
+    return answerCard(`## Plans\n\n<Columns>\n${all.map(stat).join("\n")}\n</Columns>\n\n${table}\n`);
+  }
+  if (page.path === "/benchmark" || page.path === "/compare/openui") {
+    const row = (axis) => board.rows.find((r) => r.axis === axis);
+    const axe = row("Accessibility (axe violations)");
+    const first = row("Time to first text on screen");
+    const cpu = row("CPU to stream and render in the browser");
+    return answerCard(`<Columns>\n<Stat label="Accessibility issues" value="${num(axe.ours)}" note="OpenUI: ${num(axe.openui)}" />\n<Stat label="First text on screen" value="${num(first.ours)} ms" note="OpenUI: ${num(first.openui)} ms" />\n</Columns>\n\n<Chart type="bar" title="CPU to stream and render, ms, lower is better">\n| Renderer | ms |\n|---|---|\n| MorphScreen | ${num(cpu.ours).replace(/,/g, "")} |\n| OpenUI | ${num(cpu.openui).replace(/,/g, "")} |\n</Chart>\n`);
+  }
+  if (page.path === "/book") return answerCard('<Card title="A demo, on a call">\n<TimeSlots label="Pick a time, India time" name="slot" options="9:00 PM | 9:30 PM | 10:00 PM | 10:30 PM | 11:00 PM | 11:30 PM" />\n</Card>\n');
+  const poster = page.body?.match(/poster="(\/for\/[^"]+)"/)?.[1];
+  if (poster) return { type: "image", src: poster };
+  return { type: "none" };
+}
+function shareCard(page) {
+  if (page.path === "/404" || page.path.startsWith("/demo/")) return null;
+  const title = page.card?.title ?? (page.path === "/" ? "Let your model answer with real UI." : page.title.replace(/ \| MorphScreen.*$/, ""));
+  const spec = { v: CARD, docs: !!page.docs, section: page.card?.section ?? null, title, description: page.description, visual: page.card?.visual ?? siteVisual(page) };
+  const hash = createHash("sha256").update(JSON.stringify(spec)).digest("hex").slice(0, 10);
+  const file = `og/${page.path === "/" ? "home" : page.path.slice(1).replace(/\//g, "-")}.${hash}.png`;
+  cards.push({ file, spec });
+  return { url: `${ORIGIN}/${file}`, title, alt: `${title}: ${page.description}`.slice(0, 300) };
+}
+
 for (const page of pages) {
+  page.og = shareCard(page);
   // Files a page fetches beside itself (the landing page's whole answer).
   for (const [f, content] of Object.entries(page.files ?? {})) mkdirSync(dirname(join(dist, f)), { recursive: true }), writeFileSync(join(dist, f), content);
   const out = page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`;
@@ -222,6 +272,18 @@ ${listed.map((p) => `  <url><loc>${ORIGIN}${p.path}</loc></url>`).join("\n")}
 </urlset>
 `);
 writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+// The dashboard's and the status page's cards, at addresses that don't change
+// (their pages are built elsewhere): drawn again when their words change.
+for (const [name, title, description] of [
+  ["app", "Your MorphScreen dashboard", "API keys, usage, calls and billing. Sign in with your email or GitHub, and your first key is on the next page."],
+  ["status", "MorphScreen status", "Whether the MorphScreen API is answering, its uptime and how fast its answers come."],
+]) {
+  const spec = { v: CARD, docs: false, section: null, title, description, visual: { type: "none" } };
+  cards.push({ file: `og/${name}.png`, cache: `og/${name}.${createHash("sha256").update(JSON.stringify(spec)).digest("hex").slice(0, 10)}.png`, spec });
+}
+// What site/cards.mjs draws, outside dist so it isn't published.
+mkdirSync(join(here, "cards.nosync"), { recursive: true });
+writeFileSync(join(here, "cards.nosync/manifest.json"), JSON.stringify({ answerCss: css.answer, cards }, null, 1));
 
 // Brotli and gzip beside every text file, for Caddy's precompressed serving.
 let raw = 0;

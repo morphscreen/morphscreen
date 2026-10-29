@@ -111,6 +111,25 @@ export function preview(md, packs = "all") {
   ]);
 }
 
+/** What a docs page's share card shows beside its title: its first live
+ * examples drawn by the core (up to three, stacked), else its code samples
+ * until the panel is full, else nothing. */
+function cardVisual(md) {
+  const previews = [...md.matchAll(/^:::preview[ \t]*(\S*)\n([\s\S]*?)^:::[ \t]*$/gm)].slice(0, 3);
+  if (previews.length) return { type: "answer", html: previews.map((p) => coreHtml(p[2], p[1] || "all").replace(/(<(?:video|audio)\b[^>]*?) src="https:\/\/example\.com\/[^"]*"/g, "$1")).join("\n") };
+  const lines = [];
+  let title = null;
+  for (const m of md.matchAll(/^```(\w*)([^\n]*)\n([\s\S]*?)^```\s*$/gm)) {
+    if (/\bpm\b/.test(m[2]) || !m[3].trim()) continue;
+    title ??= m[2].match(/title="([^"]+)"/)?.[1] ?? "";
+    if (lines.length) lines.push("");
+    lines.push(...m[3].replace(/\n+$/, "").split("\n"));
+    if (lines.length >= 10) break;
+  }
+  if (!lines.length) return { type: "none" };
+  return { type: "code", title, code: lines.slice(0, 15).map((l) => (l.length > 60 ? `${l.slice(0, 59)}…` : l)).join("\n") };
+}
+
 const slug = (s) =>
   s
     .toLowerCase()
@@ -124,7 +143,8 @@ function readPage(file) {
   const src = readFileSync(file, "utf8");
   const m = src.match(/^---\n([\s\S]*?)\n---\n/);
   if (!m) throw new Error(`${file}: no front matter`);
-  const meta = Object.fromEntries(m[1].split("\n").map((l) => [l.slice(0, l.indexOf(":")).trim(), l.slice(l.indexOf(":") + 1).trim()]));
+  // A value may be quoted, YAML-style ("@morphscreen/web"): the quotes aren't part of it.
+  const meta = Object.fromEntries(m[1].split("\n").map((l) => [l.slice(0, l.indexOf(":")).trim(), l.slice(l.indexOf(":") + 1).trim().replace(/^"(.*)"$/, "$1")]));
   return { meta, body: src.slice(m[0].length) };
 }
 
@@ -318,7 +338,7 @@ export function docs({ dist, board, plans }) {
     <p class="search__hint small">Enter opens the first result, Escape closes.</p>
   </div>
 </div>`;
-    pages.push({ path: entry.path, title: `${page.title} | MorphScreen docs`, description: page.description, step: "docs", docs: true, answer: true, body });
+    pages.push({ path: entry.path, title: `${page.title} | MorphScreen docs`, description: page.description, step: "docs", docs: true, answer: true, body, card: { section: entry.group, title: page.title, visual: cardVisual(page.md) } });
   }
   writeFileSync(join(dist, "docs/search.json"), JSON.stringify(search));
   writeFileSync(

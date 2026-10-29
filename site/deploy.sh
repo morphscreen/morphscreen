@@ -9,9 +9,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node site/build.mjs
-# Nothing goes out with a page missing or a sync conflict's copy in it: the
-# sync below deletes on the server whatever isn't here.
+node site/cards.mjs
+# Nothing goes out with a page or a page's share card missing, or a sync
+# conflict's copy in it: the sync below deletes on the server whatever isn't here.
 missing=$(grep -o '<loc>https://morphscreen.com[^<]*' site/dist.nosync/sitemap.xml | sed 's|<loc>https://morphscreen.com||; s|^/$|/index|; s|$|.html|' | while read -r p; do [ -f "site/dist.nosync$p" ] || echo "$p"; done)
+missing="$missing$(grep -rhoE 'property="og:image" content="https://morphscreen.com/[^"]+' site/dist.nosync --include='*.html' | sed 's|.*https://morphscreen.com||' | sort -u | while read -r p; do [ -f "site/dist.nosync$p" ] || echo " $p"; done)"
 copies=$(find site/dist.nosync -name '* [0-9]*' | head -5)
 if [ -n "$missing$copies" ]; then
   echo "site/dist.nosync isn't whole; nothing deployed. Missing: ${missing:-none}. Conflict copies: ${copies:-none}" >&2
