@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Field, Input, Separator, Stack, Text } from "hosanna-ui";
-import { api, said, type NewKey } from "./api";
+import { api, ApiError, said, type NewKey } from "./api";
 import { CONSENT, device, from, useTurnstile } from "./human";
 import { useRecording } from "./recording";
 
@@ -20,6 +20,23 @@ const BACK: Record<string, string> = {
   account_suspended: "This account is suspended. Write to support@morphscreen.com to talk about it.",
   accounts_unavailable: "Accounts can't be reached just now. Try again in a minute.",
 };
+
+/** Whether sign-in links can be mailed now (GET /v1/signup/status). */
+type MailState = { email: "open" | "paused" | "closed"; until?: string };
+
+/** When paused links come back, in the reader's own time: "tomorrow at 5:30 am". */
+function back(until: string): string {
+  const at = new Date(until);
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const day = new Date(at);
+  day.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((day.getTime() - today.getTime()) / 86_400_000);
+  if (days <= 0) return `today at ${time}`;
+  if (days === 1) return `tomorrow at ${time}`;
+  return `on ${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })} at ${time}`;
+}
 
 export function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -63,9 +80,15 @@ export function SignIn() {
   const [busy, setBusy] = useState<"" | "github" | "mail">("");
   const [error, setError] = useState(() => BACK[new URLSearchParams(location.search).get("error") ?? ""] ?? "");
   const [sent, setSent] = useState("");
+  const [mailState, setMailState] = useState<MailState>({ email: "open" });
+  const lookUp = () =>
+    api<MailState>("GET", "signup/status").then(setMailState, () => {
+      // Not knowing isn't a reason to hide the form: the request says so if it must.
+    });
   useEffect(() => {
     from();
     device();
+    lookUp();
   }, []);
   const ready = agreed && turnstile.token !== "" && busy === "";
   const body = async () => ({ consent: CONSENT, turnstile: turnstile.token, device: await device(), from: from() });
@@ -90,7 +113,8 @@ export function SignIn() {
       await api("POST", "signup", { email, ...(await body()) });
       setSent(email);
     } catch (err) {
-      setError(said(err));
+      if (err instanceof ApiError && err.reason === "email_paused") lookUp();
+      else setError(said(err));
       turnstile.reset();
     } finally {
       setBusy("");
@@ -99,13 +123,13 @@ export function SignIn() {
 
   return (
     <>
-      <SignInPanel {...{ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, ready, github, mail }} />
+      <SignInPanel {...{ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, ready, github, mail, mailState }} />
       <Recording />
     </>
   );
 }
 
-function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, ready, github, mail }: {
+function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, ready, github, mail, mailState }: {
   turnstile: ReturnType<typeof useTurnstile>;
   agreed: boolean;
   setAgreed: (v: boolean) => void;
@@ -118,6 +142,7 @@ function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, erro
   ready: boolean;
   github: () => void;
   mail: (e: React.FormEvent) => void;
+  mailState: MailState;
 }) {
   if (sent) {
     return (
@@ -151,16 +176,22 @@ function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, erro
         Continue with GitHub
       </Button>
       <Separator label="or" />
-      <form onSubmit={mail} data-clarity-mask="true">
-        <Stack gap={4}>
-          <Field label="Your email">
-            <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
-          <Button type="submit" variant="secondary" disabled={!ready} loading={busy === "mail"} fullWidth>
-            Email me a link
-          </Button>
-        </Stack>
-      </form>
+      {mailState.email === "open" ? (
+        <form onSubmit={mail} data-clarity-mask="true">
+          <Stack gap={4}>
+            <Field label="Your email">
+              <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <Button type="submit" variant="secondary" disabled={!ready} loading={busy === "mail"} fullWidth>
+              Email me a link
+            </Button>
+          </Stack>
+        </form>
+      ) : (
+        <Alert tone="neutral" title="Email sign-in is currently unavailable">
+          {mailState.until ? `It will be back ${back(mailState.until)}. ` : ""}Until then, you can continue with GitHub, or write to support@morphscreen.com.
+        </Alert>
+      )}
     </Shell>
   );
 }

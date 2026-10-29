@@ -30,7 +30,9 @@ const days = Array.from({ length: 26 }, (_, i) => {
   return { day: d, calls, renders: calls * 3, included: Math.min(calls, i % 3 === 0 ? calls : 4) };
 });
 // sub: no subscription, or "ending" (Build cancelled to end with its period), "monthly" or "yearly" (Build paid that way).
-const state = { calls: true, revoked: new Set(), restored: [], confirmed: null, changed: null, sub: null };
+// mail: "open", or "paused" when the day's mail is used (sign-in by mail comes back at midnight UTC).
+const state = { calls: true, revoked: new Set(), restored: [], confirmed: null, changed: null, sub: null, mail: "open" };
+const midnight = () => new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString().replace(".000", "");
 const account = () => ({
   email: "you@example.com",
   plan: "free",
@@ -86,6 +88,7 @@ function answer(method, path, body) {
   if (p === "billing/confirm") return (state.confirmed = body), [200, { status: "active", plan: "build" }];
   if (p === "billing/change") return (state.changed = body), [200, { at: "now", plan: body.plan, yearly: body.yearly, starts_at: null }];
   if (p === "signout") return [200, { signed_out: true }];
+  if (p === "signup/status") return [200, state.mail === "open" ? { email: "open" } : { email: "paused", until: midnight() }];
   return [404, { error: { type: "not_found", message: "no such route in the stand-in" } }];
 }
 
@@ -181,6 +184,17 @@ for (const width of [390, 1280]) {
 
   await page.goto(`${base}/signin`, { waitUntil: "networkidle0" });
   await look(page, "signin", width);
+  if (!(await page.$("input[type=email]"))) problems.push(`signin at ${width} px: no email field while mail is open`);
+
+  // The day's mail used: the address form gives way to when it's back, and GitHub stays.
+  state.mail = "paused";
+  await page.goto(`${base}/signin`, { waitUntil: "networkidle0" });
+  await look(page, "signin-paused", width);
+  const notice = await page.$eval("main", (m) => m.innerText);
+  if (await page.$("input[type=email]")) problems.push(`signin paused at ${width} px: the email field is still there`);
+  if (!/Email sign-in is currently unavailable/.test(notice) || !/It will be back (today|tomorrow) at /.test(notice)) problems.push(`signin paused at ${width} px: no notice of when it's back (${notice.replace(/\s+/g, " ").slice(0, 200)})`);
+  if (!(await page.$("::-p-text(Continue with GitHub)"))) problems.push(`signin paused at ${width} px: GitHub went too`);
+  state.mail = "open";
 
   await page.goto(`${base}/`, { waitUntil: "networkidle0" });
   await look(page, "overview", width);
@@ -324,4 +338,4 @@ if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 9 pages and states, axe 0, nothing sticking out, every word white or grey, a revoke undone, a plan paid without leaving the page, Clarity on the sign-in page only after a yes`);
+console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 10 pages and states, axe 0, nothing sticking out, every word white or grey, a revoke undone, a plan paid without leaving the page, Clarity on the sign-in page only after a yes`);

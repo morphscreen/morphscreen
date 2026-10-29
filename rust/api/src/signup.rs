@@ -10,8 +10,12 @@
 //! and no answer says whether an address has one.
 //!
 //!   POST /v1/signup          {email, consent, turnstile, device, from}   a link to sign up, or in
+//!   GET  /v1/signup/status                                               whether links can be mailed today
 //!   POST /v1/signup/verify   {token}                                     the account, its first key, a session
 //!   POST /v1/account/delete  {email, turnstile}                          a link that deletes everything
+//!
+//! Links stop when the day's mail is used (mail.rs) and come back at
+//! midnight UTC; GitHub (github.rs) goes on.
 
 use crate::events::{track, About, Event};
 use crate::{accounts, Api, Client, Failure};
@@ -62,6 +66,9 @@ pub struct Signup {
     verifies: Mutex<(i64, HashMap<u64, u32>)>,
     hasher: RandomState,
     pepper: tokio::sync::OnceCell<Vec<u8>>,
+    /// The last answer to GET /v1/signup/status and when it was looked up:
+    /// a page load doesn't reach the database more than once in a while.
+    status: Mutex<Option<(std::time::Instant, Value)>>,
 }
 
 impl Default for Signup {
@@ -76,6 +83,7 @@ impl Default for Signup {
             verifies: Mutex::default(),
             hasher: RandomState::new(),
             pepper: tokio::sync::OnceCell::new(),
+            status: Mutex::default(),
         }
     }
 }
@@ -94,6 +102,11 @@ impl Signup {
         }
         s.demo_url = var("MORPHSCREEN_DEMO_URL");
         s
+    }
+
+    /// The answer GET /v1/signup/status gives for the next 10 seconds.
+    fn remember(&self, v: Value) {
+        *self.status.lock().unwrap() = Some((std::time::Instant::now(), v));
     }
 
     /// Counts a request from `ip`'s network today; false past its share.
@@ -285,6 +298,63 @@ pub(crate) async fn gate(api: &Api, o: &Map<String, Value>, ip: IpAddr) -> Resul
     }
 }
 
+/// Links can't be mailed until `until` (RFC 3339): the day's mail is used.
+fn paused(purpose: &str, until: &str) -> Failure {
+    let when = readable(until);
+    let message = match purpose {
+        "delete" => format!("email links are unavailable until {when}: try again then, or write to support@morphscreen.com"),
+        _ => format!("email sign-in is unavailable until {when}: continue with GitHub, or try again then"),
+    };
+    Failure::new(StatusCode::SERVICE_UNAVAILABLE, "email_paused", message)
+}
+
+/// "2026-10-31T00:00:00Z" as "00:00 UTC on 31 October".
+fn readable(until: &str) -> String {
+    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let mut d = until.get(..10).unwrap_or("").split('-').map(|n| n.parse::<usize>().unwrap_or(0)).skip(1);
+    match (d.next(), d.next()) {
+        (Some(m @ 1..=12), Some(day)) => format!("00:00 UTC on {day} {}", MONTHS[m - 1]),
+        _ => format!("{until} UTC"),
+    }
+}
+
+/// Paused links, told before anything else is looked at, so the answer is
+/// the same whether or not the address has an account.
+async fn mail_open(api: &Api, purpose: &str) -> Result<(), Failure> {
+    let mailer = api.mailer.as_ref().ok_or_else(closed)?;
+    let until = mailer.paused(crate::mail::Kind::Link).await.map_err(unavailable)?;
+    api.signup.remember(mail_status(until.as_deref()));
+    match until {
+        None => Ok(()),
+        Some(until) => Err(paused(purpose, &until)),
+    }
+}
+
+fn mail_status(until: Option<&str>) -> Value {
+    match until {
+        None => json!({ "email": "open" }),
+        Some(until) => json!({ "email": "paused", "until": until }),
+    }
+}
+
+/// GET /v1/signup/status: whether sign-in links can be mailed now, and if
+/// not, until when. Looked up at most every 10 seconds.
+pub async fn status(State(api): State<Arc<Api>>) -> Result<Response, Failure> {
+    let cached = api.signup.status.lock().unwrap().clone().filter(|(at, _)| at.elapsed() < std::time::Duration::from_secs(10));
+    let v = match cached {
+        Some((_, v)) => v,
+        None => {
+            let v = match (&api.mailer, api.meter.is_some() && api.signup.turnstile.is_some()) {
+                (Some(m), true) => mail_status(m.paused(crate::mail::Kind::Link).await.map_err(unavailable)?.as_deref()),
+                _ => json!({ "email": "closed" }),
+            };
+            api.signup.remember(v.clone());
+            v
+        }
+    };
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response())
+}
+
 /// Makes a link for `email` and mails it; at most LINKS_PER_HOUR an hour to one address.
 async fn send_link(api: &Api, purpose: &str, email: &str, key: &str, props: Value) -> Result<(), Failure> {
     let (pool, mailer) = (&api.meter.as_ref().ok_or_else(closed)?.pool, api.mailer.as_ref().ok_or_else(closed)?);
@@ -308,10 +378,16 @@ async fn send_link(api: &Api, purpose: &str, email: &str, key: &str, props: Valu
         _ => ("Confirm deleting your MorphScreen account", "Open this link to delete your MorphScreen account and everything it holds. This can't be undone:"),
     };
     let text = format!("Hi,\n\n{first}\n\n{link}\n\nIt works once, for {LINK_MINUTES} minutes. If you didn't ask for it, ignore this mail: nothing happens without the link.\n\nMorphScreen\n");
-    if let Err(e) = mailer.send(email, subject, text).await {
+    if let Err(e) = mailer.send_link(email, subject, text).await {
         eprintln!("sign-up: a {purpose} link: {e}");
         let _ = c.execute("DELETE FROM magic_links WHERE hash = $1", &[&h]).await;
-        return Err(Failure::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", "the mail couldn't be sent just now: try again in a minute"));
+        if let crate::mail::Unsent::Used { until } = &e {
+            api.signup.remember(mail_status(Some(until)));
+        }
+        return Err(match e {
+            crate::mail::Unsent::Used { until } => paused(purpose, &until),
+            crate::mail::Unsent::Failed(_) => Failure::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", "the mail couldn't be sent just now: try again in a minute"),
+        });
     }
     Ok(())
 }
@@ -328,6 +404,7 @@ pub async fn signup(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
     let o = object(body)?;
     let email = o.get("email").and_then(Value::as_str).and_then(address).ok_or_else(|| Failure::bad("invalid_email", "email is an address, like you@example.com"))?;
     let consent = field(&o, "consent", 40).ok_or_else(|| Failure::bad("consent_required", "consent is the version of the terms and privacy notice agreed to"))?.to_string();
+    mail_open(&api, "signup").await?;
     gate(&api, &o, ip).await?;
     let domain = email.rsplit_once('@').map_or("", |(_, d)| d).to_string();
     if disposable(&domain) {
@@ -437,6 +514,7 @@ pub async fn delete(State(api): State<Arc<Api>>, Extension(Client(ip)): Extensio
     }
     let o = object(body)?;
     let email = o.get("email").and_then(Value::as_str).and_then(address).ok_or_else(|| Failure::bad("invalid_email", "email is an address, like you@example.com"))?;
+    mail_open(&api, "delete").await?;
     gate(&api, &o, ip).await?;
     let key = email_key(&email);
     let pool = &api.meter.as_ref().ok_or_else(closed)?.pool;
@@ -548,6 +626,16 @@ mod tests {
             assert_eq!(address(bad), None, "{bad}");
         }
         assert_eq!(address(&format!("{}@example.com", "a".repeat(65))), None, "a local part past 64");
+    }
+
+    #[test]
+    fn a_pause_says_when_links_come_back() {
+        assert_eq!(readable("2026-10-31T00:00:00Z"), "00:00 UTC on 31 October");
+        assert_eq!(readable("2026-11-01T00:00:00Z"), "00:00 UTC on 1 November");
+        let f = paused("signin", "2026-10-31T00:00:00Z");
+        assert_eq!((f.status.as_u16(), f.code), (503, "email_paused"));
+        assert_eq!(f.message, "email sign-in is unavailable until 00:00 UTC on 31 October: continue with GitHub, or try again then");
+        assert!(paused("delete", "2026-10-31T00:00:00Z").message.contains("support@morphscreen.com"));
     }
 
     #[test]

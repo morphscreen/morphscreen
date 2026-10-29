@@ -211,11 +211,11 @@ async fn main() {
         api.meter = Some(Arc::new(Meter::new(pool.clone())));
         eprintln!("accounts on: every request needs its X-MorphScreen-Key");
         // A sender set wrong leaves mail off, not the API down.
-        let mailer: Option<Arc<morphscreen_api::mail::Mailer>> = match morphscreen_api::mail::Mailer::from_env() {
-            Ok(Some(m)) => {
-                let m = Arc::new(m);
+        let mailer: Option<Arc<morphscreen_api::mail::Mailer>> = match morphscreen_api::mail::Mailer::from_env().and_then(|m| Ok(m.zip(Some(morphscreen_api::mail::Mailer::caps_from_env()?)))) {
+            Ok(Some((m, (per_day, per_month)))) => {
+                let m = Arc::new(m.counted(pool.clone(), per_day, per_month));
                 morphscreen_api::mail::keep_sending(pool.clone(), m.clone());
-                eprintln!("mail: warnings go out through MORPHSCREEN_SMTP_URL");
+                eprintln!("mail: warnings go out through MORPHSCREEN_SMTP_URL, {per_day} a day and {per_month} a month at most (0: no cap)");
                 Some(m)
             }
             Ok(None) => {

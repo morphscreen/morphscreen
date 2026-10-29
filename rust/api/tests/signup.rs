@@ -7,7 +7,7 @@ mod common;
 use axum::routing::post;
 use axum::Router;
 use common::{mail_server, mails_to, serve, Mails};
-use morphscreen_api::mail::Mailer;
+use morphscreen_api::mail::{Mailer, Unsent};
 use morphscreen_api::meter::Meter;
 use morphscreen_api::replay::{Pace, Recording, Replay};
 use morphscreen_api::signup::Signup;
@@ -44,20 +44,31 @@ async fn turnstile() -> String {
 /// msapi with accounts, mail and sign-up open, behind a proxy (so
 /// X-Forwarded-For is believed), and a recorded model to make a first call to.
 async fn server(pool: &deadpool_postgres::Pool) -> (String, Mails) {
+    let (at, mails, _) = server_with(pool, None).await;
+    (at, mails)
+}
+
+/// The same, its mail counted against caps a day and a month when given;
+/// with the mail server's URL.
+async fn server_with(pool: &deadpool_postgres::Pool, caps: Option<(i32, i32)>) -> (String, Mails, String) {
     let (smtp, mails) = mail_server(Arc::new(AtomicBool::new(false))).await;
     let mut replay = Replay::new(Pace::None);
     replay.add("t/ok", Recording { text: "<Card title=\"Hi\">\nThere.\n</Card>\n".into(), ms: 0, tokens: 10, prompt_tokens: 10, truncated: false, packs: Vec::new() });
     let mut api = Api::new(Some(replay));
     api.trust_proxy = true;
     api.meter = Some(Arc::new(Meter::new(pool.clone())));
-    api.mailer = Some(Arc::new(Mailer::new(&smtp, "MorphScreen <support@morphscreen.com>").unwrap()));
+    let mailer = Mailer::new(&smtp, "MorphScreen <support@morphscreen.com>").unwrap();
+    api.mailer = Some(Arc::new(match caps {
+        Some((day, month)) => mailer.counted(pool.clone(), day, month),
+        None => mailer,
+    }));
     let mut s = Signup::default();
     s.turnstile = Some(("test-secret".into(), turnstile().await));
     s.app_url = "https://morphscreen.test".into();
     s.demo_url = Some("https://cal.example/demo".into());
     s.takes_mail = Arc::new(|d: String| Box::pin(async move { d != "nomail.test" }));
     api.signup = Arc::new(s);
-    (serve(api).await, mails)
+    (serve(api).await, mails, smtp)
 }
 
 /// An address no other run uses.
@@ -290,4 +301,57 @@ async fn a_suspended_account_is_told_so_at_sign_in() {
     let (s, v, h) = post_json(&at, "/v1/signup/verify", json!({ "token": token }), "198.51.100.70").await;
     assert_eq!((s, reason(&v)), (403, "account_suspended"), "{v}");
     assert!(h.get("set-cookie").is_none(), "no session");
+}
+
+async fn status(at: &str) -> Value {
+    reqwest::get(format!("{at}/v1/signup/status")).await.unwrap().json().await.unwrap()
+}
+
+/// The provider sends 100 a day: other mail stops a fifth short, a link may
+/// take the last one, then sign-in by mail pauses (the same answer for any
+/// address, before anything else is checked) and comes back the next day.
+#[tokio::test(flavor = "multi_thread")]
+async fn sign_in_by_mail_pauses_when_the_days_mail_is_used_and_comes_back_the_next_day() {
+    let Some(pool) = pool().await else { return };
+    let (at, mails, smtp) = server_with(&pool, Some((5, 0))).await;
+    assert_eq!(status(&at).await, json!({ "email": "open" }));
+
+    // The same server's other mail: 4 of the day's 5.
+    let other = Mailer::new(&smtp, "MorphScreen <support@morphscreen.com>").unwrap().counted(pool.clone(), 5, 0);
+    for _ in 0..4 {
+        other.send(&unique("note", "example.org"), "A note", "Hi.\n".into()).await.unwrap();
+    }
+    let tomorrow: String = pool.get().await.unwrap().query_one("SELECT ((now() AT TIME ZONE 'utc')::date + 1)::text", &[]).await.unwrap().get(0);
+    let until = format!("{tomorrow}T00:00:00Z");
+    match other.send(&unique("note", "example.org"), "A note", "Hi.\n".into()).await {
+        Err(Unsent::Used { until: u }) => assert_eq!(u, until),
+        r => panic!("a fifth mail that isn't a link went: {r:?}"),
+    }
+
+    // A link takes the last one.
+    let email = unique("lena", "example.org");
+    let device = format!("dev-lena-{}-{}", std::process::id(), email.len());
+    let (s, v, _) = post_json(&at, "/v1/signup", sign_up(&email, &device), "198.51.100.40").await;
+    assert_eq!(s, 202, "{v}");
+    assert_eq!(mails_to(&mails, &email, 1).await.len(), 1);
+
+    // Then none: told before the bot check, and the same for an address with no account.
+    let mut failing = sign_up(&unique("mo", "example.org"), &device);
+    failing["turnstile"] = json!("fail");
+    let (s, v, _) = post_json(&at, "/v1/signup", failing, "198.51.100.40").await;
+    assert_eq!((s, reason(&v)), (503, "email_paused"), "{v}");
+    assert!(v["error"]["message"].as_str().unwrap().contains("continue with GitHub"), "{v}");
+    let (s, v, _) = post_json(&at, "/v1/account/delete", json!({ "email": unique("nobody", "example.org"), "turnstile": "pass" }), "198.51.100.40").await;
+    assert_eq!((s, reason(&v)), (503, "email_paused"), "{v}");
+    assert_eq!(status(&at).await, json!({ "email": "paused", "until": until }));
+
+    // The next day: today's count becomes yesterday's.
+    let server = smtp.trim_start_matches("smtp://").to_string();
+    pool.get().await.unwrap().execute("UPDATE mail_daily SET day = day - 1 WHERE server = $1", &[&server]).await.unwrap();
+    let (s, v, _) = post_json(&at, "/v1/signup", sign_up(&email, &device), "198.51.100.40").await;
+    assert_eq!(s, 202, "{v}");
+    assert_eq!(mails_to(&mails, &email, 2).await.len(), 2);
+    assert_eq!(status(&at).await, json!({ "email": "open" }));
+    let sent: i32 = pool.get().await.unwrap().query_one("SELECT sent FROM mail_daily WHERE server = $1 AND day = (now() AT TIME ZONE 'utc')::date", &[&server]).await.unwrap().get(0);
+    assert_eq!(sent, 1);
 }

@@ -9,6 +9,7 @@
 //!   GET  /v1/health              "ok"
 //!   GET  /v1/openapi.json        this API described in OpenAPI 3.1 (openapi.json, its contract)
 //!   POST /v1/signup              a magic link to sign up or in (signup.rs)
+//!   GET  /v1/signup/status       whether those links can be mailed today
 //!   POST /v1/signup/verify       the link opened: the account, its first key, a session
 //!   POST /v1/signin/github       GitHub's page to sign up or in on; /callback is its way back (github.rs)
 //!   POST /v1/account/delete      a link that deletes an account and everything it holds
@@ -218,6 +219,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/openapi.json"),
     ("POST", "/v1/visit"),
     ("POST", "/v1/signup"),
+    ("GET", "/v1/signup/status"),
     ("POST", "/v1/signup/verify"),
     ("POST", "/v1/signin/github"),
     ("GET", "/v1/signin/github/callback"),
@@ -249,6 +251,7 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/openapi.json" => get(|| async { ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], OPENAPI) }),
         "/v1/visit" => post(visits::visit),
         "/v1/signup" => post(signup::signup),
+        "/v1/signup/status" => get(signup::status),
         "/v1/signup/verify" => post(signup::verify),
         "/v1/signin/github" => post(github::start),
         "/v1/signin/github/callback" => get(github::callback),

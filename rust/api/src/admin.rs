@@ -197,7 +197,7 @@ async fn login(State(admin): State<Arc<Admin>>, body: Bytes) -> Result<Response,
     let mailer = admin.api.mailer.clone().ok_or_else(|| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", "no mail sender on this server: run msapi admin link EMAIL on the box"))?;
     if let Some(link) = admin_link(pool(&admin)?, &email, &admin.url).await.map_err(unavailable)? {
         let text = format!("Hi,\n\nOpen this link to sign in to MorphScreen's admin, on the tailnet:\n\n{link}\n\nIt works once, for 15 minutes.\n\nMorphScreen\n");
-        mailer.send(&email, "MorphScreen admin sign-in", text).await.map_err(|e| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", e))?;
+        mailer.send_link(&email, "MorphScreen admin sign-in", text).await.map_err(|e| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", e))?;
     }
     Ok((StatusCode::ACCEPTED, Json(json!({ "sent": true }))).into_response())
 }
@@ -566,7 +566,7 @@ async fn resend(State(admin): State<Arc<Admin>>, headers: HeaderMap, Path(id): P
     .map_err(|e| unavailable(crate::db::said(e)))?;
     let link = format!("{}/verify#t={token}", admin.api.signup.app_url);
     let text = format!("Hi,\n\nOpen this link to sign in to MorphScreen:\n\n{link}\n\nIt works once, for 15 minutes.\n\nMorphScreen\n");
-    mailer.send(&email, "Your MorphScreen sign-in link", text).await.map_err(|e| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", e))?;
+    mailer.send_link(&email, "Your MorphScreen sign-in link", text).await.map_err(|e| Failure::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", e))?;
     audit(&admin, &who, "resend_link", Some(id), json!({})).await?;
     Ok(Json(json!({ "sent": true })).into_response())
 }
