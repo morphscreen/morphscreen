@@ -75,11 +75,29 @@ Body: [RenderRequest](#renderrequest).
 | Status | What comes back |
 |---|---|
 | 200 | The answer as HTML, ops or the tree, with the core's verdict. ([RenderResponse](#renderresponse)) |
-| 400 | The request can't be run as written; model_needs_your_key: a model other than the included one, asked for without your own OpenRouter key. ([Error](#error)) |
+| 400 | The request can't be run as written: invalid_json, invalid_input, invalid_options or invalid_catalog, or text_required: no `text`. ([Error](#error)) |
 | 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
-| 403 | The account is suspended (account_suspended), or the model's moderation refused the request (model_refused). ([Error](#error)) |
-| 413 | The body is over 1 MB (payload_too_large), or a call with the model included has more than about 8,000 tokens of conversation (conversation_too_long). ([Error](#error)) |
-| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), answers at once (too_many_streams), the free tier's day (daily_limit_reached), renders this month (render_limit_reached), or OpenRouter's own (openrouter_rate_limited). ([Error](#error)) |
+| 403 | The account is suspended (account_suspended). ([Error](#error)) |
+| 413 | The body is over 1 MB (payload_too_large). ([Error](#error)) |
+| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited), or renders this month (render_limit_reached). ([Error](#error)) |
+| 503 | Accounts can't be read just now; try again. ([Error](#error)) |
+
+### POST /v1/prompt
+
+The system prompt for some packs, for an agent that runs its own model.
+
+Keys: `morphscreenKey`.
+
+Body: [PromptRequest](#promptrequest).
+
+| Status | What comes back |
+|---|---|
+| 200 | The prompt. ([PromptResponse](#promptresponse)) |
+| 400 | The request can't be run as written: invalid_json, invalid_input, invalid_options or invalid_catalog. ([Error](#error)) |
+| 401 | No key, or one turned down: your MorphScreen key (morphscreen_key_required, morphscreen_key_invalid) or your OpenRouter key (openrouter_key_required, openrouter_key_invalid). ([Error](#error)) |
+| 403 | The account is suspended (account_suspended). ([Error](#error)) |
+| 413 | The body is over 1 MB (payload_too_large). ([Error](#error)) |
+| 429 | A limit reached, with Retry-After saying how long to wait: requests a minute (rate_limited). ([Error](#error)) |
 | 503 | Accounts can't be read just now; try again. ([Error](#error)) |
 
 ### GET /v1/health
@@ -407,7 +425,7 @@ How the answer is checked and what comes back.
 | Field | Type | Required | What it is |
 |---|---|---|---|
 | `packs` | array of string |  | The core's packs to add: data, commerce, scheduling, media, docs, inputs, device, interactive, or all. Left out, every pack ("all"); [] for the core alone, a prompt about half as long. |
-| `components` | array of object |  | Your own packs, in the shape of spec/packs/*.json; 256 KB at most. |
+| `components` | array of object |  | Your own packs, in the shape the custom components docs give; 256 KB at most. |
 | `image_hosts` | array of string |  | Hosts the HTML's pictures may load from, besides the app's images' hosts and its photo provider's. |
 | `images` | array of [AppImage](#appimage) |  | Your own pictures, which the model shows by id. |
 | `photos` | [PhotoKey](#photokey) |  |  |
@@ -452,7 +470,7 @@ Tokens and cost, OpenRouter's usage object as it came (its detail fields include
 | Field | Type | Required | What it is |
 |---|---|---|---|
 | `line` | integer | yes |  |
-| `class` | string | yes |  |
+| `class` | string | yes | What kind of problem: hallucinated-component, signature-mismatch, required-field, enum-mismatch, placement (content where its parent doesn't take it, like text directly inside a Quiz), malformed-syntax, unreadable-tag or unsafe-url. The op stream's `diag` op names the same field `cls`. |
 | `detail` | string | yes |  |
 | `severity` | `error`, `note` | yes |  |
 
@@ -477,7 +495,7 @@ How a repair went. In a stream's last chunk it also carries the repaired `text` 
 
 ### Verdict
 
-The core's word on the answer.
+The core's word on the answer to draw: the repaired one when a repair kept one (its `repair.text` in a stream), else the answer as written. `repair.errors_before` counts what the written one had.
 
 | Field | Type | Required | What it is |
 |---|---|---|---|
@@ -515,7 +533,7 @@ Through OpenRouter, the id, model (a fallback's, when one answered) and provider
 | `system_fingerprint` | string or null |  |  |
 | `choices` | array of object | yes |  |
 | `usage` | [Usage](#usage) |  |  |
-| `morphscreen` | [Verdict](#verdict) |  |  |
+| `morphscreen` | [Verdict](#verdict) or [Repairing](#repairing) |  |  |
 | `error` | [ErrorBody](#errorbody) |  |  |
 
 ### RunAgentInput
@@ -551,7 +569,7 @@ An AG-UI event: RUN_STARTED, TEXT_MESSAGE_START, TEXT_MESSAGE_CONTENT, TEXT_MESS
 
 ### Op
 
-One op of the core's op stream (spec/format.md, Output). After an `event: reset` a repaired answer's ops start again from the top; a failure is an `event: error` with {code, message}.
+One op of the core's op stream (the specification's Output section). After an `event: reset` a repaired answer's ops start again from the top; a failure is an `event: error` with {code, message}.
 
 | Field | Type | Required | What it is |
 |---|---|---|---|
@@ -567,8 +585,8 @@ An answer you already have, in our format, with the options. output: html (the d
 | `packs` | array of string |  |  |
 | `components` | array of object |  |  |
 | `image_hosts` | array of string |  |  |
-| `images` | array of [AppImage](#appimage) |  |  |
-| `photos` | [PhotoKey](#photokey) |  |  |
+| `images` | array of [AppImage](#appimage) |  | Pictures the kept answer shows: their hosts are allowed in the HTML. The answer already has their addresses (img: ids were put in when it was made). |
+| `photos` | [PhotoKey](#photokey) |  | Its provider's image hosts are allowed in the HTML; nothing is searched, as no model writes this answer. |
 | `output` | `html`, `ops`, `tree` |  |  |
 
 ### RenderResponse
@@ -581,6 +599,21 @@ One of html, ops or tree, as output asked, with the verdict.
 | `ops` | array of [Op](#op) |  |  |
 | `tree` | object |  |  |
 | `morphscreen` | [Verdict](#verdict) | yes |  |
+
+### PromptRequest
+
+The packs the answers may use (every pack when left out) and the app's own components.
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `packs` | array of string |  |  |
+| `components` | array of object |  |  |
+
+### PromptResponse
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `prompt` | string | yes |  |
 
 ### ErrorBody
 
@@ -610,9 +643,9 @@ One of your own pictures. The model shows it as ![alt](img:ID) and the API puts 
 
 ### PhotoKey
 
-The app's own photo key, for one provider: with it the model may ask for photos, searched there on the app's quota, each loading from the provider's own address with its credit. Without one (or false) the model isn't asked for photos.
+The app's own photo key, for one provider: with it the model may ask for photos, searched there on the app's quota, each loading from the provider's own address with its credit. Without one (or with false) the model isn't asked for photos.
 
-boolean or object or object or object.
+any or object or object or object.
 
 ### SignupRequest
 
@@ -731,3 +764,11 @@ boolean or object or object or object.
 |---|---|---|---|
 | `path` | string | yes | The page's path, as location.pathname: lower-case letters, digits and / - _ . |
 | `source` | string |  | Where the visit came from: the UTM source, or the referring host; empty for none. |
+
+### Repairing
+
+In a stream, after the answer's text: it had `errors` and a repair has started. The repaired answer, if one is kept, comes in the last chunk.
+
+| Field | Type | Required | What it is |
+|---|---|---|---|
+| `repairing` | object | yes |  |

@@ -8,7 +8,7 @@
 //   node tools/export-oss.mjs ../morphscreen-public
 //   cd ../morphscreen-public && git add -A && git commit
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const repo = join(import.meta.dirname, "..");
@@ -45,6 +45,10 @@ for (let i = 0; i < files.length; i += 400) {
   execFileSync("tar", ["-x", "-C", staging], { input: tar });
 }
 cpSync(join(repo, "oss"), staging, { recursive: true });
+// The site's security policies, as Caddy sends them (site/test.mjs serves the pages with them), without the rest of ops/.
+const caddy = readFileSync(join(repo, "ops/site/Caddyfile.block"), "utf8");
+const headers = Object.fromEntries([...caddy.matchAll(/header @(\w+) \{\s*X-Frame-Options (\w+)\s*Content-Security-Policy "([^"]+)"/g)].map(([, name, frame, csp]) => [name, { "x-frame-options": frame, "content-security-policy": csp.replace("; upgrade-insecure-requests", "") }]));
+writeFileSync(join(staging, "site/headers.json"), JSON.stringify(headers, null, 1) + "\n");
 
 // The check, on every text file that would go out.
 const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));

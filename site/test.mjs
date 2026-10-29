@@ -29,7 +29,11 @@ const checker = readFileSync(join(here, "../bench/quality/check.js"), "utf8");
 // path (less the https upgrade, as this server is plain http).
 const visits = [];
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".xml": "application/xml", ".txt": "text/plain", ".wasm": "application/wasm", ".json": "application/json" };
-const policy = Object.fromEntries([...readFileSync(join(here, "../ops/site/Caddyfile.block"), "utf8").matchAll(/header @(\w+) \{\s*X-Frame-Options (\w+)\s*Content-Security-Policy "([^"]+)"/g)].map(([, name, frame, csp]) => [name, { "x-frame-options": frame, "content-security-policy": csp.replace("; upgrade-insecure-requests", "") }]));
+// The public repository has no ops/: tools/export-oss.mjs writes the same policies there as site/headers.json.
+const caddy = join(here, "../ops/site/Caddyfile.block");
+const policy = existsSync(caddy)
+  ? Object.fromEntries([...readFileSync(caddy, "utf8").matchAll(/header @(\w+) \{\s*X-Frame-Options (\w+)\s*Content-Security-Policy "([^"]+)"/g)].map(([, name, frame, csp]) => [name, { "x-frame-options": frame, "content-security-policy": csp.replace("; upgrade-insecure-requests", "") }]))
+  : JSON.parse(readFileSync(join(here, "headers.json"), "utf8"));
 if (!policy.pages || !policy.frames || !policy.openui || !policy.book) throw new Error("ops/site/Caddyfile.block: the pages', frames', OpenUI frame's and booking page's policies weren't all found");
 const headers = (path) => (path === "/demo/frames/openui.html" ? policy.openui : path.startsWith("/demo/frames/") ? policy.frames : path === "/book" ? policy.book : policy.pages);
 const file = (path) => {
