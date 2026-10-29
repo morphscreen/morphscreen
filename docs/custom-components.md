@@ -81,8 +81,15 @@ function ProductCard({ attrs }: CustomProps) {
 ```
 
 Your component is drawn in a `<div class="ms-custom">` inside the answer.
-Our stylesheet leaves everything in it to yours: it only inherits the
-answer's font and colour.
+Our stylesheet leaves everything in it to yours, apart from the buttons it
+drew there: it only inherits the answer's font and colour.
+
+When it's complete, the function gets the component's `html` (its words,
+then its buttons as `<a class="ms-btn ms-primary" href="?ask=...">`, in our
+button style; a tap on one inside the answer sends its ask to `onAction` by
+itself), `text` (its words alone) and `actions` (its buttons as data:
+`{ label, ask, variant }`, or `href` for a link), for an app that draws its
+own buttons and sends the ask with its `onAction`.
 
 Without React, a component is a function that fills an element and may
 return a cleanup:

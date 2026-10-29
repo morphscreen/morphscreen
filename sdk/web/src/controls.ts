@@ -595,6 +595,30 @@ function carousel(fig: HTMLElement): Off | void {
   return () => nav.remove();
 }
 
+// ---------- Tables: a table wider than its box says so ----------
+// data-more names the side (right, left, both) there's more to scroll to;
+// theme.css fades that edge. Kept current as it scrolls and as its box resizes.
+function scrollEdges(box: HTMLElement): Off {
+  const sync = () => {
+    const over = box.scrollWidth - box.clientWidth;
+    const left = over > 1 && box.scrollLeft > 1;
+    const right = over > 1 && box.scrollLeft < over - 1;
+    if (left || right) box.dataset.more = left && right ? "both" : left ? "left" : "right";
+    else delete box.dataset.more;
+  };
+  box.addEventListener("scroll", sync, { passive: true });
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
+  ro?.observe(box);
+  const table = box.querySelector("table");
+  if (table) ro?.observe(table);
+  sync();
+  return () => {
+    box.removeEventListener("scroll", sync);
+    ro?.disconnect();
+    delete box.dataset.more;
+  };
+}
+
 // ---------- Details: the plus turns into a minus, the body opens ----------
 export function details(d: HTMLDetailsElement): Off | void {
   const summary = d.querySelector(":scope > summary");
@@ -807,6 +831,7 @@ export function enhanceControls(el: HTMLElement, type: string): Off | void {
   for (const i of el.querySelectorAll<HTMLInputElement>(".ms-stepper input[type=number]")) add(stepper(i));
   for (const i of el.querySelectorAll<HTMLInputElement>("input[type=file]")) add(dropZone(i));
   for (const d of el.querySelectorAll<HTMLDetailsElement>("details")) add(details(d));
+  for (const t of el.matches(".ms-table") ? [el] : el.querySelectorAll<HTMLElement>(".ms-table")) add(scrollEdges(t));
   return offs.length ? () => offs.forEach((f) => f()) : undefined;
 }
 

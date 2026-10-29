@@ -923,7 +923,7 @@ private fun PackField(node: UINode) {
                         val on = o in chosen
                         val shape = RoundedCornerShape(Radius)
                         Box(
-                            Modifier.clip(shape).background(if (on) c.ink else c.surface).border(1.dp, if (on) c.ink else c.line2, shape)
+                            Modifier.clip(shape).background(if (on) c.primary else c.surface).border(1.dp, if (on) c.primary else c.line2, shape)
                                 .clickable(role = if (multiple) Role.Checkbox else Role.RadioButton) {
                                     chosen = if (multiple) (if (on) chosen - o else chosen + o) else setOf(o)
                                     set(if (multiple) FieldValue.Items(opts.filter { it in chosen }) else FieldValue.Text(o))
@@ -931,7 +931,7 @@ private fun PackField(node: UINode) {
                                 .semantics { selected = on }
                                 .heightIn(min = 34.dp).padding(horizontal = Tokens.s3, vertical = 7.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Txt(o, Type.callout.copy(color = if (on) c.surface else c.ink, fontFeatureSettings = "tnum")) }
+                        ) { Txt(o, Type.callout.copy(color = if (on) c.primaryInk else c.ink, fontFeatureSettings = "tnum")) }
                     }
                 }
             }

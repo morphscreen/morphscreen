@@ -5,7 +5,8 @@ publishes only a version written here.
 
 ## 0.1.1
 
-Fixes from building an app with nothing but the public docs.
+Fixes from building an app with nothing but the public docs, and from two
+demos in a chat widget's width.
 
 - `destroy()` empties the element it drew into, as the docs say, so an
   answer drawn there again (a repaired one) no longer stacks under the old.
@@ -23,6 +24,17 @@ Fixes from building an app with nothing but the public docs.
 - `morphscreen-page.css` is exported; the package ships types only for what
   it exports, and its stylesheet without our own notes (17.4 KB brotli, from
   23.7).
+- In a chat widget's width, a comparison's feature names wrap so its options
+  fit side by side. A table still wider than its box fades out on the side
+  there's more to see, and a comparison keeps its feature names in place as
+  it scrolls.
+- `--ms-primary` and `--ms-primary-ink` (`primary` and `primaryInk` in a theme
+  file) colour primary buttons, a chosen time slot and the open tab, so they
+  can take your brand colour. They're ink until you set them, and themes
+  without them keep their look, in SwiftUI and Compose too.
+- A time slot keeps its label on one line; longer labels get wider columns.
+- Buttons inside an app's own component look like buttons, and come to it as
+  `actions` too (`{ label, ask, variant }`) for an app that draws its own.
 
 ## 0.1.0
 

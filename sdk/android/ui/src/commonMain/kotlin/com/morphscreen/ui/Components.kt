@@ -404,14 +404,14 @@ internal fun ButtonView(node: UINode) {
     }.copy(
         fontWeight = FontWeight.SemiBold,
         color = when (variant) {
-            "primary" -> c.surface
+            "primary" -> c.primaryInk
             "danger" -> c.bad
             "tertiary" -> c.ink2
             else -> c.ink
         },
     )
     val frame = when (variant) {
-        "primary" -> Modifier.background(c.ink, shape)
+        "primary" -> Modifier.background(c.primary, shape)
         "danger" -> Modifier.background(c.badBg, shape)
         "secondary" -> Modifier.border(1.dp, c.line2, shape)
         else -> Modifier

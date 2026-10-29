@@ -27,10 +27,16 @@ import type { MapTiles } from "./maps";
  * component opens, with its attributes and `streaming: true`, so something
  * shows while the rest arrives, then again when it's complete, into the same
  * element emptied, after the cleanup it returned (if any) has run. `html` is
- * its content as the core draws it (its own text, then its buttons, which ask
- * when clicked), `text` its own words.
+ * its content as the core draws it: its own text, then its Buttons, drawn as
+ * ours (a tap on one inside the answer sends its ask to onAction by itself).
+ * `text` is its own words, and `actions` its Buttons as data, for an app that
+ * draws them its own way and sends them with its onAction.
  */
-export type Mount = (el: HTMLElement, props: { attrs: Attrs; html: string; text: string; streaming: boolean }) => void | (() => void);
+export type Mount = (el: HTMLElement, props: { attrs: Attrs; html: string; text: string; actions: ActionButton[]; streaming: boolean }) => void | (() => void);
+
+/** A Button the model put in an app's own component: it asks (a message to send) or links. */
+export type ActionButton = { label: string; ask?: string; href?: string; variant: "primary" | "secondary" | "tertiary" | "danger" };
+const VARIANTS = ["secondary", "tertiary", "danger"] as const;
 
 export interface RenderOptions extends MediaOptions {
   /** Called when the user asks (a Button, a follow-up) or submits a form. */
@@ -739,6 +745,7 @@ export class Renderer {
     } else el.textContent = "";
     let html = "";
     let text = "";
+    let actions: ActionButton[] = [];
     if (!streaming) {
       const drawn = fromHtml(`<div>${this.session.nodeHtml(e.id)}</div>`);
       if (drawn) {
@@ -748,12 +755,19 @@ export class Renderer {
         const content = group?.matches("section.ms-group") && group.firstElementChild?.matches("dl.ms-facts") && drawn.children.length === 1 ? group : drawn;
         content.querySelector(":scope > dl.ms-facts")?.remove();
         html = content.innerHTML;
+        actions = [...content.querySelectorAll<HTMLElement>(".ms-btn")].map((b) => {
+          const href = b.getAttribute("href") ?? "";
+          const variant = VARIANTS.find((v) => b.classList.contains(`ms-${v}`)) ?? "primary";
+          const label = (b.textContent ?? "").trim();
+          if (href.startsWith("?ask=")) return { label, ask: decodeURIComponent(href.slice(5)), variant };
+          return href ? { label, href, variant } : { label, variant };
+        });
         const words = content.cloneNode(true) as HTMLElement;
         words.querySelectorAll(".ms-actions").forEach((a) => a.remove());
         text = (words.textContent ?? "").trim();
       }
     }
-    const off = mount(el, { attrs: e.attrs, html, text, streaming });
+    const off = mount(el, { attrs: e.attrs, html, text, actions, streaming });
     if (typeof off === "function") e.off = off;
   }
 

@@ -26,6 +26,15 @@ Every colour is a token starting `--ms-`, so yours and ours never collide. Set t
 }
 ```
 
+Your brand colour on primary buttons, a chosen time slot and the open tab goes in `--ms-primary`, with the colour of text on it in `--ms-primary-ink`. They're ink and the page's colour until you set them:
+
+```css title="app.css"
+:root {
+  --ms-primary: #6c3fd1;
+  --ms-primary-ink: #ffffff;
+}
+```
+
 A plain `:root` rule wins in light and dark alike: the SDK's own palettes weigh no more than `:root` does. To change a colour in one mode only, put it under `:root[data-theme="dark"]`, or in a `@media (prefers-color-scheme: dark)` block for readers who follow their system.
 
 Keep text at 4.5:1 against its ground: our tokens are checked against that in all three palettes, and `checkTheme` checks yours ([the theme reference](/docs/reference/theme)).
@@ -39,6 +48,7 @@ Keep text at 4.5:1 against its ground: our tokens are checked against that in al
 | `--ms-line`, `--ms-line-2` | borders: a hairline, a stronger one |
 | `--ms-focus` | the focus ring |
 | `--ms-accent`, `--ms-accent-ink`, `--ms-accent-bg` | the accent; the accent where it's text or a thin mark, dark enough to read; its light tint |
+| `--ms-primary`, `--ms-primary-ink` | a primary button, a chosen time slot and the open tab's line (your brand colour; ink by default); text on it |
 | `--ms-good`, `--ms-warn`, `--ms-bad`, `--ms-info`, each with a `-bg` tint | tones, for badges, changes and alerts |
 | `--ms-star` | rating stars |
 | `--ms-c1` to `--ms-c8` | chart series, in order |

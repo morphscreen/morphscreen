@@ -101,6 +101,8 @@ internal fun readDtcg(json: String): MorphTheme {
         ?: throw ThemeException("$p: not a cubic Bézier")
     fun palette(m: String): MorphPalette {
         fun c(r: String) = color(t.get("color.$m.$r"), "color.$m.$r").first or 0xFF000000L
+        // A role older themes leave out: the one it falls back to.
+        fun optional(r: String, or: String) = if (((root["color"] as? JsonObject)?.get(m) as? JsonObject)?.containsKey(r) == true) c(r) else c(or)
         val group = ((root["color"] as? JsonObject)?.get(m) as? JsonObject)?.get("series") as? JsonObject ?: throw ThemeException("color.$m.series: missing")
         val series = group.keys.filter { !it.startsWith("$") }.sortedBy { it.toIntOrNull() ?: 0 }.map { c("series.$it") }
         if (series.size < 2) throw ThemeException("color.$m.series: at least two colours")
@@ -116,6 +118,7 @@ internal fun readDtcg(json: String): MorphTheme {
         return MorphPalette(
             page = c("page"), surface = c("surface"), tile = c("tile"), ink = c("ink"), ink2 = c("ink2"), ink3 = c("ink3"), line = c("line"), line2 = c("line2"), focus = c("focus"),
             accent = c("accent"), accentInk = c("accentInk"), accentBg = c("accentBg"),
+            primary = optional("primary", "ink"), primaryInk = optional("primaryInk", "page"),
             good = c("good"), goodBg = c("goodBg"), warn = c("warn"), warnBg = c("warnBg"), bad = c("bad"), badBg = c("badBg"), info = c("info"), infoBg = c("infoBg"), star = c("star"),
             series = series, rest = shadows("shadow.$m.rest"), lifted = shadows("shadow.$m.lifted"), heatMax = heat,
         )

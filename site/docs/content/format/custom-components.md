@@ -46,7 +46,13 @@ run.forwardedProps = { ...run.forwardedProps, model: MODEL, components: [shop] }
 
 ## Draw it
 
-Give the page the same pack, and a function that draws the component into an element. It's called as soon as the component opens, with its attributes and `streaming: true`, so the reader sees it while the rest arrives, then again when it's complete, into the same element emptied. The second time it also gets its content: `html` is the component's own words then its buttons, which ask when clicked, as for any other button, and `text` is its words alone. It may return a cleanup, which runs before the next drawing.
+Give the page the same pack, and a function that draws the component into an element. It's called as soon as the component opens, with its attributes and `streaming: true`, so the reader sees it while the rest arrives, then again when it's complete, into the same element emptied. The second time it also gets its content: `html` is the component's own words then its buttons, and `text` is its words alone. It may return a cleanup, which runs before the next drawing.
+
+Its buttons come three ways, so use whichever suits:
+
+- In `html`, as links in MorphScreen's button style: `<a class="ms-btn ms-primary" href="?ask=...">`. Put `html` in your element and a tap on one sends its ask to your `onAction`, like any other button in the answer. Nothing to wire.
+- In `actions`, as data: `{ label, ask, variant }`, or `href` instead of `ask` for a link. Draw them your own way and send the ask yourself with `onAction({ type: "ask", text: ask })`.
+- Restyled: `.ms-custom .ms-btn` in your stylesheet beats ours.
 
 ```ts title="main.ts"
 import { createAnswer } from "@morphscreen/web";
@@ -85,7 +91,7 @@ function ProductCard({ attrs }: CustomProps) {
 
 ## Your styles, untouched
 
-Your component is drawn in a `<div class="ms-custom">` inside the answer. MorphScreen's stylesheet leaves everything in it to yours: it only inherits the answer's font and colour.
+Your component is drawn in a `<div class="ms-custom">` inside the answer. MorphScreen's stylesheet leaves everything in it to yours, apart from the buttons it drew there: it only inherits the answer's font and colour.
 
 ## When something's missing
 

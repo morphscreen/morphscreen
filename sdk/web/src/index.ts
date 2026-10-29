@@ -26,6 +26,6 @@ export type { Attrs, Message, Op, Pack, Span, Update } from "./core";
 export type { Answer, AnswerOptions } from "./answer";
 export type { AgentOptions, Conversation, RunResult, ToolCall } from "./agent";
 export type { Action, FieldValue } from "./actions";
-export type { Mount, RenderOptions } from "./dom";
+export type { ActionButton, Mount, RenderOptions } from "./dom";
 export type { MediaOptions } from "./media";
 export type { MapTiles } from "./maps";

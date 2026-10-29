@@ -11,8 +11,12 @@ export const modes: Mode[] = ["light", "dark", "mono"];
 /** The colour roles, in the order every platform lists them. */
 export const roles = [
   "page", "surface", "tile", "ink", "ink2", "ink3", "line", "line2", "focus",
-  "accent", "accentInk", "accentBg", "good", "goodBg", "warn", "warnBg", "bad", "badBg", "info", "infoBg", "star",
+  "accent", "accentInk", "accentBg", "primary", "primaryInk", "good", "goodBg", "warn", "warnBg", "bad", "badBg", "info", "infoBg", "star",
 ] as const;
+/** Roles a theme may leave out, and the role each takes instead: a primary button
+ *  and a chosen slot are filled with the brand colour when the theme names one,
+ *  in ink otherwise (themes written before these roles keep their look). */
+export const optionalRoles: Partial<Record<Role, Role>> = { primary: "ink", primaryInk: "page" };
 export type Role = (typeof roles)[number];
 
 /** The type steps. Sizes and line heights in px (pt on Apple, sp on Android). */
@@ -146,7 +150,9 @@ export function readTheme(file: unknown): Theme {
   const motion = { fast: d("motion.fast"), base: d("motion.base"), slow: d("motion.slow"), ease: bezier(get("motion.ease"), "motion.ease"), spring: bezier(get("motion.spring"), "motion.spring") };
   const palette = (m: Mode): Palette => {
     const c = {} as Record<Role, string>;
-    for (const r of roles) c[r] = color(get(`color.${m}.${r}`), `color.${m}.${r}`).hex;
+    const named = ((file.color as Obj)?.[m] ?? {}) as Obj;
+    for (const r of roles) if (!(r in optionalRoles) || r in named) c[r] = color(get(`color.${m}.${r}`), `color.${m}.${r}`).hex;
+    for (const [r, from] of Object.entries(optionalRoles) as [Role, Role][]) c[r] ??= c[from];
     const group = ((file.color as Obj)?.[m] as Obj)?.series;
     if (!isObj(group)) throw new ThemeError(`color.${m}.series: missing`);
     const series = Object.keys(group).filter((k) => !k.startsWith("$")).sort((a, b) => Number(a) - Number(b)).map((k) => color(get(`color.${m}.series.${k}`), `color.${m}.series.${k}`).hex);
@@ -292,6 +298,7 @@ export function checkTheme(t: Theme): string[] {
     for (const fg of ["ink", "ink2", "ink3"] as Role[]) for (const bg of [...grounds, ...tones.map((x) => `${x}Bg` as Role)]) check(fg, bg);
     for (const x of tones) for (const bg of [`${x}Bg` as Role, ...grounds]) check(x, bg);
     check("accentInk", "accent");
+    check("primaryInk", "primary");
     const heat = mix(t.modes[m].series[0], p.surface, t.modes[m].heat);
     if (contrast(p.ink, heat) < 4.5) fails.push(`${m}: ink on the strongest heatmap cell: ${contrast(p.ink, heat).toFixed(2)}`);
   }

@@ -45,6 +45,8 @@ enum class Family { Sans, Mono }
 @Immutable data class MorphPalette(
     val page: Long, val surface: Long, val tile: Long, val ink: Long, val ink2: Long, val ink3: Long, val line: Long, val line2: Long, val focus: Long,
     val accent: Long, val accentInk: Long, val accentBg: Long,
+    /** A primary button and a chosen slot: the brand colour, ink unless the theme names one. */
+    val primary: Long, val primaryInk: Long,
     val good: Long, val goodBg: Long, val warn: Long, val warnBg: Long, val bad: Long, val badBg: Long, val info: Long, val infoBg: Long, val star: Long,
     val series: List<Long>,
     /** A resting card's shadow, and a lifted one's (a popover, a featured plan). */
@@ -111,6 +113,10 @@ data class MorphColors(
     val accentInk: Color = surface,
     /** The accent's light tint (a chosen chip). */
     val accentBg: Color = tile,
+    /** A primary button and a chosen slot (the brand colour; ink by default). */
+    val primary: Color = ink,
+    /** Text on primary. */
+    val primaryInk: Color = surface,
     val star: Color = warn,
     val rest: List<Shadow> = emptyList(),
     val lifted: List<Shadow> = emptyList(),
@@ -134,6 +140,7 @@ data class MorphColors(
             series = p.series.map { Color(it) },
             heatMax = p.heatMax,
             focus = Color(p.focus), accent = Color(p.accent), accentInk = Color(p.accentInk), accentBg = Color(p.accentBg), star = Color(p.star),
+            primary = Color(p.primary), primaryInk = Color(p.primaryInk),
             rest = p.rest, lifted = p.lifted,
         )
 

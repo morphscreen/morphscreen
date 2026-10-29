@@ -85,6 +85,8 @@ public struct ThemeSpec: Equatable, Sendable {
     public struct Palette: Equatable, Sendable {
         public var page, surface, tile, ink, ink2, ink3, line, line2, focus: UInt32
         public var accent, accentInk, accentBg: UInt32
+        /// A primary button and a chosen slot: the brand colour, ink unless the theme names one.
+        public var primary, primaryInk: UInt32
         public var good, goodBg, warn, warnBg, bad, badBg, info, infoBg, star: UInt32
         public var series: [UInt32]
         /// A resting card's shadow, and a lifted one's (a popover, a featured plan).
@@ -146,6 +148,10 @@ extension ThemeSpec {
         motion = Motion(fast: try ms("motion.fast"), base: try ms("motion.base"), slow: try ms("motion.slow"), ease: try curve("motion.ease"), spring: try curve("motion.spring"))
         func palette(_ m: String) throws -> Palette {
             func c(_ r: String) throws -> UInt32 { try Tokens.color(get("color.\(m).\(r)"), "color.\(m).\(r)").rgb }
+            // A role older themes leave out: the one it falls back to.
+            func optional(_ r: String, or other: String) throws -> UInt32 {
+                ((root["color"] as? [String: Any])?[m] as? [String: Any])?[r] != nil ? try c(r) : try c(other)
+            }
             guard let group = ((root["color"] as? [String: Any])?[m] as? [String: Any])?["series"] as? [String: Any] else { throw ThemeError("color.\(m).series: missing") }
             let series = try group.keys.filter { !$0.hasPrefix("$") }.sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }.map { try c("series.\($0)") }
             guard series.count >= 2 else { throw ThemeError("color.\(m).series: at least two colours") }
@@ -161,6 +167,7 @@ extension ThemeSpec {
             guard let heat = try get("heat.\(m)") as? Double else { throw ThemeError("heat.\(m): not a number") }
             return Palette(page: try c("page"), surface: try c("surface"), tile: try c("tile"), ink: try c("ink"), ink2: try c("ink2"), ink3: try c("ink3"),
                            line: try c("line"), line2: try c("line2"), focus: try c("focus"), accent: try c("accent"), accentInk: try c("accentInk"), accentBg: try c("accentBg"),
+                           primary: try optional("primary", or: "ink"), primaryInk: try optional("primaryInk", or: "page"),
                            good: try c("good"), goodBg: try c("goodBg"), warn: try c("warn"), warnBg: try c("warnBg"), bad: try c("bad"), badBg: try c("badBg"),
                            info: try c("info"), infoBg: try c("infoBg"), star: try c("star"), series: series,
                            rest: try shadows("shadow.\(m).rest"), lifted: try shadows("shadow.\(m).lifted"), heatMax: heat)
@@ -435,6 +442,10 @@ public enum Theme {
     public static let accentInk = Color.token { $0.accentInk }
     /// The accent's light tint (a chosen chip, an info callout).
     public static let accentBg = Color.token { $0.accentBg }
+    /// A primary button and a chosen slot (the brand colour; ink by default).
+    public static let primary = Color.token { $0.primary }
+    /// Text on primary.
+    public static let primaryInk = Color.token { $0.primaryInk }
     public static let good = Color.token { $0.good }
     public static let goodBg = Color.token { $0.goodBg }
     public static let warn = Color.token { $0.warn }

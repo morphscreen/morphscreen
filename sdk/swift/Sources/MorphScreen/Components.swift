@@ -369,10 +369,10 @@ struct ButtonView: View {
                 .padding(.vertical, 6)
                 // At least the usual height; a long label wraps onto a second line.
                 .frame(minHeight: size == "small" ? 28 : size == "large" ? 44 : 36)
-                .foregroundColor(variant == "primary" ? Theme.surface : variant == "danger" ? Theme.bad : variant == "tertiary" ? Theme.ink2 : Theme.ink)
+                .foregroundColor(variant == "primary" ? Theme.primaryInk : variant == "danger" ? Theme.bad : variant == "tertiary" ? Theme.ink2 : Theme.ink)
                 .background {
                     switch variant {
-                    case "primary": RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.ink)
+                    case "primary": RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.primary)
                     case "danger": RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.badBg)
                     case "secondary": RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line2)
                     default: Color.clear

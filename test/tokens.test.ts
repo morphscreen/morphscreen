@@ -76,3 +76,22 @@ test("older spellings are read too: hex strings, px strings, durations in second
   assert.equal(t.space.s4, 16);
   assert.equal(t.motion.fast, 120);
 });
+
+test("a theme without the primary colour keeps ink on primary buttons; one with it uses it", () => {
+  const file = writeTheme(theme) as any;
+  for (const m of ["light", "dark", "mono"]) {
+    delete file.color[m].primary;
+    delete file.color[m].primaryInk;
+  }
+  const old = readTheme(file);
+  for (const m of ["light", "dark", "mono"] as const) {
+    assert.equal(old.modes[m].color.primary, old.modes[m].color.ink);
+    assert.equal(old.modes[m].color.primaryInk, old.modes[m].color.page);
+  }
+  file.color.light.primary = { $value: "#6c3fd1" };
+  file.color.light.primaryInk = { $value: "#ffffff" };
+  const brand = readTheme(file);
+  assert.equal(brand.modes.light.color.primary, "#6c3fd1");
+  assert.ok(themeCss(brand).includes("--ms-primary: #6c3fd1;"));
+  assert.deepEqual(checkTheme(brand), []);
+});

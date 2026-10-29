@@ -1038,10 +1038,10 @@ struct PackField: View {
                     set(multiple ? .list(opts.filter(chosen.contains)) : .text(o))
                 } label: {
                     Text(o).font(.subheadline).monospacedDigit()
-                        .foregroundColor(on ? Theme.surface : Theme.ink)
+                        .foregroundColor(on ? Theme.primaryInk : Theme.ink)
                         .padding(.horizontal, Tokens.s3).frame(height: 34)
-                        .background(on ? Theme.ink : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(on ? Theme.ink : Theme.line2))
+                        .background(on ? Theme.primary : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(on ? Theme.primary : Theme.line2))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])

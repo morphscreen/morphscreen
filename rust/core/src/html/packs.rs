@@ -591,8 +591,12 @@ impl R<'_> {
             "TimeSlots" | "ToggleGroup" => {
                 let multiple = n.ty == "ToggleGroup" && n.flag("multiple");
                 let chosen = list(a("value"));
-                let mut o = format!("<fieldset class=\"field chips\"><legend>{}{}</legend><div>", s("label"), if n.flag("required") { " *" } else { "" });
-                for opt in list(a("options")) {
+                let options = list(a("options"));
+                // Longer options get wider columns (theme.css), so a slot keeps to one line.
+                let longest = options.iter().map(|o| o.chars().count()).max().unwrap_or(0);
+                let size = if longest >= 14 { " long" } else if longest >= 8 { " wide" } else { "" };
+                let mut o = format!("<fieldset class=\"field chips{size}\"><legend>{}{}</legend><div>", s("label"), if n.flag("required") { " *" } else { "" });
+                for opt in options {
                     o.push_str(&format!(
                         "<label><input type=\"{}\" name=\"{}\" value=\"{}\"{}{}><span>{}</span></label>",
                         if multiple { "checkbox" } else { "radio" },
