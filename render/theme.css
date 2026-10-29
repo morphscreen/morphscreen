@@ -72,16 +72,19 @@
 .ms-answer, .ms-thread { color: var(--ms-ink); font: var(--ms-t-body)/var(--ms-lh-body) var(--ms-font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; color-scheme: var(--ms-scheme); letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-align: start; text-shadow: none; white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: manual; font-feature-settings: normal; font-variation-settings: normal; list-style: disc outside; cursor: auto; visibility: visible; }
 .ms-thread { box-sizing: border-box; }
 /* The page's own resets (Tailwind's preflight, Bootstrap's reboot, MUI's
-   baseline) don't reach inside: everything here starts from what the browser
-   gives it, as on a page of its own. Every rule below outranks these, so
-   this file's own styles stand; an app's own components (.ms-custom) keep
-   the app's. SVG, MathML and whatever is sized by its own attributes keep
-   those attributes (reverting everything would drop them), and get back
-   only what a reset changes on them. */
-.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *),
-.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *)::before,
-.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *)::after,
-.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *)::marker { all: revert; }
+   baseline) don't reach inside: what they change, and nothing more, goes back
+   to what the browser gives it, as on a page of its own. Every rule below
+   outranks these, so this file's own styles stand; an app's own components
+   (.ms-custom) keep the app's. Only these properties: "all: revert" did the
+   same at a third of an answer's CPU while it streamed, most of it on every
+   element's ::before, ::after and ::marker (test-embed.mjs checks the
+   answers in all three pages, pseudo-elements included). SVG, MathML and
+   whatever is sized by its own attributes keep those attributes (reverting
+   everything would drop them), and get back only what a reset changes on them. */
+.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *) { box-sizing: revert; margin: revert; padding: revert; border: revert; border-radius: revert; outline: revert; font: revert; line-height: revert; letter-spacing: revert; word-spacing: revert; text-transform: revert; text-decoration: revert; text-align: revert; text-indent: revert; text-shadow: revert; color: revert; background: revert; list-style: revert; display: revert; vertical-align: revert; float: revert; width: revert; max-width: revert; min-width: revert; height: revert; max-height: revert; min-height: revert; caption-side: revert; border-collapse: revert; border-spacing: revert; white-space: revert; opacity: revert; cursor: revert; appearance: revert; overflow: revert; object-fit: revert; quotes: revert; content: revert; tab-size: revert; font-feature-settings: revert; font-variation-settings: revert; -webkit-tap-highlight-color: revert; transition: revert; box-shadow: revert; }
+/* On ::before and ::after the pages change only box-sizing (MUI's and Bootstrap's "*, ::before,
+   ::after"); our numbers and keys are sized in the browser's. */
+.ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *)::before, .ms-answer :where(:not(svg, svg *, math, math *, [width], [height])):not(.ms-custom *)::after { box-sizing: revert; }
 .ms-answer :where(svg, math, math *, [width], [height]):not(.ms-custom *) { display: revert; vertical-align: revert; float: revert; box-sizing: revert; max-width: revert; max-height: revert; min-width: revert; min-height: revert; margin: revert; padding: revert; border: revert; outline: revert; overflow: revert; background: revert; object-fit: revert; }
 .ms-answer [hidden]:not(.ms-custom *) { display: none !important; }
 .ms-answer *:not(.ms-custom *) { box-sizing: border-box; margin: 0; }
