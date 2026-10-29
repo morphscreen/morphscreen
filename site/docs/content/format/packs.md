@@ -39,10 +39,10 @@ Give the page the same packs as the API, so the page can read everything the mod
 
 | Packs | System prompt |
 |---|---|
-| Core alone | about 1,400 tokens |
-| Every pack | about 2,900 tokens |
+| Core alone | {{prompt:core}} tokens |
+| Every pack | {{prompt:all}} tokens |
 
-Each component adds about 22 tokens. A shorter prompt costs less on every call and leaves the model fewer ways to go wrong; the benchmark measured both ([the benchmark](/benchmark)).
+Each component a pack adds costs about {{prompt:per}} tokens. A shorter prompt costs less on every call and leaves the model fewer ways to go wrong; the benchmark measured both ([the benchmark](/benchmark)).
 
 ## Names models use on their own
 

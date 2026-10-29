@@ -104,11 +104,11 @@ fun check(text: String, widthDp: Int, shot: String? = null): List<Defect> {
         val pad = if (widthDp < 600) 16.dp else 24.dp
         // CHECK_THEME=dark or mono for the theme review.
         val colors = when (System.getenv("CHECK_THEME")) { "dark" -> MorphColors.Dark; "mono" -> MorphColors.Mono; else -> MorphColors.Light }
-        // CHECK_MEDIA=http://127.0.0.1:8790: photos load from that media origin (and nothing else does).
-        val media = System.getenv("CHECK_MEDIA")
+        // CHECK_HOSTS=127.0.0.1,cdn.example.com: photos load from those hosts (and nothing else does).
+        val media = MediaPolicy(hosts = System.getenv("CHECK_HOSTS")?.split(",")?.filter { it.isNotBlank() } ?: emptyList())
         setContent {
             Box(Modifier.fillMaxWidth().background(colors.page).verticalScroll(rememberScrollState()).padding(pad)) {
-                AnswerView(answer, colors = colors, media = MediaPolicy(origin = media))
+                AnswerView(answer, colors = colors, media = media)
             }
         }
         waitForIdle()

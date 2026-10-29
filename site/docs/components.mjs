@@ -64,7 +64,7 @@ export function componentPages() {
     title: "All components",
     description: `The ${total} components a model can use, in ${packs.length} packs: what each is for, its attributes, and a live preview drawn by the core.`,
     md: [
-      "Every answer can use the `core` pack. The others are added by default; an app that names the packs it wants (`packs` in the API and the SDKs) gets core and those, and the model is told about only those. Fewer packs make a shorter system prompt: core alone is about 1,400 tokens, every pack about 2,900.",
+      "Every answer can use the `core` pack. The others are added by default; an app that names the packs it wants (`packs` in the API and the SDKs) gets core and those, and the model is told about only those. Fewer packs make a shorter system prompt: core alone is {{prompt:core}} tokens, every pack {{prompt:all}}.",
       "",
       "| Pack | Components | What it's for |",
       "|---|---|---|",

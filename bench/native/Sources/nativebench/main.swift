@@ -97,8 +97,8 @@ func main() throws {
     let parts = chunks(text, 32)
     // NATIVE_WIDTH=390 renders at a phone's width (screenshots only; the timings use 760).
     let width = CGFloat(Double(ProcessInfo.processInfo.environment["NATIVE_WIDTH"] ?? "") ?? 760)
-    // NATIVE_MEDIA=http://127.0.0.1:8790: photos load from that media origin (and nothing else does).
-    let media = MediaPolicy(origin: ProcessInfo.processInfo.environment["NATIVE_MEDIA"].flatMap { URL(string: $0) })
+    // NATIVE_HOSTS=127.0.0.1,cdn.example.com: photos load from those hosts (and nothing else does).
+    let media = MediaPolicy(hosts: (ProcessInfo.processInfo.environment["NATIVE_HOSTS"] ?? "").split(separator: ",").map(String.init))
 
     func once() throws -> (ms: Double, host: NSHostingController<AnyView>) {
         if side == "ours" {

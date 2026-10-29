@@ -36,14 +36,24 @@ const n = (x: number) => x.toLocaleString("en-US");
 const pct = (a: number, b: number) => `${((100 * a) / b).toFixed(1)}% (${a}/${b})`;
 const lower = (a: number, b: number): Row["winner"] => (a < b ? "ours" : a > b ? "OpenUI" : "tie");
 const higher = (a: number, b: number): Row["winner"] => lower(b, a);
+// For a noisy measure: within `share` of each other is even.
+const lowerBeyond = (a: number, b: number, share: number): Row["winner"] => (Math.abs(a - b) <= share * Math.max(a, b) ? "tie" : lower(a, b));
 const brotli = (b: Buffer) => brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 // ---- Prompt ----
+const packNamesAllFirst = ["data", "commerce", "scheduling", "media", "docs", "inputs", "device", "interactive"];
+// Two pairs, each like for like: what each format's model saw in the
+// benchmark (our core components, OpenUI Lang's benchmark prompt), and each
+// side's whole component library (every pack, the API's default; OpenUI's
+// chat library, what its apps send).
 const ourPrompt = tokens(systemPrompt());
+const allCatalog = buildCatalog({ packs: packNamesAllFirst });
+const ourAll = tokens(systemPrompt(allCatalog));
 const theirChat = tokens(ui.openuiChatLibrary.prompt(ui.openuiChatPromptOptions));
 const theirBench = tokens(openuiBenchPrompt());
-rows.push({ axis: "System prompt, tokens", ours: n(ourPrompt), openui: `${n(theirChat)} (chat library), ${n(theirBench)} (benchmark's)`, winner: lower(ourPrompt, Math.min(theirChat, theirBench)), how: "o200k on the prompt each format's model sees" });
+rows.push({ axis: "System prompt in the benchmark, tokens", ours: `${n(ourPrompt)} (core components)`, openui: `${n(theirBench)} (the benchmark's prompt)`, winner: lower(ourPrompt, theirBench), how: "o200k on the prompt each format's model sees in the benchmark runs" });
+rows.push({ axis: "System prompt with every component, tokens", ours: `${n(ourAll)} (${Object.keys(allCatalog.components).length} components, every pack: the API's default)`, openui: `${n(theirChat)} (its chat library, 63 components)`, winner: lower(ourAll, theirChat), how: "o200k on each side's whole component library as its apps send it" });
 
 // ---- Correctness: generative-ui-bench, scored by bench/score.ts ----
 type Result = { fmt: string; scenario: string; repeat: number; complete: boolean; strict?: boolean; blank: boolean; textTokens: number };
@@ -129,8 +139,8 @@ rows.push({ axis: "Answer tokens against the chat library, total", ours: n(tOurs
 
 // ---- What a browser downloads ----
 const dist = join(root, "sdk/web/dist");
-// What a page that is one server-rendered answer loads: the tokens, the theme and the page around it.
-const ourCss = brotli(Buffer.concat([readFileSync(join(root, "render/tokens.css")), readFileSync(join(root, "render/theme.css")), readFileSync(join(root, "render/page.css"))]));
+// What a page that is one server-rendered answer loads: the SDK's stylesheet and the page around it, as shipped.
+const ourCss = brotli(readFileSync(join(dist, "morphscreen.css"))) + brotli(readFileSync(join(dist, "morphscreen-page.css")));
 const bundle = join(root, "compare/build/openui.js");
 if (existsSync(bundle)) {
   const theirsKb = brotli(readFileSync(bundle)) + brotli(readFileSync(join(openuiRepo, "packages/react-ui/dist/styles/index.css")));
@@ -192,10 +202,11 @@ if (existsSync(web)) {
   const sum = (f: (r: any) => number) => w.reduce((a, r) => a + f(r), 0);
   const med = (f: (r: any) => number) => median(w.map(f));
   const how = `Chrome, ${w.length} answers, 32-character chunks`;
-  rows.push({ axis: "CPU to stream and render in the browser", ours: `${sum((r) => r.ours.busy).toFixed(0)} ms`, openui: `${sum((r) => r.openui.busy).toFixed(0)} ms`, winner: lower(sum((r) => r.ours.busy), sum((r) => r.openui.busy)), how: `${how}, layout forced after every chunk in both` });
-  rows.push({ axis: "Time to first text on screen", ours: `${med((r) => r.ours.first).toFixed(0)} ms`, openui: `${med((r) => r.openui.first).toFixed(0)} ms`, winner: lower(med((r) => r.ours.first), med((r) => r.openui.first)), how: `${how} every 30 ms; median` });
-  rows.push({ axis: "Layout shift while streaming", ours: sum((r) => r.ours.cls).toFixed(3), openui: sum((r) => r.openui.cls).toFixed(3), winner: lower(sum((r) => r.ours.cls), sum((r) => r.openui.cls)), how: `${how}; cumulative layout shift, all answers` });
-  rows.push({ axis: "Memory after the answer, in the browser", ours: `${(med((r) => r.ours.heap) / 1024).toFixed(0)} KB JS + ${(w[0].ours.wasm / 1048576).toFixed(1)} MB WASM`, openui: `${(med((r) => r.openui.heap) / 1048576).toFixed(1)} MB JS`, winner: lower(med((r) => r.ours.heap) + w[0].ours.wasm, med((r) => r.openui.heap)), how: `${how}; median JS heap after GC, plus our WASM memory` });
+  const runs = w[0].runs ? `; each answer's median of ${w[0].runs} runs` : "";
+  rows.push({ axis: "CPU to stream and render in the browser", ours: `${sum((r) => r.ours.busy).toFixed(0)} ms`, openui: `${sum((r) => r.openui.busy).toFixed(0)} ms`, winner: lower(sum((r) => r.ours.busy), sum((r) => r.openui.busy)), how: `${how}, layout forced after every chunk in both${runs}` });
+  rows.push({ axis: "Time to first text on screen", ours: `${med((r) => r.ours.first).toFixed(0)} ms`, openui: `${med((r) => r.openui.first).toFixed(0)} ms`, winner: lower(med((r) => r.ours.first), med((r) => r.openui.first)), how: `${how} every 30 ms; median${runs}` });
+  rows.push({ axis: "Layout shift while streaming", ours: sum((r) => r.ours.cls).toFixed(3), openui: sum((r) => r.openui.cls).toFixed(3), winner: lower(sum((r) => r.ours.cls), sum((r) => r.openui.cls)), how: `${how}; cumulative layout shift, all answers${runs}` });
+  rows.push({ axis: "Memory after the answer, in the browser", ours: `${(med((r) => r.ours.heap) / 1024).toFixed(0)} KB JS + ${(w[0].ours.wasm / 1048576).toFixed(1)} MB WASM`, openui: `${(med((r) => r.openui.heap) / 1048576).toFixed(1)} MB JS`, winner: lower(med((r) => r.ours.heap) + w[0].ours.wasm, med((r) => r.openui.heap)), how: `${how}; median JS heap after GC, plus our WASM memory${runs}` });
   const v = (side: string) => sum((r) => r[side].violations.reduce((a: number, x: any) => a + x.nodes, 0));
   rows.push({ axis: "Accessibility (axe violations)", ours: n(v("ours")), openui: n(v("openui")), winner: lower(v("ours"), v("openui")), how: `${how}; axe-core on the finished answer, light theme` });
   const crashes = w.filter((r) => r.openui.error).length;
@@ -249,7 +260,7 @@ if (existsSync(nat)) {
   const { summary: s, rows: nr } = JSON.parse(readFileSync(nat, "utf8"));
   const how = `macOS on Apple silicon (no iPhone or simulator here), offscreen SwiftUI window, ${s.answers} answers, 32-character chunks, layout after every chunk`;
   rows.push({ axis: "Main-thread time to stream and render, SwiftUI", ours: `${s.warmMs.ours.toFixed(0)} ms`, openui: `${s.warmMs.openui.toFixed(0)} ms`, winner: lower(s.warmMs.ours, s.warmMs.openui), how: `${how}; the ${s.bothRendered} answers both rendered, warm pass` });
-  rows.push({ axis: "Memory added by an answer, SwiftUI", ours: `${s.medianPeakMB.ours} MB`, openui: `${s.medianPeakMB.openui} MB`, winner: lower(s.medianPeakMB.ours, s.medianPeakMB.openui), how: `${how}; median peak process footprint over the starting footprint` });
+  rows.push({ axis: "Memory added by an answer, SwiftUI", ours: `${s.medianPeakMB.ours} MB`, openui: `${s.medianPeakMB.openui} MB`, winner: lowerBeyond(s.medianPeakMB.ours, s.medianPeakMB.openui, 0.05), how: `${how}; median peak process footprint over the starting footprint; within 5% of each other counts as even (the footprint moves that much between runs)` });
   const crashed = nr.filter((r: any) => r.openui?.error).map((r: any) => r.brief);
   rows.push({ axis: "Crashes while streaming, SwiftUI", ours: `${s.crashes.ours} of ${s.answers}`, openui: `${s.crashes.openui} of ${s.answers}`, winner: lower(s.crashes.ours, s.crashes.openui), how: `each answer in its own process; OpenUI traps inside Swift Charts on ${crashed.join(", ") || "none"}` });
 }
@@ -417,6 +428,50 @@ rows.push({
   winner: higher(allCount - ourParts, theirCount - theirParts),
   how: `parts that only live inside another component left out on both sides (ours: ${ourParts}, like Tab and Step; OpenUI's chat library: ${theirParts} item parts like SelectItem, TabItem, Series); packs add components without adding prompt to apps that don't use them`,
 });
+
+// ---- Ahead only past chance ----
+// A row that counts (61/92, 34 of 46) can lead by luck on 46 briefs: where a
+// two-proportion test can't tell the two apart at p < 0.05, the row is even.
+const erf = (x: number) => {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x < 0 ? -y : y;
+};
+const chance = (a: number, n: number, b: number, m: number) => {
+  const p = (a + b) / (n + m);
+  const se = Math.sqrt(p * (1 - p) * (1 / n + 1 / m));
+  return se ? 1 - erf(Math.abs(a / n - b / m) / se / Math.SQRT2) : 1;
+};
+// A blank-answer row gives its counts bare; the run's size is in its name (46 briefs x 4).
+const counted = (cell: string, axis: string): [number, number] | null => {
+  const m = cell.match(/\((\d+)\/(\d+)\)/) ?? cell.match(/^(\d+) of (\d+)/);
+  if (m) return [+m[1], +m[2]];
+  const size = axis.startsWith("Blank answers") ? axis.match(/(\d+) (?:briefs )?x (\d+)/) : null;
+  return size && /^\d+$/.test(cell) ? [+cell, +size[1] * +size[2]] : null;
+};
+// A timing is a median over runs and still moves up to a tenth between them
+// (the parse row went 5% ours, 2% OpenUI's, 10% ours on one day): within 10% is even.
+const timed = (cell: string) => cell.match(/^([\d,.]+) (ms|s)\b/);
+for (const r of rows) {
+  if (r.winner !== "ours" && r.winner !== "OpenUI") continue;
+  const [a, b] = [counted(r.ours, r.axis), counted(r.openui, r.axis)];
+  if (a && b) {
+    const p = chance(a[0], a[1], b[0], b[1]);
+    if (p >= 0.05) {
+      r.winner = "tie";
+      r.how += `; even: a gap this size could be chance (two-proportion test, p = ${p.toFixed(2)})`;
+    }
+    continue;
+  }
+  const [x, y] = [timed(r.ours), timed(r.openui)];
+  if (x && y && x[2] === y[2]) {
+    const [u, v] = [Number(x[1].replace(/,/g, "")), Number(y[1].replace(/,/g, ""))];
+    if (Math.abs(u - v) <= 0.1 * Math.max(u, v)) {
+      r.winner = "tie";
+      r.how += "; even: within 10%, which timings move between runs";
+    }
+  }
+}
 
 // ---- Write ----
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();

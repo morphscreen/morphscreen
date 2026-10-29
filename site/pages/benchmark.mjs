@@ -29,19 +29,9 @@ const RUNS = [
 // Why OpenUI is ahead on a row, by the start of its axis (J1).
 const REASONS = [
   [
-    "Blank answers, DeepSeek V4 Flash, 46 briefs",
-    "Blank answers with DeepSeek's reasoning on",
-    "With its reasoning on, DeepSeek V4 Flash sometimes spends the whole answer thinking and writes nothing: 4 times in 184 for us, 3 for OpenUI. The API runs this model with reasoning off unless an app turns it on, and with it off both formats had no blank answers in 184.",
-  ],
-  [
     "Answer tokens, DeepSeek V4 Flash, reasoning off",
     "Longer answers with reasoning off",
     "With reasoning off, our answers run longer than OpenUI's. Ours carry their prose as Markdown around the components, and since prompt v0.11 the model is asked for more to use: a button under each option, quizzes, forms. With reasoning on, ours are the shorter ones. Not closed yet: it needs a prompt change and a new run.",
-  ],
-  [
-    "Briefs valid every time, DeepSeek V4 Flash, reasoning off, answers to use (Q13), every pack",
-    "One brief, with every pack loaded",
-    "With every pack loaded (75 components instead of the core's 25), one more brief failed in one of its two runs: 34 of 46 valid every time against OpenUI's 35. Valid answers overall are even, 87.0% each.",
   ],
 ];
 
@@ -111,6 +101,7 @@ export function benchmarkPage({ board, dist }) {
     <li><strong>The briefs and the rules are OpenUI's own.</strong> We use <a href="${BENCH}">generative-ui-bench</a>, the benchmark thesysdev publishes for OpenUI, at commit fcca05af: its 46 screen briefs, from 2 to 18 numbered requirements each, none naming a component; its condition (temperature 0.7, a 16,384-token ceiling); and its validator for OpenUI Lang. Its briefs aren't ours to copy, so they're linked, not shown.</li>
     <li><strong>The same model, the same providers.</strong> Both formats go through OpenRouter to the same model (for DeepSeek, pinned to the same providers in the same order), four answers a brief, or two in some runs, with the model's reasoning on or off for both alike.</li>
     <li><strong>Each format judged by its own code.</strong> OpenUI Lang by the benchmark's validator and OpenUI's parser; our format by the validator the API runs. Either way an answer counts as valid when its validator finds nothing wrong (it isn't cut off, every component is one the app allows, every setting is of the right kind) and it has at least as many components as the brief has requirements, the benchmark's coverage floor.</li>
+    <li><strong>Ahead means past chance.</strong> Where a row counts answers or briefs, one side is ahead only when a two-proportion test puts the gap below p = 0.05. A smaller gap is even, and the row's method gives its p. Timings within a tenth of each other are even too: they move that much between runs.</li>
     <li><strong>Before repair.</strong> The validity rows count the model's first answer. The API then asks the same model to fix only the lines that broke a rule; that's measured apart and not in these rows.</li>
     <li><strong>In the browser.</strong> The speed rows stream 20 answers into Chrome in <span class="nb">32-character</span> chunks with layout forced after each, the same for both renderers: ${how("CPU to stream and render in the browser")}. Time to first text: ${how("Time to first text on screen")}. Layout shift: ${how("Layout shift while streaming")}.</li>
     <li><strong>Sizes</strong> are what a page downloads, brotli-compressed: ${how("Download for streaming in the browser (brotli)")}.</li>

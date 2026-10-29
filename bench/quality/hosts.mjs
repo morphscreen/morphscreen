@@ -50,6 +50,17 @@ async function hosts(side, text, opts) {
   return seen;
 }
 
+// A page that dies under load (its frame detached, a navigation timing out)
+// is drawn once more, so one bad moment doesn't lose the whole run.
+async function again(draw) {
+  try {
+    return await draw();
+  } catch (e) {
+    console.log(`  (drawn again after: ${String(e).split("\n")[0].slice(0, 80)})`);
+    return draw();
+  }
+}
+
 const rows = [];
 for (const label of labels) {
   const raw = join(repo, "bench/raw", label);
@@ -61,8 +72,8 @@ for (const label of labels) {
     }
   const pairs = readdirSync(raw).map((f) => f.match(/^ours__(.+)\.txt$/)?.[1]).filter((b) => b && existsSync(join(raw, `openuichat__${b}.txt`))).sort();
   for (const b of pairs) {
-    const ours = await hosts("ours", readFileSync(join(raw, `ours__${b}.txt`), "utf8"), { packs: packsOf.get(`ours__${b}`) ?? [] });
-    const openui = await hosts("openui", readFileSync(join(raw, `openuichat__${b}.txt`), "utf8"), {});
+    const ours = await again(() => hosts("ours", readFileSync(join(raw, `ours__${b}.txt`), "utf8"), { packs: packsOf.get(`ours__${b}`) ?? [] }));
+    const openui = await again(() => hosts("openui", readFileSync(join(raw, `openuichat__${b}.txt`), "utf8"), {}));
     rows.push({ label, brief: b, ours, openui });
     if (ours.length || openui.length) console.log(`${label}/${b}: ours ${ours.length}, OpenUI ${openui.length} (${[...new Set(openui)].join(", ")})`);
   }

@@ -71,6 +71,17 @@ async function render(side, text, width, opts, shot) {
   return { ...result, error };
 }
 
+// A page that dies under load (its frame detached, a navigation timing out)
+// is drawn once more, so one bad moment doesn't lose the whole run.
+async function again(draw) {
+  try {
+    return await draw();
+  } catch (e) {
+    console.log(`  (drawn again after: ${String(e).split("\n")[0].slice(0, 80)})`);
+    return draw();
+  }
+}
+
 const rows = [];
 for (const label of labels) {
   const raw = join(repo, "bench/raw", label);
@@ -88,8 +99,8 @@ for (const label of labels) {
     const packs = packsOf.get(`ours__${b}`) ?? [];
     for (const width of widths) {
       const shot = (side) => (shots ? join(out, theme ?? "", label, `${b}-${side}-${width}.png`) : null);
-      const o = await render("ours", ours, width, { packs }, shot("ours"));
-      const t = theme ? { defects: [], text: 0, height: 0, error: null } : await render("openui", theirs, width, {}, shot("openui"));
+      const o = await again(() => render("ours", ours, width, { packs }, shot("ours")));
+      const t = theme ? { defects: [], text: 0, height: 0, error: null } : await again(() => render("openui", theirs, width, {}, shot("openui")));
       rows.push({ label, brief: b, width, ours: o, openui: t });
       const n = (x) => x.defects.length;
       console.log(`${label}/${b} @${width}: ours ${n(o)} defects, OpenUI ${n(t)}${t.error ? " (OpenUI error)" : ""}${t.text < 20 ? " (OpenUI drew nothing)" : ""}`);

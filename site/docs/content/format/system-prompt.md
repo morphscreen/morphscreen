@@ -47,4 +47,4 @@ Then check what comes back with the core yourself: a `Session` from `core.sessio
 
 ## What it costs
 
-With the core alone the prompt is about 1,400 tokens, and with every pack about 2,900: about 22 tokens a component. The prompt's version is a hash recorded with every call, so the dashboard and the benchmark can tell which prompt an answer came from.
+With the core alone the prompt is {{prompt:core}} tokens, and with every pack {{prompt:all}}: about {{prompt:per}} tokens for each component a pack adds (counted with o200k, the tokenizer the benchmark uses). The prompt's version is a hash recorded with every call, so the dashboard and the benchmark can tell which prompt an answer came from.

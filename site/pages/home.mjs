@@ -18,7 +18,8 @@ import { join } from "node:path";
 // none repeating the proof section, each linking to where it's shown.
 const STRIP = [
   ["Valid after repair, DeepSeek V4 Flash, reasoning off, 46 briefs x 4", (r) => figure(r.ours)[0].replace(/\.0%$/, "%"), "valid after repair, DeepSeek V4 Flash", "/benchmark"],
-  ["System prompt, tokens", (r) => r.ours, (r) => `prompt tokens; OpenUI's chat library ${r.openui.split(" ")[0]}`, "/docs/format/system-prompt"],
+  // Like for like: our every component (the API's default) against OpenUI's chat library.
+  ["System prompt with every component, tokens", (r) => figure(r.ours)[0], (r) => `prompt tokens for every component; OpenUI's chat library ${figure(r.openui)[0]}`, "/docs/format/system-prompt"],
   ["Accessibility (axe violations)", (r) => r.ours, (r) => `accessibility violations; OpenUI ${r.openui}`, "/compare/openui"],
 ];
 
@@ -48,7 +49,7 @@ const FAMILY = [
 // The four measurements, one card each in its pastel: the scoreboard axis,
 // what it measures, the card's colour, and how its plate draws the numbers.
 const PROOF = [
-  ["Valid answers, small model (Nemotron 3 Nano 30B-A3B), 46 x 2", "Small models", "Valid answers from Nemotron 3 Nano 30B", "mint", "dots", "Our 46 briefs, twice each; each dot is one answer, filled when it was valid."],
+  ["Valid answers, small model (Nemotron 3 Nano 30B-A3B), 46 x 2", "Small models", "Valid answers from Nemotron 3 Nano 30B", "mint", "dots", "The benchmark's 46 briefs, twice each; each dot is one answer, filled when it was valid."],
   ["Layout shift while streaming", "Steady while it streams", "How far the page jumps as the answer arrives", "sky", "bars", "Cumulative layout shift over 20 answers streamed in Chrome; lower is steadier."],
   ["CPU to stream and render in the browser", "Light on the phone", "CPU time to stream and draw", "lilac", "bars", "20 answers in Chrome, the page laid out after every chunk; lower is better."],
   ["Download for streaming in the browser (brotli)", "Small to ship", "What a browser downloads to stream", "butter", "bars", "JavaScript, WASM and CSS, brotli; lower is better."],

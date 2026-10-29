@@ -7,7 +7,7 @@ Generative UI libraries share a goal: a model's answer that the reader can use, 
 
 ## What MorphScreen does differently
 
-- **The model writes Markdown with a few tags.** Models already write both, so the format needs a short prompt (about 1,400 tokens with the core components, 2,900 with every pack), and half an answer is always a valid start of the whole one. Nothing waits for a closing bracket or a root statement.
+- **The model writes Markdown with a few tags.** Models already write both, so the format needs a short prompt ({{prompt:core}} tokens with the core components, {{prompt:all}} with every pack), and half an answer is always a valid start of the whole one. Nothing waits for a closing bracket or a root statement.
 - **Every line is checked as it streams.** The core reads each line against the components your app allows, so what reaches your page is already validated, and a mistake is tied to the line it's on.
 - **Only broken lines are repaired.** When a line breaks a rule, the API asks the same model to rewrite that line, not the whole answer.
 - **Any model.** The model included in every plan, or any model on OpenRouter with your own key.

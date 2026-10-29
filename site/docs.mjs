@@ -288,6 +288,18 @@ export function docs({ dist, board, plans }) {
         // Its ### headings become the page's ##, so the headings stay in order.
         return (end < 0 ? rest : rest.slice(0, end)).replace(/^## .*\n+/, "").replace(/^#(#{2,}) /gm, "$1 ");
       })
+      // {{prompt:core}}, {{prompt:all}}: the system prompt's tokens, core alone and every pack, from the
+      // scoreboard's prompt rows; {{prompt:per}}, what each component a pack adds costs.
+      .replace(/\{\{prompt:(core|all|per)\}\}/g, (_, which) => {
+        const core = board.row("System prompt in the benchmark, tokens").ours;
+        const all = board.row("System prompt with every component, tokens").ours;
+        const num = (s) => Number(s.match(/^[\d,]+/)[0].replace(/,/g, ""));
+        if (which === "core") return num(core).toLocaleString("en-US");
+        if (which === "all") return num(all).toLocaleString("en-US");
+        const coreCount = Object.keys(JSON.parse(readFileSync(join(repo, "spec/packs/core.json"), "utf8")).components).length;
+        const allCount = Number(all.match(/\((\d+) components/)[1]);
+        return String(Math.round((num(all) - num(core)) / (allCount - coreCount)));
+      })
       .replace(/\{\{plan:(\w+):(\w+)\}\}/g, (_, name, field) => {
         const p = plans.find((x) => x.name === name);
         if (!p || !(field in p)) throw new Error(`no plan value ${name}.${field}`);
@@ -299,7 +311,8 @@ export function docs({ dist, board, plans }) {
   const full = [];
   for (const [i, entry] of order.entries()) {
     let page;
-    if (generated.has(entry.path)) page = generated.get(entry.path);
+    // Generated pages take the scoreboard's numbers the same way.
+    if (generated.has(entry.path)) page = { ...generated.get(entry.path), md: scores(generated.get(entry.path).md) };
     else {
       const file = join(here, "docs/content", `${entry.path.replace(/^\/docs\/?/, "") || "index"}.md`);
       const { meta, body } = readPage(file);
