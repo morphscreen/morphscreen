@@ -116,6 +116,7 @@ export function home({ plans, board, families, css }) {
         <a class="btn btn--primary btn--large" href="${APP}/signin">Get a free key</a>
         <a class="stage__ghost" href="${DEMO}">Book a 30-minute demo</a>
       </div>
+      <a class="stage__ph" href="https://www.producthunt.com/products/morphscreen?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-morphscreen" target="_blank" rel="noopener noreferrer"><img src="/producthunt.svg" alt="MorphScreen on Product Hunt" width="250" height="54"></a>
       <div class="install">
         <code class="install__cmd"><span class="install__sign" aria-hidden="true">$</span> npm install @morphscreen/web</code>
         <button type="button" class="install__copy" data-copy-text="npm install @morphscreen/web" aria-label="Copy the install command">Copy</button>
