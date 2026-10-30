@@ -5,11 +5,18 @@
 //
 //   node tools/roadmap-issues.mjs          what would change, nothing written
 //   node tools/roadmap-issues.mjs --apply  write it (needs gh, logged in)
+//
+// Steps open to outside help live in the public repository instead, written
+// for contributors (tools/public-steps.json: step -> its issue there). Their
+// issues here stay closed, nothing of ROADMAP.md is copied there, and a
+// public one is only closed when its step is done.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const REPO = "morphscreen/plans";
+const PUBLIC_REPO = "morphscreen/morphscreen";
+const PUBLIC = JSON.parse(readFileSync(new URL("./public-steps.json", import.meta.url), "utf8"));
 const apply = process.argv.includes("--apply");
 const roadmap = readFileSync(new URL("../ROADMAP.md", import.meta.url), "utf8").split("\n");
 
@@ -369,7 +376,7 @@ function labelsOf(s) {
 function body(s, numbers) {
   const related = [...new Set([s.what, s.doneWhen, s.status].join(" ").match(/\b[A-Z]\d{1,2}\b/g) ?? [])]
     .filter((r) => r !== s.id && ids.has(r) && numbers.has(r))
-    .map((r) => `#${numbers.get(r)} (${r})`);
+    .map((r) => `${numbers.get(r)} (${r})`);
   const order = launchOrder.get(s.id);
   const plan = order
     ? /^\d+$/.test(order)
@@ -442,13 +449,20 @@ for (const i of issues) {
 
 // First every step gets its issue, so the second pass can link related steps by number.
 for (const s of steps) {
-  if (byStep.has(s.id)) continue;
+  if (byStep.has(s.id) || PUBLIC[s.id]) continue;
   const made = write(`issue + ${title(s)}`, ["-X", "POST", `repos/${REPO}/issues`], { title: title(s), body: body(s, new Map()), labels: labelsOf(s) });
   if (made) byStep.set(s.id, made);
 }
-const numbers = new Map([...byStep].map(([id, i]) => [id, i.number]));
+// How an issue body here refers to each step's issue: "#12" here, or the public one's address.
+const numbers = new Map([...[...byStep].map(([id, i]) => [id, `#${i.number}`]), ...Object.entries(PUBLIC).map(([id, n]) => [id, `${PUBLIC_REPO}#${n}`])]);
 
 for (const s of steps) {
+  if (PUBLIC[s.id]) {
+    if (state(s.status) !== "done") continue;
+    const p = gh([`repos/${PUBLIC_REPO}/issues/${PUBLIC[s.id]}`]);
+    if (p.state === "open") write(`issue ~ ${PUBLIC_REPO}#${p.number} ${s.id} (closed)`, ["-X", "PATCH", `repos/${PUBLIC_REPO}/issues/${p.number}`], { state: "closed", state_reason: "completed" });
+    continue;
+  }
   const i = byStep.get(s.id);
   if (!i) continue;
   const want = { title: title(s), body: body(s, numbers), labels: labelsOf(s), state: state(s.status) === "done" ? "closed" : "open", milestone: haveMilestones.get(milestoneOf(s))?.number ?? null };
@@ -464,7 +478,7 @@ for (const s of steps) {
   const line = (id) => {
     const st = steps.find((x) => x.id === id);
     const n = numbers.get(id);
-    return `- [${state(st.status) === "done" ? "x" : " "}] ${launchOrder.get(id)}. ${n ? `#${n}` : id} ${title(st).replace(/^[A-Z]\d+: /, "")}`;
+    return `- [${state(st.status) === "done" ? "x" : " "}] ${launchOrder.get(id)}. ${n ?? id} ${title(st).replace(/^[A-Z]\d+: /, "")}`;
   };
   const ordered = [...launchOrder.keys()].filter((id) => /^\d+$/.test(launchOrder.get(id)));
   const yours = [...launchOrder.keys()].filter((id) => !/^\d+$/.test(launchOrder.get(id)));
@@ -477,11 +491,11 @@ for (const s of steps) {
     "",
     "What's left, in batches:",
     "",
-    ...batches.map(([, name, ids]) => `- ${name}: ${ids.map((id) => (numbers.get(id) ? `#${numbers.get(id)}` : id)).join(", ")}`),
+    ...batches.map(([, name, ids]) => `- ${name}: ${ids.map((id) => (numbers.get(id) ?? id)).join(", ")}`),
     "",
     "Yours, alongside:",
     "",
-    ...yours.map((id) => `- [${state(steps.find((x) => x.id === id).status) === "done" ? "x" : " "}] ${numbers.get(id) ? `#${numbers.get(id)}` : id} ${title(steps.find((x) => x.id === id)).replace(/^[A-Z]\d+: /, "")} (${launchOrder.get(id).replace(/^yours, /, "")})`),
+    ...yours.map((id) => `- [${state(steps.find((x) => x.id === id).status) === "done" ? "x" : " "}] ${numbers.get(id) ?? id} ${title(steps.find((x) => x.id === id)).replace(/^[A-Z]\d+: /, "")} (${launchOrder.get(id).replace(/^yours, /, "")})`),
     "",
     "After the launch, in this order: " + stages.slice(2).map(([t]) => t).join(", ") + " (each a milestone).",
     "",
