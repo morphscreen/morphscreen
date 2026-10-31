@@ -44,6 +44,8 @@ fn usage_object() -> Value {
 /// An answer with one error: Button has no `style` (line 3).
 const FIXABLE: &str = "<Card title=\"Invoice\">\n<Stat label=\"Due\" value=\"$4,750\" />\n<Button style=\"wide\">Pay</Button>\n</Card>\n";
 const FIXED: &str = "<Card title=\"Invoice\">\n<Stat label=\"Due\" value=\"$4,750\" />\n<Button>Pay</Button>\n</Card>\n";
+/// An answer that stops before closing its Card, as DeepSeek sometimes does.
+const UNCLOSED: &str = "<Card title=\"Invoice\">\n<Stat label=\"Due\" value=\"$4,750\" />\n";
 
 /// A whole reply as OpenRouter streams it.
 fn reply(model: &str, text: &str) -> Vec<String> {
@@ -113,6 +115,10 @@ async fn openrouter(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -
         "mock/fixable-slow" if is_repair(&body) => {
             tokio::time::sleep(Duration::from_secs(3)).await;
             events.extend(reply("mock/fixable-slow", "@@ 3\n<Button>Pay</Button>\n"));
+            false
+        }
+        "mock/unclosed" => {
+            events.extend(reply("mock/unclosed", UNCLOSED));
             false
         }
         "mock/fixable" | "mock/fixable-bad-fix" | "mock/fixable-slow" => {
@@ -571,6 +577,29 @@ async fn an_answer_with_errors_comes_back_repaired() {
     let reset = ev.iter().position(|e| e.0.as_deref() == Some("reset")).expect("a reset event");
     assert_eq!(ev.last().unwrap().1, "{\"op\":\"end\",\"complete\":true,\"truncated\":false}");
     assert!(ev[..reset].iter().any(|e| e.1.contains("\"op\":\"diag\"")), "the answer as written had its error");
+}
+
+/// H1: an answer that only left its tags open is closed with no model, and
+/// a stream sends the closing lines as more of the answer, so an app's
+/// drawing finishes where it is with nothing to swap.
+#[tokio::test]
+async fn closing_what_the_model_left_open_streams_on_instead_of_swapping() {
+    let (base, seen) = stand_in().await;
+    let at = ours(&base).await;
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/unclosed", false)).await;
+    let whole: Value = serde_json::from_str(&out).unwrap();
+    let closed = whole["choices"][0]["message"]["content"].as_str().unwrap().to_string();
+    assert!(closed.starts_with(UNCLOSED) && closed.trim_end().ends_with("</Card>"), "{closed:?}");
+    let (_, _, out) = call(&at, "/v1/chat/completions", Some(GOOD), chat("mock/unclosed", true)).await;
+    let ev = events(&out);
+    let chunks: Vec<Value> = ev[..ev.len() - 1].iter().map(|e| serde_json::from_str(&e.1).unwrap()).collect();
+    let text: String = chunks.iter().filter_map(|c| c["choices"][0]["delta"]["content"].as_str()).collect();
+    let last = chunks.iter().rev().find(|c| c.get("morphscreen").is_some()).unwrap();
+    assert_eq!(text, closed, "the closing lines streamed after the answer");
+    let repair = &last["morphscreen"]["repair"];
+    assert_eq!((&last["morphscreen"]["valid"], &repair["appended"], &repair["valid"], &repair["nesting"]), (&json!(true), &json!(true), &json!(true), &json!(true)), "{last}");
+    assert!(repair.get("text").is_none(), "nothing to draw in place of what streamed: {repair}");
+    assert!(repairs(&seen).is_empty(), "closed with no model");
 }
 
 #[tokio::test]

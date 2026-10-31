@@ -17,7 +17,9 @@
 //! is false: a whole response comes back repaired, with `morphscreen.repair`
 //! saying what changed; a streamed one has already sent the answer as
 //! written, so its last chunk carries the repaired text in
-//! `morphscreen.repair.text` for the apps that want it.
+//! `morphscreen.repair.text` for the apps that want it. A repair that only
+//! closed what the model left open needs no swap: its closing lines stream
+//! on like the rest of the answer, and `repair.appended` says so.
 
 use crate::model::Call;
 use crate::options::Options;
@@ -111,7 +113,7 @@ pub async fn completions(State(api): State<Arc<Api>>, Extension(RequestId(req)):
     let created = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let head = Head { id, created, model };
     if stream {
-        return Ok(pipeline::stream(run, core, source, api.photos(&opts), Chunks { head, usage_chunk, started: false }, repairer));
+        return Ok(pipeline::stream(run, core, source, api.photos(&opts), Chunks { head, usage_chunk, started: false, sent: String::new() }, repairer));
     }
     let whole = pipeline::collect(run, &mut core, source, api.photos(&opts), repairer.as_ref()).await;
     if let Some((code, message)) = whole.failed {
@@ -199,6 +201,8 @@ struct Chunks {
     head: Head,
     usage_chunk: bool,
     started: bool,
+    /// The answer as streamed so far.
+    sent: String,
 }
 
 impl Chunks {
@@ -227,6 +231,7 @@ impl Encoder for Chunks {
 
     fn piece(&mut self, text: &str, _ops: &str, up: Option<&Upstream>) -> String {
         let mut out = self.begin(up);
+        self.sent.push_str(text);
         out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": { "content": text }, "finish_reason": null }]), None));
         out
     }
@@ -252,7 +257,16 @@ impl Encoder for Chunks {
         if let Some(r) = &end.repair {
             let mut rj = r.json();
             if let Some(f) = fixed {
-                rj["text"] = json!(f.text);
+                // The repaired answer is the streamed one with more after it
+                // (tags the model left open, closed): that streams on, and an
+                // app finishes drawing where it is, with nothing to swap.
+                match f.text.strip_prefix(self.sent.as_str()).filter(|rest| !rest.is_empty()) {
+                    Some(rest) => {
+                        out.push_str(&self.chunk(up, json!([{ "index": 0, "delta": { "content": rest }, "finish_reason": null }]), None));
+                        rj["appended"] = json!(true);
+                    }
+                    None => rj["text"] = json!(f.text),
+                }
                 rj["valid"] = ours["valid"].clone();
             }
             ours["repair"] = rj;
