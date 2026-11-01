@@ -8,6 +8,8 @@ Type=oneshot
 ExecStart=/usr/bin/python3 -I /usr/local/sbin/ms-status
 Nice=10
 TimeoutStartSec=50
-NoNewPrivileges=true
+# No NoNewPrivileges: the script reads the database with `podman exec`, and
+# entering the container needs the SELinux transition that setting forbids
+# (every run was denied and logged, about 16 times a minute).
 PrivateTmp=true
 ProtectHome=true
