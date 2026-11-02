@@ -32,8 +32,18 @@ may use 512 MB and 256 tasks.
 ```sh
 cd rust && cargo zigbuild --release -p morphscreen-api --target x86_64-unknown-linux-musl
 scp target.nosync/x86_64-unknown-linux-musl/release/msapi badal-core:/tmp/msapi
-ssh badal-core 'sudo install -m 0755 /tmp/msapi /usr/local/bin/msapi && sudo systemctl restart morphscreen-api && curl -s http://10.89.0.1:8780/v1/health'
+ssh badal-core 'sudo cp -p /usr/local/bin/msapi /usr/local/bin/msapi.prev && sudo install -m 0755 /tmp/msapi /usr/local/bin/msapi && sudo systemctl restart morphscreen-api && curl -s http://10.89.0.1:8780/v1/health'
 ```
+
+The binary it replaced stays as `msapi.prev`. To go back to it:
+
+```sh
+ssh badal-core 'sudo install -m 0755 /usr/local/bin/msapi.prev /usr/local/bin/msapi && sudo systemctl restart morphscreen-api && curl -s http://10.89.0.1:8780/v1/health'
+```
+
+The older binary starts on a database the newer one migrated, since it
+applies only the migrations it knows and skips the rest; that holds while no
+migration in between drops or renames something it reads.
 
 The dashboard (MorphScreenUI's stylesheet and fonts first, from `node ui/build.mjs`; the dashboard's build copies them in):
 
