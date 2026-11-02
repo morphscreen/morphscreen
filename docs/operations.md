@@ -50,10 +50,14 @@ The dashboard (MorphScreenUI's stylesheet and fonts first, from `node ui/build.m
 ```sh
 node ui/build.mjs && node dashboard/build.mjs && (cd dashboard/dist && COPYFILE_DISABLE=1 tar --no-xattrs -czf /tmp/app.tgz .)
 scp /tmp/app.tgz badal-core:/tmp/app.tgz
-ssh badal-core 'sudo rm -rf /srv/morphscreen-app/* && sudo tar xzf /tmp/app.tgz -C /srv/morphscreen-app --no-same-owner && sudo chcon -R --reference=/srv/morphscreen-app /srv/morphscreen-app'
+ssh badal-core 'sudo rm -rf /var/tmp/morphscreen-app.prev && sudo cp -a /srv/morphscreen-app /var/tmp/morphscreen-app.prev && sudo find /srv/morphscreen-app -mindepth 1 -delete && sudo tar xzf /tmp/app.tgz -C /srv/morphscreen-app --no-same-owner && sudo chcon -R --reference=/var/tmp/morphscreen-app.prev /srv/morphscreen-app'
 ```
 
-New files there need the folder's SELinux label (the `chcon` above), or Caddy's container can't read them and every path gets the page instead.
+New files there need the folder's SELinux label (the `chcon` above), or Caddy's container can't read them and every path gets the page instead. The folder is emptied in place, never swapped for a new one, since Caddy's container has it bind-mounted and would keep serving the old folder. The build it replaced stays in `/var/tmp/morphscreen-app.prev`; to go back to it:
+
+```sh
+ssh badal-core 'sudo find /srv/morphscreen-app -mindepth 1 -delete && sudo cp -a /var/tmp/morphscreen-app.prev/. /srv/morphscreen-app/'
+```
 
 The status page: the script, and MorphScreenUI's stylesheet and fonts beside the page it writes (its Caddy block allows its own styles and fonts):
 
@@ -68,8 +72,10 @@ The admin (msapi reads its files at each request, so no restart):
 ```sh
 node ui/build.mjs && node admin/build.mjs && (cd admin/dist && COPYFILE_DISABLE=1 tar --no-xattrs -czf /tmp/admin.tgz .)
 scp /tmp/admin.tgz badal-core:/tmp/admin.tgz
-ssh badal-core 'sudo rm -rf /usr/local/share/morphscreen-admin/* && sudo tar xzf /tmp/admin.tgz -C /usr/local/share/morphscreen-admin --no-same-owner'
+ssh badal-core 'sudo rm -rf /var/tmp/morphscreen-admin.prev && sudo cp -a /usr/local/share/morphscreen-admin /var/tmp/morphscreen-admin.prev && sudo rm -rf /usr/local/share/morphscreen-admin/* && sudo tar xzf /tmp/admin.tgz -C /usr/local/share/morphscreen-admin --no-same-owner'
 ```
+
+The admin it replaced stays in `/var/tmp/morphscreen-admin.prev`, to copy back the same way.
 
 A restart drops the answers streaming at that moment; the SDKs show the
 part that arrived. Accounts and keys are made with `msapi admin` on the box,
