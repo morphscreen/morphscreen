@@ -8,7 +8,7 @@
 //   (point its hosanna-ui at the local hosanna-ui/packages/hosanna-ui, absolute)
 //   pnpm install --dir ~/.cache/morphscreen-dashboard && node dashboard/build.mjs
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,5 +49,12 @@ const ui = join(here, "../ui/dist");
 copyFileSync(join(ui, "morphscreenui.css"), join(dist, "morphscreenui.css"));
 mkdirSync(join(dist, "fonts"), { recursive: true });
 for (const f of readdirSync(join(ui, "fonts"))) copyFileSync(join(ui, "fonts", f), join(dist, "fonts", f));
-copyFileSync(join(here, "src/index.html"), join(dist, "index.html"));
+// The curtain goes into the page itself, so it shows before the script or the fonts arrive (src/curtain.ts lifts it).
+const read = (f) => readFileSync(join(here, "src", f), "utf8");
+writeFileSync(
+  join(dist, "index.html"),
+  read("index.html")
+    .replace("<!-- curtain css -->", () => `<style>\n${read("curtain.css")}</style>`)
+    .replace("<!-- curtain -->", () => read("curtain.html").trim()),
+);
 console.log("dashboard/dist built");

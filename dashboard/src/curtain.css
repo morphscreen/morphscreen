@@ -1,0 +1,183 @@
+/* The curtain (curtain.html), inlined into index.html by build.mjs so it shows
+   on the first frame, before the app's script or fonts arrive: the answer's
+   text, written, becomes the UI it describes, which folds into the mark.
+   1.5 s, then it breathes until curtain.ts lifts it. Only transforms and
+   opacity move. */
+@font-face {
+  font-family: msc-word;
+  font-weight: 600;
+  font-display: block;
+  src: url("/fonts/archivo-latin.woff2") format("woff2");
+}
+.ms-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  background: #050506;
+  transition: opacity 0.45s cubic-bezier(0.2, 0, 0, 1);
+}
+.ms-curtain.msc-gone {
+  opacity: 0;
+  pointer-events: none;
+}
+.msc-stage {
+  position: relative;
+  width: min(320px, 78vw);
+  height: 168px;
+}
+.msc-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--i) * 56px + 6px);
+  height: 44px;
+  animation: msc-fold 1.5s cubic-bezier(0.65, 0, 0.35, 1) both;
+  animation-delay: calc(var(--i) * 30ms);
+}
+/* The rows fold toward the stage's middle, where the mark appears. */
+.msc-row:nth-child(1) { --to: 56px; --sx: 0.88; }
+.msc-row:nth-child(2) { --to: 0px; --sx: 0.71; }
+.msc-row:nth-child(3) { --to: -56px; --sx: 0.6; }
+.msc-text {
+  position: absolute;
+  left: 2px;
+  top: 14px;
+  font: 400 11.5px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #86868f;
+  white-space: nowrap;
+  animation: msc-type 1.5s linear both, msc-text-out 1.5s cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(var(--i) * 110ms), calc(var(--i) * 70ms);
+}
+.msc-card {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 0 50%;
+  animation: msc-card 1.5s cubic-bezier(0.65, 0, 0.35, 1) both;
+  animation-delay: calc(var(--i) * 70ms);
+}
+.msc-sky { --tint: #172836; --ink: #abdaff; }
+.msc-peach { --tint: #342117; --ink: #fec7a9; }
+.msc-mint { --tint: #162c20; --ink: #a9e4c3; }
+.msc-panel { fill: var(--tint); }
+.msc-bit { fill: #86868f; }
+.msc-value { fill: #f4f4f6; }
+.msc-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: msc-draw 1.5s cubic-bezier(0.2, 0, 0, 1) both;
+}
+.msc-bars rect {
+  fill: var(--ink);
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: msc-bar 1.5s cubic-bezier(0.32, 1.42, 0.42, 1) both;
+  animation-delay: calc(var(--b) * 22ms + 70ms);
+}
+.msc-dot { fill: var(--ink); transform-box: fill-box; transform-origin: 50% 50%; animation: msc-dot 1.5s cubic-bezier(0.32, 1.42, 0.42, 1) both; animation-delay: calc(var(--c) * 50ms + 140ms); }
+.msc-tick {
+  fill: none;
+  stroke: #050506;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: msc-draw 1.5s cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(var(--c) * 50ms + 180ms);
+}
+.msc-brand {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.msc-mark {
+  width: 34px;
+  height: 34px;
+  fill: #f4f4f6;
+  animation: msc-mark 1.5s cubic-bezier(0.32, 1.42, 0.42, 1) both, msc-breathe 1.6s ease-in-out 1.6s infinite;
+}
+.msc-word {
+  display: flex;
+  font: 600 27px/1 msc-word, "Archivo", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.02em;
+  color: #f4f4f6;
+  animation: msc-breathe 1.6s ease-in-out 1.6s infinite;
+}
+.msc-word i {
+  display: inline-block;
+  font-style: normal;
+  animation: msc-letter 1.5s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  animation-delay: calc(var(--l) * 18ms);
+}
+.msc-row, .msc-card, .msc-text, .msc-mark, .msc-word i {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+.msc-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The text is written, left to right, a row after the row above. */
+@keyframes msc-type {
+  0%, 4% { clip-path: inset(0 100% 0 0); }
+  26%, 100% { clip-path: inset(0 0 0 0); }
+}
+@keyframes msc-text-out {
+  0%, 33% { opacity: 1; transform: none; }
+  37%, 100% { opacity: 0; transform: scaleY(0.6); }
+}
+/* Each line grows into the component it named. */
+@keyframes msc-card {
+  0%, 34% { opacity: 0; transform: scale(var(--sx), 0.36); }
+  37% { opacity: 1; }
+  56%, 100% { opacity: 1; transform: none; }
+}
+@keyframes msc-bar {
+  0%, 44% { transform: scaleY(0); }
+  62%, 100% { transform: none; }
+}
+@keyframes msc-dot {
+  0%, 44% { transform: scale(0); }
+  58%, 100% { transform: none; }
+}
+@keyframes msc-draw {
+  0%, 46% { stroke-dashoffset: 1; }
+  66%, 100% { stroke-dashoffset: 0; }
+}
+/* Then the three fold into the middle, under the mark. */
+@keyframes msc-fold {
+  0%, 66% { opacity: 1; transform: none; }
+  78%, 100% { opacity: 0; transform: translateY(var(--to)) scale(0.18, 0.3); }
+}
+@keyframes msc-mark {
+  0%, 74% { opacity: 0; transform: scale(0.4) rotate(-12deg); }
+  88%, 100% { opacity: 1; transform: none; }
+}
+@keyframes msc-letter {
+  0%, 78% { opacity: 0; transform: translateY(14px); }
+  90%, 100% { opacity: 1; transform: none; }
+}
+@keyframes msc-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msc-row { display: none; }
+  .msc-mark, .msc-word, .msc-word i { animation: none; opacity: 1; transform: none; }
+}

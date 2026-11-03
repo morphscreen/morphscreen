@@ -8,6 +8,7 @@ import { Alert, Button, ErrorState, ThemeProvider, ToastProvider } from "hosanna
 import "hosanna-ui/styles.css";
 import "./dashboard.css";
 import { api, ApiError, said, type Account } from "./api";
+import { liftCurtain } from "./curtain";
 import { Home } from "./home";
 import { recording } from "./recording";
 import { SignIn, Verify, Welcome } from "./signin";
@@ -60,6 +61,11 @@ function App() {
   useEffect(() => {
     if (account === null && path !== "/signin" && !token) go("/signin");
   }, [account, path, token]);
+  // The first screen is whichever of these draws first; until then the curtain stays.
+  const drawn = !!token || path === "/signin" || !!error || account !== undefined;
+  useEffect(() => {
+    if (drawn) liftCurtain();
+  }, [drawn]);
 
   if (token) return <Verify token={token} onDone={home} />;
   if (path === "/signin") return <SignIn />;

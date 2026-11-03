@@ -31,7 +31,8 @@ const days = Array.from({ length: 26 }, (_, i) => {
 });
 // sub: no subscription, or "ending" (Build cancelled to end with its period), "monthly" or "yearly" (Build paid that way).
 // mail: "open", or "paused" when the day's mail is used (sign-in by mail comes back at midnight UTC).
-const state = { calls: true, revoked: new Set(), restored: [], confirmed: null, changed: null, sub: null, mail: "open" };
+// hang: the account check never answers (the curtain's 12 s limit).
+const state = { calls: true, revoked: new Set(), restored: [], confirmed: null, changed: null, sub: null, mail: "open", hang: false };
 const midnight = () => new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString().replace(".000", "");
 const account = () => ({
   email: "you@example.com",
@@ -98,6 +99,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname.startsWith("/v1/")) {
     let raw = "";
     for await (const chunk of req) raw += chunk;
+    if (state.hang && url.pathname === "/v1/account") return;
     const [status, body] = answer(req.method, url.pathname + url.search, raw ? JSON.parse(raw) : {});
     return res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
   }
@@ -165,8 +167,51 @@ async function look(page, name, width) {
   await page.screenshot({ path: join(out, `${name}-${width}.png`), fullPage: true });
 }
 
-for (const width of [390, 1280]) {
+// The curtain (src/curtain.ts) stands over a page for its intro: every visit
+// here waits for it to go before touching anything, as a person would.
+function afterCurtain(page) {
+  const goto = page.goto.bind(page);
+  page.goto = async (url, opts) => {
+    const res = await goto(url, opts);
+    if (url !== "about:blank") await page.waitForFunction(() => !document.getElementById("ms-curtain"), { timeout: 15000 });
+    return res;
+  };
+  return page;
+}
+
+// The curtain itself: there on the first frame with its label, never lifted
+// part way through its intro, gone soon after the first screen is drawn, at
+// once with reduced motion, and by 12 s whatever the app does.
+{
   const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.setRequestInterception(true);
+  page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : r.abort()));
+  await page.goto(`${base}/signin`, { waitUntil: "domcontentloaded" });
+  const first = await page.evaluate(() => ({ there: !!document.getElementById("ms-curtain"), label: document.querySelector("#ms-curtain[role=status]")?.textContent.includes("Loading MorphScreen") }));
+  if (!first.there || !first.label) problems.push(`curtain: not on the first frame with its label (${JSON.stringify(first)})`);
+  await page.waitForFunction(() => performance.now() > 800);
+  if (!(await page.evaluate(() => !!document.getElementById("ms-curtain")))) problems.push("curtain: lifted before its intro played (800 ms)");
+  const gone = await page.waitForFunction(() => !document.getElementById("ms-curtain") && performance.now(), { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => null);
+  if (gone === null || gone > 3000) problems.push(`curtain: not gone after the sign-in page drew (${gone} ms)`);
+  // (Firefox's driver can't switch reduced motion: Chrome checks it.)
+  if (browserName === "chrome") {
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    await page.goto(`${base}/signin`, { waitUntil: "domcontentloaded" });
+    const still = await page.waitForFunction(() => !document.getElementById("ms-curtain") && performance.now(), { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => null);
+    if (still === null || still > 1200) problems.push(`curtain: kept its intro's time with reduced motion (${still} ms)`);
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+  }
+  state.hang = true;
+  await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
+  const capped = await page.waitForFunction(() => !document.getElementById("ms-curtain") && performance.now(), { timeout: 16000 }).then((h) => h.jsonValue()).catch(() => null);
+  if (capped === null || capped < 11500 || capped > 13500) problems.push(`curtain: not lifted at 12 s while the account never answered (${capped} ms)`);
+  state.hang = false;
+  await page.close();
+}
+
+for (const width of [390, 1280]) {
+  const page = afterCurtain(await browser.newPage());
   await page.setViewport({ width, height: 900 });
   await page.setRequestInterception(true);
   // Nothing leaves this machine: Turnstile and FingerprintJS's script are turned away, and
@@ -299,7 +344,7 @@ for (const width of [390, 1280]) {
 // Clarity on the sign-in page only, after a yes, and never in the dashboard (V5).
 {
   const context = await browser.createBrowserContext();
-  const page = await context.newPage();
+  const page = afterCurtain(await context.newPage());
   const outside = [];
   await page.setRequestInterception(true);
   page.on("request", (r) => (r.url().startsWith(base) ? r.continue() : (outside.push(r.url()), r.abort())));
@@ -321,7 +366,7 @@ for (const width of [390, 1280]) {
   await context.close();
   // An answer given on morphscreen.com comes with its link and isn't asked again.
   const c2 = await browser.createBrowserContext();
-  const p2 = await c2.newPage();
+  const p2 = afterCurtain(await c2.newPage());
   const out2 = [];
   await p2.setRequestInterception(true);
   p2.on("request", (r) => (r.url().startsWith(base) ? r.continue() : (out2.push(r.url()), r.abort())));
@@ -338,4 +383,4 @@ if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 10 pages and states, axe 0, nothing sticking out, every word white or grey, a revoke undone, a plan paid without leaving the page, Clarity on the sign-in page only after a yes`);
+console.log(`the dashboard passes in ${browserName} at 390 and 1280 px: 10 pages and states and the curtain, axe 0, nothing sticking out, every word white or grey, a revoke undone, a plan paid without leaving the page, Clarity on the sign-in page only after a yes`);
