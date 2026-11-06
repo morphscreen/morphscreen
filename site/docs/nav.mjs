@@ -19,6 +19,13 @@ export const NAV = [
         ],
       },
       {
+        title: "Guides",
+        pages: [
+          { path: "/docs/guides/generative-ui-react", title: "Generative UI in React" },
+          { path: "/docs/guides/llm-output-as-ui", title: "Rendering LLM output as UI" },
+        ],
+      },
+      {
         title: "The format",
         pages: [
           { path: "/docs/format", title: "Overview" },
