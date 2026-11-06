@@ -134,6 +134,43 @@ after it.
 - **Read on**: a week after the launch.
 - **Result**:
 
+### Sign-in buttons say what's missing
+
+- **Change**: on app.morphscreen.com/signin, Continue with GitHub and
+  Email me a link stay pressable. A press before the terms box is ticked
+  marks the box and says to tick it; one before the person check has
+  passed says it's still running (2c68cab, 2026-11-06). The consent box
+  and Turnstile stay as decided for N3.
+- **Moves**: sign-in attempts per sign-in page load (POST /v1/signup and
+  /v1/signin/github over GET /v1/signup/status in msapi's log), up; then
+  accounts made.
+- **Before**: 2026-11-03 to 2026-11-06: about 11 loads by visitors (18
+  counted, 7 of them our own checks), 2 attempts (one link asked for and
+  never opened, one GitHub sign-in to an account that existed), 0 new
+  accounts since the launch.
+- **Counts at**: 50 sign-in page loads.
+- **Read on**: 2026-11-20.
+- **Result**: pending.
+
+### Pages for what developers search
+
+- **Change**: docs pages for search and AI assistants (S1, S2), live
+  2026-11-06 (596e56a, 670937a, 5b6725e): Generative UI in React,
+  Rendering LLM output as UI, Generative UI SDKs compared (now with
+  CopilotKit, the Vercel AI SDK, A2UI, MCP Apps, Tambo and Thesys C1),
+  MorphScreen vs CopilotKit, Questions and answers with FAQPage data,
+  Express, Hono and LangChain.js. Three template repos linked from them:
+  morphscreen/starter-react, starter-nextjs and example-openrouter (H11).
+- **Moves**: visitors from search on /docs pages, up; then Search
+  Console's impressions and clicks on generative UI queries.
+- **Before**: 2026-10-28 to 2026-11-05: 57 visitors from Google on /docs
+  pages and 152 from Google in all (the visits table counts a visitor
+  once per page and day); 69 on /docs pages from every source.
+- **Counts at**: 500 visits.
+- **Read on**: 2026-12-04, four weeks for the pages to be crawled and
+  ranked.
+- **Result**: pending.
+
 ## Before the launch
 
 Changes already measured, kept here so the log starts with its own
