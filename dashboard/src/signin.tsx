@@ -90,10 +90,19 @@ export function SignIn() {
     device();
     lookUp();
   }, []);
-  const ready = agreed && turnstile.token !== "" && busy === "";
+  // The buttons stay pressable: a press before the box is ticked or the
+  // check has passed says which is missing, where a greyed-out button
+  // said nothing (2026-11-06: 10 sign-in pages opened, 1 link asked for).
+  const [missing, setMissing] = useState<"" | "agree" | "check">("");
+  const ready = () => {
+    const gap = !agreed ? "agree" : turnstile.token === "" ? "check" : "";
+    setMissing(gap);
+    return gap === "" && busy === "";
+  };
   const body = async () => ({ consent: CONSENT, turnstile: turnstile.token, device: await device(), from: from() });
 
   const github = async () => {
+    if (!ready()) return;
     setBusy("github");
     setError("");
     try {
@@ -107,6 +116,7 @@ export function SignIn() {
   };
   const mail = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ready()) return;
     setBusy("mail");
     setError("");
     try {
@@ -123,13 +133,13 @@ export function SignIn() {
 
   return (
     <>
-      <SignInPanel {...{ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, ready, github, mail, mailState }} />
+      <SignInPanel {...{ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, missing, github, mail, mailState }} />
       <Recording />
     </>
   );
 }
 
-function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, ready, github, mail, mailState }: {
+function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, error, sent, setSent, missing, github, mail, mailState }: {
   turnstile: ReturnType<typeof useTurnstile>;
   agreed: boolean;
   setAgreed: (v: boolean) => void;
@@ -139,7 +149,7 @@ function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, erro
   error: string;
   sent: string;
   setSent: (v: string) => void;
-  ready: boolean;
+  missing: "" | "agree" | "check";
   github: () => void;
   mail: (e: React.FormEvent) => void;
   mailState: MailState;
@@ -162,17 +172,23 @@ function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, erro
       {error && <Alert tone="danger">{error}</Alert>}
       <Checkbox
         checked={agreed}
+        invalid={missing === "agree" && !agreed}
         onChange={(e) => setAgreed(e.currentTarget.checked)}
         label={
           <>
             I agree to the <a href="https://morphscreen.com/terms">terms</a> and the <a href="https://morphscreen.com/privacy">privacy notice</a>
           </>
         }
-        description="The page checks your device and that you're a person, to stop fraud."
+        description={
+          missing === "agree" && !agreed
+            ? "Tick this to go on. The page checks your device and that you're a person, to stop fraud."
+            : "The page checks your device and that you're a person, to stop fraud."
+        }
       />
       <div ref={turnstile.ref} className="ms-turnstile" />
+      {missing === "check" && turnstile.token === "" && !turnstile.failed && <Alert tone="neutral">One moment: the check that you're a person is still running above.</Alert>}
       {turnstile.failed && <Alert tone="warning">The check that you're a person didn't load. Reload the page, or turn off a blocker for challenges.cloudflare.com.</Alert>}
-      <Button onClick={github} disabled={!ready} loading={busy === "github"} fullWidth>
+      <Button onClick={github} disabled={busy !== ""} loading={busy === "github"} fullWidth>
         Continue with GitHub
       </Button>
       <Separator label="or" />
@@ -182,7 +198,7 @@ function SignInPanel({ turnstile, agreed, setAgreed, email, setEmail, busy, erro
             <Field label="Your email">
               <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
-            <Button type="submit" variant="secondary" disabled={!ready} loading={busy === "mail"} fullWidth>
+            <Button type="submit" variant="secondary" disabled={busy !== ""} loading={busy === "mail"} fullWidth>
               Email me a link
             </Button>
           </Stack>

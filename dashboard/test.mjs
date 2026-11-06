@@ -230,6 +230,11 @@ for (const width of [390, 1280]) {
   await page.goto(`${base}/signin`, { waitUntil: "networkidle0" });
   await look(page, "signin", width);
   if (!(await page.$("input[type=email]"))) problems.push(`signin at ${width} px: no email field while mail is open`);
+  // A press before the box is ticked says so, rather than a greyed-out button saying nothing.
+  if (await page.$eval("::-p-text(Continue with GitHub)", (b) => b.closest("button").disabled)) problems.push(`signin at ${width} px: GitHub's button is greyed out before the box is ticked`);
+  await page.click("::-p-text(Continue with GitHub)");
+  const hint = await page.evaluate(() => ({ invalid: !!document.querySelector(".hos-checkbox[data-invalid]"), text: document.querySelector(".hos-checkbox__description")?.textContent ?? "" }));
+  if (!hint.invalid || !/^Tick this to go on/.test(hint.text)) problems.push(`signin at ${width} px: pressing GitHub before the box is ticked doesn't point at the box (${hint.text})`);
 
   // The day's mail used: the address form gives way to when it's back, and GitHub stays.
   state.mail = "paused";
