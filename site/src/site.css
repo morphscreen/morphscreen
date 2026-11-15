@@ -1031,6 +1031,10 @@ main > .wrap > .section {
   border-radius: var(--msui-r-control);
   background-color: var(--msui-raised);
 }
+/* While the recordings question is on screen, the box stays in the page instead of under it. */
+body:has(#consent:not([hidden])) .try__form {
+  position: static;
+}
 .try__form:focus-within {
   border-color: var(--msui-edge);
 }
