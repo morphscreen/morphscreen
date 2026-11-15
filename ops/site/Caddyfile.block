@@ -2,7 +2,10 @@
 # roadmap N1 and N4), its files in /srv/morphscreen-site with brotli and gzip
 # copies beside each, as node site/build.mjs writes them. /pricing is
 # pricing.html; a missing page is 404.html with its 404. /v1/visit goes to
-# msapi, the visit counter (N6), and nothing else of the API is here. The
+# msapi, the visit counter (N6), and /v1/playground and its status, the
+# playground at /try (streamed, so never buffered); nothing else of the API
+# is here. /try runs the web SDK's core, so its policy is the pages' with
+# WebAssembly allowed. The
 # only scripts are our own and, after a visitor's yes, Microsoft Clarity's
 # (V5). The live demo's two frames (/demo/frames, N2) may be framed by our
 # own pages and run WebAssembly; OpenUI's frame alone allows inline styles,
@@ -17,6 +20,12 @@ morphscreen.com {
 	handle /v1/visit {
 		reverse_proxy 10.89.0.1:8780 {
 			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	handle /v1/playground* {
+		reverse_proxy 10.89.0.1:8780 {
+			header_up X-Forwarded-For {remote_host}
+			flush_interval -1
 		}
 	}
 	handle {
@@ -64,7 +73,12 @@ morphscreen.com {
 		X-Frame-Options DENY
 		Content-Security-Policy "default-src 'self'; script-src 'self' https://*.clarity.ms https://c.bing.com; connect-src 'self' https://*.clarity.ms https://c.bing.com; img-src 'self' data: https://*.clarity.ms https://c.bing.com; style-src 'self'; font-src 'self'; frame-src https://calendly.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 	}
-	@pages not path /demo/frames/* /book
+	@try path /try
+	header @try {
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://*.clarity.ms https://c.bing.com; connect-src 'self' https://*.clarity.ms https://c.bing.com; img-src 'self' data: https://*.clarity.ms https://c.bing.com; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+	}
+	@pages not path /demo/frames/* /book /try
 	header @pages {
 		X-Frame-Options DENY
 		Content-Security-Policy "default-src 'self'; script-src 'self' https://*.clarity.ms https://c.bing.com; connect-src 'self' https://*.clarity.ms https://c.bing.com; img-src 'self' data: https://*.clarity.ms https://c.bing.com; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
