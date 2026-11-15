@@ -171,6 +171,24 @@ after it.
   ranked.
 - **Result**: pending.
 
+### Try it without signing up
+
+- **Change**: morphscreen.com/try (2026-11-15): anyone types a prompt and
+  sees the answer drawn as it streams, no account. DeepSeek V4.1 Flash on
+  our key, $0.50 a UTC day for every visitor together ("Today's free
+  quota is full" past it), 5 prompts a day each (playground.rs). "Try it"
+  in the header, and "Try it, no sign-up" as the home page's first button
+  in place of Book a demo.
+- **Moves**: visitors who see an answer drawn, up from none; then visits
+  to sign-ups, up.
+- **Before**: 2026-11-01 to 2026-11-14: about 300 visitors (2 to 8 a day
+  by the end), 0 sign-ups from outside since the launch, 73 of 77
+  visitors since 2026-11-06 leaving from the home page.
+- **Counts at**: 500 visits, or 100 prompts on /try; playground_days
+  holds the prompts and spend by day.
+- **Read on**: 2026-12-15, a month of visits.
+- **Result**: pending.
+
 ## Before the launch
 
 Changes already measured, kept here so the log starts with its own
