@@ -6,6 +6,7 @@
 //!   POST /v1/ui                  an AG-UI run (protocol 1.0), what the SDKs read (ui.rs)
 //!   POST /v1/render              an answer the app already has, drawn again with no model (render.rs)
 //!   POST /v1/prompt              the system prompt for some packs, for an agent's own model (render.rs)
+//!   POST /v1/playground          a prompt from anyone, no account, on our key within a day's budget (playground.rs)
 //!   GET  /v1/health              "ok"
 //!   GET  /v1/openapi.json        this API described in OpenAPI 3.1 (openapi.json, its contract)
 //!   POST /v1/signup              a magic link to sign up or in (signup.rs)
@@ -61,6 +62,7 @@ pub mod options;
 pub mod photos;
 pub mod pipeline;
 pub mod plans;
+pub mod playground;
 pub mod render;
 pub mod repair;
 pub mod replay;
@@ -121,6 +123,8 @@ pub struct Api {
     pub billing: Option<Arc<billing::Billing>>,
     /// Signing in with GitHub, when its OAuth app is set (github.rs).
     pub github: Option<Arc<github::GitHub>>,
+    /// Prompts from anyone, without an account, on our key (playground.rs).
+    pub playground: Option<Arc<playground::Playground>>,
     /// Today's visitors to the website, in memory only (visits.rs).
     pub visits: visits::Visits,
     /// Kits built so far.
@@ -141,7 +145,7 @@ pub struct Kit {
 
 impl Api {
     pub fn new(replay: Option<replay::Replay>) -> Api {
-        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), billing: None, github: None, visits: visits::Visits::default(), kits: Mutex::new(HashMap::new()) }
+        Api { replay, openrouter: None, media: None, photo_wait: photos::WAIT, batch: source::BATCH, log: true, repair_limit: std::time::Duration::from_secs(30), meter: None, countries: None, trust_proxy: false, included: None, trial_paused: Arc::default(), free: Arc::default(), mailer: None, signup: Arc::default(), billing: None, github: None, playground: None, visits: visits::Visits::default(), kits: Mutex::new(HashMap::new()) }
     }
 
     /// What fills an answer's image requests: the app's own pictures, and
@@ -218,6 +222,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/health"),
     ("GET", "/v1/openapi.json"),
     ("POST", "/v1/visit"),
+    ("POST", "/v1/playground"),
+    ("GET", "/v1/playground/status"),
     ("POST", "/v1/signup"),
     ("GET", "/v1/signup/status"),
     ("POST", "/v1/signup/verify"),
@@ -250,6 +256,8 @@ fn handler(path: &str) -> axum::routing::MethodRouter<Arc<Api>> {
         "/v1/health" => get(|| async { ([(header::CACHE_CONTROL, "no-store")], "ok") }),
         "/v1/openapi.json" => get(|| async { ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=300")], OPENAPI) }),
         "/v1/visit" => post(visits::visit),
+        "/v1/playground" => post(playground::run),
+        "/v1/playground/status" => get(playground::status),
         "/v1/signup" => post(signup::signup),
         "/v1/signup/status" => get(signup::status),
         "/v1/signup/verify" => post(signup::verify),
@@ -375,12 +383,12 @@ fn category(reason: &str) -> &'static str {
     match reason {
         "openrouter_key_required" | "openrouter_key_invalid" | "morphscreen_key_required" | "morphscreen_key_invalid" => "authentication",
         "openrouter_out_of_credit" | "plan_quota_reached" | "included_calls_used" | "included_calls_paused" | "extra_limit_reached" => "payment_required",
-        "openrouter_rate_limited" | "rate_limited" | "daily_limit_reached" | "too_many_streams" | "render_limit_reached" => "rate_limit_exceeded",
+        "openrouter_rate_limited" | "rate_limited" | "playground_full" | "playground_prompts_used" | "playground_busy" | "daily_limit_reached" | "too_many_streams" | "render_limit_reached" => "rate_limit_exceeded",
         "account_suspended" => "permission_denied",
         "model_refused" => "content_policy_violation",
         "model_not_found" | "not_found" => "not_found",
         "model_timeout" => "timeout",
-        "payload_too_large" | "conversation_too_long" => "payload_too_large",
+        "payload_too_large" | "conversation_too_long" | "prompt_too_long" => "payload_too_large",
         "model_unavailable" | "model_error" | "model_stream_failed" | "model_stream_ended" => "provider_unavailable",
         _ if reason.starts_with("invalid_") || matches!(reason, "model_required" | "text_required" | "unsupported_parameter" | "model_request_invalid" | "model_needs_your_key") => "invalid_request",
         _ => "server",

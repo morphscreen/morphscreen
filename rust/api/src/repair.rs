@@ -554,7 +554,7 @@ impl Repairer {
             fallbacks: self.call.fallbacks.clone(),
         };
         // A repair is part of its call: never counted on its own.
-        let run = Run { req: self.req.clone(), endpoint: "repair", model: call.model.clone(), prompt: None, ours: self.payer.ours(), log: self.api.log, billing: None };
+        let run = Run { req: self.req.clone(), endpoint: "repair", model: call.model.clone(), prompt: None, ours: self.payer.ours(), log: self.api.log, billing: None, ticket: None };
         // The limit holds from the moment the model is asked: a server slow to
         // start answering counts against it as much as a slow answer.
         let work = async move {

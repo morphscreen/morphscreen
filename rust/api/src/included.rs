@@ -250,7 +250,7 @@ fn content_chars(c: &Value) -> usize {
 /// answer at most MAX_OUT tokens, our providers that keep no prompts, and
 /// our fallback in place of the app's. The app's other settings
 /// (temperature and the like) go through.
-fn fit(call: &mut Call) {
+pub(crate) fn fit(call: &mut Call) {
     call.model = MODEL.to_string();
     for k in ["models", "provider", "reasoning", "reasoning_effort", "include_reasoning", "max_completion_tokens"] {
         call.params.remove(k);

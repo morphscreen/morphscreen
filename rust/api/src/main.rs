@@ -260,6 +260,12 @@ async fn main() {
             let base = std::env::var("MORPHSCREEN_OPENROUTER_URL").unwrap_or_else(|_| "https://openrouter.ai/api/v1".into());
             morphscreen_api::included::keep_watch(base.trim_end_matches('/').to_string(), key.clone(), alert, reserve, api.trial_paused.clone(), pool.clone());
             api.included = Some(key);
+            let pg = Arc::new(morphscreen_api::playground::Playground::new(pool.clone()));
+            if let Err(e) = pg.load().await {
+                eprintln!("playground: today's spend: {e}");
+            }
+            api.playground = Some(pg);
+            eprintln!("the playground: ${:.2} a day on our key, {} prompts a visitor", morphscreen_api::playground::BUDGET, morphscreen_api::playground::PER_VISITOR);
             eprintln!("the model included on paid plans: {} on our key", morphscreen_api::included::MODEL);
         }
     }

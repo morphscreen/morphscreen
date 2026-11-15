@@ -88,19 +88,25 @@ pub async fn ui(State(api): State<Arc<Api>>, Extension(RequestId(req)): Extensio
     let core = Parser::shared(kit.cat.clone());
     // A recording isn't a model to ask again.
     let repairer = (opts.repair && !model.starts_with("replay/")).then(|| Repairer { api: api.clone(), call: call.clone(), headers: headers.clone(), payer: payer.clone(), kit: kit.clone(), req: req.clone() });
-    let run_log = Run { req, endpoint: "ui", model, prompt: Some(kit.version.clone()), ours: payer.ours(), log: api.log, billing };
+    let run_log = Run { req, endpoint: "ui", model, prompt: Some(kit.version.clone()), ours: payer.ours(), log: api.log, billing, ticket: None };
     Ok(match opts.output {
         "ops" => pipeline::stream(run_log, core, source, api.photos(&opts), Ops, repairer),
         _ => pipeline::stream(run_log, core, source, api.photos(&opts), Agui { events: Emitter::new(&thread, &run), message: new_id("msg"), messages }, repairer),
     })
 }
 
-struct Agui {
+pub(crate) struct Agui {
     events: Emitter,
     message: String,
     /// The conversation as the app sent it: a repair replaces the answer
     /// with a snapshot of all of it.
     messages: Vec<Value>,
+}
+
+impl Agui {
+    pub(crate) fn new(thread: &str, run: &str, messages: Vec<Value>) -> Agui {
+        Agui { events: Emitter::new(thread, run), message: new_id("msg"), messages }
+    }
 }
 
 impl Encoder for Agui {

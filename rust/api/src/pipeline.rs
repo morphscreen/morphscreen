@@ -32,13 +32,18 @@ pub struct Run {
     /// The request as it was let in, when there is a database; with the
     /// request's body, kept only for a project that opted into debug logs.
     pub billing: Option<(crate::meter::Admitted, String)>,
+    /// A playground run's share of the day, settled with what it cost (playground.rs).
+    pub ticket: Option<crate::playground::Ticket>,
 }
 
 /// Counts the run: an answer that came back (finished or cut off) counts;
 /// one turned down, failed or left by its reader doesn't. On our key a run
 /// its reader left once the answer had started does: we paid for it, and
 /// hanging up just before the end mustn't make the included model free.
-async fn bill(run: Run, outcome: &str, answer: &str, valid: bool, repaired: Option<bool>, quality: Quality, cost: Option<f64>) {
+async fn bill(mut run: Run, outcome: &str, answer: &str, valid: bool, repaired: Option<bool>, quality: Quality, cost: Option<f64>) {
+    if let Some(t) = run.ticket.take() {
+        t.settle(cost);
+    }
     let Some((admitted, request)) = run.billing else { return };
     let counted = matches!(outcome, "done" | "cut") || (outcome == "gone" && run.ours && !answer.is_empty());
     let o = Outcome {

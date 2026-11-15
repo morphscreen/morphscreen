@@ -238,6 +238,9 @@ async fn every_operation_answers_as_described() {
         ("/v1/billing/keep", "POST", vec![], Some("{}".into()), 401),
         ("/v1/billing/portal", "POST", vec![], Some("{}".into()), 401),
         ("/v1/billing/dodo", "POST", vec![], Some("{}".into()), 503),
+        // The playground: closed on a server without our key.
+        ("/v1/playground", "POST", vec![], Some(json!({ "messages": [{ "role": "user", "content": "A budget" }] }).to_string()), 503),
+        ("/v1/playground/status", "GET", vec![], None, 503),
     ];
     for (path, method, headers, body, want) in cases {
         let route = path.split('?').next().unwrap();
