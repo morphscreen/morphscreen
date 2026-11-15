@@ -23,7 +23,10 @@ const up = async (url, k) => { for (let i = 0; i < 300; i++) { if (await fetch(u
 const apiPort = await port();
 const api = run(join(repo, "rust/target.nosync/release/msapi"), ["serve", "--addr", `127.0.0.1:${apiPort}`, "--replay-pace", "recorded", "--replay", join(repo, "bench/raw/deepseek-everyday-final")], {}, repo);
 await up(`http://127.0.0.1:${apiPort}/v1/health`, api);
-const env = { MORPHSCREEN_API: `http://127.0.0.1:${apiPort}/v1`, MORPHSCREEN_KEY: "ms_live_starter_test", MODEL: "replay/deepseek-everyday-final/ev10-sales__r2" };
+// MODEL for the starters, MORPHSCREEN_MODEL for an app npx morphscreen init set up (tools/init-e2e.mjs), whose page is PAGE_PATH.
+const replay = "replay/deepseek-everyday-final/ev10-sales__r2";
+const env = { MORPHSCREEN_API: `http://127.0.0.1:${apiPort}/v1`, MORPHSCREEN_KEY: "ms_live_starter_test", MODEL: replay, MORPHSCREEN_MODEL: replay };
+const path = process.env.PAGE_PATH ?? "/";
 let pageUrl;
 if (kind === "vite") {
   const server = run("node", ["server.mjs"], { ...env, PORT: "3000" });
@@ -35,7 +38,7 @@ if (kind === "vite") {
 } else if (kind === "next") {
   const pp = await port();
   const next = run("npx", ["next", "start", "-p", String(pp)], env);
-  pageUrl = `http://localhost:${pp}/`;
+  pageUrl = `http://localhost:${pp}${path}`;
   await up(pageUrl, next);
 }
 const browser = await launch(puppeteer);
@@ -44,7 +47,8 @@ await tab.setViewport({ width: 1000, height: 820, deviceScaleFactor: 2 });
 await tab.emulateMediaFeatures([{ name: "prefers-color-scheme", value: scheme }]);
 const errors = [];
 tab.on("pageerror", (e) => errors.push(e.message));
-tab.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+// A fresh app has no favicon of its own; nothing else may fail.
+tab.on("response", (r) => r.status() >= 400 && !r.url().endsWith("/favicon.ico") && errors.push(`${r.status()} ${r.url()}`));
 await tab.goto(pageUrl, { waitUntil: "networkidle0" });
 await tab.waitForFunction(() => !document.querySelector("form button")?.disabled, { timeout: 15000 });
 await tab.type("input", "Make me a sales dashboard for my shop for this year.");
