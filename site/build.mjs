@@ -251,6 +251,23 @@ const pages = [
   ...docs({ dist, board, plans: all }),
 ];
 
+// Pages made for one prospect each, at /for/<name>: kept out of the repository
+// (.git/info/exclude) and out of search, so a name never reaches the public
+// site's index or the code. site/for.local/<name>/page.html carries its
+// settings comment like a text page; the other files beside it are copied
+// next to the page.
+const prospects = join(here, "for.local");
+for (const name of existsSync(prospects) ? readdirSync(prospects) : []) {
+  const dir = join(prospects, name);
+  if (!statSync(dir).isDirectory() || !existsSync(join(dir, "page.html"))) continue;
+  const src = readFileSync(join(dir, "page.html"), "utf8");
+  const m = src.match(/^<!--\s*(\{[\s\S]*?\})\s*-->\n/);
+  if (!m) throw new Error(`for.local/${name}/page.html: no settings comment`);
+  pages.push({ step: "prospect", ...JSON.parse(m[1]), path: `/for/${name}`, noindex: true, body: src.slice(m[0].length) });
+  mkdirSync(join(dist, "for", name), { recursive: true });
+  for (const f of readdirSync(dir)) if (f !== "page.html") copyFileSync(join(dir, f), join(dist, "for", name, f));
+}
+
 // The videos and pictures (/media, /docs/media) keep their names but are cached for a week, so each address
 // carries its content's version: a new recording reaches everyone at once.
 const versions = {};
