@@ -22,6 +22,16 @@ Compose.
 </Map>
 ```
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/lisbon-dark.jpg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/lisbon-light.jpg">
+    <img width="640" alt="The Lisbon answer drawn as UI: two stat cards, Budget $330 and Per day $165, then a map of Lisbon with pins 1 and 2 on Belém Tower and Alfama, and the two places listed under it" src="docs/images/lisbon-light.jpg">
+  </picture>
+</p>
+
+<p align="center"><i>That answer, drawn by the web SDK (<code>@morphscreen/web</code> 0.1.2) with OpenStreetMap tiles.</i></p>
+
 This repository is the open part of MorphScreen, under the Apache License
 2.0: the format, the Rust core, the SDKs, the benchmark and the website.
 The hosted API at api.morphscreen.com (it adds the components' prompt, runs
@@ -58,6 +68,33 @@ OpenAI client you already use; [quickstart](https://morphscreen.com/docs/quickst
 or from any model you prompt yourself with the prompt the core builds.
 Each SDK's README has its own start: [web](sdk/web/README.md),
 [SwiftUI](sdk/swift/README.md), [Compose](sdk/android/README.md).
+
+## How it compares
+
+The benchmark runs MorphScreen and OpenUI on OpenUI's own briefs and keeps
+every raw answer. On the 29 October 2026 run MorphScreen is ahead on 37
+measures, OpenUI on 4, and 23 are even; [bench/SCOREBOARD.md](bench/SCOREBOARD.md)
+lists all of them, with how each was measured.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/bench-browser-cpu-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/bench-browser-cpu-light.svg">
+    <img alt="Bar chart: CPU time to stream and draw 20 answers in Chrome, MorphScreen 1,052 ms, OpenUI 5,566 ms" src="docs/images/bench-browser-cpu-light.svg">
+  </picture>
+</p>
+
+<p align="center"><i>CPU time to stream and draw 20 answers in Chrome, 32-character chunks, layout forced after every chunk in both.</i></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/bench-valid-small-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/bench-valid-small-light.svg">
+    <img alt="Bar chart: valid answers from a small model (Nemotron 3 Nano), MorphScreen 66.3%, OpenUI 31.5%" src="docs/images/bench-valid-small-light.svg">
+  </picture>
+</p>
+
+<p align="center"><i>Valid answers from a small model (Nemotron 3 Nano 30B-A3B), 46 briefs, 2 runs each. With Nemotron 3 Ultra it is 89.7% to 81.0%, and with DeepSeek V4 Flash the two are within chance of each other.</i></p>
 
 ## What's where
 
